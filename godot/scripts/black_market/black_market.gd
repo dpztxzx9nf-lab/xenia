@@ -34,6 +34,7 @@ var ui := Ui.new()
 
 var _at: Stall  # Where the player is trading just now.
 var _health := 0.0
+var _chalk_wait := 0.0
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
@@ -69,7 +70,22 @@ func shift_world(by: Vector3) -> void:
 	force_update_transform()
 
 
-func _process(_delta: float) -> void:
+## What each stall has written on its board.
+func _tick_boards() -> void:
+	for stall in stalls:
+		var less := deals(stall.title)
+		var words := ""
+		if not less.is_empty():
+			var gun: String = world.public_events.sale()["gun"]
+			words = "TODAY\n%s\n$%d\nwas $%d" % [Weapons.spec(gun)["label"].to_upper(), less["rare:" + gun], full_price("rare:" + gun)]
+		stall.chalk(words)
+
+
+func _process(delta: float) -> void:
+	_chalk_wait -= delta
+	if _chalk_wait <= 0.0:
+		_chalk_wait = 1.0
+		_tick_boards()
 	if not ui.is_open():
 		return
 	if player.health < _health or player.dying or player.in_match or Boot.map_open or not is_instance_valid(_at) or _gap(_at) > LET_GO:
@@ -105,6 +121,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 
 func _wares(stall: Stall) -> String:
+	if not deals(stall.title).is_empty():
+		return "Flash sale: %s and more for less" % Weapons.spec(world.public_events.sale()["gun"])["label"]
 	var guns := rare_at(stall.title).map(func(kind: String) -> String: return Weapons.spec(kind)["label"])
 	return "Attachments, blueprints and kits for Cash" if guns.is_empty() else "Contraband found nowhere else: %s" % ", ".join(guns)
 
@@ -159,8 +177,18 @@ func _weapon() -> String:
 	return String(player.weapon)
 
 
+## What this stall sells for less just now, and for what: the price of each thing. Nothing if it does not.
+func deals(place: String) -> Dictionary:
+	var events: Node = world.get("public_events")
+	var sale: Dictionary = events.sale() if events else {}
+	return sale["deals"] if sale.get("place", "") == place else {}
+
+
 func hint(tab: String) -> String:
 	match tab:
+		Catalog.SALE:
+			var left := int(world.public_events.seconds_left())
+			return "Only here, and only for %d:%02d more. Attachments are for the weapon in your hands: %s" % [left / 60, left % 60, _weapon_label() if _weapon() != "" else "none"]
 		Catalog.RARE:
 			return "Better than Legendary, with parts fitted. Each is sold at one stall. You pay with what you carry"
 		Catalog.PARTS, Catalog.SKINS:
@@ -186,6 +214,12 @@ func elsewhere(place: String) -> String:
 func goods(tab: String) -> Array[Dictionary]:
 	var made: Array[Dictionary] = []
 	match tab:
+		Catalog.SALE:
+			for id: String in deals(_here().title if _here() else ""):
+				var what := id.get_slice(":", 1)
+				var row := _row(id, Weapons.spec(what)["label"] if id.begins_with("rare:") else Registry.label_of(what), "", Rarity.color_of(Rarity.Tier.CONTRABAND) if id.begins_with("rare:") else Registry.tint_of(what))
+				var kinds := {"rare": "Contraband, parts fitted", "part": "Attachment, ready built", "blueprint": "Blueprint"}
+				made.append(row.merged({"detail": "%s. $%d instead of $%d" % [kinds[id.get_slice(":", 0)], row["price"], full_price(id)]}, true))
 		Catalog.RARE:
 			# What this stall has first, and then what the others do.
 			var place := _here().title if _here() else ""
@@ -193,7 +227,7 @@ func goods(tab: String) -> Array[Dictionary]:
 			kinds.append_array(Catalog.CONTRABAND.keys().filter(func(kind: String) -> bool: return kind not in kinds))
 			for kind: String in kinds:
 				var parts := PackedStringArray(Catalog.CONTRABAND[kind]["parts"].map(func(id: String) -> String: return Registry.label_of(id)))
-				var words := "%s   $%d" % [Rarity.highlights(Rarity.Tier.CONTRABAND), Catalog.CONTRABAND[kind]["price"]]
+				var words := "%s   $%d" % [Rarity.highlights(Rarity.Tier.CONTRABAND), price_of("rare:" + kind)]
 				made.append(_row("rare:" + kind, Weapons.spec(kind)["label"], words + ("\nWith %s" % ", ".join(parts) if not parts.is_empty() else ""),
 						Rarity.color_of(Rarity.Tier.CONTRABAND) if kind in rare_at(place) else Glass.SOFT))
 		Catalog.PARTS:
@@ -225,7 +259,13 @@ func _row(id: String, label: String, detail: String, tint: Color) -> Dictionary:
 	return {"id": id, "label": label, "detail": detail, "tint": tint, "price": price, "button": why if why != "" else "$%d" % price, "can": why == "" and not short}
 
 
+## What it costs at the stall they are at.
 func price_of(id: String) -> int:
+	var stall := _here()
+	return int(deals(stall.title).get(id, full_price(id))) if stall else full_price(id)
+
+
+func full_price(id: String) -> int:
 	var what := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
 		"rare":

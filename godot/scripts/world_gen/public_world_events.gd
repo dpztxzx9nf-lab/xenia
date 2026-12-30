@@ -1,41 +1,54 @@
 class_name PublicWorldEvents
 extends Node3D
-## Server-wide public world events and the Dying Light-style night risk multiplier.
+## What goes on in the world just now, one event after the other, and what the night is worth.
 ##
-## Every Live PLAY game that shares the world clock sees the same event: the slot, the
-## kind and the landing site are worked out from that clock alone. The dedicated server
-## and the keeper bind a zombie pack to the live site; each player's own game draws the
-## wreck, the drop or the blackout and keeps that player's salvage.
+## Which event it is, where and when all follow from the world's clock alone, so every game that
+## shares it has the same one: a heavy supply drop, a horde that walks through a town, a freighter
+## that came down, or a flash sale at a Black Market stall. Each is announced as it begins, and the
+## drop and the horde are two minutes away then, which is time to get there.
+##
+## What its crates hold comes out once, for everybody. What is open and what became of the horde is
+## for whoever runs the world to say, see event_rules.gd. The dedicated server has this node too, for
+## the infected that hang about a crash or a drop.
 ##
 ##   PublicWorldEvents.get_night_loot_bonus()  # 1.0 by day, 2.0 after sunset until dawn
 
+const Aim := preload("res://scripts/aim_use.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const Cargo := preload("res://scripts/supply_drop.gd")
-const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.gd")
-const Spill := preload("res://scripts/world_gen/loot_spill.gd")
+const News := preload("res://scripts/world_gen/world_news.gd")
+const Rules := preload("res://scripts/world_gen/event_rules.gd")
+const Sale := preload("res://scripts/black_market/flash_sale.gd")
+const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
+const Wreck := preload("res://scripts/world_gen/supply_drops/crash_wreck.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
-const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
-enum Kind { NONE, CRASH_SITE, NIGHT_DROP, BLACKOUT }
-enum Phase { IDLE, LIVE, DONE }
+enum Kind { NONE, CRASH_SITE, NIGHT_DROP, BLACKOUT, MIGRATION, FLASH_SALE }  # Kept in this order for what counts on it. No blackout comes round any more.
+enum Phase { IDLE, LIVE, DONE, OVER }  # DONE is for those who were there, OVER for everybody else.
 
-## About nine minutes, inside the eight-to-ten window.
 const SLOT_SECONDS := 540.0
-const HOLD_SECONDS := 90.0
-const HOLD_RANGE := 28.0
-const CLAIM_RANGE := 3.2
-const PACK_SPREAD := 14.0
+const LEAD := 120.0  # From the word on the radio until the crate is down, or the horde in the town.
+const ROUND: Array[Kind] = [Kind.NIGHT_DROP, Kind.MIGRATION, Kind.CRASH_SITE, Kind.FLASH_SALE]
+const DAY := 2880.0  # Seconds, as world_atmosphere.gd has it.
+const EVENING := Vector2(18.5, 24.0)  # Then the hordes have bases to go to.
+const FRESH := 25.0  # Whoever comes later than this into an event is not told that it is two minutes away.
+const NEAR := 90.0  # Who is this near when it ends had a part in it,
+const EARSHOT := 700.0  # and who is this near hears about it.
+const PACK_SPREAD := 16.0
 const PACK_WAKE := 150.0
 const PACK_SLEEP := 210.0
 const CRASH_PACK := 8
-const DROP_PACK := 5
-const BLACKOUT_PACK := 11
-const EVENT_SCORE := 8
+const DROP_PACK := 7
 const NIGHT_MULT := 2.0
 const ALERT_NIGHT := 1.22
-const SMOKE_TALL := 92.0
-const TOAST_FOR := 4.2
+const NEWS := &"event"
+const PATIENCE := 4.0  # Seconds. A world from before this never answers.
+const ASK_EVERY := 1.0
+const GOLD := Color("F7B317")
 
 const CRASH_SITES: Array[Array] = [
 	[&"camp", 70.0, 48.0],
@@ -54,6 +67,12 @@ const DROP_SITES: Array[Array] = [
 	[&"silver_gulch", -60.0, 44.0],
 	[&"gull_cove", -70.0, 8.0],
 ]
+## Not the camp, as hordes go round it, nor the lookout, which has no more than a track.
+const TOWNS: Array[StringName] = [
+	&"main_street", &"timber_lodge", &"kelp_bay_port", &"desert_rose_motel", &"kelp_bay_city", &"millbrook",
+	&"maple_heights", &"silver_gulch", &"airfield", &"gull_cove", &"cinder_ridge", &"lighthouse",
+]
+## The order in which the hosts of the radio stations know the places.
 const BLACKOUT_POIS: Array[StringName] = [
 	&"main_street", &"camp", &"timber_lodge", &"fire_lookout",
 	&"desert_rose_motel", &"airfield", &"kelp_bay_port", &"lighthouse", &"kelp_bay_city", &"maple_heights",
@@ -62,19 +81,13 @@ const BLACKOUT_POIS: Array[StringName] = [
 	&"silver_gulch",
 	&"gull_cove",
 ]
-
 const TITLES := {
-	Kind.CRASH_SITE: "CRASHED CARGO PLANE",
-	Kind.NIGHT_DROP: "NIGHT SUPPLY DROP",
-	Kind.BLACKOUT: "POWER SURGE",
+	Kind.CRASH_SITE: "Cargo plane down",
+	Kind.NIGHT_DROP: "Heavy supply drop",
+	Kind.MIGRATION: "Horde on the move",
+	Kind.FLASH_SALE: "Black Market flash sale",
 }
-const INK := Color("FFF4D6")
-const AMBER := Color("FFB03A")
-const CRIMSON := Color("E23A3A")
-const SMOKE := Color("3A3E44")
-const HULL := Color("6A7068")
-const HULL_DARK := Color("3E4440")
-const RUST := Color("8A4A28")
+const TINTS := {Kind.CRASH_SITE: UiKit.AMBER, Kind.NIGHT_DROP: Color("FF8A2A"), Kind.MIGRATION: UiKit.BAD, Kind.FLASH_SALE: Color("FF5C86")}
 
 ## Last hour any live world reported. Other systems read the night bonus from this.
 static var _hour := 9.0
@@ -84,31 +97,30 @@ var zone: Node3D
 var player: Node3D
 var host: Node
 var draws := true
+var rules: Rules  # The say that this game has when it runs the world, or is by itself.
+var hud: LootHud
 
 var kind := Kind.NONE
 var phase := Phase.IDLE
 var slot := -1
 var site := Vector3.ZERO
 var poi := &""
-var title := ""
-var left := 0.0
-var hold := 0.0
-var crates_left := 0
-var beacon_on := false
+var open := 0  # One bit for each crate.
+var fate := Rules.Fate.NONE
 var forced := false
 
-var _clock := 0.0
-var _seen_slot := -2
-var _claimed: Array[bool] = []
-var _stage: Node3D
-var _beacon: OmniLight3D
-var _smoke: SignalSmoke
-var _crates: Array[Node3D] = []
+var _drop: Drop
+var _wreck: Wreck
+var _down := false
+var _band := -1
+var _told: Array = []  # What whoever runs the world said last.
+var _me := 0
+var _teller := 0
+var _knows := false
+var _hush := PATIENCE
+var _ask_wait := 0.0
+var _track_wait := 0.0
 var _layer: CanvasLayer
-var _toast: Control
-var _toast_big: Label
-var _toast_small: Label
-var _toast_left := 0.0
 var _pill: Label
 var _pulse := 0.0
 
@@ -148,45 +160,100 @@ static func slot_of(clock: float) -> int:
 	return int(floor(maxf(clock, 0.0) / SLOT_SECONDS))
 
 
+static func age_of(clock: float) -> float:
+	return fposmod(maxf(clock, 0.0), SLOT_SECONDS)
+
+
 static func kind_of_slot(which: int) -> Kind:
-	return (posmod(which, 3) + 1) as Kind
+	var what := ROUND[posmod(which, ROUND.size())]
+	return Kind.CRASH_SITE if what == Kind.MIGRATION and _in_evening(which) else what
+
+
+static func _in_evening(which: int) -> bool:
+	var from := fposmod(which * SLOT_SECONDS, DAY) / DAY * 24.0
+	var to := from + SLOT_SECONDS / DAY * 24.0
+	return from < EVENING.y and to > EVENING.x
 
 
 static func site_of_slot(which: int, what: Kind) -> Vector3:
 	match what:
 		Kind.CRASH_SITE:
-			return Places.stand(CRASH_SITES[posmod(which * 5 + 1, CRASH_SITES.size())])
+			return Places.stand(CRASH_SITES[posmod(which / 2 + 1, CRASH_SITES.size())])
 		Kind.NIGHT_DROP:
-			return Places.stand(DROP_SITES[posmod(which * 3 + 2, DROP_SITES.size())])
-		Kind.BLACKOUT:
-			var id: StringName = BLACKOUT_POIS[posmod(which * 7 + 4, BLACKOUT_POIS.size())]
-			return Places.field_site(id)
-		_:
-			return Vector3.ZERO
+			return Places.stand(DROP_SITES[posmod(which / 4 * 3 + 2, DROP_SITES.size())])
+		Kind.MIGRATION:
+			return Places.field_site(poi_of_slot(which, what))
+		Kind.FLASH_SALE:
+			return Sale.spot_of(Sale.of(which)["place"])
+	return Vector3.ZERO
 
 
 static func poi_of_slot(which: int, what: Kind) -> StringName:
 	match what:
 		Kind.CRASH_SITE:
-			return CRASH_SITES[posmod(which * 5 + 1, CRASH_SITES.size())][0]
+			return CRASH_SITES[posmod(which / 2 + 1, CRASH_SITES.size())][0]
 		Kind.NIGHT_DROP:
-			return DROP_SITES[posmod(which * 3 + 2, DROP_SITES.size())][0]
-		Kind.BLACKOUT:
-			return BLACKOUT_POIS[posmod(which * 7 + 4, BLACKOUT_POIS.size())]
-		_:
-			return &""
+			return DROP_SITES[posmod(which / 4 * 3 + 2, DROP_SITES.size())][0]
+		Kind.MIGRATION:
+			return TOWNS[posmod(which / 8 * 5 + 3, TOWNS.size())]
+	return &""
 
 
 static func pack_count_for(what: Kind) -> int:
+	return CRASH_PACK if what == Kind.CRASH_SITE else DROP_PACK if what == Kind.NIGHT_DROP else 0
+
+
+static func crates_of(what: Kind) -> int:
+	return Wreck.CRATES.size() if what == Kind.CRASH_SITE else 1 if what == Kind.NIGHT_DROP else 0
+
+
+## In world metres, on the ground.
+static func crate_spot(which: int, what: Kind, part: int) -> Vector3:
+	return _crate_at(site_of_slot(which, what), what, part)
+
+
+static func _crate_at(at: Vector3, what: Kind, part: int) -> Vector3:
+	if what != Kind.CRASH_SITE:
+		return at
+	var off := Basis(Vector3.UP, _wreck_yaw(at)) * Wreck.CRATES[part]
+	return Vector3(at.x + off.x, Places.height_at(at.x + off.x, at.z + off.z), at.z + off.z)
+
+
+## Along the slope, so that neither half hangs in the air.
+static func _wreck_yaw(at: Vector3) -> float:
+	var best := 0.0
+	var least := INF
+	for i in 12:
+		var way := Vector2.from_angle(TAU * i / 12.0)
+		var most := -INF
+		var low := INF
+		for far: float in [-14.0, -7.0, 0.0, 7.0]:
+			var high := Places.height_at(at.x + way.x * far, at.z + way.y * far)
+			most = maxf(most, high)
+			low = minf(low, high)
+		if most - low < least - 0.05:
+			least = most - low
+			best = atan2(way.x, way.y)
+	return best
+
+
+## What comes out of it, as loot_spill.gd has it. More than out of any other crate, as everybody in the
+## world has been told where it is.
+static func loot_of(what: Kind, part: int, dice: RandomNumberGenerator, bonus: float) -> Array:
+	var night := bonus > 1.0
+	var gun := func(pool: Array[String]) -> Array:
+		return ["gun", 1, pool[dice.randi() % pool.size()], Rarity.roll("night_bonus", dice, night)]
+	var plan: Array = ["blueprint", 1, Registry.ORDER[dice.randi() % Registry.ORDER.size()]]
 	match what:
-		Kind.CRASH_SITE:
-			return CRASH_PACK
 		Kind.NIGHT_DROP:
-			return DROP_PACK
-		Kind.BLACKOUT:
-			return BLACKOUT_PACK
-		_:
-			return 0
+			return [["cash", roundi(300 * bonus)], ["scrap", roundi(70 * bonus)], ["ammo", 2], ["medkit", 2], ["armor", 50], gun.call(Pickup.HEAVY), gun.call(Pickup.RARE), plan]
+		Kind.CRASH_SITE:
+			if part == 0:
+				return [["cash", roundi(140 * bonus)], ["scrap", roundi(60 * bonus)], ["ammo", 1], gun.call(Pickup.RARE)]
+			return [["cash", roundi(100 * bonus)], ["medkit", 2], ["armor", 50], plan]
+		Kind.MIGRATION:
+			return [["cash", roundi(280 * bonus)], ["scrap", roundi(40 * bonus)], ["ammo", 2], gun.call(Pickup.RARE), plan]
+	return []
 
 
 func setup(world: Node3D, who: Node3D = null, owner_play: Node = null, show := true) -> void:
@@ -200,37 +267,52 @@ func setup(world: Node3D, who: Node3D = null, owner_play: Node = null, show := t
 func _ready() -> void:
 	if zone:
 		global_transform = zone.global_transform
-	if draws and DisplayServer.get_name() != "headless":
+	if not draws:
+		return
+	hud = LootHud.new()
+	hud.name = "EventHud"
+	add_child(hud)
+	_drop = Drop.new()
+	_drop.setup(zone, Vector3.ZERO)
+	add_child(_drop)
+	if host:
+		rules = Rules.new()
+		rules.setup(host, zone, world_clock, _throw_out)
+	if DisplayServer.get_name() != "headless":
 		_build_hud()
-	_stage = Node3D.new()
-	_stage.name = "EventStage"
-	add_child(_stage)
+
+
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	force_update_transform()
 
 
 func live() -> bool:
 	return phase == Phase.LIVE and kind != Kind.NONE
 
 
+## Infected hang about it, and they stay when it has been emptied.
+func guarded() -> bool:
+	return phase != Phase.IDLE and pack_count_for(kind) > 0
+
+
 func map_spot() -> Vector2:
-	if not live():
-		return Vector2.INF
-	return Vector2(site.x, site.z)
+	return Vector2(site.x, site.z) if live() else Vector2.INF
 
 
-func beacon_lit() -> bool:
-	return live() and beacon_on
+## What the stalls sell for less now: {place, gun, deals, ...}, or nothing.
+func sale() -> Dictionary:
+	return Sale.of(slot) if live() and kind == Kind.FLASH_SALE else {}
+
+
+func seconds_left() -> float:
+	return SLOT_SECONDS - age_of(world_clock())
 
 
 func pack_row() -> Dictionary:
-	if not live():
-		return {
-			"at": Vector3.ZERO, "spread": PACK_SPREAD, "count": 0, "left": 0, "rest": 99999.0,
-			"awake": false, "wake": PACK_WAKE, "sleep": PACK_SLEEP, "public_event": true, "due": 0,
-		}
-	return {
-		"at": site, "spread": PACK_SPREAD, "count": pack_count_for(kind), "left": 0, "rest": 0.0,
-		"awake": false, "wake": PACK_WAKE, "sleep": PACK_SLEEP, "public_event": true,
-	}
+	var row := {"at": site, "spread": PACK_SPREAD, "count": pack_count_for(kind), "left": 0, "rest": 0.0,
+		"awake": false, "wake": PACK_WAKE, "sleep": PACK_SLEEP, "public_event": true}
+	return row if guarded() else row.merged({"at": Vector3.ZERO, "count": 0, "rest": 99999.0, "due": 0}, true)
 
 
 ## Keep a reserved pack at the end of the world's pack list in step with the live event.
@@ -248,7 +330,7 @@ func bind_pack(packs: Array) -> int:
 	pack["wake"] = row["wake"]
 	pack["sleep"] = row["sleep"]
 	pack["public_event"] = true
-	if not live():
+	if not guarded():
 		pack["rest"] = 99999.0
 		pack["due"] = 0
 	elif moved:
@@ -273,403 +355,343 @@ static func pack_index(packs: Array) -> int:
 
 
 func world_clock() -> float:
-	if zone and zone.get("atmosphere"):
-		return float(zone.atmosphere._seconds)
-	return _clock
+	return float(zone.atmosphere._seconds) if zone and zone.get("atmosphere") else 0.0
 
 
 func tick(delta: float) -> void:
-	_clock = world_clock()
 	if zone and zone.get("atmosphere"):
 		refresh_night_from_hour(zone.atmosphere.time_of_day)
-	_pulse += delta
-	if not forced:
-		_follow_clock()
-	elif live():
-		left = maxf(0.0, left - delta)
-		if left <= 0.0:
-			expire()
-	if live():
-		_tick_live(delta)
-	_paint(delta)
+	if not forced and slot_of(world_clock()) != slot:
+		var now := slot_of(world_clock())
+		_begin(kind_of_slot(now), now, site_of_slot(now, kind_of_slot(now)))
+	if not draws:
+		return
+	_tick_shared(delta)
+	_tick_stage(delta)
 	_tick_hud(delta)
 	if host and host.get("field_hud"):
-		host.field_hud.event_at = map_spot()
+		host.field_hud.news = News.rows()
 
 
-func force(what: Kind, at := Vector3.INF, hold_for := SLOT_SECONDS) -> void:
+## For the tests and the pictures: this one, here and now.
+func force(what: Kind, at := Vector3.INF) -> void:
 	forced = true
-	_begin(what, at if at.is_finite() else site_of_slot(0, what), poi_of_slot(0, what), hold_for, 0)
-
-
-func complete() -> void:
-	if not live():
-		return
-	phase = Phase.DONE
-	_award()
-	_clear_stage()
-	beacon_on = false
-	_announce_end("EVENT COMPLETE", title)
+	var which := maxi(slot, 0)
+	_begin(what, which, at if at.is_finite() else site_of_slot(which, what))
 
 
 func expire() -> void:
-	if phase == Phase.IDLE and kind == Kind.NONE:
-		_clear_stage()
-		return
+	_clear_stage()
+	News.forget(NEWS)
 	phase = Phase.IDLE
 	kind = Kind.NONE
-	beacon_on = false
-	crates_left = 0
-	hold = 0.0
-	_clear_stage()
 	forced = false
 
 
-func try_claim(spot: Vector3) -> bool:
-	if not live() or kind == Kind.BLACKOUT:
-		return false
-	var here: Vector3 = zone.to_local(spot) if zone else spot
-	for i in _claimed.size():
-		if _claimed[i]:
-			continue
-		var crate_at := site
-		if i < _crates.size():
-			crate_at = site + _crates[i].position
-		if Vector2(here.x - crate_at.x, here.z - crate_at.z).length() > CLAIM_RANGE:
-			continue
-		if absf(here.y - crate_at.y) > 3.4:
-			continue
-		_claimed[i] = true
-		crates_left = maxi(0, crates_left - 1)
-		_grant_loot(crate_at + Vector3.UP * 0.6)
-		if draws and i < _crates.size():
-			_open_crate(_crates[i])
-		if crates_left <= 0:
-			complete()
-		return true
-	return false
+# The event itself
 
-
-func _follow_clock() -> void:
-	var now := slot_of(_clock)
-	if now == slot and (live() or phase == Phase.DONE):
-		left = SLOT_SECONDS - fposmod(_clock, SLOT_SECONDS)
-		if left <= 0.05:
-			expire()
-		return
-	if now == slot and phase == Phase.IDLE:
-		return
-	if live() or phase == Phase.DONE:
-		expire()
-	slot = now
-	var what := kind_of_slot(now)
-	_begin(what, site_of_slot(now, what), poi_of_slot(now, what), SLOT_SECONDS - fposmod(_clock, SLOT_SECONDS), now)
-
-
-func _begin(what: Kind, at: Vector3, place: StringName, life: float, which: int) -> void:
+func _begin(what: Kind, which: int, at: Vector3) -> void:
+	expire()
+	forced = what != kind_of_slot(which) or at != site_of_slot(which, what)
 	kind = what
-	phase = Phase.LIVE
 	slot = which
-	poi = place
 	site = at
-	if not is_finite(site.y):
-		site.y = Places.height_at(site.x, site.z)
-	title = "%s  ·  %s" % [TITLES.get(what, "WORLD EVENT"), Places.place_name(place) if place != &"" else Places.title_at(site.x, site.z)]
-	left = maxf(life, 1.0)
-	hold = 0.0
-	beacon_on = true
-	_claimed.clear()
-	crates_left = 2 if what == Kind.CRASH_SITE else (1 if what == Kind.NIGHT_DROP else 0)
-	for i in crates_left:
-		_claimed.append(false)
-	_build_stage()
-	if _seen_slot != which or forced:
-		_announce(TITLES.get(what, "WORLD EVENT"), _line_for(what))
-		_seen_slot = which
-
-
-func _line_for(what: Kind) -> String:
-	match what:
-		Kind.CRASH_SITE:
-			return "Salvage the open tail ramp"
-		Kind.NIGHT_DROP:
-			return "Follow the flare smoke to the pod"
-		Kind.BLACKOUT:
-			return "Hold %s for 90 seconds" % Places.place_name(poi)
-		_:
-			return ""
-
-
-func _tick_live(delta: float) -> void:
-	if player == null or not is_instance_valid(player):
-		return
-	var here: Vector3 = zone.to_local(player.global_position) if zone else player.global_position
-	if kind == Kind.BLACKOUT:
-		var gap := Vector2(here.x - site.x, here.z - site.z).length()
-		if gap <= HOLD_RANGE and player.get("health") != null and float(player.health) > 0.0:
-			hold += delta
-			if hold >= HOLD_SECONDS:
-				complete()
-		return
-	if crates_left > 0:
-		try_claim(player.global_position)
-
-
-func _grant_loot(from: Vector3) -> void:
-	if player == null:
-		return
-	var bonus := get_night_loot_bonus()
-	var pool: Array[String] = Pickup.HEAVY if bonus > 1.0 else Pickup.RARE
-	Spill.burst(host, zone.to_global(from) if zone else from, [["ammo", 2 if bonus > 1.0 else 1], ["medkit", 1], ["gun", 1, pool[slot % pool.size()] if slot >= 0 else pool[0]]])
-	if host and host.get("player") and host.player.get("kills") != null:
-		host.player.kills += score_for(EVENT_SCORE)
-
-
-func _award() -> void:
-	if kind != Kind.BLACKOUT or player == null:
-		return
-	var bonus := get_night_loot_bonus()
-	if player.has_method("add_ammo"):
-		player.add_ammo()
-		player.add_ammo()
-	if player.has_method("heal"):
-		player.heal(25.0 * bonus)
-	if player.has_method("add_armor"):
-		player.add_armor(20.0 * bonus)
-	if host and host.get("player") and host.player.get("kills") != null:
-		host.player.kills += score_for(EVENT_SCORE * 2)
-
-
-func _clear_stage() -> void:
-	if _stage == null:
-		return
-	for child in _stage.get_children():
-		_stage.remove_child(child)
-		child.free()
-	_crates.clear()
-	_beacon = null
-	_smoke = null
-	_stage.visible = false
-
-
-func _build_stage() -> void:
-	_clear_stage()
-	if _stage == null:
-		return
-	_stage.visible = true
-	_stage.position = site
+	poi = poi_of_slot(which, what)
+	phase = Phase.LIVE
+	open = 0
+	fate = Rules.Fate.NONE
+	_band = -1
+	_down = false
 	if not draws:
 		return
 	match kind:
 		Kind.CRASH_SITE:
-			_build_crash()
+			_wreck = Wreck.new()
+			_wreck.position = site
+			_wreck.rotation.y = _wreck_yaw(site)
+			add_child(_wreck)
+			var turn := Basis(Vector3.UP, _wreck.rotation.y)
+			_wreck.build(func(spot: Vector3) -> float:
+				var out := site + turn * spot
+				return Places.height_at(out.x, out.z) - site.y, _wind())
 		Kind.NIGHT_DROP:
-			_build_drop()
-		Kind.BLACKOUT:
-			_build_blackout()
-	_beacon = OmniLight3D.new()
-	_beacon.name = "EventBeacon"
-	_beacon.light_color = AMBER if kind != Kind.NIGHT_DROP else CRIMSON
-	_beacon.omni_range = 48.0
-	_beacon.light_energy = 6.5
-	_beacon.shadow_enabled = false
-	_beacon.position = Vector3(0, 6.5, 0)
-	_stage.add_child(_beacon)
-	var lamp := _mesh_box(Vector3(0.28, 0.28, 0.28), AMBER if kind != Kind.BLACKOUT else CRIMSON, true)
-	lamp.position = Vector3(0, 6.5, 0)
-	_stage.add_child(lamp)
+			_drop.site = site
+	_announce_start()
 
 
-func _build_crash() -> void:
-	var hull := Node3D.new()
-	hull.name = "Fuselage"
-	hull.rotation_degrees = Vector3(8.0, 28.0, -16.0)
-	hull.position = Vector3(0, 1.6, 0)
-	_stage.add_child(hull)
-	var tube := _mesh_cyl(1.55, 14.5, HULL)
-	tube.rotation_degrees = Vector3(90, 0, 0)
-	hull.add_child(tube)
-	var nose := _mesh_cyl(1.15, 2.4, HULL_DARK)
-	nose.rotation_degrees = Vector3(90, 0, 0)
-	nose.position = Vector3(0, 0, 8.2)
-	hull.add_child(nose)
-	var wing := _mesh_box(Vector3(16.0, 0.22, 2.4), HULL_DARK)
-	wing.position = Vector3(0, 0.2, 0.4)
-	hull.add_child(wing)
-	var tail := _mesh_box(Vector3(5.2, 0.18, 1.4), HULL)
-	tail.position = Vector3(0, -6.4, 0.2)
-	hull.add_child(tail)
-	var fin := _mesh_box(Vector3(0.18, 2.6, 1.8), HULL_DARK)
-	fin.position = Vector3(0, -6.6, 1.4)
-	hull.add_child(fin)
-	var ramp := _mesh_box(Vector3(2.4, 0.12, 3.2), RUST)
-	ramp.position = Vector3(0, -8.4, -0.4)
-	ramp.rotation_degrees = Vector3(28, 0, 0)
-	hull.add_child(ramp)
-	_add_solid(Vector3(0, 1.5, 0), Vector3(4.2, 3.2, 14.0))
-	_smoke = _column(SMOKE, SMOKE_TALL, 3.4, false)
-	_smoke.position = Vector3(0.6, 2.4, 0.6)
-	_stage.add_child(_smoke)
-	_spawn_crate(Vector3(-0.7, 0.55, -2.4))
-	_spawn_crate(Vector3(0.8, 0.55, -3.1))
+func _wind() -> Vector3:
+	var air: Variant = zone.get("atmosphere") if zone else null
+	return air.weather.wind() if air and air.get("weather") else Vector3.ZERO
 
 
-func _build_drop() -> void:
-	var pod := _mesh_cyl(0.85, 1.7, Color("4A5244"))
-	pod.position = Vector3(0, 0.9, 0)
-	_stage.add_child(pod)
-	var band := _mesh_box(Vector3(1.8, 0.16, 1.8), AMBER)
-	band.position = Vector3(0, 1.15, 0)
-	_stage.add_child(band)
-	_add_solid(Vector3(0, 0.85, 0), Vector3(1.8, 1.7, 1.8))
-	_smoke = _column(Color("E24A28"), 38.0, 2.2)
-	_smoke.position = _on_ground(Vector3(1.9, 0, 0.9))
-	_stage.add_child(_smoke)
-	var chute := Node3D.new()
-	chute.set_script(Cargo)
-	_stage.add_child(chute)
-	for step in Cargo.chute_steps():
-		chute.build_chute(step, func(at: Vector3) -> float: return _on_ground(at).y)
-	_spawn_crate(Vector3(0, 0.15, 1.6))
+func _place() -> String:
+	return Places.place_name(poi) if poi != &"" else Places.title_at(site.x, site.z)
 
 
-func _build_blackout() -> void:
-	for i in 4:
-		var angle := float(i) * TAU * 0.25
-		var post := _mesh_box(Vector3(0.22, 4.4, 0.22), Color("2A2E32"))
-		post.position = Vector3(cos(angle) * 7.5, 2.2, sin(angle) * 7.5)
-		_stage.add_child(post)
-		var head := _mesh_box(Vector3(0.7, 0.18, 0.4), CRIMSON, true)
-		head.position = post.position + Vector3(0, 2.3, 0)
-		_stage.add_child(head)
-	var ring := _mesh_cyl(HOLD_RANGE, 0.08, Color(CRIMSON, 0.35), true)
-	ring.position = Vector3(0, 0.06, 0)
-	_stage.add_child(ring)
-	_smoke = _column(Color("5A2030"), 24.0, 2.2)
-	_smoke.position = _on_ground(Vector3(2.4, 0, 1.2))
-	_stage.add_child(_smoke)
+func _announce_start() -> void:
+	var age := age_of(world_clock())
+	var fresh := age < FRESH
+	var what := {"title": TITLES.get(kind, "World event"), "at": site, "tint": TINTS.get(kind, UiKit.AMBER)}
+	match kind:
+		Kind.NIGHT_DROP:
+			what.merge({"line": "Coming down at %s" % _place(), "voice": "drop_%s" % poi if fresh else ""})
+			if age < LEAD:
+				what["ends"] = LEAD - age
+		Kind.MIGRATION:
+			what.merge({"line": "Heading for %s" % _place(), "voice": "horde_%s" % poi if fresh else ""})
+			if age < LEAD:
+				what["ends"] = LEAD - age
+		Kind.CRASH_SITE:
+			what.merge({"line": "Outside %s. The cargo is there for whoever comes first" % _place(), "voice": "crash_%s" % poi if fresh else "", "ends": SLOT_SECONDS - age})
+		Kind.FLASH_SALE:
+			var deal := Sale.of(slot)
+			what.merge({"line": "%s for $%d at %s" % [Weapons.spec(deal["gun"])["label"], deal["deals"]["rare:" + deal["gun"]], deal["place"]], "voice": deal["voice"] if fresh else "", "ends": SLOT_SECONDS - age})
+	News.tell(NEWS, what)
 
 
-func _spawn_crate(at: Vector3) -> void:
-	var crate := Node3D.new()
-	crate.name = "Salvage%d" % _crates.size()
-	crate.position = at
-	crate.add_child(_mesh_box(Vector3(1.15, 0.72, 0.82), Color("6B5A32")))
-	var lid := _mesh_box(Vector3(1.18, 0.1, 0.86), AMBER)
-	lid.position = Vector3(0, 0.4, 0)
-	lid.name = "Lid"
-	crate.add_child(lid)
-	_stage.add_child(crate)
-	_crates.append(crate)
+func _tick_stage(delta: float) -> void:
+	if _wreck:
+		_wreck.tick(delta)
+	if kind == Kind.NIGHT_DROP and phase != Phase.IDLE:
+		_tick_drop(delta)
+	_track_wait -= delta
+	if kind == Kind.MIGRATION and live() and _track_wait <= 0.0:
+		_track_wait = 0.5
+		_track_horde()
 
 
-func _open_crate(crate: Node3D) -> void:
-	var dark := _mesh_box(Vector3(1.0, 0.006, 0.68), Color("14110D"))
-	dark.position.y = 0.362
-	crate.add_child(dark)
-	var swing := crate.create_tween().set_parallel()
-	swing.tween_property(crate.get_node(^"Lid"), ^"position", Vector3(0, 0.12, -0.58), 0.35)
-	swing.tween_property(crate.get_node(^"Lid"), ^"rotation:x", 1.2, 0.35)
+func _tick_drop(delta: float) -> void:
+	var age := age_of(world_clock()) if not forced else LEAD + 1.0
+	var flown := age - (LEAD - _drop.fly_seconds - _drop.fall_seconds)
+	if _drop.phase == Drop.Phase.IDLE and flown >= 0.0:
+		_drop.guarded = false
+		_drop.asks = true
+		_drop.start()
+		_drop.skip_to(flown)
+		if open:
+			_drop.skip_to_landed()
+			_drop.finish_unlock()
+	_drop.tick(delta)
+	if not _down and _drop.phase >= Drop.Phase.LANDED:
+		_down = true
+		if live():
+			News.tell(NEWS, {"title": "Supply drop is down", "line": "At %s, and the infected heard it land" % _place(), "ends": SLOT_SECONDS - age, "say": age < LEAD + FRESH})
+	_ask_wait -= delta
+	if _drop.pried and _ask_wait <= 0.0 and live():
+		_ask_wait = ASK_EVERY
+		_ask(0)
 
 
-func _column(tint: Color, tall: float, wide: float, canned := true) -> SignalSmoke:
-	var smoke := SignalSmoke.new()
-	smoke.setup(tint, tall, wide, Vector3.ZERO, canned)
-	return smoke
+## The marker goes with them.
+func _track_horde() -> void:
+	if host == null or _band < 0 or host.get("hordes") == null:
+		return
+	for row: Array in host.horde_view._rows.call() if host.horde_view else []:
+		if int(row[0]) == _band:
+			site = Vector3(row[1], Places.height_at(row[1], row[2]), row[2])
+			News.tell(NEWS, {"at": site, "line": "%d infected, near %s" % [int(row[4]), Places.title_at(site.x, site.z)]})
 
 
-## In the space of the stage.
-func _on_ground(at: Vector3) -> Vector3:
-	return Vector3(at.x, Places.height_at(site.x + at.x, site.z + at.z) - site.y, at.z)
+func _clear_stage() -> void:
+	if _wreck:
+		_wreck.queue_free()
+		_wreck = null
+	if _drop:
+		_drop.clear()
 
 
-func _mesh_box(size: Vector3, tint: Color, glow := false) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return _painted(mesh, tint, glow)
+## All there was to it is done. `words` are for those near enough to care.
+func _finish(title: String, line: String, voice: String) -> void:
+	var gap := _gap()
+	phase = Phase.DONE if gap < NEAR else Phase.OVER
+	if gap < EARSHOT:
+		News.over(NEWS, title, line, voice)
+	else:
+		News.forget(NEWS)
 
 
-func _mesh_cyl(radius: float, height: float, tint: Color, glow := false) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	return _painted(mesh, tint, glow)
+func _gap() -> float:
+	if player == null or not is_instance_valid(player):
+		return INF
+	var here := zone.to_local(player.global_position)
+	return Vector2(here.x - site.x, here.z - site.z).length()
 
 
-func _painted(mesh: Mesh, tint: Color, glow: bool) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = tint
-	paint.roughness = 0.72
-	if glow or tint.a < 0.99:
-		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		paint.emission_enabled = glow
-		paint.emission = Color(tint.r, tint.g, tint.b)
-		paint.emission_energy_multiplier = 2.4 if glow else 0.0
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if glow else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	piece.material_override = paint
-	return piece
+# With everybody else in the world
+
+func _alone() -> bool:
+	return _me == 0 or not _knows and _hush <= 0.0
 
 
-func _add_solid(at: Vector3, size: Vector3) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	var block := BoxShape3D.new()
-	block.size = size
-	shape.shape = block
-	shape.position = at
-	body.add_child(shape)
-	_stage.add_child(body)
+## On the relay one of the players does. The dedicated server has rules of its own.
+func _runs_world() -> bool:
+	return Net.is_online() and not Net.using_dedicated and host != null and host.get("is_keeper") == true
 
 
-func _paint(delta: float) -> void:
-	if _stage:
-		_stage.visible = live()
-	if _beacon:
-		var flash := 0.45 + 0.55 * absf(sin(_pulse * 6.2))
-		_beacon.visible = live()
-		_beacon.light_energy = 3.2 + 5.0 * flash
-	if _smoke:
-		if _smoke.night != (WorldStimuli.darkness > 0.45):
-			_smoke.set_night(not _smoke.night)
-		_smoke.tick(delta)
+func _tick_shared(delta: float) -> void:
+	if rules == null:
+		return
+	var me := Net.local_id if Net.is_online() else 0
+	var teller := int(host.get("_keeper")) if me != 0 and not Net.using_dedicated else 0
+	if me != _me or teller != _teller:
+		_me = me
+		_teller = teller
+		_knows = false
+		_hush = PATIENCE
+		if not _runs_world():
+			rules.forget()
+			if me != 0:
+				_send({"do": "hello"}, teller)
+	if _me != 0 and not _runs_world() and not _knows:
+		_hush -= delta
+	if (_alone() or _runs_world()) and not forced:
+		if rules.tick(delta):
+			_spread()
 
+
+func _spread() -> void:
+	var told := rules.pack()
+	if _runs_world():
+		_send({"event": told})
+	_hear(told)
+
+
+## This game has just become the one that runs the zombies.
+func take_over() -> void:
+	if rules:
+		rules.adopt(_told)
+
+
+func accept(from: int, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			if _runs_world():
+				_send({"event": rules.pack()}, from)
+		"open":
+			var body: Variant = host.remotes.get(from)
+			if _runs_world() and ClanPass.number(data.get("part")) and is_instance_valid(body) and not body.is_down() and rules.ask(int(data["part"]), zone.to_local(body.global_position), 1.4):
+				_spread()
+		_:
+			if data.has("event") and (Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]):
+				var told := Rules.checked(data["event"])
+				if not told.is_empty():
+					_knows = true
+					_hear(told)
+
+
+func _send(words: Dictionary, to := 0) -> void:
+	words.merge({"t": "ow_job", "op": "ow_job"})
+	if to != 0:
+		Net.send_to(to, words)
+	else:
+		Net.send(words)
+
+
+func _hear(told: Array) -> void:
+	_told = told
+	if forced or told[0] != slot or phase == Phase.IDLE:
+		return
+	_band = told[2]
+	var fresh: int = told[1] & ~open
+	open = told[1]
+	for part in crates_of(kind):
+		if fresh & 1 << part:
+			_show_open(part)
+	if live() and crates_of(kind) > 0 and open == (1 << crates_of(kind)) - 1:
+		_finish("Supply drop emptied" if kind == Kind.NIGHT_DROP else "Wreck picked clean", "It is all on the ground now", "drop_over")
+	if told[3] != fate:
+		fate = told[3]
+		if live() and fate == Rules.Fate.FELL:
+			_finish("Horde put down", "The last of them dropped what they carried", "horde_over")
+		elif live() and fate == Rules.Fate.GONE:
+			_finish("Horde has moved on", "It went its own way", "horde_gone")
+
+
+func _show_open(part: int) -> void:
+	if kind == Kind.CRASH_SITE and _wreck:
+		_wreck.open(part)
+	elif kind == Kind.NIGHT_DROP and _drop.phase != Drop.Phase.IDLE:
+		if _drop.phase < Drop.Phase.LANDED:
+			_drop.skip_to_landed()
+		_drop.finish_unlock()
+
+
+func _ask(part: int) -> void:
+	var here := zone.to_local(player.global_position)
+	if forced:
+		# Nobody else has this one.
+		if open & 1 << part == 0:
+			_throw_out(loot_of(kind, part, RandomNumberGenerator.new(), get_night_loot_bonus()), _crate_at(site, kind, part) + Vector3.UP * 0.85, here)
+			open |= 1 << part
+			_show_open(part)
+	elif _alone() or _runs_world():
+		if rules.ask(part, here, 1.4):
+			_spread()
+	else:
+		_send({"do": "open", "part": part}, _teller)
+
+
+func _throw_out(rows: Array, from: Vector3, spot: Vector3) -> void:
+	if host == null or host.get("supply_drops") == null:
+		return
+	if _runs_world():
+		host.supply_drops.spill(rows, from, spot)
+	else:
+		host.supply_drops.spill_here(rows, from)
+
+
+# The key
+
+func offered() -> String:
+	return hud.offered() if hud else ""
+
+
+func tick_key(free: bool, key: String, pressed: bool) -> void:
+	var what := _aimed() if free and player and phase != Phase.IDLE else -1
+	if what < 0:
+		hud.offer("", "")
+		hud.progress(-1.0)
+		if _drop.phase == Drop.Phase.UNLOCKING:
+			_drop.cancel_unlock()
+		return
+	if kind == Kind.CRASH_SITE:
+		hud.offer(key, "Open Cargo Crate", GOLD, "")
+		if pressed:
+			_reach_in()
+			_ask(what)
+		return
+	var prying: bool = _drop.phase == Drop.Phase.UNLOCKING
+	hud.offer(key, "Unlocking Supply Crate" if prying else "Unlock Supply Crate", GOLD, "Pry  %.1fs" % maxf(_drop.unlock_seconds - _drop.unlocking, 0.0) if prying else "")
+	hud.progress(_drop.unlock_share() if prying else -1.0)
+	if pressed and _drop.begin_unlock():
+		_reach_in()
+
+
+func _reach_in() -> void:
+	if player.has_method("act"):
+		player.act("loot")
+
+
+## The number of the closed crate that they look at, or -1.
+func _aimed() -> int:
+	var look := Aim.new(player)
+	if kind == Kind.CRASH_SITE and _wreck:
+		for part in _wreck.crates.size():
+			if open & 1 << part == 0:
+				look.thing(part, _wreck.crates[part])
+	elif kind == Kind.NIGHT_DROP and _drop.waits():
+		look.thing(0, _drop._crate)
+	var found: Variant = look.take()
+	return found if found != null else -1
+
+
+# On the screen
 
 func _build_hud() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 4
 	_layer.name = "PublicEventHud"
 	add_child(_layer)
-	_toast = Control.new()
-	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast.offset_top = 128.0
-	_toast.offset_bottom = 188.0
-	_toast.offset_left = -260.0
-	_toast.offset_right = 260.0
-	_layer.add_child(_toast)
-	TopBanners.join(_toast, TopBanners.Row.EVENT)
-	_toast_big = Label.new()
-	_toast_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_big.add_theme_font_size_override("font_size", 22)
-	_toast_big.add_theme_color_override("font_color", AMBER)
-	_toast_big.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_toast_big.offset_bottom = 28.0
-	_toast.add_child(_toast_big)
-	_toast_small = Label.new()
-	_toast_small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_small.add_theme_font_size_override("font_size", 16)
-	_toast_small.add_theme_color_override("font_color", INK)
-	_toast_small.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_toast_small.offset_top = 28.0
-	_toast_small.offset_bottom = 52.0
-	_toast.add_child(_toast_small)
-	_toast.modulate.a = 0.0
 	_pill = Label.new()
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -686,30 +708,10 @@ func _build_hud() -> void:
 	TopBanners.join(_pill, TopBanners.Row.NIGHT)
 
 
-func _announce(big: String, small: String) -> void:
-	if _toast_big == null:
-		return
-	_toast_big.text = big
-	_toast_small.text = small
-	_toast_left = TOAST_FOR
-	_toast.modulate.a = 1.0
-
-
-func _announce_end(big: String, small: String) -> void:
-	_announce(big, small)
-
-
 func _tick_hud(delta: float) -> void:
 	if _layer == null:
 		return
+	_pulse += delta
 	_layer.visible = not Boot.map_open
-	if _pill:
-		_pill.visible = _night
-		_pill.modulate.a = 0.72 + 0.28 * absf(sin(_pulse * 2.4))
-	if _toast == null:
-		return
-	_toast_left = maxf(0.0, _toast_left - delta)
-	if _toast_left <= 0.0:
-		_toast.modulate.a = move_toward(_toast.modulate.a, 0.0, delta * 2.4)
-	elif not HUD_PREFS.reduced_flashes():
-		_toast.modulate.a = 1.0
+	_pill.visible = _night
+	_pill.modulate.a = 0.72 + 0.28 * absf(sin(_pulse * 2.4))

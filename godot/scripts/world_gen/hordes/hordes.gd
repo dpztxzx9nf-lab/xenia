@@ -74,6 +74,7 @@ var join_attack := func(_whose: int, _index: int, _n: int, _why: int) -> int: re
 var generators: Node3D  # poi_generators.gd
 var built := func(_spot: Vector3) -> bool: return false  # Inside the walls of somebody's base.
 var told: Variant = []  # What the last one to run the zombies said.
+var fallen: Dictionary[int, bool] = {}  # Slots whose horde has been put down to the last one.
 
 var _begun := false
 var _listen_wait := 0.0
@@ -137,6 +138,7 @@ func start(at: Vector3, many: int, way: Dictionary) -> int:
 		pack.merge({"at": Vector3(at.x, Places.height_at(at.x, at.z), at.z), "count": mini(many, MOST), "left": 0, "due": 0, "rest": 0.0, "awake": false, "met": false}, true)
 		bands[slot] = {"road": -1, "i": 0, "dir": 1, "goal": Vector2.INF, "why": Why.ROAD, "head": Vector2.ZERO, "best": INF, "walked": 0.0, "up": false}.merged(way, true)
 		_find_head(slot)
+		fallen.erase(slot)
 		return slot
 	return -1
 
@@ -219,6 +221,45 @@ func _going(index: int) -> int:
 	return ceili(floorf(PackLife.living(host._packs[index]) + 0.001) * SHARE)
 
 
+## One that comes down a road into a place, from this many metres out, and goes on through it, for
+## public_world_events.gd. It is marked with `sent` and joins no other. Returns its slot, or -1.
+func send_through(pad: StringName, many: int, out: float, sent: int) -> int:
+	var way := road_into(pad, out)
+	if way.is_empty():
+		return -1
+	if bands.size() >= SLOTS:
+		# The smallest that only wanders about, with nobody near it, makes room.
+		var spare: Array = bands.keys().filter(func(slot: int) -> bool: return bands[slot]["why"] == Why.ROAD and not bands[slot].has("sent") and not row(slot)["awake"])
+		if spare.is_empty():
+			return -1
+		spare.sort_custom(func(a: int, b: int) -> bool: return size_of(a) < size_of(b))
+		_settle(spare[0])
+	var at := _road_point(way["i"])
+	return start(Vector3(at.x, 0.0, at.y), many, way.merged({"sent": sent}))
+
+
+## {road, i, dir} of whoever walks into a place from this many metres out. The longest road there is
+## to it, as a short one would bring them in too soon.
+static func road_into(pad: StringName, out: float) -> Dictionary:
+	var roads := Places.field().roads
+	var best := {}
+	var most := -1.0
+	for n in roads.lines.size():
+		var line: Dictionary = roads.lines[n]
+		if not pad in [line["from"], line["to"]]:
+			continue
+		var dir := -1 if line["from"] == pad else 1  # Towards the place.
+		var i: int = line["first"] if dir < 0 else line["first"] + line["count"] - 1
+		var gone := 0.0
+		while gone < out and i - dir >= line["first"] and i - dir < line["first"] + line["count"]:
+			gone += Vector2(roads.px[i], roads.pz[i]).distance_to(Vector2(roads.px[i - dir], roads.pz[i - dir]))
+			i -= dir
+		if gone > most + 1.0:
+			most = gone
+			best = {"road": n, "i": i, "dir": dir}
+	return best
+
+
 # What it hears and sees
 
 func _noises() -> Array[Dictionary]:
@@ -263,6 +304,7 @@ func _walk(slot: int, step: float, people: Array) -> void:
 		band["up"] = true
 	elif band["up"]:
 		end(slot)  # The last of them fell.
+		fallen[slot] = true
 		return
 	if size_of(slot) <= 0:
 		end(slot)
@@ -477,7 +519,7 @@ func _gather(slot: int) -> void:
 func _meet() -> void:
 	for slot: int in bands.keys():
 		for other: int in bands.keys():
-			if other == slot or not bands.has(slot) or not bands.has(other) or row(other)["awake"] or size_of(other) > size_of(slot):
+			if other == slot or not bands.has(slot) or not bands.has(other) or bands[slot].has("sent") or bands[other].has("sent") or row(other)["awake"] or size_of(other) > size_of(slot):
 				continue
 			if _flat(row(slot)["at"]).distance_to(_flat(row(other)["at"])) > MEETS or size_of(slot) + size_of(other) > MOST:
 				continue

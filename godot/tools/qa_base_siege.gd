@@ -90,7 +90,7 @@ func _check_rules() -> void:
 	var row := Rules.clean({"uid": "0123456789abcdef", "at": [0, 0, 0], "yaw": 0.0, "held": 3.0, "works": {"wire": 7, "siren": 1, "moat": 2}})
 	ok("what another game says of its nights is checked", row["held"] == 3 and row["works"] == {"wire": 2, "siren": 1}, [row["held"], row["works"]])
 	ok("a base from before has none", Rules.clean({"uid": "0123456789abcdef", "at": [0, 0, 0], "yaw": 0.0})["works"] == {})
-	ok("and so is what it says of a night", Siege.checked([[1, 0, 3, 9, 500, 60, 12], [1, 9, 3, 0, 5, 60, 12], "x", [1, 0]]).size() == 1)
+	ok("and so is what it says of a night", Siege.checked([[1, 0, 3, 9, 500, 60, 12, 1], [1, 9, 3, 0, 5, 60, 12, 1], "x", [1, 0]]).size() == 1)
 
 
 func stand(spot: Vector3) -> void:
@@ -177,6 +177,10 @@ func _check_astray() -> void:
 	WorldStimuli.sound(WorldStimuli.Kind.HORN, p.zone.to_global(aside), 60.0, self)
 	await ticks(20)
 	ok("a horn leads it off", band()["why"] == Hordes.Why.NOISE, band())
+	p.hordes.told = p.hordes.pack_rows()
+	p._become_keeper()
+	await ticks(12)
+	ok("whoever takes over just then still knows whose it is", siege.on(0) and band().get("siege") == 0 and siege.rows[0]["left"] > 0, siege.rows)
 	WorldStimuli.silence(self)
 	ok("and then it comes on again", await until(func() -> bool: return band().get("why") == Hordes.Why.SIEGE, 4000) and band()["goal"].distance_to(Vector2(bases.core_at().x, bases.core_at().z)) < 1.0)
 

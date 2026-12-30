@@ -319,14 +319,14 @@ func open(id: int, spot: Vector3, slack := 0.0) -> bool:
 # For the others
 
 ## [[whose, phase, night, from where in eighths of a turn, how many are left, seconds until they are
-## there, how many came], ...] and [[id, whose, x, y, z, age, open, and what the crate is for: how
+## there, how many came, which of the hordes it is], ...] and [[id, whose, x, y, z, age, open, and what the crate is for: how
 ## many came, the nights held and how many live there], ...]
 func pack() -> Dictionary:
 	var told: Array = []
 	for whose: int in rows:
 		var row := rows[whose]
 		if row["slot"] != -2:
-			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), row["left"], roundi(row["eta"]), row["size"]])
+			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
 	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"])}
 
 
@@ -334,8 +334,8 @@ static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return []
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
-		return each is Array and each.size() == 7 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
-			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99)])
+		return each is Array and each.size() == 8 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
+			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
 
 
 static func checked_crates(told: Variant) -> Array:
@@ -355,7 +355,7 @@ func adopt(told: Array, lying: Array, gone: float) -> void:
 		if each[1] > Phase.HERE or not standing.has(whose):
 			continue
 		_begin(whose, each[2])
-		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": each[3] / 8.0 * TAU, "eta": float(each[5]), "slot": hordes.own_again(whose, standing[whose].core_at()), "prize": prize_of(standing[whose])}, true)
+		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": each[3] / 8.0 * TAU, "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
 	for each: Array in checked_crates(lying):
 		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
 		_next = maxi(_next, int(each[0]) + 1)

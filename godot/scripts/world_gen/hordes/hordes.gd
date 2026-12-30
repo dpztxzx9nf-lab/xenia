@@ -579,13 +579,12 @@ func dismiss(whose: int) -> void:
 			_back_to_road(slot)
 
 
-## After a change of who runs them: the one that goes for the base at `core`, or -1.
-func own_again(whose: int, core: Vector3) -> int:
-	for slot: int in bands:
-		if bands[slot]["why"] == Why.SIEGE and not bands[slot].has("siege") and bands[slot]["goal"].distance_to(_flat(core)) < 3.0:
-			bands[slot]["siege"] = whose
-			return slot
-	return -1
+## After a change of who runs them. It may be after a noise just now, so only its number tells.
+func own_again(whose: int, slot: int) -> int:
+	if not bands.has(slot):
+		return -1
+	bands[slot]["siege"] = whose
+	return slot
 
 
 ## True while it is so near to the base that nothing else can draw it off.

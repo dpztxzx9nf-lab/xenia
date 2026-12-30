@@ -37,7 +37,7 @@ const BEARINGS := 12
 const STRIDE := 28.0  # Metres between two looks at the ground on the way.
 const CLEAR := 170.0  # Metres that nobody may be near to where they set out.
 const TOLD_FOR := 10.0
-const MOST := 6  # Of either, in what another game says.
+const MOST := 40  # Of either, in what another game says. A crate lies for a quarter of an hour.
 
 const PLANE_AFTER := 12.0
 const DOWN := Schedule.FLY + Schedule.FALL
@@ -281,7 +281,7 @@ func _send_plane(whose: int, base: Node3D, came: int) -> void:
 		if bad < least - 0.5:
 			least = bad
 			best = at
-	crates.append({"id": _next, "whose": whose, "at": best, "age": -PLANE_AFTER, "open": false, "left": LIES, "rows": rows_for(came, base.nights_held, mini(hands.call(whose), 4), dice)})
+	crates.append({"id": _next, "whose": whose, "at": best, "age": -PLANE_AFTER, "open": false, "left": LIES, "for": [came, mini(base.nights_held, 99), mini(hands.call(whose), 4)], "rows": rows_for(came, base.nights_held, mini(hands.call(whose), 4), dice)})
 	_next += 1
 
 
@@ -319,14 +319,15 @@ func open(id: int, spot: Vector3, slack := 0.0) -> bool:
 # For the others
 
 ## [[whose, phase, night, from where in eighths of a turn, how many are left, seconds until they are
-## there, how many came], ...] and [[id, whose, x, y, z, age, open], ...]
+## there, how many came], ...] and [[id, whose, x, y, z, age, open, and what the crate is for: how
+## many came, the nights held and how many live there], ...]
 func pack() -> Dictionary:
 	var told: Array = []
 	for whose: int in rows:
 		var row := rows[whose]
 		if row["slot"] != -2:
 			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), row["left"], roundi(row["eta"]), row["size"]])
-	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])])}
+	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"])}
 
 
 static func checked(told: Variant) -> Array:
@@ -341,7 +342,7 @@ static func checked_crates(told: Variant) -> Array:
 	if told is not Array:
 		return []
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
-		return each is Array and each.size() == 7 and each.all(ClanPass.number) and absf(each[2]) < 20000.0 and absf(each[4]) < 20000.0)
+		return each is Array and each.size() == 10 and each.all(ClanPass.number) and absf(each[2]) < 20000.0 and absf(each[4]) < 20000.0 and int(each[7]) in range(100) and int(each[8]) in range(100) and int(each[9]) in range(1, 5))
 
 
 ## This game runs the zombies from now on, and this is what the last one said.
@@ -356,7 +357,7 @@ func adopt(told: Array, lying: Array, gone: float) -> void:
 		_begin(whose, each[2])
 		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": each[3] / 8.0 * TAU, "eta": float(each[5]), "slot": hordes.own_again(whose, standing[whose].core_at()), "prize": prize_of(standing[whose])}, true)
 	for each: Array in checked_crates(lying):
-		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES, "rows": rows_for(12, 1, 1, dice)})
+		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
 		_next = maxi(_next, int(each[0]) + 1)
 
 

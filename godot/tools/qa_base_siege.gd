@@ -159,6 +159,12 @@ func _check_warning() -> void:
 	ok("as many as it says", p.hordes.size_of(siege.rows[0]["slot"]) == siege.rows[0]["size"] and siege.rows[0]["size"] >= Siege.LEAST and siege.rows[0]["eta"] > 225.0, siege.rows[0]["size"])
 	ok("on dry land", p.hordes.row(siege.rows[0]["slot"])["at"].y > Hordes.SHORE)
 	ok("the radio says so, and the map shows where", await until(func() -> bool: return said("raid_horde"), 1500) and told().size() == 1 and told()[0]["left"] > 200.0 and told()[0]["line"].contains("drawn by"), told())
+	var slot: int = siege.rows[0]["slot"]
+	var size: int = siege.rows[0]["size"]
+	p.hordes.told = p.hordes.pack_rows()
+	p._become_keeper()
+	await ticks(30)
+	ok("if another game takes over, it still comes", siege.on(0) and siege.rows[0]["slot"] == slot and siege.rows[0]["left"] == size and band().get("siege") == 0, siege.rows)
 	var was := _gap()
 	await ticks(600)
 	ok("and it walks", was - _gap() > 15.0 and was - _gap() < 25.0, was - _gap())
@@ -222,6 +228,11 @@ func _check_crate() -> void:
 	ok("a crate is on its way", siege.crates.size() == 1, siege.crates)
 	if siege.crates.is_empty():
 		return
+	var next := Siege.new()
+	next.attacks = bases.watch.attacks
+	next.hordes = p.hordes
+	next.adopt([], siege.pack()["crates"], 0.0)
+	ok("whoever runs the zombies next has the same crate", next.crates.size() == 1 and next.crates[0]["for"] == siege.crates[0]["for"] and next.crates[0]["rows"].slice(0, 6) == siege.crates[0]["rows"].slice(0, 6), siege.pack()["crates"])
 	var at: Vector3 = siege.crates[0]["at"]
 	ok("it lands outside the walls, near by", not bases.walls_in(at) and Attacks._flat(at, bases.core_at()) < 32.0)
 	ok("not before it is down", not siege.open(siege.crates[0]["id"], at))

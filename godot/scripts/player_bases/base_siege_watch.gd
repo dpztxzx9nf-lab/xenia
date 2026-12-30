@@ -56,14 +56,18 @@ func _seconds() -> float:
 	return float(_host._zone.atmosphere._seconds)
 
 
-## How many of those who live at a base are in this world.
+## How many of those who live at a base are in this world. Without a world server nobody says who a
+## player without a base of their own is, so such a one does not count.
 func _hands(whose: int) -> int:
 	var base: Node3D = _watch._standing().get(whose)
 	if base == null:
 		return 1
-	if base == _host:
-		return 1 + _host.mates().size()
-	return maxi(1, int(base.can_build()) + 1)
+	var row: Dictionary = _host.pack() if base == _host else base.row
+	var here: Array[String] = [ClanPass.uid()]
+	for id: int in _host.guests:
+		if id == whose or _host._world.remotes.has(id):
+			here.append(String(_host.guests[id].row.get("uid", "")))
+	return maxi(1, here.filter(func(uid: String) -> bool: return Rules.lets_in(row, uid)).size())
 
 
 func _hook() -> void:

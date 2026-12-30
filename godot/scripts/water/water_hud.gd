@@ -2,11 +2,12 @@ extends CanvasLayer
 ## What the water puts on the screen: two thin bars for a swimmer, a strip of dials for whoever is
 ## aboard a skiff, short notes, and the colour of the sea while the eyes are under it.
 
+const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Gauges := preload("res://scripts/vehicles/vehicle_hud.gd")  # For the colours of its fuel bar.
-const PLATE := Color(0.045, 0.07, 0.10, 0.78)  # As in vehicle_hud.gd.
-const CREAM := Color("FFF4D6")
+const PLATE := Glass.PANE
+const CREAM := Glass.INK
 const DIM := Color(1, 1, 1, 0.55)
 const TRACK := Color(1, 1, 1, 0.16)
 const YELLOW := Color("F4D35E")
@@ -37,10 +38,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	var face := SystemFont.new()
-	face.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
-	face.font_weight = 700
-	_font = face
+	_font = Glass.font(600)
 	# The sea lies under every other part of the screen's display, the bars over it.
 	var under := CanvasLayer.new()
 	under.layer = 0
@@ -111,8 +109,7 @@ func _draw_bars(screen: Vector2) -> void:
 func _bar(at: Vector2, title: String, share: float, tint: Color) -> void:
 	_text(at + Vector2(0, 8), title, 12, Color(CREAM, 0.8 * _shown))
 	var bar := Rect2(at + Vector2(82, 0), BAR)
-	_face.draw_rect(bar, Color(TRACK, TRACK.a * _shown))
-	_face.draw_rect(Rect2(bar.position, Vector2(BAR.x * clampf(share, 0.0, 1.0), BAR.y)), Color(tint, _shown))
+	Glass.bar(_face, bar, share, tint, 1, _shown)
 
 
 func _draw_strip(screen: Vector2) -> void:
@@ -163,11 +160,12 @@ static func _key(action: String) -> String:
 
 func _plate(box: Rect2, color: Color) -> void:
 	_skin.bg_color = color
-	_skin.set_corner_radius_all(8)
+	_skin.set_corner_radius_all(mini(22, int(box.size.y * 0.5)))
 	_face.draw_style_box(_skin, Rect2(box.position.round(), box.size))
 
 
 func _text(at: Vector2, text: String, size: int, color: Color, centred := false) -> void:
+	text = Glass.calm(text)
 	if centred:
 		at.x -= _wide(text, size) * 0.5
 	if Settings.get_value("high_contrast"):
@@ -176,4 +174,4 @@ func _text(at: Vector2, text: String, size: int, color: Color, centred := false)
 
 
 func _wide(text: String, size: int) -> float:
-	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	return _font.get_string_size(Glass.calm(text), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

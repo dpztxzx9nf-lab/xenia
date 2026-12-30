@@ -3,6 +3,7 @@ extends CanvasLayer
 ## and the marks of whatever the drone has tagged, over the thing itself for as long as they last.
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
 
 const INK := Color("FFF4D6")
@@ -88,14 +89,19 @@ func _draw_marks() -> void:
 			_draw_tag(font, camera, tag, big)
 	var middle := _marks.size.y * 0.5
 	if prompt != "":
-		_line(font, middle + 150.0 * big, prompt, int(24 * big))
+		_line(middle + 150.0 * big, prompt, 18, big)
 	if note != "":
-		_line(font, middle + 188.0 * big, note, int(19 * big))
+		_line(middle + 190.0 * big, note, 16, big)
 
 
-func _line(font: Font, y: float, words: String, tall: int) -> void:
-	_marks.draw_string_outline(font, Vector2(0, y), words, HORIZONTAL_ALIGNMENT_CENTER, _marks.size.x, tall, 6, Color("16141A"))
-	_marks.draw_string(font, Vector2(0, y), words, HORIZONTAL_ALIGNMENT_CENTER, _marks.size.x, tall, INK)
+## On glass with its keys drawn as keys, as every other prompt.
+func _line(y: float, words: String, tall: int, big: float) -> void:
+	words = Glass.calm(words)
+	var wide := Glass.line(null, Vector2.ZERO, words, tall, Glass.INK)
+	_marks.draw_set_transform(Vector2(_marks.size.x * 0.5, y), 0.0, Vector2.ONE * big)
+	_marks.draw_style_box(Glass.pane(), Rect2(-wide * 0.5 - 14.0, -tall * 0.36 - 17.0, wide + 28.0, 34.0))
+	Glass.line(_marks, Vector2(-wide * 0.5, 0), words, tall, Glass.INK)
+	_marks.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_tag(font: Font, camera: Camera3D, tag: Dictionary, big: float) -> void:

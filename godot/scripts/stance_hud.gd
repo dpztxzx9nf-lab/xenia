@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 	var word := _word()
 	var want := 0.0 if word == "STAND" or word == "" else 1.0
 	_shown = move_toward(_shown, want, delta * 6.0)
-	_label.text = word
+	_label.text = word.capitalize()
 	_label.modulate.a = _shown
 	_label.visible = _shown > 0.02
 

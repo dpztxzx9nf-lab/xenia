@@ -3,14 +3,16 @@ extends CanvasLayer
 ## left, the line and the finished goods on the right. It only shows and asks; base_foundry.gd does
 ## the work. Mouse, keyboard and controller all use the same buttons.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Parts := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
-const EMBER := UiKit.AMBER
-const INK := UiKit.INK
-const DIM := UiKit.MUTED
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
+
+const EMBER := Glass.GOLD
+const INK := Glass.INK
+const DIM := Glass.SOFT
 const SIZE := Vector2(860, 580)
 
 var keeper: Node
@@ -39,7 +41,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.5)
+	dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -49,12 +51,12 @@ func _ready() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
+	Sheet.frost(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 9)
 	_panel.add_child(column)
-	_title = Parts._label(column, 24, EMBER)
+	_title = Parts._label(column, 26, INK)
 	_state = Parts._label(column, 16, INK)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
@@ -72,12 +74,12 @@ func _ready() -> void:
 	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(halves)
 	var left := _half(halves)
-	Parts._label(left, 14, EMBER).text = "SMELT AND CRAFT"
+	Parts._label(left, 14, DIM).text = "Make"
 	_makes = _list(left)
 	var right := _half(halves)
-	_line_head = Parts._label(right, 14, EMBER)
+	_line_head = Parts._label(right, 14, DIM)
 	_line = _list(right)
-	_tray_head = Parts._label(right, 14, EMBER)
+	_tray_head = Parts._label(right, 14, DIM)
 	_tray = _list(right)
 	_foot = Parts._row(column)
 	_note = Parts._label(column, 14, DIM)
@@ -115,7 +117,7 @@ func open(which: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	keeper._player.overlay_locked = true
 	_panel.scale = Vector2.ONE * Prefs.hud_scale()
-	say("While it burns it glows and roars. Bank the fire or throw the breaker to go dark.   E or Esc closes")
+	say("The fire can be seen and heard from far away.")
 	refresh()
 
 
@@ -152,8 +154,8 @@ func refresh() -> void:
 	var plan: Dictionary = keeper.plan(base)
 	var pack: Trunk = keeper.pack()
 	var carried := pack.count("salvage") if pack else 0
-	_title.text = "FOUNDRY   ·   TIER %d  %s" % [row["tier"], String(plan["name"]).to_upper()]
-	_stores.text = "HOPPER  %d/%d Raw Salvage      STEEL  %d      SCRAP  %d      SPEED  ×%.1f" % [row["salvage"], plan["hopper"], keeper.steel_at(base), keeper.scrap(), plan["speed"]]
+	_title.text = String(plan["name"])
+	_stores.text = "Hopper %d of %d salvage   ·   %d steel   ·   %d scrap   ·   Speed ×%.1f" % [row["salvage"], plan["hopper"], keeper.steel_at(base), keeper.scrap(), plan["speed"]]
 	for list: Control in [_makes, _line, _tray, _foot]:
 		for child in list.get_children():
 			list.remove_child(child)
@@ -167,19 +169,19 @@ func refresh() -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.add_theme_font_size_override("font_size", 15)
 	var line: Array = row["line"]
-	_line_head.text = "IN LINE  %d/%d" % [line.size(), plan["line"]]
+	_line_head.text = "In line   %d of %d" % [line.size(), plan["line"]]
 	for k in line.size():
 		_entry(_line, "%d.  %s" % [k + 1, keeper.recipe(line[k]["id"])["label"]], "Cancel", keeper.cancel.bind(base, k), "line%d" % k)
 	var tray: Trunk = row["tray"]
-	_tray_head.text = "FINISHED GOODS  %d/%d" % [tray.used(), tray.capacity]
+	_tray_head.text = "Finished   %d of %d" % [tray.used(), tray.capacity]
 	for k in tray.slots.size():
 		_entry(_tray, Trunk.label_of(tray.slots[k]), "Take", keeper.collect.bind(base, k), "tray%d" % k)
-	_button(_foot, "Feed Salvage (%d)" % carried, keeper.feed.bind(base), "feed", carried < 1 or row["salvage"] >= plan["hopper"])
-	_button(_foot, "Open the Fire" if row["banked"] else "Bank the Fire", keeper.set_banked.bind(base, not row["banked"]), "bank", false)
+	_button(_foot, "Add salvage (%d)" % carried, keeper.feed.bind(base), "feed", carried < 1 or row["salvage"] >= plan["hopper"])
+	_button(_foot, "Light the fire" if row["banked"] else "Put out the fire", keeper.set_banked.bind(base, not row["banked"]), "bank", false)
 	var next: Dictionary = keeper.next_plan(base)
 	if not next.is_empty():
-		_button(_foot, "Upgrade: %s (%d Scrap)" % [next["name"], SkillTrees.scaled_cost(int(next["cost"]))], keeper.upgrade.bind(base), "upgrade", keeper.scrap() < SkillTrees.scaled_cost(int(next["cost"])))
-	_button(_foot, "Take All", keeper.collect_all.bind(base), "all", tray.used() < 1)
+		_button(_foot, "Upgrade to %s (%d scrap)" % [next["name"], SkillTrees.scaled_cost(int(next["cost"]))], keeper.upgrade.bind(base), "upgrade", keeper.scrap() < SkillTrees.scaled_cost(int(next["cost"])))
+	_button(_foot, "Take all", keeper.collect_all.bind(base), "all", tray.used() < 1)
 	_button(_foot, "Close", close, "close", false)
 	_show_work()
 	_focus(held)

@@ -13,6 +13,7 @@ extends Control
 
 signal place_picked(id: StringName)
 
+const Glass := preload("res://scripts/hud/glass.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
@@ -134,7 +135,7 @@ func _ready() -> void:
 	add_child(_signs)
 	visibility_changed.connect(_on_shown)
 	_build()
-	Heatmaps.attach_toggles(self, Vector2(18, 72))
+	Heatmaps.attach_toggles(self, Vector2(18, 44))
 	if DisplayServer.get_name() != "headless":
 		if _textures.is_empty():
 			survey()
@@ -1040,7 +1041,7 @@ func _is_under(at: Vector3) -> bool:
 
 func _draw_signs() -> void:
 	if not is_painted():
-		_words(size * 0.5, "CHARTING PLANET XENIA", 20, Pins.INK, true)
+		_words(size * 0.5, "Charting planet Xenia", 20, Pins.INK, true)
 		return
 	_taken.clear()
 	Heatmaps.draw_header(_signs, Vector2(18, 28))
@@ -1128,6 +1129,8 @@ func _country(spot: Vector2, named: String) -> void:
 
 ## A name beside its pin, on the first side with room. One with none waits, unless it must show.
 func _plate(pin: Dictionary, title: String, under: String, back: Color, ink: Color, icon: String, must: bool) -> void:
+	title = Glass.calm(title)
+	under = Glass.calm(under)
 	var font := get_theme_default_font()
 	var wide := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	if under != "":
@@ -1163,6 +1166,7 @@ func _fill(box: Rect2, tint: Color) -> void:
 
 
 func _words(at: Vector2, text: String, size_px: int, tint: Color, centred: bool) -> void:
+	text = Glass.calm(text)
 	var font := get_theme_default_font()
 	if centred:
 		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5

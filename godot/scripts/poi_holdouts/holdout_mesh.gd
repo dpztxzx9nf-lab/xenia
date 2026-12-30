@@ -1,47 +1,162 @@
 extends RefCounted
 ## Grounded holdout generator, worklight mast and the unlocked supply crate.
-## Flat colour, GL Compatibility: StandardMaterial3D only, no custom shaders.
+## The generator is one shared mesh with the light of the world on it.
 
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
+const MapKit := preload("res://scripts/map_kit.gd")
+const Shapes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 
-const YELLOW := Color("E2B02A")
-const SLATE := Color("4B5868")
-const SLATE_DARK := Color("353C48")
-const STEEL := Color("AAB4BC")
-const RUBBER := Color("2A2D33")
-const CREAM := Color("E9E4D6")
 const WARM := Color("FFE3A3")
-const OLIVE := Color("4B6B3C")
-const TIMBER := Color("A8713F")
-const TIMBER_DARK := Color("714A2E")
 const RED := Color("D93A2F")
 const GREEN := Color("2FBF6A")
 const GLOW := 1.55
+# The light tower. Safety yellow gone a little dull, over dark steel.
+const HOOD := Color("D9A02B")
+const HOOD_LIGHT := Color("E0AC3C")
+const HOOD_DEEP := Color("B9831F")
+const DARK := Color("33373C")
+const IRON := Color("6E767D")
+const PALE := Color("C9CDCB")
+const TYRE := Color("26262A")
+const RUST := Color("7A4A33")
+const SIGNAL := Color("C8402F")
+const PANEL := Vector3(0.36, 0.76, 0.4)
+const MAST := Vector2(-0.55, -0.24)  # Where it stands, x and z.
 
 
+## A towed light tower: a diesel in a hood on two wheels, with four lamps on its mast. "Status"
+## is the lamp on its panels and "Flood" the glass of the lamps.
 static func generator() -> Node3D:
 	var root := Node3D.new()
 	root.name = "HoldoutGenerator"
-	Kit.box(root, Vector3(0, 0.08, 0), Vector3(1.55, 0.16, 1.05), SLATE_DARK)
-	Kit.box(root, Vector3(0, 0.52, 0), Vector3(1.28, 0.72, 0.82), YELLOW)
-	Kit.box(root, Vector3(0, 0.92, 0), Vector3(1.18, 0.12, 0.74), SLATE)
-	Kit.drum(root, Vector3(-0.42, 0.52, 0.0), 0.16, 0.38, STEEL)
-	Kit.box(root, Vector3(0.38, 0.58, 0.36), Vector3(0.28, 0.22, 0.08), SLATE_DARK)
-	var lamp := Kit.box(root, Vector3(0.38, 0.58, 0.41), Vector3(0.08, 0.08, 0.04), RED, true)
-	lamp.name = "Status"
-	Kit.box(root, Vector3(-0.52, 0.22, 0.38), Vector3(0.18, 0.18, 0.18), RUBBER)
-	Kit.box(root, Vector3(0.52, 0.22, 0.38), Vector3(0.18, 0.18, 0.18), RUBBER)
-	Kit.box(root, Vector3(-0.52, 0.22, -0.38), Vector3(0.18, 0.18, 0.18), RUBBER)
-	Kit.box(root, Vector3(0.52, 0.22, -0.38), Vector3(0.18, 0.18, 0.18), RUBBER)
-	# Worklight mast.
-	Kit.box(root, Vector3(0.0, 1.55, -0.28), Vector3(0.08, 1.2, 0.08), STEEL)
-	Kit.box(root, Vector3(0.0, 2.18, -0.18), Vector3(0.42, 0.12, 0.28), SLATE_DARK)
-	var flood := Kit.box(root, Vector3(0.0, 2.12, -0.02), Vector3(0.34, 0.08, 0.08), WARM, true)
-	flood.name = "Flood"
-	var title := WorldTag.over(root, "HOLDOUT", Vector3(0, 1.18, 0.44))
-	title.name = "Title"
+	root.add_child(Shapes._shape(&"light_tower", _draw_tower))
+	root.add_child(_lamp_glass())
+	root.add_child(_status())
+	WorldTag.over(root, "", Vector3(0, 1.75, 0)).name = "Title"
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.set_meta(&"surface", "metal")
+	for part: Array in [[Vector3(0, 0.62, 0), Vector3(1.62, 1.1, 0.86)], [Vector3(MAST.x, 1.7, MAST.y), Vector3(0.14, 1.3, 0.14)]]:
+		var shape := CollisionShape3D.new()
+		var block := BoxShape3D.new()
+		block.size = part[1]
+		shape.shape = block
+		shape.position = part[0]
+		body.add_child(shape)
+	root.add_child(body)
 	return root
+
+
+## One lamp on each panel.
+static func _status() -> MeshInstance3D:
+	var lamps := MeshInstance3D.new()
+	lamps.name = "Status"
+	var tool := SurfaceTool.new()
+	var knob := CylinderMesh.new()
+	knob.top_radius = 0.028
+	knob.bottom_radius = 0.028
+	knob.height = 0.03
+	knob.radial_segments = 12
+	knob.rings = 1
+	for turn: float in [0.0, PI]:
+		tool.append_from(knob, 0, Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), PANEL + Vector3(0.17, 0.09, 0.02)))
+	lamps.mesh = tool.commit()
+	return lamps
+
+
+## The glass of all four lamps is one piece, since they burn together.
+static func _lamp_glass() -> MeshInstance3D:
+	var glass := MeshInstance3D.new()
+	glass.name = "Flood"
+	var tool := SurfaceTool.new()
+	var pane := BoxMesh.new()
+	pane.size = Vector3(0.2, 0.13, 0.012)
+	for spot in _heads():
+		tool.append_from(pane, 0, spot * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.066)))
+	glass.mesh = tool.commit()
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return glass
+
+
+static func _heads() -> Array[Transform3D]:
+	var all: Array[Transform3D] = []
+	for i in 4:
+		var side := i - 1.5
+		all.append(Transform3D(Basis.from_euler(Vector3(0.42, side * 0.3, 0)), Vector3(MAST.x + side * 0.27, 2.36, MAST.y + 0.07 - absf(side) * 0.02)))
+	return all
+
+
+static func _draw_tower(kit: MapKit) -> void:
+	# The frame, its drawbar and the legs that hold it level.
+	for z: float in [-0.36, 0.36]:
+		kit.box(Vector3(0, 0.3, z), Vector3(1.6, 0.08, 0.07), DARK, Basis.IDENTITY, 0.008)
+		kit.tube(Vector3(-0.78, 0.3, z), Vector3(-1.2, 0.28, 0), 0.028, DARK, 6)
+	kit.box(Vector3(-1.23, 0.29, 0), Vector3(0.14, 0.07, 0.08), IRON, Basis.IDENTITY, 0.01)
+	kit.tube(Vector3(-1.16, 0.06, 0), Vector3(-1.16, 0.52, 0), 0.022, IRON, 8)
+	kit.box(Vector3(-1.16, 0.02, 0), Vector3(0.16, 0.03, 0.16), IRON, Basis.IDENTITY, 0.004)
+	for x: float in [-0.7, 0.74]:
+		for side: float in [-1.0, 1.0]:
+			kit.tube(Vector3(x, 0.03, side * 0.45), Vector3(x, 0.44, side * 0.45), 0.02, IRON, 6)
+			kit.box(Vector3(x, 0.02, side * 0.45), Vector3(0.13, 0.03, 0.13), IRON, Basis.IDENTITY, 0.004)
+	# Wheels under mudguards.
+	kit.tube(Vector3(0.1, 0.22, -0.4), Vector3(0.1, 0.22, 0.4), 0.025, DARK, 6)
+	for side: float in [-1.0, 1.0]:
+		kit.tube(Vector3(0.1, 0.22, side * 0.4), Vector3(0.1, 0.22, side * 0.54), 0.22, TYRE, 18)
+		kit.tube(Vector3(0.1, 0.22, side * 0.535), Vector3(0.1, 0.22, side * 0.55), 0.125, PALE, 14)
+		kit.tube(Vector3(0.1, 0.22, side * 0.55), Vector3(0.1, 0.22, side * 0.57), 0.04, DARK, 8)
+		kit.box(Vector3(0.1, 0.475, side * 0.485), Vector3(0.5, 0.025, 0.17), DARK, Basis.IDENTITY, 0.008)
+		for end: float in [-1.0, 1.0]:
+			kit.box(Vector3(0.1 + end * 0.285, 0.42, side * 0.485), Vector3(0.025, 0.14, 0.17), DARK, Basis(Vector3.BACK, end * 0.5), 0.006)
+	# The hood, with a lid that overhangs it and doors on both sides.
+	kit.box(Vector3(0, 0.7, 0), Vector3(1.42, 0.72, 0.76), HOOD, Basis.IDENTITY, 0.05)
+	kit.box(Vector3(0, 1.08, 0), Vector3(1.48, 0.07, 0.82), HOOD_DEEP, Basis.IDENTITY, 0.025)
+	kit.box(Vector3(0, 0.39, 0), Vector3(1.46, 0.1, 0.8), DARK, Basis.IDENTITY, 0.015)
+	for side: float in [-1.0, 1.0]:
+		for x: float in [-0.36, 0.36]:
+			kit.box(Vector3(x, 0.74, side * 0.383), Vector3(0.64, 0.54, 0.02), HOOD_LIGHT, Basis.IDENTITY, 0.006)
+		kit.box(Vector3(-0.08, 0.72, side * 0.4), Vector3(0.03, 0.12, 0.025), IRON, Basis.IDENTITY, 0.004)
+		# Louvres, where the engine breathes.
+		for i in 6:
+			kit.box(Vector3(side * -0.36, 0.56 + i * 0.066, side * 0.398), Vector3(0.4, 0.018, 0.035), DARK, Basis(Vector3.RIGHT, side * 0.5), 0.0)
+	# The radiator at one end.
+	kit.box(Vector3(0.715, 0.72, 0), Vector3(0.02, 0.5, 0.56), DARK, Basis.IDENTITY, 0.004)
+	for i in 8:
+		kit.box(Vector3(0.73, 0.52 + i * 0.058, 0), Vector3(0.018, 0.014, 0.54), IRON, Basis.IDENTITY, 0.0)
+	# The same panel on both sides: a gauge, three breakers and the switch.
+	for turn: float in [0.0, PI]:
+		kit.frame = Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
+		kit.box(PANEL, Vector3(0.48, 0.34, 0.03), DARK, Basis.IDENTITY, 0.01)
+		kit.tube(PANEL + Vector3(-0.14, 0.07, 0.01), PANEL + Vector3(-0.14, 0.07, 0.026), 0.058, PALE, 14)
+		kit.box(PANEL + Vector3(-0.128, 0.085, 0.029), Vector3(0.05, 0.008, 0.004), SIGNAL, Basis(Vector3.BACK, 0.8), 0.0)
+		for i in 3:
+			kit.box(PANEL + Vector3(-0.03 + i * 0.06, 0.07, 0.022), Vector3(0.034, 0.07, 0.02), IRON, Basis.IDENTITY, 0.004)
+		for i in 3:
+			kit.tube(PANEL + Vector3(-0.15 + i * 0.1, -0.08, 0.01), PANEL + Vector3(-0.15 + i * 0.1, -0.08, 0.03), 0.034, IRON, 10)
+		kit.box(PANEL + Vector3(0.17, -0.07, 0.035), Vector3(0.03, 0.09, 0.045), SIGNAL, Basis(Vector3.RIGHT, -0.4), 0.006)
+	kit.frame = Transform3D.IDENTITY
+	# Exhaust with its rain cap, filler cap and the eye it is lifted by.
+	kit.tube(Vector3(0.5, 1.1, -0.2), Vector3(0.5, 1.2, -0.2), 0.055, IRON, 10)
+	kit.tube(Vector3(0.5, 1.2, -0.2), Vector3(0.5, 1.42, -0.2), 0.034, RUST, 10)
+	kit.box(Vector3(0.52, 1.44, -0.2), Vector3(0.09, 0.012, 0.08), RUST, Basis(Vector3.BACK, 0.5), 0.0)
+	kit.tube(Vector3(0.26, 1.1, 0.24), Vector3(0.26, 1.14, 0.24), 0.05, DARK, 10)
+	kit.box(Vector3(0.0, 1.15, 0), Vector3(0.05, 0.08, 0.02), IRON, Basis.IDENTITY, 0.004)
+	# The mast slides out of itself, with its winch at the foot and the cable up its side.
+	kit.box(Vector3(MAST.x, 0.98, MAST.y), Vector3(0.12, 1.3, 0.12), IRON, Basis.IDENTITY, 0.012)
+	kit.box(Vector3(MAST.x, 1.86, MAST.y), Vector3(0.08, 0.7, 0.08), PALE, Basis.IDENTITY, 0.01)
+	kit.box(Vector3(MAST.x, 1.62, MAST.y), Vector3(0.15, 0.05, 0.15), DARK, Basis.IDENTITY, 0.008)
+	kit.tube(Vector3(MAST.x - 0.09, 1.26, MAST.y), Vector3(MAST.x - 0.17, 1.26, MAST.y), 0.05, DARK, 10)
+	kit.tube(Vector3(MAST.x - 0.18, 1.26, MAST.y), Vector3(MAST.x - 0.18, 1.38, MAST.y), 0.01, IRON, 6)
+	for i in 5:
+		var low := Vector3(MAST.x + 0.075 + 0.02 * (i % 2), 1.3 + i * 0.2, MAST.y + 0.05)
+		kit.tube(low, Vector3(MAST.x + 0.075 + 0.02 * ((i + 1) % 2), 1.5 + i * 0.2, MAST.y + 0.05), 0.011, TYRE, 5)
+	kit.tube(Vector3(MAST.x - 0.52, 2.24, MAST.y), Vector3(MAST.x + 0.52, 2.24, MAST.y), 0.025, IRON, 8)
+	for head in _heads():
+		kit.box(head.origin, Vector3(0.24, 0.17, 0.11), DARK, head.basis, 0.02)
+		kit.box(head * Vector3(0, 0.09, 0.075), Vector3(0.24, 0.012, 0.06), DARK, head.basis, 0.0)
+		kit.box(Vector3(head.origin.x, 2.26, MAST.y), Vector3(0.03, 0.08, 0.03), IRON, Basis.IDENTITY, 0.0)
 
 
 static func crate() -> Node3D:
@@ -51,33 +166,21 @@ static func crate() -> Node3D:
 	root.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()
-	block.size = Vector3(1.18, 0.78, 0.78)
+	block.size = Shapes.CRATE_SIZE
 	shape.shape = block
-	shape.position.y = 0.39
+	shape.position.y = block.size.y * 0.5
 	root.add_child(shape)
-	Kit.box(root, Vector3(0, 0.36, 0), Vector3(1.18, 0.72, 0.78), TIMBER)
-	var lid := Kit.box(root, Vector3(0, 0.74, 0), Vector3(1.22, 0.08, 0.82), TIMBER_DARK)
-	lid.name = "Lid"
-	Kit.box(root, Vector3(0, 0.4, 0.4), Vector3(0.28, 0.18, 0.04), OLIVE)
-	var mark := Kit.box(root, Vector3(0, 0.4, 0.43), Vector3(0.16, 0.16, 0.02), GREEN, true)
-	mark.name = "Seal"
-	var title := WorldTag.over(root, "HIGH-IMPACT SUPPLY", Vector3(0, 1.05, 0))
-	title.name = "Title"
-	root.set_meta(&"surface", "wood")
+	root.add_child(Shapes.crate())
+	root.set_meta(&"surface", "metal")
 	root.add_to_group("loot")
 	return root
 
 
-## The lid is off and leans on the back, and one looks down into the dark.
+## The lid swings up and stays open, and the lamp goes out.
 static func open_crate(root: Node3D) -> void:
-	for part: String in ["Seal", "Title"]:
-		if root.has_node(part):
-			root.get_node(part).queue_free()
-	Kit.box(root, Vector3(0, 0.722, 0), Vector3(1.06, 0.006, 0.66), Color("14110D"))
 	root.remove_from_group("loot")
-	var swing := root.create_tween().set_parallel()
-	swing.tween_property(root.get_node(^"Lid"), ^"position", Vector3(0, 0.46, -0.56), 0.35).set_trans(Tween.TRANS_QUAD)
-	swing.tween_property(root.get_node(^"Lid"), ^"rotation:x", 1.2, 0.35).set_trans(Tween.TRANS_QUAD)
+	Shapes.open_lid(root.get_node(^"Crate"))
+	root.get_node(^"Crate/BeaconLed").hide()
 
 
 static func set_running(root: Node3D, on: bool) -> void:

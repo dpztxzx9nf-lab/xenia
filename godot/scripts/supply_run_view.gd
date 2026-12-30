@@ -31,6 +31,7 @@ const FALLEN_IN_SIGHT := 7.0  # Metres. Closer than that, the ring and the red n
 class Waypoint extends Control:
 	const WORDS_AT := 16.0
 	const LINE := 24.0
+	const BELOW_SEES := 150.0
 	const HUD_BLOCK := &"waypoints_clear_of"  # Whoever is in it says what it covers, in the meta of that name.
 	var tint := Color.WHITE
 	var edge := EDGE  # How far from the sides of the screen the arrow stays.
@@ -96,7 +97,11 @@ class Waypoint extends Control:
 		draw_colored_polygon(shape, tint)
 
 	func point(camera: Camera3D, spot: Vector3, text: String, color: Color) -> void:
-		visible = true
+		# Down in a drain only what is near helps. The rest is on the compass until the way back up.
+		var here := camera.global_position
+		visible = here.distance_squared_to(spot) < BELOW_SEES * BELOW_SEES or not WorldStimuli.buried.is_valid() or not WorldStimuli.buried.call(here)
+		if not visible:
+			return
 		var room := get_viewport_rect().size
 		var middle := room * 0.5
 		var behind := camera.is_position_behind(spot)

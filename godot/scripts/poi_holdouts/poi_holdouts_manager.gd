@@ -172,7 +172,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			hud.offer("", "")
 		_offer = ""
 		return
-	_offer = "OPEN HIGH-IMPACT SUPPLY CRATE" if what < 0 else "START HOLDOUT GENERATOR"
+	_offer = "OPEN SUPPLY CRATE" if what < 0 else "START HOLDOUT GENERATOR"
 	hud.offer(key, _offer)
 	if pressed:
 		var here := zone.to_local(player.global_position)
@@ -452,7 +452,7 @@ func _keep_up() -> void:
 			_fought = wave
 			_play("sting")
 			if hud:
-				hud.announce("WAVE %d" % wave, "%s  ·  %d incoming" % [Sites.title_of(active), _left], "wave")
+				hud.announce("WAVE %d" % wave, "%d incoming" % _left, "wave")
 		Phase.BREAK:
 			_break_left = row[4]
 			if _fought == wave:
@@ -559,7 +559,7 @@ func _next_ready(here: Vector3) -> int:
 	return best
 
 
-## The sign over each generator.
+## Over a generator that rests: until when.
 func _tell_rests(delta: float) -> void:
 	_sign_wait -= delta
 	if _sign_wait > 0.0:
@@ -567,7 +567,7 @@ func _tell_rests(delta: float) -> void:
 	_sign_wait = SIGN_EVERY
 	for i in views.size():
 		var wait := rest.left(_pads[i])
-		(views[i].get_node(^"Title") as Label3D).text = "HOLDOUT" if wait == 0 else "HOLDOUT\nREADY IN %s" % Rest.words(wait).to_upper()
+		(views[i].get_node(^"Title") as Label3D).text = "" if wait == 0 else "Ready in %s" % Rest.words(wait)
 
 
 ## How the holdout stands, for as long as it lasts.
@@ -599,7 +599,7 @@ func _begin_wave(number: int) -> void:
 	_spawn_wave(number)
 	_play("sting")
 	if hud:
-		hud.announce("WAVE %d" % number, "%s  ·  %d incoming" % [Sites.title_of(active), _wave_count(number)], "wave")
+		hud.announce("WAVE %d" % number, "%d incoming" % _wave_count(number), "wave")
 
 
 func _wave_count(number: int) -> int:
@@ -753,7 +753,7 @@ func _spawn_crate() -> void:
 		crate_loot.append_array(Loot.ARMY)
 
 
-## It stays there empty for a while, with its lid beside it.
+## It stays there empty for a while, with its lid up.
 func _leave_crate() -> void:
 	MeshKit.open_crate(_crate)
 	_crate.create_tween().tween_callback(_crate.queue_free).set_delay(EMPTY_STAYS)
@@ -761,7 +761,7 @@ func _leave_crate() -> void:
 
 
 func _give_crate() -> void:
-	Spill.burst(host, _crate.global_position + Vector3.UP * 0.75, crate_loot, "Holdout crate")
+	Spill.burst(host, _crate.global_position + Vector3.UP * 1.0, crate_loot, "Holdout crate")
 
 
 func _add_cash(amount: int, why: String, quiet := false) -> void:
@@ -854,9 +854,9 @@ func _light_up(on: bool) -> void:
 	if active >= 0 and active < views.size():
 		MeshKit.set_running(views[active], on)
 		if on:
-			_flood.position = sites[active] + Vector3(0, 2.15, 0)
+			_flood.position = sites[active] + Vector3(0, 2.6, 0)
 	_flood.visible = on
-	_flood.light_energy = 5.4 if on else 0.0
+	_flood.light_energy = _lamp_power() if on else 0.0
 	if on:
 		_hum.stream = Sounds.cue("hum")
 		_hum.position = sites[active] + Vector3.UP * 0.7
@@ -866,6 +866,11 @@ func _light_up(on: bool) -> void:
 		_silence()
 		for i in views.size():
 			MeshKit.set_running(views[i], _is_told(i))
+
+
+## The sun outshines the lamps. By night they light the whole yard.
+func _lamp_power() -> float:
+	return lerpf(1.2, 5.4, clampf(WorldStimuli.darkness, 0.0, 1.0))
 
 
 func _pulse_stimuli() -> void:
@@ -881,9 +886,9 @@ func _pulse_stimuli() -> void:
 func _paint() -> void:
 	var lit := running() or phase == Phase.DONE
 	if _flood:
-		_flood.light_energy = 5.4 if lit else 0.0
+		_flood.light_energy = _lamp_power() if lit else 0.0
 		if lit and active >= 0:
-			_flood.position = sites[active] + Vector3(0, 2.15, 0)
+			_flood.position = sites[active] + Vector3(0, 2.6, 0)
 			if player and zone and _flat(zone.to_local(player.global_position), sites[active]) < HOLD_RANGE:
 				_flood.visible = true
 		elif not lit:

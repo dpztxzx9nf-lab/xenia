@@ -35,7 +35,7 @@ const LATER: Array[Array] = [
 ## road: behind the sandbags, with the crate beside it.
 const POST_FLOOR := 0.1
 const POST_AT := Vector3(6.2, POST_FLOOR, -0.4)
-const POST_CRATE := Vector3(4.4, POST_FLOOR, -0.6)
+const POST_CRATE := Vector3(4.2, POST_FLOOR, -0.35)
 ## Where a wave comes in, the hounds from the last of them: either side of the drive, through the gap in the back fence, and at both sides.
 const POST_WAYS: Array[Vector2] = [Vector2(-6.0, 15.5), Vector2(0.0, -17.0), Vector2(21.0, 6.5), Vector2(-21.0, 6.5), Vector2(6.5, 15.5), Vector2(4.0, -18.0), Vector2(22.0, 8.5), Vector2(-4.0, -18.0), Vector2(-22.0, 8.5)]
 
@@ -83,7 +83,7 @@ static func yaw_of(i: int) -> float:
 static func crate_of(i: int) -> Vector3:
 	if is_post(i):
 		return _post_frame(i) * POST_CRATE
-	var at := stand_of(i) + Vector3(1.7, 0.0, 0.4)
+	var at := stand_of(i) + Vector3(2.0, 0.0, 0.4)
 	at.y = Places.height_at(at.x, at.z)
 	return at
 

@@ -174,7 +174,7 @@ func _check_parts() -> void:
 	add_child(bench)
 	m.ui.close()
 	bench.open_for(p.player)
-	ok("the bench lists what was bought", bench._buttons.has(Registry.ACOG) and bench.offer(Registry.ACOG) == ["TAKE OFF", true], bench._buttons.keys())
+	ok("the bench lists what was bought", bench._buttons.has(Registry.ACOG) and bench.offer(Registry.ACOG) == ["Take off", true], bench._buttons.keys())
 	bench.press(Registry.ACOG)
 	ok("and takes it off", not mods.is_fitted("m4", Registry.ACOG) and mods.built("m4", Registry.ACOG))
 	bench.press(Registry.ACOG)

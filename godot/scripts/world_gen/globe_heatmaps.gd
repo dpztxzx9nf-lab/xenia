@@ -8,12 +8,11 @@ extends Node
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
-const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 enum Layer { OFF, COMBAT, THREAT, POWER }
 
 const LAYER_IDS: Array[StringName] = [&"off", &"combat", &"threat", &"power"]
-const LAYER_TITLES: Array[String] = ["OFF", "COMBAT", "THREAT", "POWER"]
+const LAYER_TITLES: Array[String] = ["Off", "Combat", "Threat", "Power"]
 const LAYER_HINTS: Array[String] = [
 	"Clean map",
 	"Combat and noise",
@@ -384,19 +383,9 @@ static func _paint_toggle(button: Button, on: bool) -> void:
 
 static func draw_header(on: Control, at: Vector2) -> void:
 	var font := on.get_theme_default_font()
-	var title := "PLANET XENIA"
+	var title := "Planet Xenia"
 	on.draw_string(font, at + Vector2(1, 2), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0, 0.02, 0.05, 0.55))
 	on.draw_string(font, at, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Pins.INK)
-	var badge := Weekly.badge_text()
-	var wide := font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	var box := Rect2(at + Vector2(0, 10), Vector2(wide + 18.0, 24.0))
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(Pins.SLATE, 0.9)
-	fill.set_corner_radius_all(5)
-	fill.border_color = Color(Weekly.tint_now(), 0.85)
-	fill.set_border_width_all(1)
-	on.draw_style_box(fill, box)
-	on.draw_string(font, box.position + Vector2(9, 17), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Weekly.tint_now())
 
 
 static func draw_flat(map: Control) -> void:

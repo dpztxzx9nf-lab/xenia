@@ -22,12 +22,14 @@ const LAMP_REACH := 1000.0
 ## Whether the rim light and the lamp are on, for each frame that is drawn.
 const MIXES: Array[Vector2i] = [Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 0)]
 
+const SPECK := 0.0002  # Metres. Much less than a pixel.
 const TWIN := 0.4  # Metres. How large anything else is shown here.
 
 var raiders := false  # Whether raiders walk this world too.
 var rim: DirectionalLight3D  # The world's light without shadows, if it has one.
 var lamp_on: Node3D  # Who holds the lamp that reaches everything. It gives no light.
 var _lamp: OmniLight3D
+var _specks: Node3D
 var _frames := 0
 
 
@@ -132,7 +134,53 @@ static func _kind(coat: Material) -> Array:
 		plain.no_depth_test, plain.fixed_size, plain.disable_receive_shadows, plain.uv1_triplanar, plain.grow, plain.distance_fade_mode, plain.next_pass != null]
 
 
+## Every paint here once more, on specks too small to see in front of the player's own eyes. Only that
+## view has the shadows of the sun, on things and from them, and the shaders for those are others.
+## Without it the first bullet hole, the first bite and the first leg to come off each held the
+## picture, in the middle of the first fight.
+func _show_specks() -> void:
+	var camera := get_parent().get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	_specks = Node3D.new()
+	_specks.name = "WarmupSpecks"
+	_specks.position = Vector3(0, 0, -1.0)
+	camera.add_child(_specks)
+	var speck := BoxMesh.new()
+	speck.size = Vector3.ONE * SPECK
+	# What nobody wears at first: trousers with a leg gone, the red edge of a hit, the light of a find.
+	var rim_of_hit := ShaderMaterial.new()
+	rim_of_hit.shader = preload("res://scripts/mockup_human.gd").HIT_RIM
+	var find := preload("res://scripts/world_gen/rarity_glow.gd").light(2, 1.0)
+	var coats: Array[Material] = [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override]
+	find.free()
+	for piece: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		for i in piece.mesh.get_surface_count() if piece.mesh else 0:
+			coats.append(piece.get_active_material(i))
+	var seen: Dictionary[Array, bool] = {}
+	for coat in coats:
+		var key := _kind(coat)
+		if key.is_empty() or seen.has(key):
+			continue
+		seen[key] = true
+		var twin := MeshInstance3D.new()
+		twin.mesh = speck
+		twin.material_override = coat
+		twin.position = Vector3((seen.size() % 8 - 4) * SPECK, (seen.size() / 8) * SPECK, 0) * 2.0
+		_specks.add_child(twin)
+	var hits: Node3D = HITS.new()
+	hits.process_mode = Node.PROCESS_MODE_DISABLED
+	hits.stays = true
+	hits.top_level = true
+	_specks.add_child(hits)
+	hits.global_transform = Transform3D.IDENTITY
+	hits.marks.lay(_specks.global_position, Vector3.UP, "metal", SPECK)
+	hits.blood.lay(_specks.global_position, Vector3.UP, Vector3.RIGHT, Vector2.ONE * SPECK, hits.Blood.Form.DROP)
+
+
 func _process(_delta: float) -> void:
+	if _frames == 0:
+		_show_specks()
 	_frames += 1
 	if _frames > MIXES.size():
 		queue_free()
@@ -145,5 +193,6 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_lamp):
-		_lamp.queue_free()
+	for thing: Variant in [_lamp, _specks]:
+		if is_instance_valid(thing):
+			(thing as Node).queue_free()

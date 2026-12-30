@@ -307,7 +307,7 @@ func _check_key() -> void:
 	await press_interact()
 	ok("the key opens the foundry", f.ui.is_open() and c.ui_open() and p.player.overlay_locked)
 	var held := get_viewport().gui_get_focus_owner()
-	ok("a controller starts on Feed Salvage", held is Button and held.text.begins_with("Feed Salvage (30)"), held)
+	ok("a controller starts on adding salvage", held is Button and held.text.begins_with("Add salvage (30)"), held)
 	held.pressed.emit()
 	await both(2)
 	ok("which fills the hopper as far as it goes", f.rows[0]["salvage"] == 24 and pack.count("salvage") == 6, [f.rows[0]["salvage"], pack.slots])

@@ -3,14 +3,11 @@ extends CanvasLayer
 
 signal bought(base: int, kind: StringName)
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const AMBER := UiKit.AMBER
-const INK := UiKit.INK
-const DIM := UiKit.MUTED
-const GREEN := UiKit.GOOD
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
 
 var base := -1
 
@@ -34,7 +31,7 @@ func _ready() -> void:
 	layer = 12
 	visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.55)
+	dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -44,23 +41,22 @@ func _ready() -> void:
 	_panel.offset_top = -190
 	_panel.offset_bottom = 190
 	_panel.pivot_offset = Vector2(300, 190)
-	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
+	Sheet.frost(_panel)
 	PadFocus.new().attach(_panel, close)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 12)
 	_panel.add_child(column)
-	_title = _label(column, 24, AMBER)
-	_note = _label(column, 14, DIM)
+	_title = _label(column, 26, Glass.INK)
+	_note = _label(column, 15, Glass.SOFT)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_scrap = _label(column, 16, GREEN)
+	_scrap = _label(column, 16, Glass.INK)
 	for kind: StringName in [&"solar", &"wind", &"battery"]:
 		_rows[kind] = _upgrade_row(column, kind)
 	var ending := HBoxContainer.new()
 	ending.add_theme_constant_override("separation", 10)
 	column.add_child(ending)
 	_button(ending, "Close", close)
-	_label(column, 13, DIM).text = "Esc closes the panel"
 
 
 func open_for(which: int) -> void:
@@ -95,20 +91,20 @@ func refresh() -> void:
 func _refresh() -> void:
 	if _host == null or base < 0:
 		return
-	_title.text = String(_host.clan.bases[base]["name"]).to_upper()
-	_note.text = "Spend Scrap to raise rooftop solar, a spinning wind mast and a battery bank. Quiet Power keeps the stash, bench and lamps alive after dark without the gas generator."
-	_scrap.text = "SCRAP  %d     BATTERY  %d%%     %s" % [_host.scrap(), roundi(_host.charge_of(base) * 100.0), _host.mode_words(base)]
+	_title.text = String(_host.clan.bases[base]["name"])
+	_note.text = "Quiet power for the stash, the bench and the lamps after dark, without the generator."
+	_scrap.text = "%d scrap   ·   Battery %d%%   ·   %s" % [_host.scrap(), roundi(_host.charge_of(base) * 100.0), Glass.calm(_host.mode_words(base))]
 	for kind: StringName in _rows:
 		var row: Dictionary = _rows[kind]
 		var tier: int = _host.tier_of(base, kind)
 		var cost: int = _host.cost_of(kind, tier)
-		(row["label"] as Label).text = "%s   TIER %d / 3" % [_host.title_of(kind), tier]
+		(row["label"] as Label).text = "%s   ·   %d of 3" % [_host.title_of(kind), tier]
 		var buy := row["buy"] as Button
 		if tier >= 3:
 			buy.text = "Fitted"
 			buy.disabled = true
 		else:
-			buy.text = "Install  %d Scrap" % cost
+			buy.text = "Install   %d scrap" % cost
 			buy.disabled = _host.scrap() < cost
 
 
@@ -135,23 +131,19 @@ func _upgrade_row(into: Control, kind: StringName) -> Dictionary:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 12)
 	into.add_child(line)
-	var label := _label(line, 16, INK)
+	var label := _label(line, 16, Glass.INK)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var buy := _button(line, "", _buy.bind(kind))
 	return {"label": label, "buy": buy}
 
 
 static func _label(into: Control, size: int, tint: Color) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", tint)
+	var label := Sheet.words("", size, tint, 700 if size > 20 else 500)
 	into.add_child(label)
 	return label
 
 
 static func _button(into: Control, words: String, call: Callable) -> Button:
-	var button := Button.new()
-	button.text = words
-	button.pressed.connect(call)
+	var button := Sheet.button(words, call)
 	into.add_child(button)
 	return button

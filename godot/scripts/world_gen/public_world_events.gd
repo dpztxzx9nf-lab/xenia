@@ -66,7 +66,7 @@ const BLACKOUT_POIS: Array[StringName] = [
 const TITLES := {
 	Kind.CRASH_SITE: "CRASHED CARGO PLANE",
 	Kind.NIGHT_DROP: "NIGHT SUPPLY DROP",
-	Kind.BLACKOUT: "POI POWER GRID SURGE",
+	Kind.BLACKOUT: "POWER SURGE",
 }
 const INK := Color("FFF4D6")
 const AMBER := Color("FFB03A")

@@ -5,6 +5,7 @@ extends Node
 ## Add --shots=DIR (with a display) for pictures, and --part=watching for only that part.
 
 const Feel := preload("res://scripts/gym/feel_values.gd")
+const NewFeel := preload("res://scripts/new_feel.gd")
 const Course := preload("res://scripts/gym/gym_course.gd")
 
 var gym: Node3D
@@ -40,12 +41,15 @@ func _ready() -> void:
 		await _watching()
 	if part in ["", "everywhere"]:
 		await _everywhere()
+	if part in ["", "driving"]:
+		await _driving()
 	ok("nothing counts for the career", Career.zombie_kills == kills, Career.zombie_kills)
 	# Leave with something tuned, in slow motion.
 	Feel.tune("player.gd WALK_SPEED", 5.0)
 	gym.set_pace(0.25)
 	await _close()
 	ok("the real game is back to its own numbers", _all_real() == before)
+	ok("with the new feel off again", not NewFeel.cars and not NewFeel.jumps)
 	ok("and to its own pace", Engine.time_scale == 1.0 and not Career.practice)
 	await _open()
 	ok("the gym remembers what was tuned", is_equal_approx(player.WALK_SPEED, 5.0), player.WALK_SPEED)
@@ -81,6 +85,71 @@ func _all_real() -> Dictionary:
 		for row: Array in Feel.gun_rows(kind):
 			found[row[1]] = Feel.read(row[1])
 	return found
+
+
+func _pad(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _driving() -> void:
+	gym.go_to(gym.CAR_TRACK)
+	await _wait(0.6)
+	var track: Node3D = gym.course.track
+	var car: Node3D = track.cars[0]
+	ok("the road is a loop", track.line[0].distance_to(track.line[-1]) < 4.0 and track.off_line(Vector2(140, -300)) < 0.1, track.line.size())
+	ok("the cars wait beside it", car.global_position.distance_to(player.global_position) < 9.0 and track.cars.all(func(each: Node3D) -> bool: return each.paved), car.global_position)
+	ok("one can be driven", car.enter_seat(player, 0) and track.car_of(player) == car)
+	car.engine = car.Engine_.ON
+	await _wait(0.6)
+	track.line_up(0, car)
+	gym.set_panel(true)
+	ok("the sheet opens on the cars", gym.panel._tab == "Cars", gym.panel._tab)
+	await _shot("cars_sheet")
+	Feel.set_mood("Loose")
+	ok("a start to tune from moves the sliders", Feel.count() > 3 and Feel.changed("vehicle_physics.gd REAR_GRIP"))
+	Feel.set_mood("Balanced")
+	ok("and back", Feel.count() == 0, Feel.count())
+	await _pad(JOY_BUTTON_RIGHT_SHOULDER)
+	ok("the shoulder buttons go through the tabs", gym.panel._tab == "Gun", gym.panel._tab)
+	gym.set_panel(false)
+	car.autopilot = [1.0, 0.0, 0.0, false]
+	await _wait(3.0)
+	ok("it drives on tyres that slip by themselves", car.speed > 15.0 and not car.body.by_hand, car.speed)
+	await _shot("driving")
+	await _pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _wait(0.1)
+	ok("one button puts today's car under the driver", Feel.comparing and car.body.by_hand and not NewFeel.cars and car.speed > 15.0)
+	await _pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _wait(0.1)
+	ok("and the new one again", not Feel.comparing and not car.body.by_hand)
+	car.autopilot = [0.9, 0.0, 1.0, true]
+	await _wait(0.5)
+	car.autopilot = [0.7, 0.0, 0.0, false]
+	await _wait(0.4)
+	ok("the handbrake starts a slide", car.drifting(), [car.slip, car.drift_amount()])
+	await _shot("sliding")
+	if shots != "":
+		car.view.toggle_view()
+		track.line_up(1, car)
+		car.autopilot = [1.0, 0.0, 0.0, false]
+		await _wait(2.0)
+		car.autopilot = [1.0, 0.0, 1.0, true]
+		await _wait(0.6)
+		await _shot("sliding_behind")
+	car.autopilot = [0.0, 1.0, 0.0, false]
+	await _key(KEY_R)
+	await _wait(0.2)
+	ok("R puts it back on the road", car.global_basis.y.y > 0.99 and car.speed < 2.0, car.speed)
+	car.autopilot = []
+	gym.go_to(0)
+	await _wait(0.3)
+	ok("another part of the room lets the driver out", track.car_of(player) == null and player.global_position.length() < 2.0, player.global_position)
 
 
 func _bone(title: String) -> Vector3:
@@ -126,7 +195,7 @@ func _numbers(before: Dictionary) -> void:
 			if before[Feel.id_of(row)] < row[3] or before[Feel.id_of(row)] > row[4]:
 				outside.append(row[0])
 	ok("and the real one is on it", outside.is_empty(), outside)
-	for title: String in ["Room", "Moving", "Slides", "Camera", "Body", "Gun"]:
+	for title: String in ["Room", "Moving", "Jumping", "Slides", "Climbing", "Aiming", "Camera", "Body", "Cars", "Gun"]:
 		gym.set_panel(true)
 		gym.panel.show_tab(title)
 		await get_tree().process_frame

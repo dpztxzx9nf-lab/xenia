@@ -94,6 +94,11 @@ const SIDEWAYS := Vector2(0.7, 1.9)  # Radians off its way at which it slows dow
 const BLOW_WITHIN := 1.15  # It strikes at what is before it.
 const DOUBTS_FROM := Vector2(3.0, 12.0)  # Metres at which it needs no time to believe its eyes, and all of it.
 const WATCH_EVERY := 0.2
+const HUNGRY := 1.35  # Of its wandering pace, toward something to eat.
+const GETS_UP := 0.75
+const FED_STAYS := 0.9
+const DROPS_NEAR := 9.0  # Metres at which it turns its head to another one that falls.
+const STARES := 1.6
 const WATCHES_FROM := 40.0
 const TREADS := 0.45  # Metres from the middle of a body on the ground that it stumbles over.
 const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
@@ -299,6 +304,9 @@ var _watch_wait := randf() * WATCH_EVERY
 var _watched: Node3D  # Whoever its eyes are on,
 var _watches := false  # as the game that runs it says.
 var _tripped_on := 0
+var feeding := false
+var _stares := 0.0  # Seconds that it looks at where one beside it fell,
+var _stares_at := Vector3.INF  # and where that was.
 
 
 ## Which body a zombie wears. It follows from the shared number, and for the armored also
@@ -407,7 +415,8 @@ func pack_state() -> int:
 			| (armor_stage[0] << Variants.VEST_SHIFT | armor_stage[1] << Variants.HELMET_SHIFT if variant == Variants.ARMORED else 0) \
 			| int(asleep) * Variants.ASLEEP | int(_howl_left > 0.0) * Variants.HOWLS \
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
-			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES
+			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
+			| int(feeding) * Variants.FEEDS
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -427,6 +436,8 @@ func show_state(flags: int, quietly: bool = false) -> void:
 		if quietly or Time.get_ticks_msec() - _guess_ms > GUESS_COUNTS:
 			sure = _told_lost
 		show_lost(sure, quietly)
+	feeding = flags & Variants.FEEDS != 0
+	humanoid.feeding = feeding
 	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:
@@ -1058,7 +1069,13 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	dead = true
 	died_hard = hard
 	_chasing = false
+	if wits:
+		wits.leave_meal()
 	remove_from_group("zombies")
+	if _in_open_world():
+		for other in get_tree().get_nodes_in_group(&"zombies"):
+			if other.has_method("_drops_near"):
+				other._drops_near(global_position)
 	# From here on nothing bumps into it, and shots pass over it.
 	collision_layer = 0
 	collision_mask = 0
@@ -1316,6 +1333,7 @@ func _physics_process(delta: float) -> void:
 
 	var wish := Vector3.ZERO
 	var speed := WANDER_SPEED * nature.pace
+	var feeds := false
 	var beside := false  # Near enough to stand still, but it may have to come round.
 	if _lure_left > 0.0:
 		speed = maxf(WANDER_SPEED, chase_speed * LURE_PACE)
@@ -1346,6 +1364,14 @@ func _physics_process(delta: float) -> void:
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
 			beside = true
+	elif _goes_by_wits() and wits.hungers():
+		if wits.at_table() or feeding and (wits.meal_place() - global_position).slide(up).length() < FED_STAYS:
+			feeds = true
+			speed = 0.0
+			wish = Vector3.ZERO
+		else:
+			speed = minf(speed * HUNGRY, _crawl_speed()) if crawling else speed * HUNGRY
+			wish = _step_round((_next_waypoint(delta, wits.meal_place()) - global_position).slide(up), delta)
 	elif _goes_by_wits() and wits.marches():
 		var off := (wits.march_to - global_position).slide(up).length()
 		speed = MARCH_SPEED * clampf(off / MARCH_NEAR, 0.0, 1.25)
@@ -1355,6 +1381,7 @@ func _physics_process(delta: float) -> void:
 			wish = _step_round((_next_waypoint(delta, wits.march_to) - global_position).slide(up), delta)
 	else:
 		wish = _wander_dir.slide(up)
+	_feed(feeds)
 	if _winded_left > 0.0:
 		speed = REEL_SPEED if _reeling else 0.0
 	if _cripple > 0.0 and not crawling:
@@ -1381,6 +1408,8 @@ func _physics_process(delta: float) -> void:
 		_come_round(wish if wish != Vector3.ZERO else planar, up, delta)
 		if wits:
 			wits.walks_on()
+	elif feeding:
+		_come_round(wits.meal_before() - global_position, up, delta)
 	elif _goes_by_wits() and wits.searching() and _lure_left > 0.0 and _stunned <= 0.0 and _rising <= 0.0:
 		Boot.face_direction(self, up, wits.peer_round(delta))
 	else:
@@ -1390,6 +1419,16 @@ func _physics_process(delta: float) -> void:
 	humanoid.animate(delta, pace, _runs() or pace > 4.2, is_on_floor())
 	_tick_voice(delta, pace)
 	_try_hit_player(delta)
+
+
+# Down on its knees, or up again. Getting up takes it a moment.
+func _feed(on: bool) -> void:
+	if on == feeding:
+		return
+	feeding = on
+	humanoid.feeding = on
+	if not on and not dead:
+		_rising = maxf(_rising, GETS_UP)
 
 
 # Turn a little further that way. In rounds and at whoever is close it makes haste.
@@ -1435,6 +1474,7 @@ func taken_aback(by: Node3D, at_once: bool) -> void:
 # Its eyes go to whoever or whatever has its attention, before the rest of it does.
 func _watch(delta: float, pace: float) -> void:
 	_watch_wait -= delta
+	_stares = maxf(_stares - delta, 0.0)
 	if _watch_wait <= 0.0:
 		_watch_wait = WATCH_EVERY
 		_watched = _nearest_in_view() if _watches else null
@@ -1444,6 +1484,8 @@ func _watch(delta: float, pace: float) -> void:
 			_tread()
 	if is_instance_valid(_watched):
 		humanoid.watch = _watched.global_position + _movement_up() * (0.5 if Variants.creeping(_watched) else 1.45)
+	elif _stares > 0.0:
+		humanoid.watch = _stares_at
 	elif not replica and _lure_left > 0.0 and _lure.is_finite():
 		humanoid.watch = _lure + _movement_up() * 1.2
 	else:
@@ -1463,6 +1505,14 @@ func _nearest_in_view() -> Node3D:
 			best = body
 			most = gap
 	return best
+
+
+# One beside it went down. It hears that, and looks there, unless it is after somebody.
+func _drops_near(at: Vector3) -> void:
+	if dead or asleep or _chasing or variant == Variants.FLANKER or global_position.distance_to(at) > DROPS_NEAR * nature.ears:
+		return
+	_stares = STARES + nature.doubts * 2.0
+	_stares_at = at + _movement_up() * 0.3
 
 
 # It does not look where it puts its feet.
@@ -1967,7 +2017,7 @@ func _follow_lure() -> void:
 			_lure_left = 0.0
 		return
 	# After someone, it only turns aside for what is made to lure it.
-	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0, nature.ears)
+	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0, nature.ears * (Wits.FED_EARS if feeding else 1.0))
 	if found == null:
 		if _chasing:
 			_lure_left = 0.0
@@ -2043,6 +2093,10 @@ func _tick_voice(delta: float, pace: float) -> void:
 		_tick_moves(delta, pace)
 	if dead or _groan_wait > 0.0:
 		return
+	if feeding:
+		_groan_wait = randf_range(1.2, 2.6)
+		WorldSfx.zombie_cue("zombie_eat", global_position + _movement_up() * 0.45)
+		return
 	if asleep or pace < 0.2:
 		# Standing about or lying in wait, it still breathes. A flanker holds its breath.
 		_groan_wait = randf_range(2.6, 5.4)
@@ -2116,6 +2170,8 @@ func _pick_wander() -> void:
 	if _wander_dir.length() < 0.001:
 		_wander_dir = up.cross(Vector3.RIGHT)
 	_wander_dir = _wander_dir.normalized()
+	if _goes_by_wits():
+		_wander_dir = (_wander_dir + wits.company().slide(up) * nature.follows * 1.6).normalized()
 	if home_range > 0.0 and global_position.distance_to(home) > home_range:
 		# Roughly homewards, so nobody walks into the same obstacle forever.
 		_wander_dir = (home - global_position).slide(up).normalized().rotated(up, randf_range(-1.4, 1.4))

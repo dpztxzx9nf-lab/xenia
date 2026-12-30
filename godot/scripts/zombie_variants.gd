@@ -82,6 +82,8 @@ const KNOWS := 1 << 13
 const LIMB_SHIFT := 14
 ## Above those: it looks at whoever is nearest, or at some place that it goes to see.
 const WATCHES := 1 << 22
+## It is down on its knees over something that it eats.
+const FEEDS := 1 << 23
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

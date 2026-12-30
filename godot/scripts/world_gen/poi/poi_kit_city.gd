@@ -771,15 +771,52 @@ static func unfinished(b: PoiBuilder) -> void:
 	b.solid_box(Vector3(-20.0, 0.2, -11.0), Vector3(1.6, 0.4, 8.0))
 
 
+const SHEET := 2.44
+const SHEET_PAINT: Array[Color] = [Color("4b7768"), Color("43695c"), Color("557f71"), Color("477064")]
+const POSTERS: Array[Color] = [P.CREAM, Color("c9553d"), P.WHITE, Color("d9a441")]
+
+## Plywood sheets on timber posts, painted a sheet at a time. A few were replaced and never painted,
+## and people have pasted bills on the rest.
 static func _hoarding(b: PoiBuilder, from: float, to: float, z: float) -> void:
 	var mid := (from + to) * 0.5
-	b.block(Vector3(mid, 1.05, z), Vector3(to - from, 2.1, 0.08), P.SLATE)
+	var long := to - from
+	b.solid_box(Vector3(mid, 1.05, z), Vector3(long, 2.1, 0.08))
+	b.box(Vector3(mid, 1.05, z - 0.01), Vector3(long, 2.1, 0.05), P.TIMBER_DARK)
 	var was := b.use(Tier.DETAIL)
-	var posts := maxi(roundi((to - from) / 3.0), 1)
-	for k in posts + 1:
-		b.box(Vector3(lerpf(from, to, float(k) / posts), 1.1, z - 0.08), Vector3(0.12, 2.2, 0.12), P.TIMBER)
-	b.box(Vector3(mid, 1.9, z + 0.045), Vector3(to - from, 0.22, 0.03), P.MUSTARD)
+	var plain := b.clad(Surface.Kind.WOOD)
+	var sheets := maxi(roundi(long / SHEET), 1)
+	var wide := long / sheets
+	var dice := absi(roundi(from * 3.0 + b.at.basis.x.x * 5.0 + b.at.basis.x.z * 9.0))
+	for k in sheets:
+		var x := from + (k + 0.5) * wide
+		var roll := posmod(k * 7 + dice * 3, 11)
+		var bare := roll == 4 and absf(x - mid) > 5.0
+		var drop := 0.03 * posmod(k * 5 + dice, 3)
+		b.clad(Surface.Kind.WOOD if bare else Surface.Kind.PLAIN)
+		b.box(Vector3(x, 1.07 - drop * 0.5, z + 0.025), Vector3(wide - 0.015, 2.02 - drop, 0.03), P.TIMBER_LIGHT if bare else SHEET_PAINT[posmod(k * 3 + dice, SHEET_PAINT.size())])
+		if roll in [1, 7] and absf(x - mid) > 6.5:
+			# Two or three bills side by side, none quite level.
+			for n in 2 + roll % 2:
+				var lean := Basis(Vector3.BACK, 0.03 * (posmod(k + n * 2, 3) - 1))
+				var spot := Vector3(x - 0.66 + n * 0.64, 1.32 - 0.05 * (n % 2), z + 0.044)
+				var paper := POSTERS[posmod(k + n + dice, POSTERS.size())]
+				b.clad(Surface.Kind.PLAIN)
+				b.box(spot, Vector3(0.54, 0.76, 0.006), paper, lean)
+				b.box(spot + lean * Vector3(0, 0.22, 0.005), Vector3(0.42, 0.14, 0.004), P.CHARCOAL, lean)
+				b.box(spot + lean * Vector3(0, -0.06, 0.005), Vector3(0.42, 0.3, 0.004), paper.darkened(0.35), lean)
+	b.clad(Surface.Kind.WOOD)
+	# Posts and rails on the inside, a cap along the top, a board along the ground.
+	for k in sheets + 1:
+		var x := lerpf(from + 0.06, to - 0.06, float(k) / sheets)
+		b.box(Vector3(x, 1.08, z - 0.1), Vector3(0.12, 2.16, 0.12), P.TIMBER)
+		b.bar(Vector3(x, 1.5, z - 0.14), Vector3(x, 0.05, z - 0.95), 0.08, 0.08, P.TIMBER)
+	for y: float in [0.5, 1.65]:
+		b.box(Vector3(mid, y, z - 0.06), Vector3(long, 0.1, 0.06), P.TIMBER)
+	b.box(Vector3(mid, 2.13, z), Vector3(long, 0.05, 0.16), P.TIMBER)
+	b.box(Vector3(mid, 0.1, z + 0.05), Vector3(long, 0.2, 0.03), P.TIMBER_DARK)
+	b.clad(plain)
 	b.use(was)
+	_name(b, "KELP BAY TOWER" if long > 40.0 else "HARD HATS ONLY", Vector3(mid, 1.15, z + 0.045), 0.62 if long > 40.0 else 0.42, P.WHITE)
 
 
 static func _tower_crane(b: PoiBuilder, x: float, z: float) -> void:

@@ -8,10 +8,18 @@ const CUES := {
 	"whoosh": "pod_pass",
 	"door": "pod_door",
 }
+const LOOPS := {
+	"rush": "rush_loop",
+	"drive": "mains_loop",
+}
 
 
 static func cue(name: String) -> AudioStreamWAV:
 	return Box.take(CUES[name])
+
+
+static func loop(name: String) -> AudioStreamWAV:
+	return Box.loop(LOOPS[name])
 
 
 static func ready_all() -> void:

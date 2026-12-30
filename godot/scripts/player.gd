@@ -2044,20 +2044,22 @@ func _crawl(delta: float) -> void:
 func _tick_traversal(delta: float) -> void:
 	var held := traversal
 	var facing: Vector3 = held.carry(delta)
-	var up := _movement_up()
+	# In a pod they stand on its floor, however that leans, and walk about on it.
+	var up: Vector3 = held.floor_up() if held.has_method("floor_up") else _movement_up()
+	var gait: Vector3 = held.gait() if held.has_method("gait") else Vector3.ZERO
 	up_direction = up
 	Boot.face_direction(self, up, facing)
 	var camera := get_viewport().get_camera_3d()
 	net_pitch = asin(clampf((-camera.global_basis.z).dot(up), -1.0, 1.0)) if camera else 0.0
-	net_speed = 0.0
+	net_speed = gait.length()
 	net_sprinting = false
 	net_tactical = false
 	net_crouching = false
 	net_raising = false
 	humanoid.set_sprint_style(false, false)
-	humanoid.set_player_stance(false, Vector3.ZERO, false)
+	humanoid.set_player_stance(false, gait, false)
 	humanoid.set_weapon_pose(-1.0, net_pitch)
-	humanoid.animate(delta, 0.0, false, held.footed(), false, false)
+	humanoid.animate(delta, net_speed, false, held.footed(), false, false)
 	if camera_rig:
 		camera_rig.set_framing(false, false, false)
 

@@ -38,6 +38,13 @@ class Leg:
 
 ## How much of all this shows, from 0 for the pose as it was. For a body in the air.
 var grip := 1.0
+## What the body stands in while that drives, or null.
+var carrier: Node3D:
+	set(value):
+		carrier = value
+		_rides = false
+var _rides := false
+var _carried_at := Transform3D.IDENTITY
 var _skeleton: Skeleton3D
 var _root: Node3D
 var _pelvis := -1
@@ -84,6 +91,8 @@ func reset() -> void:
 ## `stretch` how much longer it must be. `bob` is the share of the clip's own hip movement
 ## that is kept. `flight` lets both feet leave the ground, as they do in a run.
 func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float, stretch: float, bob: float, flight: bool) -> void:
+	if is_instance_valid(carrier):
+		_go_along()
 	var rig := _skeleton.global_transform
 	var inverse := rig.affine_inverse()
 	var base := _root.global_position
@@ -180,6 +189,22 @@ func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float,
 		if not bend(_skeleton, leg.thigh, leg.calf, leg.foot, inverse * goal, parent_turn, Vector3.ZERO, 1.0, _reach) and leg.held and moving:
 			# The leg is at full stretch, so this foot has pushed off.
 			_step(leg)
+
+
+# All that is remembered from the last time goes with the floor of what carries them.
+func _go_along() -> void:
+	var now := carrier.get_global_transform_interpolated()
+	if _rides:
+		var by := now * _carried_at.affine_inverse()
+		_last_root = by * _last_root
+		_way = by.basis * _way
+		for leg in _legs:
+			leg.last_foot = by * leg.last_foot
+			leg.last_ball = by * leg.last_ball
+			leg.offset = by.basis * leg.offset
+			leg.step_from = by.basis * leg.step_from
+	_carried_at = now
+	_rides = true
 
 
 ## The part of a move that was not walked: a ride, a new place, or a shift of the world's

@@ -28,6 +28,11 @@ const SETTLE_EVERY := 0.1
 const HEAL := 35.0
 const PLATE := 50.0
 const LIGHT_ENERGY := 2.2
+const A_STEP := 0.35
+const STAYS := 600.0  # Seconds that something thrown out lies there, if nobody is near.
+const STAYS_CROWDED := 90.0
+const MOST_LYING := 60
+const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 const GUNS: Array[String] = [
 	"m4", "ak", "scar", "rattler", "mpx", "uzi", "glock", "deagle", "revolver", "mossberg",
 	"mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan", "crossbow", "rpg",
@@ -130,6 +135,7 @@ func _physics_process(delta: float) -> void:
 	if _settle_wait <= 0.0:
 		_settle_wait = SETTLE_EVERY
 		_settle()
+		_tidy()
 
 
 # Standing on the ground
@@ -166,6 +172,16 @@ func _floor_under(spot: Vector3, above: float, below: float) -> Dictionary:
 	return {}
 
 
+## What was thrown out and left behind does not lie there for ever.
+func _tidy() -> void:
+	var here := _player.global_position
+	var lying := loose.filter(func(pickup: Variant) -> bool: return is_instance_valid(pickup) and pickup.passing and not pickup.ask.is_valid())
+	for pickup: Pickup in lying:
+		if pickup.age > (STAYS if lying.size() < MOST_LYING else STAYS_CROWDED) and pickup.global_position.distance_to(here) > unseen:
+			loose.erase(pickup)
+			pickup.queue_free()
+
+
 # What a player does
 
 ## Every frame. `free` says that nothing else wants the key just now.
@@ -182,7 +198,13 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	var crate := _crate_near()
 	if crate == null:
-		hud.offer("", "")
+		var small := _small_near()
+		if small:
+			hud.offer(key, small.pickup_card(), small.tint())
+			if pressed:
+				take(small)
+		else:
+			hud.offer("", "")
 		return
 	hud.offer(key, "Open " + crate.title())
 	if pressed:
@@ -232,13 +254,31 @@ func _weapon_near() -> Pickup:
 	return look.take()
 
 
+## Anything else that lies here. All else that wants the key goes first.
+func _small_near() -> Pickup:
+	var look := Aim.new(_player)
+	look.later = look.SPENT
+	for pickup in _all_pickups():
+		if pickup.kind != Pickup.Kind.WEAPON and pickup.is_ready() and not pickup.refused:
+			look.place(pickup, pickup.global_position + Vector3.UP * 0.05, 0.16, Aim.REACH, pickup)
+	return look.take()
+
+
 ## Everything but a swap is taken by walking up to it. Empty hands take a weapon that way too.
+## What comes down right where the player stands stays there until they take a step.
 func _collect() -> void:
+	if _player.dying:
+		return
 	for pickup in _all_pickups():
 		if not pickup.is_ready():
 			continue
 		if _gap_to(pickup) > TAKE_REACH:
 			pickup.refused = false
+			pickup.met = true
+		elif not pickup.met:
+			if not pickup.waits_for.is_finite():
+				pickup.waits_for = to_local(_player.global_position)
+			pickup.met = pickup.waits_for.distance_to(to_local(_player.global_position)) > A_STEP
 		elif pickup.kind != Pickup.Kind.WEAPON or _player.weapon == "":
 			take(pickup)
 
@@ -324,7 +364,7 @@ func _pop(crate: Crate, what: Array, index: int, count: int) -> void:
 		drop = to.y - to_local(under["position"]).y
 	else:
 		to = crate.transform * Vector3(side * 0.36, Meshes.SIZES[crate.kind].y + 0.62, 0.1)
-		drop = 0.42
+		drop = 0.42 if what[0] == Pickup.Kind.WEAPON else 0.6  # A thing that does not hover lies on it.
 	var pickup := Pickup.new()
 	add_child(pickup)
 	var tier := int(what[2]) if what.size() > 2 else -1
@@ -340,11 +380,6 @@ func drop_weapon(at: Vector3, gun: String, tier: int) -> Pickup:
 	pickup.setup(Pickup.Kind.WEAPON, gun, hover, hover, Pickup.HOVER, 0.0, tier)
 	loose.append(pickup)
 	return pickup
-
-
-func drop_supply_weapon(at: Vector3) -> Pickup:
-	var gun: String = GUNS[rarity_dice.randi() % GUNS.size()]
-	return drop_weapon(at, gun, Rarity.roll("supply_drop", rarity_dice, night_now()))
 
 
 func _shine(crate: Crate) -> void:
@@ -364,9 +399,18 @@ func _shine(crate: Crate) -> void:
 
 # Taking
 
-## Give the player what this is. False if they have no use for it, and then it stays.
-func take(pickup: Pickup) -> bool:
+## Give the player what this is. False if they have no use for it, and then it stays. In a shared
+## world it is asked for first, and `granted` says that it is theirs.
+func take(pickup: Pickup, granted := false) -> bool:
+	if pickup.ask.is_valid() and not granted:
+		if _of_use(pickup):
+			pickup.ask.call()
+			return false
+		_refuse(pickup)
+		return false
 	var said := ""
+	var quiet := false
+	var world := get_parent()
 	match pickup.kind:
 		Pickup.Kind.WEAPON:
 			var worse: bool = pickup.weapon in _player.owned_weapons and not Weapons.is_melee(pickup.weapon) and _player.loot_rarity_of(pickup.weapon) >= pickup.rarity
@@ -374,11 +418,11 @@ func take(pickup: Pickup) -> bool:
 			said = "Kept your own %s, and loaded it" % Weapons.spec(pickup.weapon)["label"] if worse \
 					else "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
-			var got: Dictionary = _player.add_ammo()
+			var got: Dictionary = _player.add_ammo() if pickup.count == 0 else _player.add_rounds(pickup.which if pickup.which in _player.owned_weapons else _player.ammo_gun(), pickup.count)
 			if got["amount"] > 0:
 				said = "+%d %s" % [got["amount"], ammo_name(got["weapon"])]
 		Pickup.Kind.ARMOR:
-			var plate: float = _player.add_armor(PLATE)
+			var plate: float = _player.add_armor(PLATE if pickup.count == 0 else float(pickup.count))
 			if plate > 0.0:
 				said = "+%d Armor Plate" % ceili(plate)
 		Pickup.Kind.MEDKIT:
@@ -387,24 +431,72 @@ func take(pickup: Pickup) -> bool:
 				said = "+%d Medkit" % ceili(healed)
 				if _player.has_method("act"):
 					_player.act("wrap")
-	if said == "":
-		if not pickup.refused:
-			pickup.refused = true
-			hud.toast(["", "Ammo already full", "Armor already full", "Health already full"][pickup.kind], Color("9AA7B8"))
+		Pickup.Kind.CASH, Pickup.Kind.SCRAP:
+			var purse: Variant = world.get("trading")
+			if is_instance_valid(purse):
+				quiet = true  # The wallet says how much.
+				if pickup.kind == Pickup.Kind.CASH:
+					purse.add_cash(pickup.count, pickup.why)
+				else:
+					purse.add_scrap(pickup.count, pickup.why)
+		Pickup.Kind.BANDAGE, Pickup.Kind.FOOD:
+			var satchel: Variant = world.get("survival")
+			if is_instance_valid(satchel):
+				if pickup.kind == Pickup.Kind.FOOD:
+					satchel.grant(pickup.which, pickup.count)
+				else:
+					satchel.grant_bandage(pickup.count)
+				satchel.save()
+				said = "+%d %s" % [pickup.count, Pickup.Small.Food.label(pickup.which) if pickup.kind == Pickup.Kind.FOOD else Pickup.NAMES[pickup.kind]]
+		Pickup.Kind.SKIN:
+			var skin := next_skin(_player.weapon)
+			if not skin.is_empty() and Career.grant_finish(skin[0], skin[1]):
+				said = "New skin for the %s" % Weapons.spec(skin[0])["label"]
+	if said == "" and not quiet:
+		_refuse(pickup)
 		return false
-	hud.toast(said, pickup.tint())
+	if not quiet:
+		hud.toast(said, pickup.tint())
 	put_away(pickup)
 	return true
 
 
-## The medkits and plates that the player has no use for just now.
+func _refuse(pickup: Pickup) -> void:
+	if not pickup.refused:
+		pickup.refused = true
+		hud.toast({Pickup.Kind.AMMO: "Ammo already full", Pickup.Kind.ARMOR: "Armor already full", Pickup.Kind.MEDKIT: "Health already full", Pickup.Kind.SKIN: "You have every one of these skins"}.get(pickup.kind, "No room for it"), Color("9AA7B8"))
+
+
+func _of_use(pickup: Pickup) -> bool:
+	match pickup.kind:
+		Pickup.Kind.AMMO: return _player.wants_ammo()
+		Pickup.Kind.ARMOR: return _player.armor < _player.MAX_ARMOR
+		Pickup.Kind.MEDKIT: return _player.health < _player.max_health
+		Pickup.Kind.SKIN: return not next_skin(_player.weapon).is_empty()
+	return true
+
+
+## The skin from a supply drop that the player does not have yet, for this gun if there is one: [gun, skin].
+static func next_skin(kind: String) -> Array[String]:
+	for gun: String in [kind, "m4"] + Weapons.ORDER:
+		if gun != "" and WeaponBuild.can_finish(gun):
+			for skin in DROP_SKINS:
+				if not Career.finish_unlocked(gun, skin):
+					return [gun, skin]
+	return []
+
+
+## The medkits and plates that the player has no use for just now. What others may want too is not kept for later.
 func spares() -> Array[Pickup]:
-	return _all_pickups().filter(func(pickup: Pickup) -> bool: return pickup.refused and pickup.kind in [Pickup.Kind.MEDKIT, Pickup.Kind.ARMOR] and pickup.is_ready())
+	return _all_pickups().filter(func(pickup: Pickup) -> bool: return pickup.refused and not pickup.ask.is_valid() and pickup.kind in [Pickup.Kind.MEDKIT, Pickup.Kind.ARMOR] and pickup.is_ready())
 
 
 ## Somebody else has it now, such as the player's field pack.
 func put_away(pickup: Pickup) -> void:
-	_play(["weapon", "ammo", "armor", "med"][pickup.kind], pickup.position)
+	if pickup.kind < Pickup.Kind.CASH:
+		_play(["weapon", "ammo", "armor", "med"][pickup.kind], pickup.position)
+	else:
+		WorldSfx.play_pickup(pickup.global_position)
 	for crate in crates:
 		crate.pickups.erase(pickup)
 	loose.erase(pickup)

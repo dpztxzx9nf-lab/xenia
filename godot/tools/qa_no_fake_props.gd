@@ -405,7 +405,7 @@ func _check_containers() -> void:
 		var before: int = p.loot.loose.size()
 		await press()
 		var fell: Array = p.loot.loose.slice(before)
-		ok("%s: something drops out" % title, container.looted and fell.size() in [1, 2], fell.size())
+		ok("%s: something drops out" % title, container.looted and fell.size() in range(1, 6), fell.size())
 		await ticks(45)
 		ok("%s: it stands open" % title, container.swung() > 1.5, container.swung())
 		for pickup: Variant in fell:

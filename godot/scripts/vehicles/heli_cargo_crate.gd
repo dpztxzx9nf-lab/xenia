@@ -3,7 +3,7 @@ extends Node3D
 
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.gd")
-const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Drop := preload("res://scripts/vehicles/heli_cargo_drop.gd")
 
 var craft: Node3D
@@ -101,27 +101,21 @@ func _tick_flare(delta: float) -> void:
 		flare_lit = false
 
 
+## Everything that was loaded, on the ground around it.
 func _spill() -> void:
-	var host := get_parent()
-	if host == null:
+	var aircraft := get_parent()
+	while aircraft and aircraft.get("_world") == null:
+		aircraft = aircraft.get_parent()
+	if aircraft == null:
 		return
-	var i := 0
-	for row: Dictionary in pack:
-		var kind := String(row.get("id", ""))
-		var pickup := Pickup.new()
-		host.add_child(pickup)
-		var what := Pickup.Kind.MEDKIT
-		var gun := String(row.get("weapon", ""))
-		match kind:
-			"weapon":
-				what = Pickup.Kind.WEAPON
-				gun = String(row.get("weapon", "m4"))
-			"ammo":
-				what = Pickup.Kind.AMMO
+	var rows: Array = []
+	for row in pack:
+		var n := maxi(1, int(row.get("n", 1)))
+		match String(row.get("id", "")):
+			"weapon": rows.append(["gun", 1, row["weapon"], int(row.get("rarity", 0))])
+			"ammo": rows.append(["rounds", n, row.get("weapon", "")])
 			"armor":
-				what = Pickup.Kind.ARMOR
-			_:
-				what = Pickup.Kind.MEDKIT
-		var offset := Vector3(0.7 * cos(i * 1.7), 0.0, 0.7 * sin(i * 1.7))
-		pickup.setup(what, gun, global_position + Vector3.UP * 0.4, global_position + offset + Vector3.UP * 0.9, 0.9, 0.0)
-		i += 1
+				for i in n:
+					rows.append(["armor", 50])
+			var other: rows.append([other, n])
+	Spill.burst(aircraft._world, global_position + Vector3.UP * 0.4, rows, "Stored")

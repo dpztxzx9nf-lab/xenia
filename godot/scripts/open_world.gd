@@ -32,7 +32,6 @@ const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd"
 const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
 const Mends := preload("res://scripts/coop/mends.gd")
 const StashLockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
-const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
@@ -52,6 +51,7 @@ const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
+const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const VaultSites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
@@ -1473,19 +1473,8 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
 		"drop_claim":
 			if player:
-				player.resupply_match_ammo()
-				if not player.dying:
-					player.health = player.max_health
-					player.world_shield = WorldEvents.SHIELD
 				player.kills += WorldEvents.DROP_SCORE
-				Career.note_loot("crate")
-				Career.note_event()
-				var found := DevMode.next_drop_weapon(player)
-				_mark_drop_rarity(found)
-				if loot:
-					loot.drop_supply_weapon(zone.to_local(player.global_position) + Vector3(1.1, 0.0, 0.4))
-				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
+				_note_claim(data)
 		"hotspot":
 			if player:
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
@@ -2507,40 +2496,33 @@ func _handle_claim(id: int, spot: Vector3, standing: bool) -> void:
 	var title := _survivor_name(id)
 	if not _events.claim(id, spot, title, WorldEvents.CLAIM_RANGE + (0.0 if id == Net.local_id else 1.4)):
 		return
-	_grant_drop(id)
+	_grant_drop(id, spot)
 	_show_events(_events.pack_drop(), _events.pack_hot())
 	_send_clock = 0.0
 
 
-## A claimed supply-drop gun keeps the Rare+ table, including at night.
-func _mark_drop_rarity(found: String) -> void:
-	if found == "" or player == null or loot == null or Weapons.is_melee(found):
-		return
-	player.set_loot_rarity(found, LootRarity.roll("supply_drop", loot.rarity_dice, loot.night_now()))
-	if player._ammo.has(found):
-		player._ammo[found]["mag"] = player.mag_capacity(found)
+## This player has opened the crate in the field. What was in it lies around it, unless the world is
+## an older one that knows nothing of that.
+func _note_claim(told: Dictionary) -> void:
+	Career.note_loot("crate")
+	Career.note_event()
+	if not told.get("spilled", false) and _drop_view:
+		var at: Vector3 = _drop_view.state.get("at", zone.to_local(player.global_position))
+		supply_drops.spill_here(DropLoot.field_rows(supply_drops.dice, DropLoot.bonus_now()), at + Vector3.UP * 0.85)
+	if _drop_view:
+		_drop_view.announce("SUPPLIES CLAIMED", "Grab what it held", Color("6FE07F"), "pickup")
 
 
-func _grant_drop(id: int) -> void:
+func _grant_drop(id: int, spot: Vector3) -> void:
+	supply_drops.spill(DropLoot.field_rows(supply_drops.dice, DropLoot.bonus_now()), _events.drop_at + Vector3.UP * 0.85, spot)
 	if id == Net.local_id and player:
-		player.resupply_match_ammo()
-		if not player.dying:
-			player.health = player.max_health
-			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
 		_drops_claimed += 1
-		Career.note_loot("crate")
-		Career.note_event()
-		var found := DevMode.next_drop_weapon(player)
-		_mark_drop_rarity(found)
-		if loot:
-			loot.drop_supply_weapon(zone.to_local(player.global_position) + Vector3(1.1, 0.0, 0.4))
+		_note_claim({"spilled": true})
 		if social:
 			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
-		if _drop_view:
-			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 	elif remotes.has(id):
-		Net.send_to(id, {"t": "drop_claim"})
+		Net.send_to(id, {"t": "drop_claim", "spilled": true})
 		if social and not Net.using_dedicated:
 			social.push_kind("drop", {"name": _survivor_name(id), "poi": _events.poi_title(_events.drop_poi)})
 
@@ -2580,6 +2562,10 @@ func _tick_run(delta: float) -> void:
 			people[id] = [zone.to_local(remotes[id].global_position), not remotes[id].is_down()]
 	var home := _run.tick(delta, people)
 	_run_clock -= delta
+	if home:
+		var helpers: int = _run.pack()[8].size()
+		var spot: Vector3 = people[_run.carrier][0]
+		supply_drops.spill(DropLoot.run_rows(SupplyRun.pay_of(_run.site), helpers, supply_drops.dice, DropLoot.bonus_now()), _run.at + Vector3.UP * 0.6, spot)
 	if home or _run_clock <= 0.0:
 		_run_clock = 0.1
 		_show_run(_run.pack())
@@ -2590,14 +2576,9 @@ func _tick_run(delta: float) -> void:
 func _show_run(row: Variant) -> void:
 	if not _run_view.follow(SupplyRun.unpack(row)):
 		return
-	# This player helped, wherever they are now.
-	player.resupply_match_ammo()
-	if not player.dying and not Net.using_dedicated:
-		player.health = player.max_health
-	var pay := SupplyRun.pay_of(int(_run_view.state["site"]))
-	if trading:
-		trading.add_cash(pay.x, "Supply run", true)  # The message at the top says it.
-		trading.add_scrap(pay.y, "Supply run", true)
+	# This player helped. The crate has burst open at the gate, and it is all in there.
+	if Net.is_online() and not supply_drops.throws_out():
+		supply_drops.spill_here(DropLoot.run_rows(SupplyRun.pay_of(int(_run_view.state["site"])), 1, supply_drops.dice, DropLoot.bonus_now()), _run_view.state["at"] + Vector3.UP * 0.6)
 	_runs_done += 1
 	Career.note_loot("crate")
 	Career.note_event()
@@ -2606,10 +2587,7 @@ func _show_run(row: Variant) -> void:
 	file.set_value("runs", "done", _runs_done)
 	if file.save(PROGRESS) != OK:
 		push_warning("Could not save open world progress")
-	_run_view.add_note("+$%d  +%d Scrap    Ammo and health refilled    %d %s completed" % [pay.x, pay.y, _runs_done, "RUN" if _runs_done == 1 else "RUNS"])
-	var found := DevMode.next_drop_weapon(player)
-	if found != "":
-		_run_view.add_note("Found %s" % String(Weapons.spec(found).get("label", found)))
+	_run_view.add_note("The crate is open. Grab your share    %d %s completed" % [_runs_done, "RUN" if _runs_done == 1 else "RUNS"])
 
 
 func _ask_run(what: String) -> void:
@@ -2830,19 +2808,11 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.resupply_match_ammo()
 		"drop_claim":
 			if player:
-				if not stale and not player.dying:
+				if not stale and not player.dying and not data.get("spilled", false):
 					player.health = float(data.get("health", player.health))
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))
-				player.resupply_match_ammo()
-				Career.note_loot("crate")
-				Career.note_event()
-				var found := DevMode.next_drop_weapon(player)
-				_mark_drop_rarity(found)
-				if loot:
-					loot.drop_supply_weapon(zone.to_local(player.global_position) + Vector3(1.1, 0.0, 0.4))
-				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
+				_note_claim(data)
 		"hotspot":
 			if player and data.has("kills"):
 				player.kills = int(data.get("kills", player.kills))

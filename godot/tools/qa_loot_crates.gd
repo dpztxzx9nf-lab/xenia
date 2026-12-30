@@ -148,8 +148,9 @@ func _check_crate(crate: Crate) -> void:
 	ok("%s has its lid up" % named(crate), absf(rad_to_deg(crate.lid_angle()) - 106.0) < 2.0, rad_to_deg(crate.lid_angle()))
 	for i in crate.pickups.size():
 		var it := crate.pickups[i]
-		var room := overlaps(crate, crate.transform.affine_inverse() * it.position, Vector3(0.3, 0.3, 0.3))
-		ok("%s holds out a %s" % [named(crate), Pickup.Kind.keys()[it.kind]], room.is_empty() and it.position.y > crate.position.y + 0.6 and loot._gap_to(it) < 2.2, [room, loot._gap_to(it)])
+		var lies := it.kind != Pickup.Kind.WEAPON
+		var room := overlaps(crate, crate.transform.affine_inverse() * (it.position + Vector3.UP * (0.12 if lies else 0.0)), Vector3(0.3, 0.2 if lies else 0.3, 0.3))
+		ok("%s holds out a %s" % [named(crate), Pickup.Kind.keys()[it.kind]], room.is_empty() and it.position.y > crate.position.y + (-0.35 if lies else 0.6) and loot._gap_to(it) < 2.2, [room, loot._gap_to(it)])
 	crate.shut()
 
 
@@ -186,6 +187,8 @@ func give(crate: Crate, kind: Pickup.Kind, gun := "") -> Pickup:
 	for old in crate.pickups:
 		old.queue_free()
 	crate.pickups.clear()
+	# What comes down at their feet is only taken once they move.
+	p.player.global_position = loot.to_global(crate.transform * Vector3(0, 0.1, 2.6))
 	loot._pop(crate, [kind, gun], 0, 1)
 	await get_tree().create_timer(0.95).timeout
 	p.player.global_position = loot.to_global(Vector3(crate.pickups[0].position.x, crate.position.y + 0.08, crate.pickups[0].position.z)) if not crate.pickups.is_empty() else p.player.global_position

@@ -20,6 +20,7 @@ const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
@@ -271,9 +272,15 @@ func note_kill(variant: int, night: bool) -> void:
 	earn(pay, "Infected")
 
 
-func note_loot() -> void:
-	earn(worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale()))), "Loot")
-	add_cash(worth_here(SkillTrees.scaled_loot(LOOT_CASH, true)), "Loot")
+## What is in anything that is opened, besides its own finds.
+func loose_change() -> Array:
+	return [["cash", worth_here(SkillTrees.scaled_loot(LOOT_CASH, true))],
+		["scrap", worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale())))]]
+
+
+## It falls out at a place in the scene.
+func note_loot(from: Vector3) -> void:
+	Spill.burst(world, from, loose_change())
 
 
 ## What is found in a place that is far and dangerous is worth more.
@@ -323,26 +330,27 @@ func _watch_loot() -> void:
 	var loot: Variant = world.get("loot")
 	if loot:
 		for crate in loot.crates:
-			_note_once(_seen_crates, crate, crate.is_open)
+			_note_once(_seen_crates, crate, crate.is_open, loot.to_global(crate.mouth()))
 	var wrecks: Variant = world.get("wrecks")
 	if wrecks:
 		for wreck: Dictionary in wrecks.wrecks:
 			if wreck.get("node") != null:
-				_note_once(_seen_wrecks, wreck["node"], bool(wreck.get("searched", false)))
+				_note_once(_seen_wrecks, wreck["node"], bool(wreck.get("searched", false)), wreck["node"].global_position + Vector3.UP)
 	var fake: Variant = world.get("no_fake")
 	if fake:
 		for box in fake.containers:
-			_note_once(_seen_boxes, box, bool(box.looted))
+			_note_once(_seen_boxes, box, bool(box.looted), box.get_parent_node_3d().to_global(box.mouth()))
 
 
 ## Pays when it is opened, and again once it has been filled and opened anew.
-func _note_once(seen: Dictionary, box: Node, opened: bool) -> void:
+func _note_once(seen: Dictionary, box: Node, opened: bool, mouth: Vector3) -> void:
 	var id := box.get_instance_id()
 	if not opened:
 		seen.erase(id)
 	elif not seen.has(id):
 		seen[id] = true
-		note_loot()
+		if not box.has_meta(&"bare"):
+			note_loot(mouth)
 
 
 func _watch_extract() -> void:
@@ -368,7 +376,7 @@ func crack(till: Till) -> bool:
 		return false
 	last_crack = till.payout
 	_play(till.cue(), till.global_position)
-	add_cash(till.payout, till.title())
+	Spill.burst(world, till.to_global(till.mouth()), [["cash", till.payout]], till.title())
 	return true
 
 

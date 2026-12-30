@@ -19,6 +19,7 @@ const Hud := preload("res://scripts/world_gen/storm_drains/drain_hud.gd")
 const Sounds := preload("res://scripts/world_gen/storm_drains/drain_sounds.gd")
 const Save := preload("res://scripts/world_gen/storm_drains/drain_save.gd")
 const Ladder := preload("res://scripts/world_gen/storm_drains/drain_ladder.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const TINT := Color("5FC7C0")
@@ -267,27 +268,17 @@ func search(cache: Cache) -> void:
 		_player.act("loot")
 	var cash := dice.randi_range(CASH.x, CASH.y)
 	var scrap := dice.randi_range(SCRAP.x, SCRAP.y)
-	last_haul = {"cash": cash, "scrap": scrap, "ammo": 1, "medkit": 0}
-	if _host.trading:
-		_host.trading.add_cash(cash, "smugglers")
-		_host.trading.add_scrap(scrap, "smugglers")
-		_host.trading.note_loot()
-	hud.toast("+$%d   +%d Scrap" % [cash, scrap], Color("F7B317"))
+	last_haul = {"cash": cash, "scrap": scrap, "ammo": 1, "medkit": 1}
 	Career.note_loot("crate")
 	var loot: Node = _host.loot
 	if loot == null:
 		return
 	var at := (cache.get_parent() as Node3D).position
 	loot._play("open", at + cache.mouth())
-	var goods: Array[int] = [Pickup.Kind.AMMO, Pickup.Kind.MEDKIT]
-	last_haul["medkit"] = 1
-	last_haul["ammo"] = 1
-	for k in goods.size():
-		var lands := cache.transform * Vector3((k - 0.5) * 0.8, 0.0, 1.0)
-		var pickup := Pickup.new()
-		loot.add_child(pickup)
-		pickup.setup(goods[k], "", at + cache.mouth(), at + lands + Vector3.UP * Pickup.HOVER, Pickup.HOVER, cache.rotation.y, -1)
-		loot.loose.append(pickup)
+	var found := [["cash", cash], ["scrap", scrap], ["ammo", 1], ["medkit", 1]]
+	if _host.trading:
+		found.append_array(_host.trading.loose_change())
+	Spill.burst(_host, loot.to_global(at + cache.mouth()), found, "smugglers")
 
 
 # For the maps

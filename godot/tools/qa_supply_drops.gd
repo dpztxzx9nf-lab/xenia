@@ -2,6 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## Airborne supply drops, highway convoy ambushes, and horizon distress flares.
 ## godot --headless --path godot res://tools/qa_supply_drops.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Rules := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
@@ -32,6 +33,7 @@ func _ready() -> void:
 	events.fast = true
 	_check_glow_rules()
 	await _check_drop()
+	await _check_shared_loot()
 	await _check_flare()
 	_check_clock()
 	await _check_cleanup()
@@ -113,20 +115,33 @@ func _check_drop() -> void:
 	# It is paid in a drawn frame, and several steps can go into one of those.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	ok("opening pays Cash", p.trading.cash > cash_was, [cash_was, p.trading.cash, events.last_reward])
-	ok("opening pays Scrap", p.trading.scrap > scrap_was, [scrap_was, p.trading.scrap])
-	ok("the gun lies in the crate, not in the hands", events._guns.has(&"drop_gun") and is_instance_valid(events._guns[&"drop_gun"]["node"]), events._guns)
-	await look_for("Pick Up")
-	events.tick(true, "E", false)
-	ok("and can be aimed at in there", "Pick Up" in events.offered(), events.offered())
-	events.tick(true, "E", true)
-	ok("[E] takes it out", p.player.weapon == events.last_reward["drop"]["gun"] and events._guns.is_empty(), p.player.weapon)
-	ok("the drop reward includes a high-tier gun", events.last_reward.get("drop", {}).get("gun", "") != "", events.last_reward.get("drop", {}))
-	var granted := String(events.last_reward.get("drop", {}).get("skin", ""))
-	ok("the crate can grant an animated weapon skin", granted in ["ember_pulse", "cobalt_arc", "verdant_volt"], granted)
-	if granted != "":
-		var gun: String = events.last_reward["drop"]["gun"]
-		ok("the granted skin is owned", Career.finish_unlocked(gun, granted) or Career.finish_unlocked(String(p.player.weapon), granted), [gun, p.player.weapon, granted])
+	ok("nothing goes into the pockets by itself", p.trading.cash == cash_was and p.trading.scrap == scrap_was, [cash_was, p.trading.cash, scrap_was, p.trading.scrap])
+	ok("the cash and the scrap come out of it", Ground.amount(p, "cash") >= 180 and Ground.amount(p, "scrap") >= 45, [Ground.amount(p, "cash"), Ground.amount(p, "scrap")])
+	ok("so do ammunition, a medkit, a plate and a skin", ["ammo", "medkit", "armor", "skin"].all(func(what: String) -> bool: return Ground.amount(p, what) > 0), events.last_reward["drop"])
+	await ticks(100)
+	ok("all of it lies on the ground", Ground.badly_placed(p).is_empty(), Ground.badly_placed(p))
+	ok("standing still picks up nothing", p.trading.cash == cash_was, p.trading.cash)
+	var lies: Node3D = Ground.all(p, "gun")[0]
+	ok("the gun is a good one", lies.rarity >= 2, lies.rarity)
+	var beyond: Vector3 = p.zone.to_local(lies.global_position)
+	put(beyond + (beyond - events.drop.site).slide(Vector3.UP).normalized() * 1.2 + Vector3.DOWN * 0.4)
+	await ticks(8)
+	await turn_to(lies.global_position)
+	ok("the gun waits for the key", "Pick Up" in p.loot.hud.offered(), [p.loot.hud.offered(), p._prompt.text, events.offered(), lies.global_position, p.player.global_position, lies.is_ready()])
+	var kind: String = lies.weapon
+	p.loot.tick(true, "E", true)
+	await ticks(2)
+	ok("and is then in the hands", p.player.weapon == kind, [kind, p.player.weapon])
+	var bundle: Node3D = Ground.all(p, "cash")[0]
+	var worth: int = bundle.count
+	cash_was = p.trading.cash
+	var before := Ground.amount(p, "cash")
+	put(p.zone.to_local(bundle.global_position) + Vector3(0, 0.1, 3.0))
+	await ticks(8)
+	put(p.zone.to_local(bundle.global_position) + Vector3(0, 0.1, 0.2))
+	await ticks(10)
+	ok("a bundle of cash is worth what it says, once it is picked up", p.trading.cash > cash_was and p.trading.cash - cash_was == before - Ground.amount(p, "cash") and worth > 0, [worth, p.trading.cash - cash_was])
+	Ground.clear(p)
 
 
 ## Nothing around a crate can be seen through, and the smoke stands clear of it.
@@ -169,6 +184,36 @@ func _check_low_camera() -> void:
 	ok("the view never ends up inside the crate, lying down beside it", inside.is_empty(), inside)
 
 
+## What the world says lies there is drawn, asked for, and only given to one.
+func _check_shared_loot() -> void:
+	Ground.clear(p)
+	var here: Vector3 = p.zone.to_local(p.player.global_position)
+	var pile := Rules.Loot.new()
+	pile.spill([["cash", 180], ["gun", 1, "ak", 4]], here + Vector3(0, 0.9, -2.0), here)
+	pile.flush(func(words: Dictionary) -> void: events._hear_loot(JSON.parse_string(JSON.stringify(words))))
+	ok("everything the world tells of is there to be seen", Ground.amount(p, "cash") == 180 and Ground.all(p, "gun").size() == 1, [events._things.size(), Ground.amount(p, "cash")])
+	await ticks(80)
+	var gun: Node3D = Ground.all(p, "gun")[0]
+	var id: int = events._things.keys().filter(func(one: int) -> bool: return events._things[one]["node"] == gun)[0]
+	var held: String = p.player.weapon
+	ok("taking it only asks", not p.loot.take(gun) and is_instance_valid(gun) and p.player.weapon == held and events._things[id]["asked"] > 0.0)
+	events._hear_loot({"do": "gone", "ids": [id], "by": Net.local_id})
+	ok("and it is theirs once the world says so", p.player.weapon == "ak" and not events._things.has(id), p.player.weapon)
+	var was: int = p.trading.cash
+	var bundle: int = events._things.keys()[0]
+	var worth: int = events._things[bundle]["row"][1]
+	var lay := Ground.amount(p, "cash")
+	events._hear_loot({"do": "gone", "ids": [bundle], "by": Net.local_id + 7})
+	await ticks(20)
+	ok("what somebody else picks up is gone, and pays nobody here", p.trading.cash == was and Ground.amount(p, "cash") == lay - worth, [was, p.trading.cash])
+	for junk: Variant in [null, "x", [], [[1, 2]], [["a", [0, 0, 0], [0, 0, 0], 0, ["cash", 5]]], [[9, [0, 0, 0], [0, 0, 0], 0, ["rubbish", 5]]]]:
+		events._hear_loot({"do": "spill", "things": junk})
+		events._hear_loot({"do": "gone", "ids": junk, "by": junk})
+	events._hear_loot({"do": "gone", "but": []})
+	await ticks(2)
+	ok("and a new world starts with nothing of the old", events._things.is_empty() and Ground.amount(p, "cash") == 0, events._things)
+
+
 func _check_flare() -> void:
 	var site: Vector3 = Places.field_site(&"camp")
 	site.x += 16.0
@@ -192,7 +237,8 @@ func _check_flare() -> void:
 	events.tick(true, "E", false)
 	ok("[E] offers the distress stash", "Search Distress Stash" in events.offered(), events.offered())
 	events.tick(true, "E", true)
-	ok("opening the flare stash pays Cash", events.flare.stash_open and p.trading.cash > cash_was, [cash_was, p.trading.cash])
+	ok("the flare stash throws out Cash", events.flare.stash_open and Ground.amount(p, "cash") >= 70 and p.trading.cash == cash_was, Ground.amount(p, "cash"))
+	Ground.clear(p)
 	events.force_flare(site + Vector3(22, 0, 8), true)
 	ok("a distress flare can mark a zombie cluster", events.flare.kind == "cluster" and events.flare.guard_count() >= 3, events.flare.guard_count())
 
@@ -253,7 +299,7 @@ func _check_convoy() -> void:
 	var blown: bool = events.convoy.blow_barrel(0)
 	ok("a red fuel barrel explodes", blown and events.convoy.barrels[0].dead, events.convoy.barrels[0].dead)
 	var cash_was: int = p.trading.cash
-	var scrap_was: int = p.trading.scrap
+	Ground.clear(p)
 	put(_beside(Vector3(2.2, 0, 1.7)))
 	await ticks(8)
 	await look_for("Search Armored Truck")
@@ -261,33 +307,27 @@ func _check_convoy() -> void:
 	ok("[E] offers a truck search", "Search Armored Truck" in events.offered() or "Open Cargo Doors" in events.offered(), events.offered())
 	if "Search Armored Truck" in events.offered():
 		events.tick(true, "E", true)
-		ok("searching the truck pays out", events.convoy.truck_searched and p.trading.cash > cash_was, [cash_was, p.trading.cash])
+		ok("the truck throws out Cash", events.convoy.truck_searched and Ground.amount(p, "cash") >= 40 and p.trading.cash == cash_was, Ground.amount(p, "cash"))
 	else:
 		put(_beside(Vector3(2.2, 0, 1.8)))
 		await ticks(6)
 		events.tick(true, "E", true)
 		ok("searching the truck pays out", events.convoy.truck_searched, events.offered())
-	cash_was = p.trading.cash
 	put(events.convoy.wreck_local() + Vector3(0.3, 0.2, 0.4))
 	await ticks(8)
 	await look_for("Search Escort Wreck")
 	events.tick(true, "E", true)
 	ok("the overturned escort is searchable", events.convoy.wreck_searched, events.offered())
-	cash_was = p.trading.cash
-	scrap_was = p.trading.scrap
+	Ground.clear(p)
 	put(events.convoy.cargo_local() + Vector3(0.2, 0.15, -0.3))
 	await ticks(8)
 	await look_for("Open Cargo Doors")
 	events.tick(true, "E", false)
 	ok("[E] offers the rear cargo doors", "Open Cargo Doors" in events.offered(), events.offered())
 	events.tick(true, "E", true)
-	ok("opening the cargo doors pays Cash and Scrap", events.convoy.cargo_open and p.trading.cash > cash_was and p.trading.scrap > scrap_was, [cash_was, p.trading.cash, scrap_was, p.trading.scrap])
-	await ticks(4)
-	await look_for("Pick Up")
-	var haul: Dictionary = events.last_reward["cargo"]
-	ok("the gun lies by the open doors", "Pick Up" in events.offered() and events._guns.has(&"cargo_gun"), events.offered())
-	events.tick(true, "E", true)
-	ok("and is taken from there", p.player.weapon == haul["gun"] and p.player.loot_rarity_of(haul["gun"]) >= haul["tier"] and events._guns.is_empty(), [p.player.weapon, haul])
-	ok("the cargo haul includes a weapon", events.last_reward.get("cargo", {}).get("gun", "") != "", events.last_reward.get("cargo", {}))
+	ok("the cargo doors let out Cash and Scrap", events.convoy.cargo_open and Ground.amount(p, "cash") >= 260 and Ground.amount(p, "scrap") >= 70, [Ground.amount(p, "cash"), Ground.amount(p, "scrap")])
+	ok("and a gun", Ground.amount(p, "gun") == 1, events.last_reward["cargo"])
+	await ticks(100)
+	ok("that lie on the road", Ground.badly_placed(p).is_empty(), Ground.badly_placed(p))
 	p.queue_free()
 	await ticks(2)

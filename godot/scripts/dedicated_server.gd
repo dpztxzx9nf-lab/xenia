@@ -34,6 +34,7 @@ const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaul
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
+const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
 
 const PROTOCOL := 1
@@ -405,9 +406,8 @@ func _tick_run(delta: float) -> void:
 		people[id] = [zone.to_local(_by_id[id]["body"].global_position), not _by_id[id]["downed"]]
 	if not _run.tick(delta, people):
 		return
-	for id: int in _run.crew:
-		if not _by_id[id]["downed"]:
-			_by_id[id]["health"] = Mends.full(_by_id[id])
+	var pile: RefCounted = shared.drops.loot
+	pile.spill(DropLoot.run_rows(SupplyRun.pay_of(_run.site), _run.crew.size(), pile.dice, DropLoot.bonus_now()), _run.at + Vector3.UP * 0.6, people[_run.carrier][0])
 
 
 func _tick_events(delta: float) -> void:
@@ -510,11 +510,11 @@ func _handle_claim(rec: Dictionary, data: Dictionary) -> void:
 	var spot: Vector3 = zone.to_local(rec["body"].global_position)
 	if not _events.claim(int(rec["id"]), spot, String(rec.get("name", "Survivor")), WorldEvents.CLAIM_RANGE + 1.4):
 		return
-	rec["health"] = Mends.full(rec)
-	rec["shield"] = WorldEvents.SHIELD
+	var pile: RefCounted = shared.drops.loot
+	pile.spill(DropLoot.field_rows(pile.dice, DropLoot.bonus_now()), _events.drop_at + Vector3.UP * 0.85, spot)
 	rec["kills"] = int(rec.get("kills", 0)) + WorldEvents.DROP_SCORE
 	rec["drops"] = int(rec.get("drops", 0)) + 1
-	_link.send_to(rec["peer"], {"op": "drop_claim", "health": rec["health"], "shield": WorldEvents.SHIELD, "kills": rec["kills"], "tick": _tick}, true)
+	_link.send_to(rec["peer"], {"op": "drop_claim", "spilled": true, "health": rec["health"], "shield": rec.get("shield", 0.0), "kills": rec["kills"], "tick": _tick}, true)
 	_link.broadcast({"op": "drop", "phase": "claimed", "poi": _events.poi_title(_events.drop_poi), "id": _events.drop_id, "by": rec.get("name", "Survivor"), "tick": _tick}, true)
 	_feed("drop", {"id": rec["id"], "name": rec.get("name", "Survivor"), "poi": _events.poi_title(_events.drop_poi)})
 

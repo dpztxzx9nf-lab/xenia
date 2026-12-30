@@ -5,7 +5,7 @@ extends Node3D
 ## This node lies over the zone, so a place in here is a place in world metres.
 ## In a shared world there is one of each for everybody, with one lot of guards: whoever runs the
 ## zombies says what is out there and what of it is open, see drop_rules.gd. Each player's game draws
-## it and gives that player what they get out of it, if they were near when it was opened.
+## it. What is opened throws its loot on the ground: one of each thing, for whoever picks it up.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
@@ -15,35 +15,25 @@ const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
 const Flare := preload("res://scripts/world_gen/supply_drops/horizon_flare.gd")
 const Rules := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
-const Display := preload("res://scripts/weapon_display.gd")
-const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
-const Beam := preload("res://scripts/world_gen/loot_beam.gd")
+const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
-const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
-const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
-const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
-const Events := preload("res://scripts/world_gen/public_world_events.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
-const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const Kind := Schedule.Kind
 const PARTS := {&"drop": [Kind.DROP, 0], &"truck": [Kind.CONVOY, 0], &"wreck": [Kind.CONVOY, 1], &"cargo": [Kind.CONVOY, 2], &"stash": [Kind.FLARE, 0]}
-const SHARE := 30.0  # Metres. Who is this near when a part is opened gets what is in it.
+const DRAWN := 120.0  # Metres to loot on the ground that is shown,
+const UNDRAWN := 170.0  # and to what is put away again.
+const LOOK_EVERY := 0.25
+const ASK_AGAIN := 0.7
+const HEARD := 60.0  # Who is this near is told that something has been opened.
+const MINE_FOR := 4.0  # Seconds after asking, on a world from before loot was shared.
 const PATIENCE := 4.0  # Seconds. A world from before this never answers.
 const ASK_EVERY := 1.0
-const DROP_CASH := 180
-const DROP_SCRAP := 45
-const SEARCH_CASH := 40
-const SEARCH_SCRAP := 12
-const CARGO_CASH := 260
-const CARGO_SCRAP := 70
-const FLARE_CASH := 70
-const FLARE_SCRAP := 18
 const INK := Color("FFF4D6")
 const ORANGE := Color("FF8A2A")
 const GOLD := Color("F7B317")
-const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 
 
 var host: Node
@@ -74,7 +64,10 @@ var _hush := PATIENCE
 var _me := 0
 var _teller := 0
 var _ask_wait := 0.0
-var _guns: Dictionary[StringName, Dictionary] = {}  # What lies in the open: {node, gun, tier}.
+var _things: Dictionary[int, Dictionary] = {}  # What lies on the ground for everybody, as drop_loot.gd has it, with its node.
+var _lays := false  # The world we are in throws out loot that is everybody's.
+var _asked_at: Dictionary[StringName, float] = {}
+var _look_wait := 0.0
 var _drop_n := 0
 var _convoy_n := 0
 var _flare_n := 0
@@ -136,7 +129,7 @@ func _process(delta: float) -> void:
 	if drop:
 		drop.tick(delta)
 		_ask_for_drop(delta)
-		_maybe_pay_drop()
+		_maybe_spill_drop()
 		_tick_drop_life(delta)
 	if convoy:
 		convoy.tick(delta)
@@ -147,6 +140,7 @@ func _process(delta: float) -> void:
 	_convoy_wait -= delta
 	_flare_wait -= delta
 	_tick_shared(delta)
+	_tick_things(delta)
 	if _alone():
 		if drop and drop.phase == Drop.Phase.IDLE and _due(Kind.DROP, _drop_wait):
 			force_drop()
@@ -188,16 +182,19 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_offer = words
 	if pressed:
 		_use(what)
-	_maybe_pay_drop()
+	_maybe_spill_drop()
 
 
 func offered() -> String:
 	return hud.offered() if hud else ""
 
 
-func _maybe_pay_drop() -> void:
-	if drop and drop.phase == Drop.Phase.OPENED and not last_reward.get("drop_paid", false):
-		_pay_drop()
+func _maybe_spill_drop() -> void:
+	if drop and drop.phase == Drop.Phase.OPENED and not last_reward.get("drop_out", false):
+		last_reward["drop_out"] = true
+		_spill(&"drop")
+		_play_chime()
+		_tell_open(&"drop")
 
 
 func force_drop(at := Vector3.INF) -> void:
@@ -211,7 +208,7 @@ func force_drop(at := Vector3.INF) -> void:
 	if not is_finite(drop.site.y):
 		drop.site.y = Places.height_at(drop.site.x, drop.site.z)
 	drop.start()
-	last_reward.erase("drop_paid")
+	last_reward.erase("drop_out")
 	_drop_linger = -1.0
 	_drop_life = _life_of(Kind.DROP, 12.0)
 	_announce("AIRBORNE SUPPLY DROP", "Flyover inbound near %s" % Places.title_at(site.x, site.z))
@@ -346,7 +343,9 @@ func take_over() -> void:
 	if not Net.is_online():
 		return
 	var gone := _now() - _heard_at
+	var lying := _things.duplicate(true)
 	rules.adopt(_heard.map(func(row: Array) -> Array: return [row[0], row[1], row[2] + gone] + row.slice(3)))
+	rules.loot.adopt(lying)
 	_spread()
 
 
@@ -354,21 +353,33 @@ func accept(from: int, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
 			if _runs_world():
-				_send({"rows": rules.pack()}, from)
+				_send({"lays": true, "rows": rules.pack()}, from)
+				for words: Dictionary in rules.loot.whole():
+					_send(words, from)
 		"open":
 			if not _runs_world() or not ClanPass.number(data.get("kind")) or not ClanPass.number(data.get("part")):
 				return
 			var body: Variant = host.remotes.get(from)
 			if is_instance_valid(body) and not body.is_down() and rules.open(int(data["kind"]), int(data["part"]), zone.to_local(body.global_position), 1.4):
 				_spread()
+		"take":
+			if _runs_world() and ClanPass.number(data.get("id")):
+				var body: Variant = host.remotes.get(from)
+				var id := int(data["id"])
+				if is_instance_valid(body) and not body.is_down() and not rules.loot.take(id, from, zone.to_local(body.global_position), 1.4) and not rules.loot.things.has(id):
+					_send({"do": "gone", "ids": [id], "by": 0}, from)
 		_:
-			if data.get("rows") is Array and (Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]):
-				_hear(data["rows"])
+			if Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]:
+				if data.get("rows") is Array:
+					_lays = data.get("lays") == true
+					_hear(data["rows"])
+				else:
+					_hear_loot(data)
 
 
 func _spread() -> void:
 	var told := rules.pack()
-	_send({"rows": told})
+	_send({"lays": true, "rows": told})
 	_hear(told)
 
 
@@ -402,8 +413,12 @@ func _tick_shared(delta: float) -> void:
 			_send({"do": "hello"}, teller)
 	if _runs_world():
 		_knows = true
+		_lays = true
 		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))):
 			_spread()
+		rules.loot.flush(func(words: Dictionary) -> void:
+			_send(words.duplicate())
+			_hear_loot(words))
 	elif me != 0 and not _knows and _hush > 0.0:
 		_hush -= delta
 		if _hush <= 0.0:
@@ -419,6 +434,9 @@ func _put_down() -> void:
 	convoy.guarded = true
 	flare.guarded = true
 	_shown = [[-1, 0], [-1, 0], [-1, 0]]
+	_lays = false
+	for id: int in _things.keys():
+		_forget_thing(id)
 
 
 func _hear(told: Array) -> void:
@@ -444,7 +462,7 @@ func _hear(told: Array) -> void:
 		was[1] = row[3]
 		for what: StringName in PARTS:
 			if PARTS[what][0] == kind and fresh & 1 << int(PARTS[what][1]):
-				_open(what, _is_near(kind))
+				_open(what, true)
 	_paint_maps()
 
 
@@ -471,12 +489,127 @@ func _raise_shared(kind: Kind, row: Array) -> void:
 
 
 func _is_near(kind: Kind) -> bool:
+	return Rules.Held.flat(zone.to_local(player.global_position), Schedule.site(kind, _shown[kind][0])) < HEARD
+
+
+# What lies on the ground for everybody
+
+func _hear_loot(data: Dictionary) -> void:
+	match data.get("do"):
+		"spill":
+			var found := Loot.checked(data.get("things"))
+			for id: int in found:
+				if not _things.has(id):
+					_things[id] = found[id].merged({"node": null, "asked": -INF, "tries": 0})
+			_draw_things(data.get("fresh") == true)
+		"gone":
+			if data.get("but") is Array:
+				var left: Array = (data["but"] as Array).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id))
+				for id: int in _things.keys():
+					if not id in left:
+						_forget_thing(id)
+			elif data.get("ids") is Array:
+				for id: Variant in data["ids"]:
+					if ClanPass.number(id) and _things.has(int(id)):
+						_end_thing(int(id), ClanPass.number(data.get("by")) and int(data["by"]) == Net.local_id)
+
+
+## Somebody has it now. `mine` if that is this player.
+func _end_thing(id: int, mine: bool) -> void:
+	var node: Variant = _things[id]["node"]
+	_things.erase(id)
+	if not is_instance_valid(node):
+		return
+	node.ask = Callable()
+	if mine:
+		loot.take(node, true)
+		return
+	loot.loose.erase(node)
+	node.leave()
+
+
+func _forget_thing(id: int) -> void:
+	_put_thing_away(id)
+	_things.erase(id)
+
+
+func _put_thing_away(id: int) -> void:
+	var node: Variant = _things[id]["node"]
+	_things[id]["node"] = null
+	if is_instance_valid(node):
+		loot.loose.erase(node)
+		node.queue_free()
+
+
+func _tick_things(delta: float) -> void:
+	for id: int in _things:
+		_things[id]["age"] += delta
+	_look_wait -= delta
+	if _look_wait <= 0.0:
+		_look_wait = LOOK_EVERY
+		_draw_things(false)
+
+
+## Only what is near is there to be seen, and only once there is ground for it to lie on.
+func _draw_things(fresh: bool) -> void:
+	if _things.is_empty() or loot == null or player == null:
+		return
 	var here := zone.to_local(player.global_position)
-	return not player.dying and Rules.Held.flat(here, Schedule.site(kind, _shown[kind][0])) < SHARE
+	for id: int in _things:
+		var thing := _things[id]
+		var gap := Rules.Held.flat(here, thing["at"])
+		if is_instance_valid(thing["node"]):
+			if gap > UNDRAWN:
+				_put_thing_away(id)
+			continue
+		if gap > DRAWN:
+			continue
+		var from := zone.to_global(thing["from"])
+		var at := Spill.settle(loot, from, zone.to_global(thing["at"]))
+		if not at.is_finite():
+			thing["tries"] += 1
+			if thing["tries"] < 20:
+				continue
+			at = zone.to_global(Vector3(thing["at"].x, Places.height_at(thing["at"].x, thing["at"].z), thing["at"].z))
+		var node := Spill.put(host, thing["row"], from if fresh else at + Vector3.UP * 0.1, at, "Supply")
+		if node:
+			thing["node"] = node
+			node.ask = _want.bind(id)
+
+
+## This player reaches for it. Whoever runs the world says if it is still there.
+func _want(id: int) -> void:
+	if not _things.has(id) or _now() - float(_things[id]["asked"]) < ASK_AGAIN:
+		return
+	_things[id]["asked"] = _now()
+	if _runs_world():
+		rules.loot.take(id, Net.local_id, zone.to_local(player.global_position), 1.4)
+	else:
+		_send({"do": "take", "id": id}, _teller)
+
+
+## Loot out of something else that is everybody's, such as the crate of a supply run. Places are in
+## world metres. Only the game that runs the world has a say; one that is by itself does it all.
+func spill(rows: Array, from: Vector3, spot: Vector3) -> void:
+	if _runs_world():
+		rules.loot.spill(rows, from, spot)
+	elif not Net.is_online():
+		spill_here(rows, from)
+
+
+## True if the world we are in throws out loot for everybody. An older one does not.
+func throws_out() -> bool:
+	return _lays
+
+
+## For this player only, because the world they are in does not know about loot on the ground.
+func spill_here(rows: Array, from: Vector3) -> void:
+	Spill.burst(host, zone.to_global(from), rows, "Supply", -INF, Loot.NEAR)
 
 
 ## Whoever runs the world is asked, and tells everybody.
 func _ask(what: StringName) -> void:
+	_asked_at[what] = _now()
 	var part: Array = PARTS[what]
 	if _runs_world():
 		if rules.open(part[0], part[1], zone.to_local(player.global_position), 1.4):
@@ -495,13 +628,6 @@ func _ask_for_drop(delta: float) -> void:
 
 func _aimed() -> StringName:
 	var look := Aim.new(player)
-	for what: StringName in _guns.keys():
-		if is_instance_valid(_guns[what]["node"]):
-			# What it lies in may be in front of it.
-			var shape := Aim.outline(_guns[what]["node"])
-			look.area(what, shape[0], shape[1], Aim.REACH, drop._body if what == &"drop_gun" else convoy.truck)
-		else:
-			_guns.erase(what)  # Gone with what it lay in.
 	if drop and drop.waits():
 		look.thing(&"drop", drop._crate)
 	if flare and flare.waits():
@@ -519,7 +645,6 @@ func _words_for(what: StringName) -> String:
 	match what:
 		&"drop": return "Unlocking Supply Crate" if drop.phase == Drop.Phase.UNLOCKING else "Unlock Supply Crate"
 		&"stash": return "Search Distress Stash"
-		&"drop_gun", &"cargo_gun": return "Pick Up %s [%s]" % [Glass.title(_guns[what]["gun"]), Rarity.tier_name(_guns[what]["tier"])]
 		&"cargo": return "Open Cargo Doors"
 		&"truck": return "Empty Truck Cab" if convoy.truck_searched else "Search Armored Truck"
 		&"wreck": return "Empty Escort Wreck" if convoy.wreck_searched else "Search Escort Wreck"
@@ -531,8 +656,6 @@ func _use(what: StringName) -> void:
 		&"drop":
 			if drop.begin_unlock():
 				_reach_in()
-		&"drop_gun", &"cargo_gun":
-			_take_gun(what)
 		_:
 			if convoy.truck_searched and what == &"truck" or convoy.wreck_searched and what == &"wreck":
 				return
@@ -543,27 +666,27 @@ func _use(what: StringName) -> void:
 				_ask(what)
 
 
-## A part of it opens, for whoever did it. `mine` if this player gets what is in it.
-func _open(what: StringName, mine: bool) -> void:
+## A part of it opens, for whoever did it. `now` unless it has been open for a while already.
+func _open(what: StringName, now: bool) -> void:
+	var done := false
 	match what:
 		&"drop":
-			last_reward["drop_paid"] = not mine
+			last_reward["drop_out"] = not now
 			if drop.phase < Drop.Phase.LANDED:
 				drop.skip_to_landed()
 			drop.finish_unlock()
-			_maybe_pay_drop()
+			_maybe_spill_drop()
 		&"stash":
-			if flare.open_stash() and mine:
-				_pay_flare()
+			done = flare.open_stash()
 		&"cargo":
-			if convoy.open_cargo() and mine:
-				_pay_cargo()
+			done = convoy.open_cargo()
 		&"truck":
-			if convoy.search_truck() and mine:
-				_pay_search("truck")
+			done = convoy.search_truck()
 		&"wreck":
-			if convoy.search_wreck() and mine:
-				_pay_search("wreck")
+			done = convoy.search_wreck()
+	if done and now:
+		_spill(what)
+		_tell_open(what)
 
 
 func _reach_in() -> void:
@@ -571,146 +694,26 @@ func _reach_in() -> void:
 		player.act("loot")
 
 
-func _pay_drop() -> void:
-	last_reward["drop_paid"] = true
-	var bonus := Events.get_night_loot_bonus()
-	var cash := int(round(DROP_CASH * bonus))
-	var scrap := int(round(DROP_SCRAP * bonus))
-	_grant_cash(cash)
-	_grant_scrap(scrap)
-	_grant_kit(bonus)
-	var gun: String = Pickup.RARE[dice.randi() % Pickup.RARE.size()]
-	var tier := Rarity.roll("supply_drop", dice, bonus > 1.0)
-	_lay_gun(&"drop_gun", drop._crate, gun, tier, Vector3(0, 0.77, 0), false)
-	var skin := _grant_drop_skin(gun)
-	last_reward["drop"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier, "skin": skin}
-	_play_chime()
-	_announce("SUPPLY DROP OPENED", _gun_words(gun, tier))
-
-
-func _pay_flare() -> void:
-	var bonus := Events.get_night_loot_bonus()
-	var cash := int(round(FLARE_CASH * bonus))
-	var scrap := int(round(FLARE_SCRAP * bonus))
-	_grant_cash(cash)
-	_grant_scrap(scrap)
-	_grant_kit(bonus)
-	last_reward["flare"] = {"cash": cash, "scrap": scrap}
-	_announce("DISTRESS STASH OPEN", "+$%d  +%d Scrap" % [cash, scrap])
-
-
-func _pay_search(which: String) -> void:
-	var bonus := Events.get_night_loot_bonus()
-	var cash := int(round(SEARCH_CASH * bonus * Weekly.cash_scale("convoy")))
-	var scrap := int(round(SEARCH_SCRAP * bonus))
-	_grant_cash(cash)
-	_grant_scrap(scrap)
-	if player and player.has_method("add_ammo"):
-		player.add_ammo()
-	last_reward[which] = {"cash": cash, "scrap": scrap}
-
-
-func _pay_cargo() -> void:
-	var bonus := Events.get_night_loot_bonus()
-	var cash := int(round(CARGO_CASH * bonus * Weekly.cash_scale("convoy")))
-	var scrap := int(round(CARGO_SCRAP * bonus))
-	_grant_cash(cash)
-	_grant_scrap(scrap)
-	_grant_kit(bonus)
-	if player and player.has_method("add_ammo"):
-		player.add_ammo()
-	var pool: Array[String] = Pickup.HEAVY if bonus > 1.0 else Pickup.RARE
-	var gun: String = pool[dice.randi() % pool.size()]
-	var tier := Rarity.roll("supply_drop", dice, bonus > 1.0)
-	_lay_gun(&"cargo_gun", convoy.truck, gun, tier, Vector3(0, 0.63, -2.84), true)
-	last_reward["cargo"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier}
-	_announce("CONVOY CARGO OPEN", _gun_words(gun, tier))
-
-
-func _grant_kit(bonus: float) -> void:
-	if player == null:
+## In a world of our own it comes out here. Otherwise whoever runs the world throws it out, for all.
+func _spill(what: StringName) -> void:
+	if not _alone() and (_lays or _now() - _asked_at.get(what, -INF) > MINE_FOR):
 		return
-	if player.has_method("add_ammo"):
-		player.add_ammo()
-	if player.has_method("heal"):
-		player.heal(35.0 * bonus)
-	if player.has_method("add_armor"):
-		player.add_armor(20.0 * bonus)
+	var kind: int = PARTS[what][0]
+	var part: int = PARTS[what][1]
+	var at: Vector3 = [drop.site, convoy.site, flare.site][kind]
+	var rows := Loot.rows_of(kind, part, dice, Loot.bonus_now())
+	var from := Loot.mouth(kind, part, at, convoy.yaw, zone.to_local(player.global_position))
+	Spill.burst(host, zone.to_global(from), rows, "Supply", -INF, Loot.near_of(kind))
+	last_reward[String(what)] = rows
 
 
-## It lies there in the colours of its rarity until it is taken: flat on the foam of the crate, or
-## on the step of the truck, leaning against the load.
-func _lay_gun(what: StringName, on: Node3D, gun: String, tier: int, at: Vector3, leans: bool) -> void:
-	var lies := Node3D.new()
-	lies.name = "LaidGun"
-	var shown := Display.model(gun)
-	lies.add_child(shown)
-	Glow.dress(shown, tier)
-	var size := shown.scale.x
-	var turn := Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, 0.3) if leans else Basis(Vector3.RIGHT, PI * 0.5)
-	shown.basis = turn.scaled(Vector3.ONE * size)
-	var room := Display.bounds(shown, shown.transform)
-	shown.position = -Vector3(room.get_center().x, room.position.y, room.get_center().z)
-	if not leans and room.size.x > 1.2:
-		at.y = 0.88  # A long one lies across the rim.
-	lies.position = at
-	on.add_child(lies)
-	var light := Glow.light(tier, room.size.x)
-	light.position = at + Vector3.UP * room.size.y * 0.5
-	on.add_child(light)
-	_guns[what] = {"node": lies, "gun": gun, "tier": tier, "lights": [light]}
-	if not leans:  # The roof of the truck is over the other.
-		var beam := Beam.new()
-		beam.setup(tier, at.y + 0.3)
-		on.add_child(beam)
-		_guns[what]["lights"].append(beam)
-
-
-func _take_gun(what: StringName) -> void:
-	var row := _guns[what]
-	_guns.erase(what)
-	for one: Node in [row["node"]] + row["lights"]:
-		one.queue_free()
-	_reach_in()
-	if player and player.has_method("take_weapon"):
-		player.take_weapon(row["gun"], row["tier"])
-	if hud:
-		hud.toast(_gun_words(row["gun"], row["tier"]), Rarity.color_of(row["tier"]))
-
-
-static func _gun_words(gun: String, tier: int) -> String:
-	return "%s %s" % [Rarity.tier_name(tier).capitalize(), Glass.title(gun)]
-
-
-func _grant_drop_skin(kind: String) -> String:
-	if not WeaponBuild.can_finish(kind):
-		kind = "m4"
-	for skin in DROP_SKINS:
-		if Career.finish_unlocked(kind, skin):
-			continue
-		if Career.grant_finish(kind, skin):
-			return skin
-	for other: String in Weapons.ORDER:
-		if other == "" or other == kind or not WeaponBuild.can_finish(other):
-			continue
-		for skin in DROP_SKINS:
-			if Career.finish_unlocked(other, skin):
-				continue
-			if Career.grant_finish(other, skin):
-				return skin
-	return ""
-
-
-func _grant_cash(amount: int) -> void:
-	if trading and trading.has_method("add_cash"):
-		trading.add_cash(amount, "supply")
-	last_reward["cash"] = int(last_reward.get("cash", 0)) + amount
-
-
-func _grant_scrap(amount: int) -> void:
-	if trading and trading.has_method("add_scrap"):
-		trading.add_scrap(amount, "supply")
-	last_reward["scrap"] = int(last_reward.get("scrap", 0)) + amount
+func _tell_open(what: StringName) -> void:
+	if not _alone() and not _is_near(PARTS[what][0]):
+		return
+	match what:
+		&"drop": _announce("SUPPLY DROP OPENED", "Grab what it held")
+		&"stash": _announce("DISTRESS STASH OPEN", "Grab what it held")
+		&"cargo": _announce("CONVOY CARGO OPEN", "Grab what it held")
 
 
 func _due(kind: Kind, wait: float) -> bool:

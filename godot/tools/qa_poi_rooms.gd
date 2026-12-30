@@ -5,6 +5,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_poi_rooms.tscn -- --no-signin
 ## Add --only=places, boxes, lights, wood or stairs for one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Loot := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
@@ -262,14 +263,15 @@ func _check_boxes() -> void:
 			await turn_to(box)
 			ok("%s: the key is for it" % box.title(), ("Search " + box.title()) in i.offered(), [i.offered(), p.no_fake.offered(), p._prompt.text])
 			var before := _stores()
+			Ground.clear(p)
 			await press()
-			await ticks(40)
+			await ticks(80)
 			ok("%s: it stands open" % box.title(), box.looted and box.swung() > 0.25, box.swung())
 			var after := _stores()
 			var gained := after.keys().filter(func(key: String) -> bool: return after[key] > before[key])
 			var expected: Array = {&"med_cabinet": ["bandage"], &"med_cart": ["medkit"], &"pantry": ["food"], &"cooler": ["food"], &"gear_locker": ["ammo"], &"armory_case": ["ammo"]}.get(box.style, ["scrap"])
-			ok("%s: its finds are really the player's" % box.title(), expected.all(func(key: String) -> bool: return key in gained), gained)
-			ok("%s: and it says so" % box.title(), p.trading.prompt.toasts().size() > 0, p.trading.prompt.toasts())
+			ok("%s: its finds fall out" % box.title(), expected.all(func(key: String) -> bool: return Ground.amount(p, key) > 0) and gained.is_empty(), [p.loot.loose.map(func(one: Node) -> String: return one.label()), gained])
+			ok("%s: and lie on the floor" % box.title(), Ground.badly_placed(p).is_empty(), Ground.badly_placed(p))
 			ok("%s: an empty one offers nothing" % box.title(), box.title() not in i.offered() and not i.search(box), i.offered())
 			await enter(room, front, box.position)
 	ok("all nine kinds were found", tried.size() == Room.Box.STYLES.size(), tried.keys())

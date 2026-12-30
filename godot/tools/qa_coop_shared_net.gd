@@ -306,13 +306,35 @@ func _drops() -> void:
 	_friend.say("ow_air", {"do": "open", "kind": kind, "part": 0})
 	await ticks(12)
 	ok("whoever stands at it opens it for all", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return _row(guest, kind)[3] == 1), _stranger.drops)
+	var lot: Dictionary = rules.loot.things
+	var cash := 0
+	for id: int in lot:
+		cash += lot[id]["row"][1] if lot[id]["row"][0] == "cash" else 0
+	ok("one lot of loot comes out, the same for all three", lot.size() >= 7 and cash in [180, 360] and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.lying.keys() == lot.keys()), [lot.size(), cash, _owner.lying.keys()])
+	var guns: Array = lot.keys().filter(func(id: int) -> bool: return lot[id]["row"][0] == "gun")
+	ok("with one gun for the three of them", guns.size() == 1, guns)
+	_owner.say("ow_air", {"do": "take", "id": guns[0]})
+	await ticks(12)
+	ok("nobody takes it from afar", lot.has(guns[0]) and _owner.mine.is_empty())
+	put(_stranger, at + Vector3(0, 0, 2.2))
+	rec(_stranger)["downed"] = false
+	await ticks(4)
+	_friend.say("ow_air", {"do": "take", "id": guns[0]})
+	_stranger.say("ow_air", {"do": "take", "id": guns[0]})
+	await ticks(12)
+	ok("when two reach for it, one has it", _friend.mine.size() + _stranger.mine.size() == 1 and not lot.has(guns[0]), [_friend.mine, _stranger.mine])
+	ok("and it is gone for everybody", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return not guest.lying.has(guns[0])))
+	for junk: Variant in [null, "x", 99999, -1, 2.5, [1], {}]:
+		_friend.say("ow_air", {"do": "take", "id": junk})
 	for junk: Variant in [null, "x", 99, -1, 2.5, [1], {}]:
 		_friend.say("ow_air", {"do": "open", "kind": junk, "part": junk})
 	_stranger.drops = []
+	_stranger.lying.clear()
 	_stranger.say("ow_air", {"do": "hello"})
 	await ticks(12)
+	ok("and of what still lies there", _stranger.lying.keys() == lot.keys() and not lot.is_empty(), [_stranger.lying.keys(), lot.keys()])
 	ok("who comes in later is told how it stands", _row(_stranger, kind)[3] == 1, _stranger.drops)
-	for guest: Guest in [_owner, _friend]:
+	for guest: Guest in [_owner, _friend, _stranger]:
 		put(guest, at + Vector3(500, 0, 0))
 	await ticks(30)
 	ok("with nobody near, its guards are put away but not forgotten", rules.rows[kind]["held"].is_empty() and rules.rows[kind]["due"].size() == held.size() - 1, rules.pack())
@@ -338,6 +360,8 @@ class Guest:
 	var log: Array[Dictionary] = []
 	var holdouts: Array = []
 	var drops: Array = []
+	var lying: Dictionary[int, Dictionary] = {}  # What this guest knows to lie on the ground,
+	var mine: Array[int] = []  # and what of it they were given.
 
 	func _init(letter: String) -> void:
 		secret = letter.repeat(48)
@@ -378,6 +402,14 @@ class Guest:
 			"ow_hold":
 				holdouts = data["rows"]
 			"ow_air":
-				drops = Drops.checked(data["rows"])
+				if data.has("rows"):
+					drops = Drops.checked(data["rows"])
+				for id: Variant in data.get("ids", []):
+					lying.erase(int(id))
+					if int(data["by"]) == self.id:
+						mine.append(int(id))
+				if data.has("but"):
+					lying.clear()
+				lying.merge(Drops.Loot.checked(data.get("things")))
 			"ow_base", "ow_pack", "ow_transit", "ow_dogs", "hurt", "feed":
 				log.append(data)

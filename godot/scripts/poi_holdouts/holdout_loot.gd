@@ -10,7 +10,7 @@ const FINISH_CASH := 260
 const CRATE_CASH := 180
 const CRATE_SCRAP := 28
 ## What an army checkpoint's crate holds on top.
-const ARMY: Array[Array] = [["armor", 1, ""], ["rounds", 1, ""]]
+const ARMY: Array[Array] = [["armor", 50, ""], ["ammo", 1, ""]]
 
 
 static func wave_cash(wave: int) -> int:

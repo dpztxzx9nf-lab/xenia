@@ -13,6 +13,7 @@ const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Cargo := preload("res://scripts/supply_drop.gd")
 const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
@@ -340,9 +341,9 @@ func try_claim(spot: Vector3) -> bool:
 			continue
 		_claimed[i] = true
 		crates_left = maxi(0, crates_left - 1)
-		_grant_loot()
+		_grant_loot(crate_at + Vector3.UP * 0.6)
 		if draws and i < _crates.size():
-			_crates[i].visible = false
+			_open_crate(_crates[i])
 		if crates_left <= 0:
 			complete()
 		return true
@@ -414,19 +415,12 @@ func _tick_live(delta: float) -> void:
 		try_claim(player.global_position)
 
 
-func _grant_loot() -> void:
+func _grant_loot(from: Vector3) -> void:
 	if player == null:
 		return
 	var bonus := get_night_loot_bonus()
-	if player.has_method("add_ammo"):
-		player.add_ammo()
-		if bonus > 1.0:
-			player.add_ammo()
-	if player.has_method("heal"):
-		player.heal(20.0 * bonus)
-	if player.has_method("take_weapon"):
-		var pool: Array[String] = Pickup.HEAVY if bonus > 1.0 else Pickup.RARE
-		player.take_weapon(pool[slot % pool.size()] if slot >= 0 else pool[0])
+	var pool: Array[String] = Pickup.HEAVY if bonus > 1.0 else Pickup.RARE
+	Spill.burst(host, zone.to_global(from) if zone else from, [["ammo", 2 if bonus > 1.0 else 1], ["medkit", 1], ["gun", 1, pool[slot % pool.size()] if slot >= 0 else pool[0]]])
 	if host and host.get("player") and host.player.get("kills") != null:
 		host.player.kills += score_for(EVENT_SCORE)
 
@@ -563,9 +557,19 @@ func _spawn_crate(at: Vector3) -> void:
 	crate.add_child(_mesh_box(Vector3(1.15, 0.72, 0.82), Color("6B5A32")))
 	var lid := _mesh_box(Vector3(1.18, 0.1, 0.86), AMBER)
 	lid.position = Vector3(0, 0.4, 0)
+	lid.name = "Lid"
 	crate.add_child(lid)
 	_stage.add_child(crate)
 	_crates.append(crate)
+
+
+func _open_crate(crate: Node3D) -> void:
+	var dark := _mesh_box(Vector3(1.0, 0.006, 0.68), Color("14110D"))
+	dark.position.y = 0.362
+	crate.add_child(dark)
+	var swing := crate.create_tween().set_parallel()
+	swing.tween_property(crate.get_node(^"Lid"), ^"position", Vector3(0, 0.12, -0.58), 0.35)
+	swing.tween_property(crate.get_node(^"Lid"), ^"rotation:x", 1.2, 0.35)
 
 
 func _column(tint: Color, tall: float, wide: float, canned := true) -> SignalSmoke:

@@ -634,6 +634,20 @@ func resupply_world_ammo() -> void:
 ## More magazines, two unless told otherwise, for the gun in hand, up to twice what it starts with. With a blade or
 ## nothing in hand they are for the emptiest gun carried. Says which gun, and how many.
 func add_ammo(mags := 2) -> Dictionary:
+	var kind := ammo_gun()
+	return add_rounds(kind, int(Weapons.spec(kind)["mag"]) * mags)
+
+
+func add_rounds(kind: String, rounds: int) -> Dictionary:
+	_ensure_ammo(kind)
+	var bag: Dictionary = _ammo[kind]
+	var had := int(bag["reserve"])
+	bag["reserve"] = maxi(had, mini(had + rounds, int(Weapons.spec(kind)["reserve"]) * 2))
+	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
+
+
+## The one that is given rounds just now.
+func ammo_gun() -> String:
 	var kind := weapon
 	if kind == "" or Weapons.is_melee(kind):
 		kind = "m4"
@@ -643,12 +657,12 @@ func add_ammo(mags := 2) -> Dictionary:
 			if not Weapons.is_melee(carried) and share < least:
 				least = share
 				kind = carried
-	_ensure_ammo(kind)
-	var gun: Dictionary = Weapons.spec(kind)
-	var bag: Dictionary = _ammo[kind]
-	var had := int(bag["reserve"])
-	bag["reserve"] = maxi(had, mini(had + int(gun["mag"]) * mags, int(gun["reserve"]) * 2))
-	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
+	return kind
+
+
+func wants_ammo() -> bool:
+	var kind := ammo_gun()
+	return not _ammo.has(kind) or int(_ammo[kind]["reserve"]) < int(Weapons.spec(kind)["reserve"]) * 2
 
 
 ## A weapon off the ground, loaded, with at least the spare rounds it starts with. Of two of the

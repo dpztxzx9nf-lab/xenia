@@ -31,6 +31,7 @@ const Models := preload("res://scripts/world_gen/simready/simready_models.gd")
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/no_fake_props/break_sounds.gd")
 const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -704,15 +705,17 @@ func search(container: Searchable) -> bool:
 	if not container.search():
 		return false
 	_play(container.cue(), to_global(container.mouth()))
+	container.remove_meta(&"bare")
 	if container.spare < 1.0 and dice.randf() > container.spare:
+		container.set_meta(&"bare", true)  # Not even small change.
 		hud.toast("%s: Empty" % container.title(), Color("9AA7B8"))
 		return true
 	hud.toast("Searched %s" % container.title(), Color("9AA7B8"))
 	if loot == null:
 		return true
 	var found := roll(container.kind, to_local(container.global_position))
-	for i in found.size():
-		_drop(container, found[i], i, found.size())
+	var names: Array[String] = ["gun", "ammo", "armor", "medkit"]
+	Spill.burst(get_parent(), to_global(container.mouth()), found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]]))
 	return true
 
 
@@ -735,19 +738,6 @@ func roll(kind: Searchable.Kind, at := Vector3.ZERO) -> Array[Array]:
 	if Weekly.salvage_scale() > 1.0 and dice.randf() < Weekly.salvage_scale() - 1.0 and not choices.is_empty():
 		found.append([choices[0][0], "", -1])
 	return found
-
-
-func _drop(container: Searchable, what: Array, index: int, count: int) -> void:
-	var side := 0.0 if count == 1 else index * 1.1 - 0.55
-	var out := container.size_of().z * 0.5 + 0.7
-	# On the floor in front. Something on a counter drops its find beside it instead.
-	var to := container.transform * Vector3(side, 0.3, out)
-	var under := floor_under(to)
-	var lands: Vector3 = to_local(under["position"]) if not under.is_empty() else container.transform * Vector3(side, 0, out)
-	var pickup := Pickup.new()
-	loot.add_child(pickup)
-	pickup.setup(what[0], what[1], container.mouth(), lands + Vector3.UP * Pickup.HOVER, Pickup.HOVER, container.yaw, what[2])
-	loot.loose.append(pickup)
 
 
 # Small things

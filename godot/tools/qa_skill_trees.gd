@@ -145,10 +145,8 @@ func _check_modifiers() -> void:
 	wall.setup("wood", 1, 0)
 	ok("Fortifier raises a wood barricade to 312.5 HP", is_equal_approx(wall.max_hp, 312.5), wall.max_hp)
 
-	shop.scrap = 0
-	shop.cash = 0
-	shop.note_loot()
-	ok("Scavenger pays 8 Scrap and $23 from a search", shop.scrap == 8 and shop.cash == 23, [shop.scrap, shop.cash])
+	var change: Array = shop.loose_change()
+	ok("Scavenger finds 8 Scrap and $23 in a search", change == [["cash", 23], ["scrap", 8]], change)
 
 
 func _check_save_load() -> void:
@@ -176,10 +174,8 @@ func _check_respec() -> void:
 	ok("modifiers return to default after respec", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.0) and is_equal_approx(trees.get_modifier("max_hp_bonus"), 0.0))
 	trees.apply_to_player(body)
 	ok("Max HP returns to 100 after respec", is_equal_approx(body.max_health, 100.0), body.max_health)
-	shop.scrap = 0
-	shop.cash = 0
-	shop.note_loot()
-	ok("loot pays the base 6 Scrap and $18 after respec", shop.scrap == 6 and shop.cash == 18, [shop.scrap, shop.cash])
+	var change: Array = shop.loose_change()
+	ok("a search finds the base 6 Scrap and $18 after respec", change == [["cash", 18], ["scrap", 6]], change)
 
 
 func _check_panel() -> void:

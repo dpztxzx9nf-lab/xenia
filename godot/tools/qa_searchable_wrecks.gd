@@ -2,6 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## Junk wrecks of the open world, and the rule that no intact prop vehicle is left as scenery.
 ## godot --headless --path godot res://tools/qa_searchable_wrecks.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Kits := preload("res://scripts/world_gen/poi/poi_kits.gd")
 const Wrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 
@@ -152,17 +153,21 @@ func _check_supplies() -> void:
 	p.player.health = 40.0
 	p.player.armor = 0.0
 	wreck["find"] = Wrecks.Find.AMMO
+	Ground.clear(p)
 	wrecks.search(wreck)
-	ok("a wreck grants rifle ammo", int(p.player._ammo["m4"]["reserve"]) == 60 and "Found +40 Rifle Ammo in Wreck" in wrecks.hud.toasts(), [p.player._ammo["m4"], wrecks.hud.toasts()])
+	ok("rifle rounds come out of a wreck", Ground.amount(p, "ammo") == 40 and int(p.player._ammo["m4"]["reserve"]) == 20, Ground.amount(p, "ammo"))
+	Ground.clear(p)
 	wrecks._refill(wreck)
 	wreck["find"] = Wrecks.Find.MEDKIT
 	wrecks.search(wreck)
-	ok("a wreck grants a bandage and patches the player up", p.player.health == 65.0 and "Found a Field Bandage in Wreck" in wrecks.hud.toasts(), [p.player.health, wrecks.hud.toasts()])
+	ok("or a bandage", Ground.amount(p, "bandage") == 1 and p.player.health == 40.0, Ground.amount(p, "bandage"))
+	Ground.clear(p)
 	wrecks._refill(wreck)
 	wreck["find"] = Wrecks.Find.SCRAP
 	var scrap: int = p.trading.scrap
 	wrecks.search(wreck)
-	ok("a wreck grants scrap", p.trading.scrap == scrap + 14 and "Found +14 Scrap in Wreck" in wrecks.hud.toasts(), [p.trading.scrap - scrap, wrecks.hud.toasts()])
+	ok("or scrap", Ground.amount(p, "scrap") >= 14 and p.trading.scrap == scrap, Ground.amount(p, "scrap"))
+	Ground.clear(p)
 	wrecks._refill(wreck)
 
 

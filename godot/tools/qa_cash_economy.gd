@@ -3,6 +3,7 @@ extends Node
 ## and safes that stay visibly open.
 ## godot --headless --path godot res://tools/qa_cash_economy.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Facing := preload("res://tools/qa_look.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const Save := preload("res://scripts/world_gen/wallet_save.gd")
@@ -65,8 +66,8 @@ func _rules() -> void:
 	ok("Scrap still earns through the old API", shop.earn(10) == 30 and shop.scrap == 30, shop.scrap)
 	ok("Scrap still spends through the old API", shop.spend(8) and shop.scrap == 22, shop.scrap)
 	ok("add_scrap and spend_scrap stay available", shop.add_scrap(5) == 27 and shop.spend_scrap(7) and shop.scrap == 20)
-	shop.note_loot()
-	ok("a search pays Cash and Scrap", shop.cash > 60 and shop.scrap > 20, [shop.cash, shop.scrap])
+	var change: Array = shop.loose_change()
+	ok("a search finds Cash and Scrap", change.map(func(row: Array) -> String: return row[0]) == ["cash", "scrap"] and change.all(func(row: Array) -> bool: return row[1] > 0), change)
 	var packed := shop.pack_state()
 	ok("state packs Cash beside Scrap", int(packed.get("cash", -1)) == shop.cash and int(packed.get("scrap", -1)) == shop.scrap)
 	ok("save writes the QA file", shop.save())
@@ -112,7 +113,7 @@ func _solo() -> void:
 		var cash_before: int = p.trading.cash
 		await tap()
 		await ticks(16)
-		ok("[E] cracks the register open", till.looted and p.trading.cash >= cash_before + Wallet.CASH_MIN, [till.looted, p.trading.cash, cash_before])
+		ok("[E] cracks the register open", till.looted and p.trading.cash == cash_before and Ground.amount(p, "cash") >= Wallet.CASH_MIN, [till.looted, Ground.amount(p, "cash"), cash_before])
 		ok("the drawer stays visibly popped open", till.popped() > 0.12, till.popped())
 		ok("the payout sits in the $60-$180 band", p.trading.last_crack >= Wallet.CASH_MIN and p.trading.last_crack <= Wallet.CASH_MAX, p.trading.last_crack)
 		ok("a cracked register cannot be opened twice", not till.crack() and till.looted)

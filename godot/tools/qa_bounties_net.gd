@@ -8,6 +8,7 @@ const Plan := preload("res://scripts/bounties/job_plan.gd")
 const Rules := preload("res://scripts/bounties/job_rules.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Kind := Plan.Kind
+const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 
 var fails := 0
 var _server: Node
@@ -140,7 +141,7 @@ func _holdout() -> void:
 		guest.did.clear()
 	hold(_two, [job["id"]])
 	await ticks(40)
-	_server.shared.holdouts.rows[job["site"]] = {"phase": 3, "wave": 4, "secs": 1.0e6, "due": [], "held": {}, "away": 0.0, "ways": null}
+	_server.shared.holdouts.rows[job["site"]] = {"phase": 3, "wave": 4, "secs": 1.0e6, "due": [], "held": {}, "away": 0.0, "ways": null, "job": Holdouts.TeamJob.for_wave(job["site"], 4)}
 	await ticks(60)
 	_server.shared.holdouts.rows.erase(job["site"])
 	ok("a holdout that is held is done", _two.did == [job["id"]] and _one.did.is_empty(), [_two.did, _one.did])

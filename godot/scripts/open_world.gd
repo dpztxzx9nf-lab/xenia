@@ -546,6 +546,9 @@ func _furnish() -> void:
 	salvage_eye = SalvageEye.new()
 	salvage_eye.setup(self, player)
 	add_child(salvage_eye)
+	var tracks := preload("res://scripts/progression/animal_tracks.gd").new()
+	tracks.setup(self, player)
+	add_child(tracks)
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
@@ -1391,6 +1394,7 @@ func _count_kill(zone_hit: int = -1, variant: int = 0) -> void:
 	Career.note_kill(player.weapon, head)
 	if skill_trees:
 		skill_trees.award("kill")
+		player.catch_breath(SkillTrees.modifier("kill_stamina_bonus"))
 	if trading:
 		var night: bool = zone != null and zone.get("atmosphere") != null and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night()
 		trading.note_kill(variant, night)

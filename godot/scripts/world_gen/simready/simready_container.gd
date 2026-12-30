@@ -77,6 +77,10 @@ func furnish(what: StringName, place: StringName, at: Vector3, facing: float) ->
 			Models.show_part(self, what, part)
 
 
+func lock_spot() -> Vector3:
+	return Vector3.INF
+
+
 func title() -> String:
 	return _plan["title"]
 

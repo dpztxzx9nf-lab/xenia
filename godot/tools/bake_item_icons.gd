@@ -56,7 +56,7 @@ func _ready() -> void:
 		shown.mesh = Pick.mesh_of(pair[0])
 		shown.material_override = Pick.paint_of(pair[0])
 		await _snap(shown, pair[1], TILT, THING)
-	for id: String in ["fuel_can", "repair_kit", "salvage"]:
+	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle"]:
 		await _snap(Goods.make(id), id, TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)

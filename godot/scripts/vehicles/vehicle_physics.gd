@@ -7,7 +7,7 @@ extends RefCounted
 ##     driving, braking and cornering
 ##   - the body pitches, rolls, heaves and yaws from those pushes alone, and flies without them
 ##
-## With new_feel.gd on, a car has no drift mode. Its wheels spin up, lock and slip sideways, and a tyre that slips past its
+## A car has no drift mode. Its wheels spin up, lock and slip sideways, and a tyre that slips past its
 ## peak pushes against the way it slides. So a slide starts because the back tyres were asked for too
 ## much, by the throttle, the handbrake or a shift of weight, and its angle is wherever the driver
 ## holds the balance. `drift` only says how far the tail is out, for the looks and the sound.
@@ -19,7 +19,6 @@ extends RefCounted
 ## is worked out relative to where the body started the step, because the world is so far from the
 ## origin that whole positions are only good to about two millimetres.
 
-const NewFeel := preload("res://scripts/new_feel.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 
 const GRAVITY := 9.8 * 1.85  # The same fall as player.gd.
@@ -66,7 +65,6 @@ class Contact:
 var profile: Dictionary
 var count := 4
 var two_wheeled := false
-var by_hand := true  # The turning and the sliding are set by rule: every bike, and cars until the new feel is approved.
 var contacts: Array[Contact] = []
 
 ## State.
@@ -207,7 +205,7 @@ func _engine(along: float, delta: float) -> float:
 			_shift_left = SHIFT_TIME
 		elif gear > 1 and turning * float(gears[gear - 1]) < profile["downshift"] and turning * float(gears[gear - 2]) < float(profile["upshift"]) * 0.92:
 			gear -= 1
-		elif gear > 1 and not by_hand and drift > 0.3 and throttle > 0.4 and turning * float(gears[gear - 2]) < float(profile["upshift"]) * 0.62:
+		elif gear > 1 and not two_wheeled and drift > 0.3 and throttle > 0.4 and turning * float(gears[gear - 2]) < float(profile["upshift"]) * 0.62:
 			gear -= 1  # Held low through a slide, where the revs keep the tail out.
 	if pace < 0.6:
 		gear = 1
@@ -230,7 +228,6 @@ func _engine(along: float, delta: float) -> float:
 
 ## Moves the body, and leaves the outcome in moved, basis and velocity.
 func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
-	by_hand = two_wheeled or not NewFeel.cars
 	basis = from
 	velocity = pace
 	moved = Vector3.ZERO
@@ -243,7 +240,7 @@ func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
 	var on_ground := down * 2 >= count
 	_read_surface()
 	var push := _engine(along, delta)
-	if by_hand:
+	if two_wheeled:
 		_loosen(along, across, on_ground, delta)
 		_kick_out(along, on_ground, delta)
 	else:
@@ -253,8 +250,8 @@ func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
 	var held := steer
 	steer = clampf(steer + pull, -1.0, 1.0)
 	var turn := 0.0
-	if by_hand:
-		turn = _want_yaw(along, across, lean_now, grip_share, on_ground)
+	if two_wheeled:
+		turn = _want_yaw(along, across, lean_now, grip_share)
 	else:
 		_point_wheels(along, across)
 	steer = held
@@ -266,7 +263,7 @@ func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
 	down = 0
 	for i in count:
 		down += int(load[i] > 0.0)
-	if by_hand:
+	if two_wheeled:
 		_turn_wheels(-basis.z, push, delta)
 	basis = basis.orthonormalized()
 
@@ -338,7 +335,7 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 	var soon := velocity + force / _mass * h
 	var slipping := 0.0
 	for i in count:
-		if by_hand and load[i] <= 0.0:
+		if two_wheeled and load[i] <= 0.0:
 			continue
 		var end := _end(i)
 		var normal := contacts[i].normal if load[i] > 0.0 else top
@@ -349,14 +346,14 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 		var forward := here.dot(way)
 		var sideways := here.dot(side)
 		var share := _mass * load[i] / maxf(carried, 1.0)
-		var pushes := _plain_tyre(i, end, forward, sideways, share, push, h) if by_hand else _car_tyre(i, end, forward, sideways, share, push, h)
+		var pushes := _plain_tyre(i, end, forward, sideways, share, push, h) if two_wheeled else _car_tyre(i, end, forward, sideways, share, push, h)
 		slipping = maxf(slipping, pushes.z)
 		var push_way := way * pushes.x
 		var push_side := side * pushes.y
 		force += push_way + push_side
 		# Links in the suspension take part of these pushes, so the springs see less of them.
 		torque += (_arms[i] + top * float(profile["anti_pitch"])).cross(push_way) + (_arms[i] + top * float(profile["roll_centre"])).cross(push_side)
-	if not by_hand:
+	if not two_wheeled:
 		_join_driven(h)
 	skid = lerpf(skid, slipping, minf(1.0, h * 12.0))
 
@@ -365,7 +362,7 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 	var yaw_in := _inertia.y
 	# A leaning bike turns about the way up, which is no longer its own.
 	var swing := -turn * (up.dot(top) if two_wheeled else 1.0)
-	if by_hand:
+	if two_wheeled:
 		torque += top * yaw_in * (swing - spin.dot(top)) * float(profile["yaw_aid"]) * firm
 	else:
 		torque -= top * yaw_in * spin.dot(top) * SWING_CALM * _calm() * firm
@@ -583,9 +580,6 @@ func _loosen(along: float, across: float, on_ground: bool, delta: float) -> void
 	if not on_ground:
 		return
 	var want := 1.0 if handbrake and absf(along) > 4.0 else 0.0
-	var power: float = profile["power_slide"]
-	if power > 0.0 and throttle > 0.8 and along > 6.0:
-		want = maxf(want, power * smoothstep(0.75, 1.0, absf(steer)) * (1.0 - smoothstep(17.0, 24.0, along)))
 	# Slowly while it still slides, so the grip does not come back with a snap, then quickly.
 	var out: Array = profile["drift_out"]
 	var back := lerpf(out[1], out[0], smoothstep(1.0, 4.5, absf(across)))
@@ -605,38 +599,23 @@ func _kick_out(along: float, on_ground: bool, delta: float) -> void:
 
 # Steering
 
-## How fast the driver means the nose to swing, to the right. Slow, the wheels set the turn; fast,
-## grip does, so full lock is always just about usable. Also points the front wheels.
-func _want_yaw(along: float, across: float, lean_now: float, grip_share: float, on_ground: bool) -> float:
+## How fast a rider means the nose to swing, to the right. Also points the front wheel. Near a
+## standstill the bars set the turn. Faster, it turns as hard as its lean holds, and starts on the
+## turn that is asked for before the lean is all there.
+func _want_yaw(along: float, across: float, lean_now: float, grip_share: float) -> float:
 	var pace := absf(along)
-	var lock := tan(float(profile["lock"]))
-	if two_wheeled:
-		# Near a standstill the bars set the turn. Faster, it turns as hard as its lean holds, and
-		# starts on the turn that is asked for before the lean is all there.
-		var ahead := signf(along) if pace > 0.5 else 1.0
-		var by_lean := GRAVITY * tan(lerpf(lean_now, _want_lean(along, grip_share), TURN_IN)) / maxf(pace, 2.0)
-		var by_bars := steer * pace / _base * lock * 0.55 * ahead
-		var turn := lerpf(by_bars, by_lean, smoothstep(2.5, 6.5, pace) if along > 0.0 else 0.0)
-		# The bars always point the way it is steered, in reverse too.
-		var path := atan(_base * turn / maxf(pace, 2.0)) * ahead if pace > 1.5 else steer * float(profile["lock"]) * 0.6
-		steer_angle = clampf(path + drift * atan2(across, maxf(pace, 3.0)) * 0.7, -float(profile["lock"]), float(profile["lock"]))
-		if drift > 0.0 and along > 3.0:
-			turn *= 1.0 + 0.4 * drift
-			# It has no second front wheel to save it, so the rider catches it sooner.
-			turn += _catch(turn, across, along) + atan2(across, along) * drift * 2.2
-		return turn
-	var by_wheels := pace / _base * lock
-	var by_grip := float(profile["turn"]) * grip_share / maxf(pace, 1.0)
-	var want := steer * minf(by_wheels, by_grip) * signf(along)
-	var slide := atan2(across, maxf(pace, 3.0)) if along > 0.0 else 0.0
-	var bend := atan(steer * minf(lock, _base * by_grip / maxf(pace, 1.0)))
-	# Past walking pace the tyres need a slip angle to bite, and a slide needs opposite lock.
-	bend += steer * float(profile["slip_peak"]) * 0.55 * smoothstep(5.0, 14.0, pace) + slide * drift * 0.8
-	steer_angle = clampf(bend, -float(profile["lock"]), float(profile["lock"]))
-	if drift > 0.0 and along > 3.0 and on_ground:
-		want *= 1.0 + 1.1 * drift
-		want += _catch(want, across, along)
-	return want
+	var ahead := signf(along) if pace > 0.5 else 1.0
+	var by_lean := GRAVITY * tan(lerpf(lean_now, _want_lean(along, grip_share), TURN_IN)) / maxf(pace, 2.0)
+	var by_bars := steer * pace / _base * tan(float(profile["lock"])) * 0.55 * ahead
+	var turn := lerpf(by_bars, by_lean, smoothstep(2.5, 6.5, pace) if along > 0.0 else 0.0)
+	# The bars always point the way it is steered, in reverse too.
+	var path := atan(_base * turn / maxf(pace, 2.0)) * ahead if pace > 1.5 else steer * float(profile["lock"]) * 0.6
+	steer_angle = clampf(path + drift * atan2(across, maxf(pace, 3.0)) * 0.7, -float(profile["lock"]), float(profile["lock"]))
+	if drift > 0.0 and along > 3.0:
+		turn *= 1.0 + 0.4 * drift
+		# It has no second front wheel to save it, so the rider catches it sooner.
+		turn += _catch(turn, across, along) + atan2(across, along) * drift * 2.2
+	return turn
 
 
 ## The body slides at an angle to its nose. The front wheels pull the nose back towards the way it

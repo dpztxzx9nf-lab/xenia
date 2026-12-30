@@ -48,7 +48,6 @@ const ARMOR_BREAK_MS := 700  # A break the host reports this soon after a hit wa
 # When the empty cases leave the revolver, in its reload.
 const CASES_OUT := 0.29
 const GunFeel := preload("res://scripts/gun_feel.gd")
-const NewFeel := preload("res://scripts/new_feel.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Melee := preload("res://scripts/melee.gd")
@@ -1027,8 +1026,6 @@ func _tick_combat(delta: float) -> void:
 		return
 	# What a tick runs over is taken off the next wait, or every gun is slowed to whole ticks.
 	_fire_cd = _fire_cd - delta if _fire_cd > 0.0 else 0.0
-	if not NewFeel.guns:
-		_fire_cd = maxf(_fire_cd, 0.0)
 	_click_left = maxf(_click_left - delta, 0.0)
 	_since_shot += delta
 	_raise_left = maxf(_raise_left - delta, 0.0)
@@ -1095,7 +1092,7 @@ func _tick_combat(delta: float) -> void:
 		return
 	if _reloading or _fire_cd > 0.0:
 		# A click just before the gun is ready is meant for the next shot.
-		_pending_shot = NewFeel.guns and not _reloading and mode != "auto" and _click_left > 0.0
+		_pending_shot = not _reloading and mode != "auto" and _click_left > 0.0
 		return
 	if _mag() <= 0:
 		if not _dry_held:
@@ -1861,19 +1858,16 @@ func _apply_kick(gun: Dictionary) -> void:
 	if camera_rig and camera_rig.has_method("add_recoil"):
 		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult")
 		var recovery := float(gun["recover"])
-		shot_side = randf_range(-1.0, 1.0)
-		var across := shot_side * GunFeel.OLD_WANDER * view_kick
-		if NewFeel.guns:
-			_burst = 0.0 if _burst_gun != weapon else GunFeel.resume(_burst, _since_shot, Weapons.cycle_time(weapon))
-			_burst_gun = weapon
-			var one := GunFeel.step(weapon, _burst)
-			across = (one.y + shot_side * GunFeel.OLD_WANDER * GunFeel.CHANCE) * view_kick
-			view_kick *= one.x
-			across = -across  # A turn of the view to the right is below zero.
-			# The gun in the hands leans the way the aim goes.
-			shot_side = clampf(across / maxf(float(gun["recoil"]), 0.001) / GunFeel.OLD_WANDER, -1.0, 1.0)
-			_burst += 1.0
-			_since_shot = 0.0
+		_burst = 0.0 if _burst_gun != weapon else GunFeel.resume(_burst, _since_shot, Weapons.cycle_time(weapon))
+		_burst_gun = weapon
+		var one := GunFeel.step(weapon, _burst)
+		# A turn of the view to the right is below zero.
+		var across := -(one.y + randf_range(-1.0, 1.0) * GunFeel.WANDER * GunFeel.CHANCE) * view_kick
+		view_kick *= one.x
+		# The gun in the hands leans the way the aim goes.
+		shot_side = clampf(across / maxf(float(gun["recoil"]), 0.001) / GunFeel.WANDER, -1.0, 1.0)
+		_burst += 1.0
+		_since_shot = 0.0
 		camera_rig.add_recoil(view_kick, across, recovery, WeaponHandling.feel(weapon))
 		if is_instance_valid(ride_vehicle):
 			var cam := get_viewport().get_camera_3d()
@@ -2339,7 +2333,7 @@ func _physics_process(delta: float) -> void:
 				var rate := TURN_ACCEL if reversing else ACCEL
 				tangent = tangent.move_toward(target, rate * delta)
 		else:
-			if NewFeel.jumps and radial < 0.0:
+			if radial < 0.0:
 				# The way down takes less time. It goes just as far, along the same line.
 				carry = sqrt(maxf(FALL_PULL, 0.01))
 			tangent = tangent.move_toward(target, AIR_ACCEL * carry * delta)

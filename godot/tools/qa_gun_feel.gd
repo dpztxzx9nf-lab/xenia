@@ -1,9 +1,8 @@
 extends Node
-## The new gun feel in the motion gym: the true rate of fire, clicks that count, a kick that is the
-## same each time and can be pulled against, and that the live game keeps the old one.
+## How the guns feel: the true rate of fire, clicks that count, a kick that is the
+## same each time and can be pulled against.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path godot res://tools/qa_gun_feel.tscn -- --no-signin
 
-const NewFeel := preload("res://scripts/new_feel.gd")
 const GunFeel := preload("res://scripts/gun_feel.gd")
 
 var gym: Node3D
@@ -29,11 +28,9 @@ func _ready() -> void:
 	player = gym.player
 	rig = player.camera_rig
 	GunFeel.CHANCE = 0.0
-	for fresh: bool in [false, true]:
-		gym.compare(not fresh)
-		await _rate(fresh)
-		await _clicks(fresh)
-		await _pull(fresh)
+	await _rate()
+	await _clicks()
+	await _pull()
 	await _same_path()
 	await _weight()
 	for kind in Weapons.ORDER:
@@ -74,7 +71,7 @@ func _burst(kind: String, shots: int, pull := false) -> Array:
 	return path
 
 
-func _rate(fresh: bool) -> void:
+func _rate() -> void:
 	for kind: String in ["ak", "m4", "rattler"]:
 		await _equip(kind)
 		var from: int = player.shots_fired
@@ -83,10 +80,10 @@ func _rate(fresh: bool) -> void:
 		Input.action_release("attack")
 		var said: float = Weapons.spec(kind)["rpm"]
 		var got: float = (player.shots_fired - from) * 20.0
-		ok("%s %s: %d shots a minute of %d" % ["new" if fresh else "live", kind, got, said], absf(got - said) <= 25.0 if fresh else got <= said + 20.0)
+		ok("%s: %d shots a minute of %d" % [kind, got, said], absf(got - said) <= 25.0)
 
 
-func _clicks(fresh: bool) -> void:
+func _clicks() -> void:
 	await _equip("glock")
 	var from: int = player.shots_fired
 	for i in 2:
@@ -95,27 +92,23 @@ func _clicks(fresh: bool) -> void:
 		Input.action_release("attack")
 		await ticks(3)
 	await ticks(20)
-	ok("a click just before the gun is ready %s" % ("fires as soon as it is" if fresh else "is lost in the live game"), player.shots_fired - from == (2 if fresh else 1), player.shots_fired - from)
-	if fresh:
-		await _equip("mossberg")
-		from = player.shots_fired
-		for i in 2:
-			Input.action_press("attack")
-			await ticks(2)
-			Input.action_release("attack")
-			await ticks(3)
-		await ticks(90)
-		ok("one long before it is ready does not", player.shots_fired - from == 1, player.shots_fired - from)
+	ok("a click just before the gun is ready fires as soon as it is", player.shots_fired - from == 2, player.shots_fired - from)
+	await _equip("mossberg")
+	from = player.shots_fired
+	for i in 2:
+		Input.action_press("attack")
+		await ticks(2)
+		Input.action_release("attack")
+		await ticks(3)
+	await ticks(90)
+	ok("one long before it is ready does not", player.shots_fired - from == 1, player.shots_fired - from)
 
 
-func _pull(fresh: bool) -> void:
+func _pull() -> void:
 	await _burst("m4", 20, true)
 	await ticks(90)
 	var low := rad_to_deg(rig.pitch + rig._recoil_pitch)
-	if fresh:
-		ok("the aim stays where it was held after a burst", absf(low) < 0.35, "%.2f degrees" % low)
-	else:
-		ok("the live game drops below it", low < -0.8, "%.2f degrees" % low)
+	ok("the aim stays where it was held after a burst", absf(low) < 0.35, "%.2f degrees" % low)
 	await _burst("m4", 20)
 	await ticks(120)
 	ok("left alone it comes back to where it started", absf(rig.pitch + rig._recoil_pitch) < 0.003, rig._recoil_pitch)

@@ -2,6 +2,7 @@ extends Node
 ## Frame rate of the places PoiLife dresses and of furnished rooms, uncapped. Offline. Needs a real graphics card and a scratch copy:
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_props_fps.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799 --shots=<dir>
 ## Add --only=diner,store to measure just those, and --quick for a trial run on a slow machine.
+const CalmSky := preload("res://tools/calm_sky.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hub := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
@@ -56,7 +57,7 @@ func _ready() -> void:
 	await _wait(3 if quick else 120)
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Settings.values["dev_weather"] = "Clear"
+	CalmSky.hold(get_tree())
 	for n in get_tree().root.find_children("*", "", true, false):
 		if n is WorldAtmosphere:
 			n.paused = true

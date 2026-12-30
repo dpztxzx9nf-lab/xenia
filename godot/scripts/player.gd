@@ -9,6 +9,9 @@ static var TAC_SPRINT_SPEED := 10.0
 static var TAC_SPRINT_TIME := 4.5
 const TAC_RECOVER_TIME := 3.5  # seconds from spent to fresh, while not in a tactical sprint
 const TAC_LEAST := 1.2  # seconds of it that must be ready before another can start
+const CROWD := 4  # As many infected within CROWD_NEAR metres make a crowd, for Crowd Fighter.
+const CROWD_NEAR := 10.0
+const CROWD_KEPT := 200  # Milliseconds.
 const TAC_DOUBLE_TAP := 0.32
 static var SPRINT_TO_FIRE := 0.15
 static var TAC_TO_FIRE := 0.38
@@ -178,6 +181,8 @@ var _wall_hit: Dictionary = {}
 var _casings: Array[MeshInstance3D] = []
 var _next_casing := 0
 var tactical := false
+var _crowded := false
+var _crowd_until := 0
 var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
 var _aim_latched := false
@@ -305,6 +310,13 @@ func shift_world(by: Vector3) -> void:
 	world_shift += by
 	_attacker_at += by
 	movement_tech.parkour.shift_world(by)
+
+
+## A kill gives some of it back, with Second Wind: for blows, and for a sprint at full tilt.
+func catch_breath(amount: float) -> void:
+	if amount > 0.0:
+		brawl.recover(amount)
+		_tac_left = minf(_tac_left + TAC_SPRINT_TIME * amount / 100.0, maxf(_tac_left, _tac_pool()))
 
 
 func _tac_pool() -> float:
@@ -669,7 +681,7 @@ func add_rounds(kind: String, rounds: int) -> Dictionary:
 	_ensure_ammo(kind)
 	var bag: Dictionary = _ammo[kind]
 	var had := int(bag["reserve"])
-	bag["reserve"] = maxi(had, mini(had + rounds, int(Weapons.spec(kind)["reserve"]) * 2))
+	bag["reserve"] = maxi(had, mini(had + rounds, SkillTrees.most_reserve(kind)))
 	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
 
 
@@ -689,7 +701,7 @@ func ammo_gun() -> String:
 
 func wants_ammo() -> bool:
 	var kind := ammo_gun()
-	return not _ammo.has(kind) or int(_ammo[kind]["reserve"]) < int(Weapons.spec(kind)["reserve"]) * 2
+	return not _ammo.has(kind) or int(_ammo[kind]["reserve"]) < SkillTrees.most_reserve(kind)
 
 
 ## A weapon off the ground, loaded, with at least the spare rounds it starts with. Of two of the
@@ -1830,6 +1842,8 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
 	if zone == Zombie.Zone.MELEE:
 		amount *= SkillTrees.modifier("melee_damage_mult")
+	if node is Zombie and SkillTrees.modifier("crowd_damage_mult") > 1.0 and _in_a_crowd():
+		amount *= SkillTrees.modifier("crowd_damage_mult")
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	_went_through = felt >= amount
@@ -1854,6 +1868,20 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		return 0.0
 	_note_felt(node, felt, zone, spot)
 	return felt
+
+
+## Whether there are enough infected round the player to call it a horde. Kept for a moment, because
+## one blast of pellets asks many times.
+func _in_a_crowd() -> bool:
+	var now := Time.get_ticks_msec()
+	if now >= _crowd_until:
+		_crowd_until = now + CROWD_KEPT
+		var close := 0
+		for zombie in get_tree().get_nodes_in_group("zombies"):
+			if zombie.get("dead") != true and zombie.global_position.distance_squared_to(global_position) < CROWD_NEAR * CROWD_NEAR:
+				close += 1
+		_crowded = close >= CROWD
+	return _crowded
 
 
 func _apply_kick(gun: Dictionary) -> void:

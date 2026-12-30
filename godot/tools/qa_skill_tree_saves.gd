@@ -13,6 +13,9 @@ const OLD_O := "user://qa_skill_tree_saves_o.json"
 const BASE_SAVE := "user://qa_skill_tree_saves_bases.json"
 const PACK_SAVE := "user://qa_skill_tree_saves_pack.json"
 
+const OLD_O_ALL: Array[String] = ["quick_reload", "steady_ads", "snap_shot", "iron_grip", "deadeye", "trail_pack", "keen_harvest", "quiet_camp", "field_dress", "apex_hunter", "cheap_frames", "hot_rig", "thick_plate", "nest_optics", "compound_grid"]
+const OLD_K_ALL: Array[String] = ["quick_hands", "steady_aim", "heavy_hitter", "parkour_flow", "demolitionist", "iron_lungs", "scavenger", "quiet_step", "field_medic", "grit", "power_savant", "master_smith", "grease_monkey", "fortifier", "salvage_eye"]
+
 const K := {"level": 4, "xp": 75, "points": 1, "respecs": 2, "unlocked": ["iron_lungs", "quick_hands"]}
 const O := {"level": 3, "xp": 80, "points": 0, "unlocked": ["trail_pack", "quick_reload"]}
 
@@ -72,8 +75,8 @@ func _check_both() -> void:
 	# Half a level and four fifths of one are a whole level and three tenths of the next.
 	ok("levels and points of both add up", trees.level == 7 and trees.points == 2 and trees.respecs == 2, [trees.level, trees.points, trees.respecs])
 	ok("so does what was earned towards the next", trees.xp == 43, [trees.xp, trees.xp_to_next()])
-	ok("each lane goes on from where it was", trees.can_unlock("scavenger") and trees.can_unlock("keen_harvest") and trees.can_unlock("steady_ads") and not trees.can_unlock("quiet_step"))
-	trees.unlock("scavenger")
+	ok("each lane goes on from where it was", trees.can_unlock("grit") and trees.can_unlock("keen_harvest") and trees.can_unlock("heavy_hitter") and trees.can_unlock("demolitionist") and not trees.can_unlock("scavenger"))
+	trees.unlock("grit")
 	trees.free()
 	ok("the old files stay as they were", FileAccess.get_file_as_string(OLD_K) == JSON.stringify(K) and FileAccess.get_file_as_string(OLD_O) == JSON.stringify(O))
 	trees = _made()
@@ -100,20 +103,25 @@ func _check_one_of_them() -> void:
 
 func _check_everything() -> void:
 	_wipe()
-	var trees := SkillTrees.new()
-	var k: Array = []
-	var o: Array = []
-	for tree: Dictionary in SkillTrees.TREES:
-		for perk: Dictionary in tree["lanes"][0]["perks"]:
-			o.append(perk["id"])
-		for perk: Dictionary in tree["lanes"][1]["perks"]:
-			k.append(perk["id"])
-	trees.free()
-	_write(OLD_K, JSON.stringify({"level": 21, "xp": 0, "points": 5, "respecs": 0, "unlocked": k}))
-	_write(OLD_O, JSON.stringify({"level": 16, "xp": 0, "points": 0, "unlocked": o}))
-	trees = _made()
+	_write(OLD_K, JSON.stringify({"level": 21, "xp": 0, "points": 5, "respecs": 0, "unlocked": OLD_K_ALL}))
+	_write(OLD_O, JSON.stringify({"level": 16, "xp": 0, "points": 0, "unlocked": OLD_O_ALL}))
+	var trees := _made()
 	ok("somebody who had it all still has it all, and the spare points", trees.unlocked.size() == 30 and trees.points == 5 and trees.level == 36, [trees.unlocked.size(), trees.points, trees.level])
-	ok("and is as strong as before", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.18 * 1.10 * 1.08 * 1.20) and is_equal_approx(trees.get_modifier("recoil_mult"), 0.82 * 0.88 * 0.80))
+	ok("and is as strong as before", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.18 * 1.10 * 1.08 * 1.20) and is_equal_approx(trees.get_modifier("recoil_mult"), 0.82 * 0.88 * 0.80) and is_equal_approx(trees.get_modifier("rig_payout_mult"), 1.20 * 1.15) and is_equal_approx(trees.get_modifier("wall_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("pack_slots_bonus"), 5.0) and is_equal_approx(trees.get_modifier("fort_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("power_output_mult"), 1.20))
+	ok("the nine that have no place any more are kept", trees.kept().size() == 9, trees.kept())
+	trees.free()
+	# The one tree as it was saved until the three paths came.
+	_wipe()
+	_write(SAVE, JSON.stringify({"level": 31, "xp": 5, "points": 0, "respecs": 1, "unlocked": OLD_K_ALL + OLD_O_ALL}))
+	trees = _made()
+	ok("a save of the last tree loses nothing either", trees.unlocked.size() == 30 and trees.level == 31 and trees.xp == 5, trees.unlocked.size())
+	trees.grant_points(9)
+	for id: String in ["bench_hand", "fine_tuning", "field_repair", "deep_search", "lock_picks", "deep_pockets", "tracker", "second_wind", "crowd_fighter"]:
+		ok("and %s can be learned on top" % id, trees.unlock(id))
+	trees.save()
+	trees.free()
+	trees = _made()
+	ok("all of it is there the next day", trees.unlocked.size() == 39, trees.unlocked.size())
 	trees.free()
 	_wipe()
 
@@ -138,6 +146,7 @@ func _check_live() -> void:
 	live.tick_world()
 	ok("a score that the server gives back does not", live.xp == xp + SkillTrees.XP["score"], [xp, live.xp])
 	live.grant_points(1)
+	live.unlocked.append_array(["field_repair", "master_smith", "grease_monkey", "nest_optics"])
 	ok("Cheap Frames is learned", live.unlock("cheap_frames"))
 	ok("and lowers what a generator costs", p.player_bases.priced_cash("generator", 1) == ceili(Catalog.cost_cash("generator", 1) * 0.85), [p.player_bases.priced_cash("generator", 1), Catalog.cost_cash("generator", 1)])
 	var pack: RefCounted = p.logistics.pack
@@ -145,7 +154,7 @@ func _check_live() -> void:
 	pack.add("barricade", 500)
 	var full: int = pack.used()
 	p.trading.cash = 250
-	ok("respec gives every point back", live.respec(p.trading) and live.points == 2 + 1 + 4 and live.unlocked.is_empty(), [live.points, live.unlocked])
+	ok("respec gives every point back", live.respec(p.trading) and live.points == 2 + 1 + 4 + 4 and live.unlocked.is_empty(), [live.points, live.unlocked])
 	await ticks(30)
 	ok("the backpack is sixteen again, and nothing fell out of it", pack.capacity == 16 and full == 18 and pack.used() == full, [pack.capacity, full, pack.used()])
 	p.queue_free()

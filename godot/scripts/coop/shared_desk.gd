@@ -9,6 +9,7 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Events := preload("res://scripts/world_gen/event_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
@@ -27,6 +28,7 @@ var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
 var drops := Drops.new()
+var events := Events.new()
 var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
@@ -44,6 +46,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.holdouts.setup(server, ground)
 	made.drops.setup(server, ground, server.world_clock)
 	made.holdouts.spill = func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot)
+	made.events.setup(server, ground, server.world_clock, func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot))
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
@@ -83,6 +86,8 @@ func tick(delta: float) -> void:
 		_tell_all(_holdout_words())
 	if drops.tick(delta, spots):
 		_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
+	if events.tick(delta):
+		_tell_all({"op": "ow_job", "event": events.pack()})
 	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
 	stock.tick(delta, spots)
 	for words in Stock.told_of(stock.news()):
@@ -211,6 +216,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_drops(rec, data)
 		"ow_box":
 			_handle_stock(rec, data)
+		"ow_job":
+			_handle_event(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
 		"ow_duel":
@@ -432,6 +439,16 @@ func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
 		"open":
 			if not rec["downed"] and ClanPass.number(data.get("kind")) and ClanPass.number(data.get("part")) and drops.open(int(data["kind"]), int(data["part"]), _spot(rec), SLACK):
 				_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
+
+
+## The crates of the world event, see event_rules.gd.
+func _handle_event(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			_tell(rec, {"op": "ow_job", "event": events.pack()})
+		"open":
+			if not rec["downed"] and ClanPass.number(data.get("part")) and events.ask(int(data["part"]), _spot(rec), SLACK):
+				_tell_all({"op": "ow_job", "event": events.pack()})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

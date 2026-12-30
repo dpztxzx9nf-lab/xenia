@@ -97,6 +97,10 @@ func drop(aside: float, to_height: float) -> void:
 	fall.tween_property(self, ^"position", lands, 0.4).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
+func lock_spot() -> Vector3:
+	return Vector3(size_of().x - 0.1, 0.72, 0.055) if style == &"gear_locker" else Vector3.INF
+
+
 func title() -> String:
 	return _plan["title"]
 

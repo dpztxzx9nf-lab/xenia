@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 // The flat paint of everything that grows or stands on the land, one draw for a whole tile.
-// With `day` at 0 it is exactly WorldShapes.paint(). By day leaves get three clean steps of
+// With `day` at 0 it is WorldShapes.paint() by moonlight. By day leaves get three clean steps of
 // colour by which way they look, and each plant its own tone. It is all worked out per corner.
 
 // How far the sun is up, 0 to 1. WorldAtmosphere sets it.
@@ -46,7 +46,7 @@ void vertex() {
 	} else {
 		c = style_leaf(style_paint(c, 0.88, 45.0, 1.0), 0.8);
 	}
-	COLOR.rgb = style_to_linear(c);
+	COLOR.rgb = style_moonlit(style_to_linear(c), day);
 	soft = 1.0;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	at -= floor(at / 256.0) * 256.0;

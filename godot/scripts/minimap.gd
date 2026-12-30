@@ -3,6 +3,7 @@ extends Control
 # Local corner minimap. No interaction. Follows the player and shows a nearby radius.
 # Whatever is out of view but near enough to matter waits at the rim and points the way.
 
+const News := preload("res://scripts/world_gen/world_news.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const VIEW := 220.0
 const LOCAL_SIZE := 90.0
@@ -340,6 +341,13 @@ func _draw_icons() -> void:
 			var spot := _spot(zone.to_global(Vector3(drop.x, here.y, drop.y)))
 			if _place_sign(spot, SIGHT, 12.0, Pins.DROP):
 				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.DROP, true, -1.0, true)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_ink.draw_set_transform(Vector2.ZERO)
+	if zone:
+		var here := zone.to_local(_origin)
+		for row in News.rows():
+			if _place_sign(_spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].z))), SIGHT, 12.0, row["tint"]):
+				_ink.draw_circle(Vector2.ZERO, 6.0, row["tint"], true, -1.0, true)
 				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("extract_beacons") and zone:

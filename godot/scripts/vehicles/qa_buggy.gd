@@ -3,6 +3,7 @@ extends Node3D
 ##   godot --headless --path godot res://scripts/vehicles/qa_buggy.tscn -- --no-signin
 ## Prints a line for every check and leaves with code 1 if any fails.
 
+const NewFeel := preload("res://scripts/new_feel.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -149,7 +150,15 @@ func _check_getting_in() -> void:
 	_player.global_position = Vector3(-1.4, GROUND, 0.2)
 	await _steps(4)
 	_check("standing at the left offers the driver's seat", _buggy.seat_in_reach(_player) == 0)
+	NewFeel.cars = true
+	var stood: Vector3 = _player.humanoid._bone_pos("hand_r")
+	var looked: Vector3 = get_viewport().get_camera_3d().global_position
 	await _tap(KEY_E)
+	_check("the body starts from where it stood", (_player.humanoid._bone_pos("hand_r") as Vector3).distance_to(stood) < 0.45, (_player.humanoid._bone_pos("hand_r") as Vector3).distance_to(stood))
+	_check("and so does the view", _buggy.view.camera.global_position.distance_to(looked) < 0.9, _buggy.view.camera.global_position.distance_to(looked))
+	NewFeel.cars = false
+	await _steps(24)
+	_check("the body is in the seat", (_player.humanoid as Node3D).transform.is_equal_approx(Transform3D.IDENTITY))
 	_check("the use key sits the player down to drive", _buggy.local_seat() == 0 and _buggy.occupant(0) == _player)
 	_check("walking, shooting and bumping are off", not _player.is_physics_processing() and _player.weapon == "" and _player.collision_layer == 0)
 	_check("the view is from the seat", _buggy.view.camera.current and _buggy.view.first_person)

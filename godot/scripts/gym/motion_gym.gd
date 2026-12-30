@@ -16,6 +16,8 @@ const PACES: Array[float] = [1.0, 0.5, 0.25, 0.1]
 const HIDDEN_BODY := 1 << 19  # LOCAL_AVATAR_OCCLUDED_LAYER of orbit_camera.gd: the game's camera leaves it out.
 const HIDDEN_ARMS := 1 << 17  # And these are for the game's camera alone.
 
+const CAR_TRACK := 13  # In the stations. The one after it is the drift area.
+
 var course: Course
 var dummies: Dummies
 var figures := Figures.new()
@@ -54,6 +56,9 @@ func _ready() -> void:
 	panel = GymPanel.new()
 	panel.gym = self
 	add_child(panel)
+	course.track.park(player)
+	if "--track" in OS.get_cmdline_user_args():
+		go_to(CAR_TRACK)
 
 
 func _exit_tree() -> void:
@@ -94,6 +99,14 @@ func _set_map_open(_open: bool) -> void:
 
 func go_to(which: int) -> void:
 	var station: Array = Course.STATIONS[which]
+	var car: Node3D = course.track.car_of(player)
+	if which >= CAR_TRACK:
+		course.track.line_up(which - CAR_TRACK, car)
+		if car:
+			set_panel(false)
+			return
+	elif car:
+		car.exit_vehicle(player)
 	if is_instance_valid(player.traversal):
 		player.let_go(Vector3.ZERO)
 	player.movement_tech.reset()
@@ -118,11 +131,15 @@ func set_dummies(mode: String) -> void:
 
 
 func toggle_compare() -> void:
-	if Feel.count() == 0:
-		panel.say("Nothing changed yet")
-		return
-	Feel.compare(not Feel.comparing)
-	panel.say("The real game's feel" if Feel.comparing else "Your feel")
+	compare(not Feel.comparing)
+
+
+## Between the new feel, with what was tuned on top, and the game as it is live.
+func compare(live: bool) -> void:
+	Feel.compare(live)
+	for car in course.track.cars:
+		car.change_feel()
+	panel.say("LIVE GAME" if live else "NEW FEEL")
 	panel.refresh()
 
 
@@ -137,6 +154,9 @@ func set_panel(on: bool) -> void:
 
 
 func start_replay() -> void:
+	if course.track.car_of(player):
+		panel.say("Get out of the car first")
+		return
 	if not replay.start():
 		return
 	if panel.open:
@@ -237,6 +257,7 @@ func _measure_feet(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	figures.note(player, delta)
 	course.ladder.try_walk_up(player)
+	course.track.look_after()
 	# Nobody dies in here or runs out of rounds. A rocket at one's own feet can still get that far.
 	if player.dying:
 		player.revive(player.max_health)
@@ -253,6 +274,9 @@ func _physics_process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	super(event)
 	if event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and _press(event.physical_keycode):
+		get_viewport().set_input_as_handled()
+	elif not panel.open and not replay.open and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER and course.track.car_of(player):
+		toggle_compare()  # A driver has no other use for it.
 		get_viewport().set_input_as_handled()
 	elif panel.open and event.is_action_pressed("ui_cancel"):
 		set_panel(false)
@@ -276,7 +300,13 @@ func _press(key: Key) -> bool:
 		KEY_X:
 			toggle_compare()
 		KEY_H:
+			if course.track.car_of(player):
+				return false  # The horn.
 			go_to(0)
+		KEY_R:
+			if course.track.car_of(player) == null:
+				return false
+			course.track.set_right(course.track.car_of(player))
 		_:
 			return false
 	return true

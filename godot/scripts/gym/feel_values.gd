@@ -6,6 +6,7 @@ extends RefCounted
 ## back. What was tuned is kept in a file of its own, and `as_text` is what goes back into the
 ## source with scripts/apply-feel.py.
 
+const NewFeel := preload("res://scripts/new_feel.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const HandlingScript := preload("res://scripts/weapon_handling.gd")
 const SAVED := "user://gym_feel.cfg"
@@ -19,6 +20,9 @@ const FILES := {
 	"view_punch.gd": preload("res://scripts/view_punch.gd"),
 	"weapon_sights.gd": preload("res://scripts/weapon_sights.gd"),
 	"mockup_human.gd": preload("res://scripts/mockup_human.gd"),
+	"stealth_stance.gd": preload("res://scripts/stealth/stealth_stance.gd"),
+	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
+	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 }
 
 ## [what it is called, file, name there, least, most, step, unit]
@@ -29,9 +33,12 @@ const GROUPS := {
 		["Tactical sprint speed", "player.gd", "TAC_SPRINT_SPEED", 5.0, 16.0, 0.1, "m/s"],
 		["Tactical sprint lasts", "player.gd", "TAC_SPRINT_TIME", 1.0, 10.0, 0.1, "s"],
 		["Crouch speed", "player.gd", "CROUCH_SPEED", 0.6, 4.0, 0.1, "m/s"],
+		["Crawling speed", "stealth_stance.gd", "PRONE_SPEED", 0.4, 3.0, 0.05, "m/s"],
 		["Speeding up", "player.gd", "ACCEL", 6.0, 120.0, 1.0, "m/s²"],
 		["Stopping", "player.gd", "DECEL", 6.0, 120.0, 1.0, "m/s²"],
 		["Turning around", "player.gd", "TURN_ACCEL", 6.0, 140.0, 1.0, "m/s²"],
+	],
+	"Jumping": [
 		["Steering in the air", "player.gd", "AIR_ACCEL", 0.0, 60.0, 1.0, "m/s²"],
 		["Jump strength", "player.gd", "JUMP_VELOCITY", 3.0, 14.0, 0.1, "m/s"],
 		["Gravity", "player.gd", "GRAVITY", 6.0, 40.0, 0.1, "m/s²"],
@@ -47,15 +54,25 @@ const GROUPS := {
 		["Dive hang", "player_movement_tech.gd", "DIVE_GRAVITY", 0.3, 1.5, 0.01, "x gravity"],
 		["Skid after a dive", "player_movement_tech.gd", "DIVE_SKID", 0.1, 1.5, 0.02, "s"],
 	],
+	"Climbing": [
+		["Reach for a ledge", "parkour_mantle.gd", "REACH", 0.5, 1.8, 0.01, "m"],
+		["Time to vault over", "parkour_mantle.gd", "VAULT_TIME", 0.4, 2.0, 0.02, "x"],
+		["Time to climb up", "parkour_mantle.gd", "CLIMB_TIME", 0.4, 2.0, 0.02, "x"],
+	],
+	"Aiming": [
+		["Bringing up the sights", "weapon_sights.gd", "RAISE_PACE", 0.2, 2.0, 0.01, "x"],
+		["Sprint to first shot", "player.gd", "SPRINT_TO_FIRE", 0.0, 0.8, 0.01, "s"],
+		["Tactical sprint to first shot", "player.gd", "TAC_TO_FIRE", 0.0, 1.0, 0.01, "s"],
+		["Camera comes in", "orbit_camera.gd", "AIM_LAG", 2.0, 40.0, 0.5, ""],
+		["Camera distance", "orbit_camera.gd", "AIM_DISTANCE", 0.8, 3.5, 0.02, "m"],
+		["Camera to the side", "orbit_camera.gd", "AIM_SHOULDER", 0.0, 1.6, 0.01, "m"],
+	],
 	"Camera": [
 		["Distance", "orbit_camera.gd", "DISTANCE", 1.2, 5.0, 0.02, "m"],
 		["Height", "orbit_camera.gd", "HEIGHT", 1.2, 2.2, 0.01, "m"],
 		["Shoulder", "orbit_camera.gd", "SHOULDER", 0.0, 1.6, 0.01, "m"],
-		["Distance when aiming", "orbit_camera.gd", "AIM_DISTANCE", 0.8, 3.5, 0.02, "m"],
-		["Shoulder when aiming", "orbit_camera.gd", "AIM_SHOULDER", 0.0, 1.6, 0.01, "m"],
 		["Follows sideways", "orbit_camera.gd", "FOLLOW_FLAT", 4.0, 80.0, 1.0, ""],
 		["Follows up and down", "orbit_camera.gd", "FOLLOW_UP", 2.0, 60.0, 1.0, ""],
-		["Comes in to aim", "orbit_camera.gd", "AIM_LAG", 2.0, 40.0, 0.5, ""],
 		["Dips in a crouch", "orbit_camera.gd", "CROUCH_DROP", 0.0, 0.8, 0.01, "m"],
 		["Settles after a landing", "orbit_camera.gd", "LANDING_SETTLE", 0.1, 1.0, 0.01, "s"],
 		["View in a sprint", "orbit_camera.gd", "SPRINT_FOV", 80.0, 100.0, 0.5, "°"],
@@ -71,6 +88,56 @@ const GROUPS := {
 		["Hips bounce", "mockup_human.gd", "HIP_BOB", 0.0, 1.2, 0.01, "x"],
 		["Lean into hills", "mockup_human.gd", "HILL_LEAN", 0.0, 0.8, 0.01, "rad"],
 	],
+	"Cars": [
+		["Steering at speed", "vehicle_physics.gd", "STEER_BITE", 0.5, 1.6, 0.01, "x"],
+		["Grip at the back", "vehicle_physics.gd", "REAR_GRIP", 0.8, 1.3, 0.01, "x front"],
+		["Grip left in a slide", "vehicle_physics.gd", "SLIDE_GRIP", 0.5, 1.0, 0.01, "x"],
+		["Help with countersteering", "vehicle_physics.gd", "COUNTER_HELP", 0.0, 1.0, 0.01, "x"],
+		["Throttle breaks the tail loose", "vehicle_physics.gd", "POWER_OVER", 0.0, 0.15, 0.005, ""],
+		["Throttle spins the wheels", "vehicle_physics.gd", "SPIN", 0.0, 1.0, 0.01, "x"],
+		["Power in a slide", "vehicle_physics.gd", "SLIDE_POWER", 0.0, 2.0, 0.01, "x"],
+		["Handbrake lets the tail go", "vehicle_physics.gd", "HAND_SLIP", 0.1, 1.0, 0.01, "x"],
+		["Braking swings the tail", "vehicle_physics.gd", "BRAKE_TURN", 0.0, 1.4, 0.01, "x"],
+		["Weight shift when lifting off", "vehicle_physics.gd", "LIFT_DRAG", 0.0, 6.0, 0.05, "m/s²"],
+		["Swinging dies down", "vehicle_physics.gd", "SWING_CALM", 0.0, 4.0, 0.05, "/s"],
+	],
+}
+
+## What moving a slider does, where its name alone does not say it.
+const HINTS := {
+	"ACCEL": "Higher gets to full speed sooner. Lower feels heavier.",
+	"DECEL": "Higher stops on the spot. Lower glides to a stop.",
+	"TURN_ACCEL": "Higher snaps around. Lower carries the old direction on.",
+	"AIR_ACCEL": "Higher lets you change direction in a jump.",
+	"JUMP_VELOCITY": "Higher jumps further and higher.",
+	"GRAVITY": "Higher is quicker and heavier. Lower floats.",
+	"FALL_PULL": "Higher drops faster than it rises, so a jump feels less floaty.",
+	"JUMP_EARLY": "How long before landing a press still counts.",
+	"JUMP_LATE": "How long after running off an edge a press still counts.",
+	"SLIDE_TIME_FLAT": "Higher slides further.",
+	"SLIDE_END_SPEED": "Higher comes out of a slide faster.",
+	"REACH": "Higher grabs ledges from further away.",
+	"VAULT_TIME": "Lower goes over faster.",
+	"CLIMB_TIME": "Lower gets up faster.",
+	"RAISE_PACE": "Lower brings the sights up faster.",
+	"SPRINT_TO_FIRE": "Lower shoots sooner after a sprint.",
+	"TAC_TO_FIRE": "Lower shoots sooner after a tactical sprint.",
+	"AIM_LAG": "Higher snaps in. Lower eases in.",
+	"FOLLOW_FLAT": "Higher sticks to you. Lower trails behind.",
+	"FOLLOW_UP": "Higher bobs with every step. Lower smooths it out.",
+	"BLEND_TIME": "Higher flows from move to move. Lower is snappier.",
+	"PER_KICK": "Higher shakes the view more with each shot.",
+	"STEER_BITE": "Higher turns in harder at speed. Lower is calmer.",
+	"REAR_GRIP": "Higher keeps the tail planted. Lower slides sooner.",
+	"SLIDE_GRIP": "Lower makes slides longer and wilder.",
+	"COUNTER_HELP": "Higher catches slides for you. At zero it is all you.",
+	"POWER_OVER": "Higher swings the tail out sooner on full throttle in a tight bend.",
+	"SPIN": "Higher lets the throttle push the tail out further.",
+	"SLIDE_POWER": "Higher keeps more speed while sliding.",
+	"HAND_SLIP": "Higher swings the tail out faster on the handbrake.",
+	"BRAKE_TURN": "Higher swings the tail out when you brake hard into a bend.",
+	"LIFT_DRAG": "Higher tips the weight forward when you let go of the throttle.",
+	"SWING_CALM": "Higher settles the car sooner after a slide.",
 }
 
 ## The same for every gun.
@@ -172,6 +239,20 @@ static func tune(id: String, to: float) -> void:
 	_write(id, _real[id] if comparing else value(id))
 
 
+## Three ways for the cars to start tuning from.
+const CAR_MOODS := {
+	"Planted": {"REAR_GRIP": 1.12, "COUNTER_HELP": 0.88, "POWER_OVER": 0.0, "SPIN": 0.5, "HAND_SLIP": 0.42, "BRAKE_TURN": 0.4, "SWING_CALM": 1.5},
+	"Balanced": {},
+	"Loose": {"REAR_GRIP": 0.97, "COUNTER_HELP": 0.7, "POWER_OVER": 0.07, "SPIN": 0.95, "HAND_SLIP": 0.6, "BRAKE_TURN": 1.0, "LIFT_DRAG": 3.0},
+}
+
+
+static func set_mood(mood: String) -> void:
+	for row: Array in GROUPS["Cars"]:
+		var id := id_of(row)
+		tune(id, float(CAR_MOODS[mood].get(row[2], real(id))))
+
+
 static func reset(id: String) -> void:
 	tune(id, real(id))
 
@@ -184,6 +265,7 @@ static func reset_all() -> void:
 ## The real game's feel for a moment, without losing what was tuned.
 static func compare(on: bool) -> void:
 	comparing = on
+	NewFeel.set_all(not on)
 	for id: String in _tuned:
 		_write(id, _real[id] if on else _tuned[id])
 
@@ -191,6 +273,7 @@ static func compare(on: bool) -> void:
 ## Into the gym: what was tuned last time counts again.
 static func enter() -> void:
 	comparing = false
+	NewFeel.set_all(true)
 	var file := ConfigFile.new()
 	if file.load(SAVED) != OK or not file.has_section("tuned"):
 		return
@@ -215,6 +298,7 @@ static func leave() -> void:
 	_real.clear()
 	_tuned.clear()
 	comparing = false
+	NewFeel.set_all(false)
 
 
 ## One line for each number that was changed, for scripts/apply-feel.py.

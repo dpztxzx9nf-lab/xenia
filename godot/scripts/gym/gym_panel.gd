@@ -11,6 +11,7 @@ const Dummies := preload("res://scripts/gym/gym_dummies.gd")
 const Replay := preload("res://scripts/gym/gym_replay.gd")
 const ROOM := "Room"
 const GUN := "Gun"
+const CARS := "Cars"
 const WIDE := 520.0
 const SIDES: Array[String] = ["Off", "Side", "Front", "Behind", "Feet"]
 const SIDE_SIZE := Vector2i(380, 420)
@@ -30,6 +31,8 @@ var _tab := ROOM
 var _rows: VBoxContainer
 var _scroll: ScrollContainer
 var _count: Label
+var _feels: Array[Button] = []  # The new one and the live one.
+var _about: Label
 var _sliders := {}  # id: [slider, reading, reset]
 var _picks := {}  # What is chosen, by name: {option: button}
 var _view_box: PanelContainer
@@ -40,6 +43,9 @@ var _scrub: HSlider
 var _scrub_words: Label
 var _play: Button
 var _setting := false
+var _was_driving := false
+var _held := 0.0
+var _run := 0.0
 
 
 func _ready() -> void:
@@ -87,6 +93,10 @@ func say(words: String) -> void:
 
 
 func _write_figures() -> void:
+	var car: Node3D = gym.course.track.car_of(gym.player)
+	if car:
+		_write_car(car)
+		return
 	var f: RefCounted = gym.figures
 	var lines := ["%s   %.1f m/s" % [f.state, f.speed]]
 	lines.append("Start %.2f s    Stop %.2f s, %.2f m" % [f.start_time, f.stop_time, f.stop_far])
@@ -99,8 +109,30 @@ func _write_figures() -> void:
 	lines.append("%d frames a second" % Engine.get_frames_per_second())
 	if gym.pace < 1.0:
 		lines.append("Slow motion  %d%%" % roundi(gym.pace * 100.0))
-	if Feel.count() > 0:
-		lines.append("Playing the REAL GAME's feel" if Feel.comparing else "%d changed from the real game" % Feel.count())
+	lines.append(_feel_line())
+	_figures.text = "\n".join(lines)
+	_plate.reset_size()
+
+
+func _feel_line() -> String:
+	return "LIVE GAME" if Feel.comparing else ("NEW FEEL" if Feel.count() == 0 else "NEW FEEL, %d changed by you" % Feel.count())
+
+
+func _write_car(car: Node3D) -> void:
+	var body: RefCounted = car.body
+	var out := rad_to_deg(atan2(car.slip, maxf(car.speed, 0.1))) if car.speed > 3.0 else 0.0
+	var across: float = car.speed * car.yaw_rate
+	var lines := ["%s   %d mph" % [car.class_title(), roundi(absf(car.speed) * 2.23694)]]
+	lines.append("Tail out  %d°   longest slide %.1f s" % [roundi(absf(out)), gym.course.track.longest])
+	lines.append("Grip used  %.1f m/s² to the side" % absf(across))
+	lines.append("Steering  %d%%   front wheels %d°" % [roundi(car.steer * 100.0), roundi(rad_to_deg(body.steer_angle))])
+	var loads: Array = body.load.map(func(one: float) -> int: return roundi(one / 98.0))
+	lines.append("Weight on the tires  %s" % "  ".join(loads.map(func(one: int) -> String: return str(one))))
+	var lap: Array = gym.course.track.laps
+	if lap[1] > 0.0:
+		lines.append("Lap  %.1f s   best %.1f s" % [lap[0], lap[1]])
+	lines.append("%d frames a second" % Engine.get_frames_per_second())
+	lines.append(_feel_line())
 	_figures.text = "\n".join(lines)
 	_plate.reset_size()
 
@@ -172,6 +204,17 @@ func _build_sheet() -> void:
 	column.add_theme_constant_override("separation", 12)
 	_sheet.add_child(column)
 	column.add_child(Sheet.words("Motion gym", 26, Glass.INK, 700))
+	var feels := HBoxContainer.new()
+	feels.add_theme_constant_override("separation", 6)
+	column.add_child(feels)
+	for live: bool in [false, true]:
+		var button := Sheet.button("Live game" if live else "New feel", gym.compare.bind(live))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		feels.add_child(button)
+		_feels.append(button)
+	_about = Sheet.words("", 14, Glass.SOFT)
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_about)
 	var tabs := HFlowContainer.new()
 	tabs.add_theme_constant_override("h_separation", 6)
 	tabs.add_theme_constant_override("v_separation", 6)
@@ -203,7 +246,6 @@ func _build_sheet() -> void:
 	var copy := Sheet.button("Copy changes", copy_changes)
 	Sheet.main(copy)
 	last.add_child(copy)
-	last.add_child(Sheet.button("Real game", gym.toggle_compare))
 	last.add_child(Sheet.button("Reset all", reset_all))
 	PadFocus.new().attach(_sheet, gym.set_panel.bind(false))
 	_sheet.hide()
@@ -217,6 +259,11 @@ func set_open(on: bool) -> void:
 	get_node("Glass").visible = on
 	_plate.visible = not on
 	if on:
+		# What is being done is most likely what is to be tuned.
+		var driving: bool = gym.course.track.car_of(gym.player) != null
+		if driving != _was_driving:
+			_was_driving = driving
+			_tab = CARS if driving else ROOM
 		show_tab(_tab)
 
 
@@ -236,6 +283,8 @@ func show_tab(title: String) -> void:
 		GUN:
 			_fill_gun()
 		_:
+			if title == CARS:
+				_fill_cars()
 			for row: Array in Feel.GROUPS[title]:
 				_slider(row[0], Feel.id_of(row), row[3], row[4], row[5], row[6])
 	refresh()
@@ -262,6 +311,22 @@ func _fill_room() -> void:
 	close.add_child(Sheet.button("Replay the last 6 seconds", gym.start_replay))
 	close.add_child(Sheet.button("Animation court", gym.open_court))
 	_rows.add_child(Sheet.button("Leave the gym", gym.leave))
+
+
+func _fill_cars() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_rows.add_child(row)
+	row.add_child(Sheet.button("Go to the track", gym.go_to.bind(gym.CAR_TRACK)))
+	row.add_child(Sheet.button("Go to the drift area", gym.go_to.bind(gym.CAR_TRACK + 1)))
+	_heading("Start from")
+	var moods := HBoxContainer.new()
+	moods.add_theme_constant_override("separation", 6)
+	_rows.add_child(moods)
+	for mood: String in Feel.CAR_MOODS:
+		moods.add_child(Sheet.button(mood, func() -> void:
+			Feel.set_mood(mood)
+			show_tab.call_deferred(CARS)))
 
 
 func _fill_gun() -> void:
@@ -354,6 +419,9 @@ func _slider(title: String, id: String, least: float, most: float, step: float, 
 	back.add_theme_font_size_override("font_size", 13)
 	back.custom_minimum_size = Vector2(64, 26)
 	under.add_child(back)
+	var hint := String(Feel.HINTS.get(id.get_slice(" ", 1), ""))
+	if hint != "":
+		block.add_child(Sheet.words(hint, 13, Glass.SOFT))
 	_sliders[id] = [slider, reading, back, unit]
 
 
@@ -368,7 +436,10 @@ func refresh() -> void:
 		row[2].modulate.a = 1.0 if Feel.changed(id) else 0.0
 		row[2].disabled = not Feel.changed(id)
 	var many := Feel.count()
-	_count.text = "Nothing changed yet" if many == 0 else ("%d changed. Playing the real game's feel" if Feel.comparing else "%d changed. Kept for next time") % many
+	_count.text = "Nothing changed yet" if many == 0 else "%d changed. Kept for next time" % many
+	Sheet.dress(_feels[0], not Feel.comparing)
+	Sheet.dress(_feels[1], Feel.comparing)
+	_about.text = "Playing the game as everyone has it now." if Feel.comparing else "Playing the new cars and jumps, plus your own changes."
 
 
 func reset_all() -> void:
@@ -456,16 +527,45 @@ func _write_bar() -> void:
 			Sheet.dress(_picks_bar[each], each == replay.pace)
 
 
+## A controller's button does not repeat by itself. Held, it runs a slider along, faster and faster.
+func _hold_slider(delta: float) -> void:
+	var slider := get_viewport().gui_get_focus_owner() as HSlider
+	var way := Input.get_axis("ui_left", "ui_right")
+	if slider == null or way == 0.0 or not Controller.in_hand():
+		_held = 0.0
+		return
+	_held += delta
+	if _held > 0.35:
+		_run += (slider.max_value - slider.min_value) * minf(_held, 1.5) * 0.35 * delta
+		var steps := floorf(_run / slider.step)
+		_run -= steps * slider.step
+		slider.value += signf(way) * steps * slider.step
+
+
+## The shoulder buttons go through the tabs.
+func _input(event: InputEvent) -> void:
+	if not open or not event is InputEventJoypadButton or not event.pressed:
+		return
+	var way := int(event.button_index == JOY_BUTTON_RIGHT_SHOULDER) - int(event.button_index == JOY_BUTTON_LEFT_SHOULDER)
+	if way != 0:
+		var titles := _tabs.keys()
+		show_tab(titles[posmod(titles.find(_tab) + way, titles.size())])
+		_tabs[_tab].grab_focus()
+		get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	_note_left = maxf(_note_left - delta / maxf(Engine.time_scale, 0.001), 0.0)
 	_note.visible = _note_left > 0.0
 	_hint.visible = not open and not gym.replay.open
 	if _hint.visible:
-		_hint.text = "%s  sliders and places" % Settings.pad_binding_label("pad_context", Settings.values) if Controller.in_hand() else "TAB  sliders and places     B  replay     N  slow motion     G  second camera     X  real game     H  start"
+		_hint.text = "%s  sliders and places" % Settings.pad_binding_label("pad_context", Settings.values) if Controller.in_hand() else "TAB  sliders and places     B  replay     N  slow motion     G  second camera     X  new or live     H  start"
 	if gym.replay.open:
 		_write_bar()
 		return
-	if not open:
+	if open:
+		_hold_slider(delta / maxf(Engine.time_scale, 0.001))
+	else:
 		_write_figures()
 	if side != "Off":
 		_aim_side()

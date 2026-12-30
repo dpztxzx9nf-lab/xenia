@@ -85,7 +85,10 @@ void fragment() {
 	stone = mix(stone, bluff, step(0.5, UV2.y));
 	c = mix(c, stone, rock * (1.0 - smoothstep(0.45, 0.55, UV.x)));
 	float mesa = smoothstep(0.45, 0.55, UV.x) * smoothstep(0.035, 0.05, steep + wobble * 0.01);
-	c = mix(c, strata(height + wobble * 5.0), mesa);
+	vec3 bands = strata(height + wobble * 5.0);
+	// Eyes see little red by moonlight. At full colour the cliffs glowed in the dark.
+	vec3 dim = mix(vec3(dot(bands, vec3(0.30, 0.55, 0.15))) * vec3(1.04, 0.88, 0.84), bands, 0.45) * 0.66;
+	c = mix(c, mix(dim, bands, day), mesa);
 	float white = smoothstep(-4.0, 4.0, height - snowline + wobble * 45.0 - steep * 130.0 + 14.0);
 	white *= smoothstep(0.4, 0.5, UV.y) * (1.0 - smoothstep(0.30, 0.34, steep));
 	c = mix(c, snow * (0.90 + 0.16 * patches(place, 512.0)), white);  // With soft drifts.

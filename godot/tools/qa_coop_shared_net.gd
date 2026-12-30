@@ -340,6 +340,10 @@ func _store(rules: Holdouts, site: int) -> void:
 	ok("then it is open for all", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.doors.size() == 1 and int(guest.doors[0][5]) == 1), _friend.doors)
 	var fresh := lot.keys().filter(func(id: int) -> bool: return not id in before)
 	ok("one heap of loot comes out, the same for all three", fresh.size() >= 5 and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return fresh.all(func(id: int) -> bool: return guest.lying.has(id))), fresh.map(func(id: int) -> Array: return lot[id]["row"]))
+	# Nobody wants it here, and the next part counts what lies about.
+	lot.clear()
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.lying.clear()
 
 
 ## Others of the town may have got them meanwhile.

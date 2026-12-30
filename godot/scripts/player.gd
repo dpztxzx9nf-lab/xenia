@@ -22,6 +22,9 @@ const STEP_IN := 0.11  # Far enough onto a step for the round foot of the capsul
 const LAND_MIN_AIR := 0.14
 const LAND_MIN_SPEED := 2.4
 static var GRAVITY := 9.8 * 1.85
+static var FALL_PULL := 1.25  # Times gravity on the way down, so a jump doesn't float.
+static var JUMP_EARLY := 0.12  # Seconds before landing in which a press still makes the next jump,
+static var JUMP_LATE := 0.10  # and after running off an edge.
 static var ACCEL := 36.0
 static var DECEL := 28.0
 static var TURN_ACCEL := 46.0
@@ -180,6 +183,8 @@ var _pending_shot := false
 var _strike_in := -1.0  # seconds until the swing under way lands
 var _how := Melee.How.SWING  # What kind of blow is landing.
 var _landing_air := 0.0
+var _jump_asked := 0.0
+var _since_floor := INF
 var _land_slow := 0.0
 ## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
 var traversal: Node3D
@@ -565,6 +570,18 @@ func _tick_footsteps(delta: float, sprinting: bool, crouching: bool, prone := fa
 	WorldStimuli.footstep(global_position, crouching, sprinting, self, prone)
 
 
+## Remembers a press just before landing, and the ground just left, so a jump comes when it was meant.
+func _note_jump(delta: float, locked: bool, tech: Dictionary) -> void:
+	_jump_asked = maxf(_jump_asked - delta, 0.0)
+	_since_floor = 0.0 if is_on_floor() else _since_floor + delta
+	if locked or bool(tech.get("override", false)) or (movement_tech and movement_tech.consumed_jump()):
+		# A climb, a slide or a dive has taken over, and with it the press.
+		_jump_asked = 0.0
+		_since_floor = INF if not is_on_floor() else 0.0
+	elif Input.is_action_just_pressed("jump") and not _modal_held_actions.has(&"jump"):
+		_jump_asked = JUMP_EARLY + delta
+
+
 func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 	if not is_on_floor():
 		_landing_air += delta
@@ -572,7 +589,7 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 	# Read approach speed before move_and_slide removes the impact velocity.
 	# Ignore spawn contact and one-frame floor gaps on the globe.
 	if _landing_air >= LAND_MIN_AIR and approach >= LAND_MIN_SPEED:
-		var weight := smoothstep(LAND_MIN_SPEED, 11.5, approach)
+		var weight := smoothstep(LAND_MIN_SPEED, 11.5, approach / sqrt(maxf(FALL_PULL, 0.01)))
 		_land_slow = weight * SkillTrees.modifier("fall_slow_mult")
 		WorldSfx.play_land(global_position, approach, WorldSfx.surface_under(self))
 		if humanoid and humanoid.has_method("land"):
@@ -580,7 +597,8 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 		if camera_rig:
 			camera_rig.land(weight * SkillTrees.modifier("fall_slow_mult"), aiming)
 		if survival and survival.has_method("on_land"):
-			survival.on_land(approach)
+			# What a fall costs goes by its height, as it did before falling got quicker.
+			survival.on_land(approach / sqrt(maxf(FALL_PULL, 0.01)))
 	_landing_air = 0.0
 
 
@@ -2267,20 +2285,22 @@ func _physics_process(delta: float) -> void:
 	if movement_tech:
 		tech = movement_tech.before_move(delta, up, forward, wish, locked_move)
 	var skip_slide: bool = bool(tech.get("skip_slide", false))
+	_note_jump(delta, locked_move or stood_from_prone, tech)
 	if bool(tech.get("override", false)):
 		tangent = tech.get("tangent", tangent)
 		radial = tech.get("radial", radial)
 		crouching = bool(tech.get("crouching", crouching))
 		sprinting = bool(tech.get("sprinting", sprinting))
 	else:
-		if not is_on_floor():
-			radial -= GRAVITY * delta
-		elif not chat_controls_locked and not overlay_locked and not match_hold and not _modal_held_actions.has(&"jump") \
-				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()) \
-				and not stood_from_prone and not (stealth and stealth.blocks_jump()):
+		var can_jump: bool = _since_floor <= JUMP_LATE and radial < 1.0
+		if _jump_asked > 0.0 and can_jump and not (stealth and stealth.blocks_jump()):
+			_jump_asked = 0.0
+			_since_floor = INF
 			radial = JUMP_VELOCITY
 			WorldSfx.play_jump(global_position)
 			WorldStimuli.jumped(global_position, self)
+		elif not is_on_floor():
+			radial -= GRAVITY * (FALL_PULL if radial < 0.0 else 1.0) * delta
 		elif movement_tech and movement_tech.jump_cancel_wanted() and is_on_floor():
 			radial = JUMP_VELOCITY
 		var target := wish * speed
@@ -2299,6 +2319,13 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor() and radial <= 0.0:
 			_step_up(tangent, up, delta)
 		move_and_slide()
+	elif movement_tech and not movement_tech.climbing():
+		# A climb moves the body itself and has just ended, maybe above the ground. What it stood on
+		# before says nothing about that, so look again without going anywhere.
+		var on := velocity
+		velocity = Vector3.ZERO
+		move_and_slide()
+		velocity = on
 	Career.note_travel(self)
 	if movement_tech:
 		movement_tech.after_move(delta, up)

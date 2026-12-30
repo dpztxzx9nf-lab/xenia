@@ -211,7 +211,7 @@ func _run_at(at: Vector3, jump_from := -INF, crouch := false) -> Dictionary:
 	await _place(at)
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
-	var seen := {"start": "none", "steps": 0, "least": INF, "high": 0.0, "entry": 0.0, "slid": false}
+	var seen := {"start": "none", "steps": 0, "least": INF, "high": 0.0, "entry": 0.0, "slid": false, "slid_in_air": false}
 	var after := -1
 	for i in 150:
 		var pace := _speed()
@@ -231,11 +231,13 @@ func _run_at(at: Vector3, jump_from := -INF, crouch := false) -> Dictionary:
 				Input.action_press("crouch")
 		elif seen["start"] != "none":
 			after += 1
-			if after > 8:
+			if after > (24 if crouch else 8):
 				break
 		if seen["start"] != "none":
 			seen["least"] = minf(seen["least"], _speed())
-			seen["slid"] = seen["slid"] or _tech().state_name() == "slide"
+			if _tech().state_name() == "slide":
+				seen["slid"] = true
+				seen["slid_in_air"] = seen["slid_in_air"] or not player.is_on_floor()
 	seen["z"] = player.global_position.z
 	seen["y"] = player.global_position.y
 	seen["exit"] = _speed()
@@ -252,13 +254,20 @@ func _check_vaults() -> void:
 		_block(Vector3(x, low[1] * 0.5, -low[2] * 0.5), Vector3(4, low[1], low[2]), "Obstacle")
 		var over := await _run_at(Vector3(x, 0.05, 7.0))
 		ok("a sprint vaults a %s" % low[0], over["start"] == "vault" and _tech().parkour.last_over, over)
-		ok("it lands past the %s, on the ground" % low[0], over["z"] < -low[2] - 0.3 and over["y"] < 0.12 and over["high"] >= low[1], [over["z"], over["y"]])
+		var fell := 0
+		while not player.is_on_floor() and fell < 60:
+			fell += 1
+			await get_tree().physics_frame
+		ok("it lands past the %s, on the ground" % low[0], over["z"] < -low[2] - 0.3 and player.global_position.y < 0.12 and over["high"] >= low[1], [over["z"], player.global_position.y, fell])
 		ok("it keeps its speed over the %s" % low[0], over["entry"] > 7.0 and over["least"] > over["entry"] * 0.7 and over["exit"] > 7.0 and over["exit"] < 10.1, [over["entry"], over["least"], over["exit"]])
 		ok("it is a sprint again after the %s" % low[0], over["sprint"])
 	var leapt := await _run_at(Vector3(FENCES, 0.05, 7.0), 0.9)
 	ok("jumping at a fence vaults it too", leapt["start"] == "vault" and leapt["z"] < -0.4, leapt)
 	var slid := await _run_at(Vector3(FENCES + 6, 0.05, 7.0), -INF, true)
 	ok("crouch in a vault comes out as a slide", slid["slid"], slid)
+	# The low wall is the highest of them, so the longest fall.
+	slid = await _run_at(Vector3(FENCES + 12, 0.05, 7.0), -INF, true)
+	ok("the slide waits for the ground", slid["slid"] and not slid["slid_in_air"] and _tech().state_name() == "slide", [slid, _tech().state_name()])
 	_tech().auto_vault = false
 	var stopped := await _run_at(Vector3(FENCES, 0.05, 7.0))
 	ok("without field moves a sprint just meets the fence", stopped["start"] == "none" and stopped["z"] > 0.0, stopped["z"])

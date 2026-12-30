@@ -35,6 +35,9 @@ const GROUPS := {
 		["Steering in the air", "player.gd", "AIR_ACCEL", 0.0, 60.0, 1.0, "m/s²"],
 		["Jump strength", "player.gd", "JUMP_VELOCITY", 3.0, 14.0, 0.1, "m/s"],
 		["Gravity", "player.gd", "GRAVITY", 6.0, 40.0, 0.1, "m/s²"],
+		["Pull on the way down", "player.gd", "FALL_PULL", 0.5, 2.5, 0.05, "x gravity"],
+		["Jump pressed early", "player.gd", "JUMP_EARLY", 0.0, 0.4, 0.01, "s"],
+		["Jump pressed late", "player.gd", "JUMP_LATE", 0.0, 0.4, 0.01, "s"],
 	],
 	"Slides": [
 		["Speed needed to slide", "player_movement_tech.gd", "SLIDE_MIN_SPEED", 2.0, 9.0, 0.1, "m/s"],

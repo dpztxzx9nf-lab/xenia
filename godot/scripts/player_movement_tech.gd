@@ -203,6 +203,10 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 		_cancel_slide(true)
 		_want_jump_cancel = true
 		_consumed_jump = true
+	if _slide_after_vault and state == Move.NONE:
+		# Falling from the vault into that slide, with all of its speed.
+		var pull := float(body.GRAVITY) * float(body.FALL_PULL)
+		return {"override": true, "tangent": body.velocity.slide(up), "radial": body.velocity.dot(up) - pull * delta, "crouching": true, "sprinting": false}
 	var handled := {}
 	match state:
 		Move.SLIDE:
@@ -237,7 +241,7 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 func after_move(delta: float, up: Vector3) -> void:
 	if body == null:
 		return
-	if _slide_after_vault and state != Move.VAULT:
+	if _slide_after_vault and state != Move.VAULT and body.is_on_floor():
 		_slide_after_vault = false
 		_start_slide()
 	if state == Move.DIVE_AIR and body.is_on_floor():

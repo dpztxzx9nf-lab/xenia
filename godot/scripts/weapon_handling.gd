@@ -182,22 +182,22 @@ static func recoil(kind: String, elapsed: float) -> Vector3:
 ## of the climb. tilt_rate, tilt_damp: the spring that levels it again (Hz, damping).
 const FEEL := {
 	"pistol": {"push": 1.24, "climb": 1.18, "roll": 1.12, "turn": 0.24, "snap": 1.50, "damp": 0.62, "jolt": 1.05, "aim_push": 0.58, "aim_climb": 0.32, "aim_damp": 0.86,
-		"attack": 260.0, "tail": 2.25, "tilt": 0.18, "tilt_rate": 9.0, "tilt_damp": 0.70},
+		"attack": 95.0, "tail": 2.25, "tilt": 0.18, "tilt_rate": 9.0, "tilt_damp": 0.70},
 	"smg": {"push": 1.32, "climb": 1.12, "roll": 1.38, "turn": 0.66, "snap": 1.40, "damp": 0.72, "jolt": 0.92, "aim_push": 0.54, "aim_climb": 0.26, "aim_damp": 0.90,
-		"attack": 255.0, "tail": 2.45, "tilt": 0.22, "tilt_rate": 10.0, "tilt_damp": 0.76},
+		"attack": 90.0, "tail": 2.45, "tilt": 0.22, "tilt_rate": 10.0, "tilt_damp": 0.76},
 	"rifle": {"push": 1.40, "climb": 1.20, "roll": 1.16, "turn": 0.40, "snap": 1.42, "damp": 0.68, "jolt": 1.12, "aim_push": 0.54, "aim_climb": 0.28, "aim_damp": 0.88,
-		"attack": 240.0, "tail": 2.30, "tilt": 0.18, "tilt_rate": 8.2, "tilt_damp": 0.72},
+		"attack": 80.0, "tail": 2.30, "tilt": 0.18, "tilt_rate": 8.2, "tilt_damp": 0.72},
 	"shotgun": {"push": 1.52, "climb": 1.36, "roll": 1.42, "turn": 0.18, "snap": 1.32, "damp": 0.56, "jolt": 1.58, "aim_push": 0.50, "aim_climb": 0.34, "aim_damp": 0.80,
-		"attack": 205.0, "tail": 2.10, "tilt": 0.16, "tilt_rate": 5.6, "tilt_damp": 0.60},
+		"attack": 60.0, "tail": 2.10, "tilt": 0.16, "tilt_rate": 5.6, "tilt_damp": 0.60},
 	"dmr": {"push": 1.40, "climb": 1.26, "roll": 1.10, "turn": 0.16, "snap": 1.36, "damp": 0.62, "jolt": 1.20, "aim_push": 0.50, "aim_climb": 0.30, "aim_damp": 0.86,
-		"attack": 200.0, "tail": 2.15, "tilt": 0.14, "tilt_rate": 6.0, "tilt_damp": 0.68},
+		"attack": 62.0, "tail": 2.15, "tilt": 0.14, "tilt_rate": 6.0, "tilt_damp": 0.68},
 	"sniper": {"push": 1.46, "climb": 1.32, "roll": 1.10, "turn": 0.12, "snap": 1.26, "damp": 0.60, "jolt": 1.42, "aim_push": 0.50, "aim_climb": 0.30, "aim_damp": 0.84,
-		"attack": 175.0, "tail": 2.05, "tilt": 0.12, "tilt_rate": 4.8, "tilt_damp": 0.64},
+		"attack": 50.0, "tail": 2.05, "tilt": 0.12, "tilt_rate": 4.8, "tilt_damp": 0.64},
 	"heavy": {"push": 1.52, "climb": 1.06, "roll": 1.55, "turn": 0.48, "snap": 1.22, "damp": 0.76, "jolt": 1.46, "aim_push": 0.58, "aim_climb": 0.28, "aim_damp": 0.88,
-		"attack": 190.0, "tail": 2.05, "tilt": 0.20, "tilt_rate": 6.2, "tilt_damp": 0.80},
+		"attack": 72.0, "tail": 2.05, "tilt": 0.20, "tilt_rate": 6.2, "tilt_damp": 0.80},
 	# Launchers, the crossbow, and anything not named below.
 	"special": {"push": 1.32, "climb": 1.12, "roll": 1.20, "turn": 0.24, "snap": 1.18, "damp": 0.68, "jolt": 1.40, "aim_push": 0.52, "aim_climb": 0.32, "aim_damp": 0.84,
-		"attack": 170.0, "tail": 1.95, "tilt": 0.15, "tilt_rate": 5.0, "tilt_damp": 0.70},
+		"attack": 50.0, "tail": 1.95, "tilt": 0.15, "tilt_rate": 5.0, "tilt_damp": 0.70},
 }
 ## Core guns keep their class spring, then take a small extra of climb and side wander so an
 ## AK still walks more than an M4, and a Glock still snaps more than an MPX.

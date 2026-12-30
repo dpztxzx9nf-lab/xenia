@@ -51,6 +51,7 @@ var _up := Vector3.UP
 var _top := 0.0  # Heights over `_from`.
 var _far := 0.0  # Metres along `_way` from the face to the far edge.
 var _exit := 0.0
+var _falling := 0.0  # Meters a second, past the far edge.
 var _phase := 0
 var _put_at := Vector3.ZERO
 var _voice: AudioStreamPlayer3D
@@ -252,6 +253,7 @@ func begin(ledge: Dictionary, up: Vector3) -> void:
 	_age = 0.0
 	_step = 0.0
 	_phase = 0
+	_falling = 0.0
 	last_kind = String(ledge["kind"])
 	last_over = bool(ledge["over"])
 	var speed := maxf(body.velocity.dot(_way), 0.0)
@@ -296,6 +298,8 @@ func advance(delta: float) -> Vector3:
 	if t < 1.0:
 		return (_put_at - before) / maxf(delta, 0.0001)
 	stop()
+	if last_over and (_put_at - _land).dot(_up) > 0.05:
+		return _way * _exit - _up * _falling  # They land on their own, sound and all.
 	WorldSfx.play_footstep(body.global_position, WorldSfx.surface_under(body), 5.0 if last_over else 3.0, false, last_over)
 	return _way * _exit
 
@@ -314,9 +318,14 @@ func _vault_at(t: float) -> Vector3:
 	if t < rise:
 		high = crest * smoothstep(0.12, 1.0, t / rise)
 	elif part > leave:
-		var fall := (part - leave) / (1.0 - leave)
-		high = lerpf(crest, (_land - _from).dot(_up), fall * fall)
+		# Off the far edge the body falls like any other, and may still be falling when this ends.
+		_falling = _pull() * (part - leave) / maxf(1.0 - near, 0.01) * (1.0 - rise) * _time
+		high = maxf(crest - _falling * _falling * 0.5 / _pull(), (_land - _from).dot(_up))
 	return _level(_from.lerp(_land, part)) + _up * high
+
+
+func _pull() -> float:
+	return float(body.GRAVITY) * float(body.FALL_PULL)
 
 
 ## Up the face with straight arms, then a knee and a foot onto the top.

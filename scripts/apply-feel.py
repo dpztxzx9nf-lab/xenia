@@ -22,7 +22,7 @@ LINE = re.compile(
 FILES = {
     "player.gd", "player_movement_tech.gd", "orbit_camera.gd", "view_punch.gd",
     "weapon_sights.gd", "mockup_human.gd", "weapons.gd", "weapon_handling.gd",
-    "vehicle_physics.gd", "parkour_mantle.gd", "stealth_stance.gd",
+    "vehicle_physics.gd", "parkour_mantle.gd", "stealth_stance.gd", "gun_feel.gd",
 }
 FOLDERS = {"vehicle_physics.gd": "vehicles", "stealth_stance.gd": "stealth"}  # The rest are in the scripts folder itself.
 CLOSE = 0.00006  # The gym rounds to four places.

@@ -61,6 +61,8 @@ const AVATAR_POSE_PADDING := 0.10
 const LOCAL_AVATAR_OCCLUDED_LAYER := 20
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
+const NewFeel := preload("res://scripts/new_feel.gd")
+const GunFeel := preload("res://scripts/gun_feel.gd")
 const ViewPunch := preload("res://scripts/view_punch.gd")
 const FIRST_PERSON_SPRINT_FOV_OFFSET := 2.0
 const FIRST_PERSON_TAC_FOV_OFFSET := 6.0
@@ -100,6 +102,7 @@ var _recoil_age := 0.0
 var _recoil_due := Vector2.ZERO  # pitch and yaw of the last shots not yet taken up
 var _recoil_attack := 100.0
 var _recoil_tail := 1.65
+var _recoil_cycle := 0.1  # seconds between shots of the gun that kicked last
 var _tilt := 0.0  # roll of the view from firing. It turns about the aim, so it never moves it.
 var _tilt_speed := 0.0
 var _tilt_spring := Vector2(TAU * 6.0, 0.58)  # radians per second, and damping
@@ -216,8 +219,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if target and target.has_method("is_aiming") and target.is_aiming():
 			sensitivity *= float(Settings.get_value("aim_sens")) * _zoom_look_scale()
 		var vertical := -1.0 if bool(Settings.get_value("invert_y")) else 1.0
-		yaw = wrapf(yaw - motion.x * sensitivity, -PI, PI)
-		pitch = clampf(pitch - motion.y * sensitivity * vertical, -LOOK_LIMIT, LOOK_LIMIT)
+		_turn_look(-motion.x * sensitivity, -motion.y * sensitivity * vertical)
 		if target:
 			target.look_yaw = yaw
 			_apply_look((Basis(_up, yaw) * _heading).normalized())
@@ -350,8 +352,7 @@ func _pad_look_step(delta: float) -> void:
 	var vertical := float(Settings.get_value("pad_vertical"))
 	if bool(Settings.get_value("pad_invert_y")):
 		vertical = -vertical
-	yaw = wrapf(yaw - direction.x * speed * horizontal, -PI, PI)
-	pitch = clampf(pitch - direction.y * speed * vertical, -LOOK_LIMIT, LOOK_LIMIT)
+	_turn_look(-direction.x * speed * horizontal, -direction.y * speed * vertical)
 	target.look_yaw = yaw
 	_apply_look((Basis(_up, yaw) * _heading).normalized())
 
@@ -369,6 +370,7 @@ func _zoom_look_scale() -> float:
 func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Dictionary = {}) -> void:
 	_recoil_due += Vector2(pitch_kick, yaw_kick)
 	_recoil_recover = recover
+	_recoil_cycle = Weapons.cycle_time(String(target.get("weapon"))) if target else 0.1
 	_recoil_age = 0.0
 	if own.is_empty():
 		return
@@ -382,6 +384,24 @@ func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Diction
 	# The push that makes the spring swing out exactly that far.
 	_tilt_speed += lean * _tilt_spring.x * exp(damp * acos(damp) / sqrt(1.0 - damp * damp))
 	_punch.strike(pitch_kick, held)
+
+
+## The player turns the view. Pulling against the kick uses it up, so that much of it does not come
+## back by itself afterwards and leave the aim below where it was held.
+func _turn_look(across: float, up: float) -> void:
+	if NewFeel.guns:
+		var taken := Vector2(_used_up(_recoil_pitch, up), _used_up(_recoil_yaw, across)) * GunFeel.CONTROL
+		_recoil_pitch += taken.x
+		_recoil_yaw += taken.y
+		up -= taken.x
+		across -= taken.y
+	yaw = wrapf(yaw + across, -PI, PI)
+	pitch = clampf(pitch + up, -LOOK_LIMIT, LOOK_LIMIT)
+
+
+## The part of a turn that goes against this much kick.
+func _used_up(kick: float, turn: float) -> float:
+	return clampf(turn, -absf(kick), absf(kick)) if kick * turn < 0.0 else 0.0
 
 
 func clear_recoil() -> void:
@@ -401,6 +421,8 @@ func _advance_recoil(delta: float) -> void:
 	_recoil_pitch += taken.x
 	_recoil_yaw += taken.y
 	var settle := 1.0 + (_recoil_tail - 1.0) * smoothstep(0.10, 0.20, _recoil_age)
+	if NewFeel.guns:
+		settle = GunFeel.comes_back(_recoil_age, _recoil_cycle, _recoil_tail)
 	var recover := 1.0 - exp(-_recoil_recover * settle * delta)
 	_recoil_pitch = lerpf(_recoil_pitch, 0.0, recover)
 	_recoil_yaw = lerpf(_recoil_yaw, 0.0, recover)

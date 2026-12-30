@@ -3,6 +3,7 @@ extends CanvasLayer
 ## the picture from the side, and the bar under a replay.
 
 const Glass := preload("res://scripts/hud/glass.gd")
+const KickPicture := preload("res://scripts/gym/kick_picture.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const Feel := preload("res://scripts/gym/feel_values.gd")
@@ -33,6 +34,7 @@ var _scroll: ScrollContainer
 var _count: Label
 var _feels: Array[Button] = []  # The new one and the live one.
 var _about: Label
+var _kick_path: Control
 var _sliders := {}  # id: [slider, reading, reset]
 var _picks := {}  # What is chosen, by name: {option: button}
 var _view_box: PanelContainer
@@ -345,6 +347,10 @@ func _fill_gun() -> void:
 	var rows := Feel.gun_rows(kind)
 	if not rows.is_empty():
 		_heading("Only the %s" % String(Weapons.spec(kind).get("label", kind)))
+		_kick_path = KickPicture.new()
+		_kick_path.kind = kind
+		_rows.add_child(_kick_path)
+		_rows.add_child(Sheet.words("Where the aim goes in one long burst if you don't pull against it.", 13, Glass.SOFT))
 	for row: Array in rows:
 		_slider(row[0], row[1], row[2], row[3], row[4], row[5])
 	_heading("Every gun")
@@ -419,7 +425,7 @@ func _slider(title: String, id: String, least: float, most: float, step: float, 
 	back.add_theme_font_size_override("font_size", 13)
 	back.custom_minimum_size = Vector2(64, 26)
 	under.add_child(back)
-	var hint := String(Feel.HINTS.get(id.get_slice(" ", 1), ""))
+	var hint := String(Feel.HINTS.get(id.get_slice(" ", id.get_slice_count(" ") - 1), ""))
 	if hint != "":
 		block.add_child(Sheet.words(hint, 13, Glass.SOFT))
 	_sliders[id] = [slider, reading, back, unit]
@@ -435,11 +441,14 @@ func refresh() -> void:
 		row[1].add_theme_color_override("font_color", Glass.GOLD if Feel.changed(id) else Glass.INK)
 		row[2].modulate.a = 1.0 if Feel.changed(id) else 0.0
 		row[2].disabled = not Feel.changed(id)
+	if is_instance_valid(_kick_path):
+		_kick_path.visible = not Feel.comparing
+		_kick_path.queue_redraw()
 	var many := Feel.count()
 	_count.text = "Nothing changed yet" if many == 0 else "%d changed. Kept for next time" % many
 	Sheet.dress(_feels[0], not Feel.comparing)
 	Sheet.dress(_feels[1], Feel.comparing)
-	_about.text = "Playing the game as everyone has it now." if Feel.comparing else "Playing the new cars and jumps, plus your own changes."
+	_about.text = "Playing the game as everyone has it now." if Feel.comparing else "Playing the new cars, jumps and guns, plus your own changes."
 
 
 func reset_all() -> void:

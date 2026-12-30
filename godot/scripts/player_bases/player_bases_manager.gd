@@ -1268,7 +1268,7 @@ func _stock(n: int) -> int:
 	var had := on_shelf()
 	n = clampi(n, -mini(had, 1), maxi(0, shelf_room() - had))
 	if n != 0:
-		paths["shelf"] = had + n
+		paths["shelf"] = int(paths.get("shelf", 0)) + n  # There can be more than a smaller shelf shows.
 		_show_shelf()
 		save_state()
 	return n
@@ -1306,12 +1306,11 @@ func _keep_bundles(n: int) -> void:
 		_world.logistics.supplies.leave("bundle", n, _player.global_position)
 
 
+## What nobody has room for stays closed, in the backpack.
 func _open_bundle() -> void:
-	var got: Dictionary = _player.add_ammo(1)
-	if _kit():
-		_kit().grant_bandage(1)
-	WorldSfx.play_pickup(_player.global_position)
-	prompt.toast("+%d %s rounds, +1 Bandage" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", "")] if int(got["amount"]) > 0 else "+1 Bandage", GOOD)
+	if _pack() and not _world.logistics.open_bundle():
+		_keep_bundles(1)
+		prompt.toast("Ammo and bandages are full. You keep the bundle", GOOD)
 
 
 func _offer_talent(base: Node3D, path: String, key: String, pressed: bool) -> void:

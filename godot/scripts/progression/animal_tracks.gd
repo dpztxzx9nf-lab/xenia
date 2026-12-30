@@ -127,7 +127,9 @@ func _begin(beast: Node3D, herd: StringName, here: Vector3) -> Trail:
 func _walk(trail: Trail) -> void:
 	var stride: float = FEET[trail.herd][2]
 	var to: Vector3 = trail.beast.position
-	var from: Vector3 = trail.steps[-1] if not trail.steps.is_empty() else to
+	if trail.steps.is_empty():
+		trail.steps.append(to)  # It stood by the water, so there was no way it came.
+	var from: Vector3 = trail.steps[-1]
 	var gap := Vector2(to.x - from.x, to.z - from.z).length()
 	for k in mini(floori(gap / stride), 12):
 		trail.steps.append(from.lerp(to, (k + 1) * stride / gap))

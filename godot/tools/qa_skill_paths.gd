@@ -155,6 +155,14 @@ func _check_tracks() -> void:
 		var spot := lies.origin
 		worst = maxf(worst, absf(spot.y - p.zone.height_at(spot.x, spot.z)))
 	ok("every print lies on the ground", worst < 0.05, worst)
+	var by_the_water: RefCounted = trail.get_script().new()
+	by_the_water.beast = deer
+	by_the_water.herd = trail.herd
+	tracks._walk(by_the_water)
+	deer.position.x += 6.0
+	tracks._walk(by_the_water)
+	deer.position.x -= 6.0
+	ok("one that stood by the water leaves tracks from there on", by_the_water.steps.size() > 3, by_the_water.steps.size())
 	var start := Time.get_ticks_usec()
 	for i in 50:
 		tracks._follow(life)

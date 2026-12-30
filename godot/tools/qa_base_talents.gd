@@ -176,6 +176,16 @@ func _shelf() -> void:
 	ok("a raid can empty some of it", bases.lose_shelf(20) == 20 and bases.on_shelf() == 16)
 	says({"what": "path", "path": ["scavenger", 1]})
 	ok("a smaller shelf gives less, and keeps the rest", bases.on_shelf() == 12 and bases.paths["shelf"] == 16)
+	ok("also when somebody takes one", says({"what": "shelf", "put": -1})["put"] == -1 and bases.paths["shelf"] == 15, bases.paths["shelf"])
+	var full: Array = [p.player._ammo["m4"]["reserve"], p.survival.satchel.bandages]
+	p.player._ammo["m4"]["reserve"] = SkillTrees.most_reserve("m4")
+	p.survival.satchel.bandages = p.survival.Catalog.MOST
+	bases.take_bundle()
+	ok("somebody with no room keeps the bundle", pack.count("bundle") == 1 and p.survival.satchel.bandages == p.survival.Catalog.MOST, pack.count("bundle"))
+	ok("and does not open it from the backpack", not p.logistics.open_bundle())
+	pack.spend("bundle")
+	p.player._ammo["m4"]["reserve"] = full[0]
+	p.survival.satchel.bandages = full[1]
 	says({"what": "path", "path": ["scavenger", 3]})
 	bases._asked[50] = {"peer": FRIEND, "what": "shelf", "cash": 0, "scrap": 0, "spent": "", "put": 3, "do": ""}
 	bases._hear_answer(FRIEND, {"n": 50, "ok": true, "put": 1})

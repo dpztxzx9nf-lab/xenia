@@ -304,8 +304,8 @@ func grant(id: String, n: int = 1) -> void:
 	_hint_left = HINT_FOR
 
 
-func grant_bandage(n: int = 1) -> void:
-	satchel.add_bandages(n)
+func grant_bandage(n: int = 1) -> int:
+	return satchel.add_bandages(n)
 
 
 func eat(id: String) -> bool:

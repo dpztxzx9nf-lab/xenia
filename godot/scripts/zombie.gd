@@ -1304,6 +1304,7 @@ func _physics_process(delta: float) -> void:
 
 	var wish := Vector3.ZERO
 	var speed := WANDER_SPEED * nature.pace
+	var beside := false  # Near enough to stand still, but it may have to come round.
 	if _lure_left > 0.0:
 		speed = maxf(WANDER_SPEED, chase_speed * LURE_PACE)
 		if crawling:
@@ -1332,6 +1333,7 @@ func _physics_process(delta: float) -> void:
 		wish = _step_round(wish, delta)
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
+			beside = true
 	elif _goes_by_wits() and wits.marches():
 		var off := (wits.march_to - global_position).slide(up).length()
 		speed = MARCH_SPEED * clampf(off / MARCH_NEAR, 0.0, 1.25)
@@ -1348,7 +1350,7 @@ func _physics_process(delta: float) -> void:
 		speed *= lerpf(CRIPPLE_PACE, 1.0, 1.0 - _cripple / CRIPPLE_TIME)
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _aback > 0.0 and _ambush_left <= 0.0:
 		speed = 0.0
-	var goes := speed > 0.0
+	var goes := speed > 0.0 or beside and _rising <= 0.0
 	speed *= _headway(wish, up)
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
 	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0 or wits != null and wits.marches()):

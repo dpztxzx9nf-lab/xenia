@@ -22,6 +22,7 @@ func _ready() -> void:
 	await _walks()
 	await _shot_legs()
 	await _turns()
+	await _behind()
 	await _stares()
 	await _rests()
 	await _goes_along()
@@ -152,6 +153,20 @@ func _turns() -> void:
 		ok("it comes round and does not spin on the spot", fastest < 0.45, fastest)
 		made.free()
 	ok("the rigid one takes longer over it", took[Nature.Sort.RIGID] > took[Nature.Sort.RECENT] * 1.5 and took[Nature.Sort.RIGID] < 2.5, took)
+
+
+# Whoever steps behind it, right up against it, is not safe there.
+func _behind() -> void:
+	player.position = Vector3(0, 0.05, 0.6)
+	var made := one(Vector3(0, 0.05, 0))
+	made.wits.told(player)
+	var swung := false
+	for i in 240:
+		think([made], i)
+		await ticks(1)
+		swung = swung or made._swing_in >= 0.0
+	ok("one with somebody right behind it comes round and strikes", swung, (-made.global_basis.z).angle_to(Vector3.BACK))
+	made.free()
 
 
 func _stares() -> void:

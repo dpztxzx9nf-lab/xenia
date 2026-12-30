@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 		if is_instance_valid(one) and one.dead:
 			one.set_physics_process(true)
 		if is_instance_valid(one) and not one.dead:
-			one.humanoid.animate(delta, one.get_meta(&"pace", 0.0), false, true)
+			one.humanoid.animate(delta, one.get_meta(&"pace", 0.0), one.get_meta(&"pace", 0.0) > 4.0, true)
 
 
 func look(from: Vector3, to: Vector3) -> void:

@@ -381,18 +381,18 @@ static func signature(at: Vector3, within: float) -> Dictionary:
 
 
 ## What draws the most attention at this spot, or null when nothing carries that far. The result
-## is reused later, so copy what you need from it.
-static func strongest(ear: Vector3, least_priority := 0) -> Stimulus:
+## is reused later, so copy what you need from it. `keen` stretches how far it hears.
+static func strongest(ear: Vector3, least_priority := 0, keen := 1.0) -> Stimulus:
 	var best: Stimulus = null
 	var best_score := -INF
 	var time := now()
 	for noise in _sounds:
-		var score := _score(noise, ear, time, least_priority)
+		var score := _score(noise, ear, time, least_priority, keen if noise.kind != Kind.GLOW else 1.0)
 		if score > best_score:
 			best_score = score
 			best = noise
 	for lamp: Stimulus in _lures.values():
-		var score := _score(lamp, ear, time, least_priority)
+		var score := _score(lamp, ear, time, least_priority, 1.0)
 		if score > best_score:
 			best_score = score
 			best = lamp
@@ -428,11 +428,11 @@ static func count() -> int:
 
 
 # The priority, plus how loud it is here, from 0 at the edge to 1 at the source.
-static func _score(what: Stimulus, ear: Vector3, time: float, least: int) -> float:
+static func _score(what: Stimulus, ear: Vector3, time: float, least: int, keen: float) -> float:
 	if what.until <= time or what.priority < least:
 		return -INF
 	var gap := ear.distance_to(what.position)
-	var reach := reach_of(what)
+	var reach := reach_of(what) * keen
 	return -INF if gap > reach else what.priority + 0.99 * (1.0 - gap / reach)
 
 

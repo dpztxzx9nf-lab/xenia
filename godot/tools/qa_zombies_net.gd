@@ -227,7 +227,9 @@ class Guest:
 		link.send(shot, true)
 
 	func flags(zombie: Node) -> int:
-		return int(rows.get(zombie.arena_id, [0, 0, 0, 0, 0, 0, 0, 0, -1])[8])
+		# Whether it looks at somebody comes and goes.
+		var got := int(rows.get(zombie.arena_id, [0, 0, 0, 0, 0, 0, 0, 0, -1])[8])
+		return got if got < 0 else got & ~Variants.WATCHES
 
 	func forget() -> void:
 		for copy: Node in shown.values():

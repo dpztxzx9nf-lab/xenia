@@ -63,6 +63,20 @@ func watch(lists: Array[Array]) -> void:
 	_known = -1
 
 
+## Where it is, for coop/prop_desk.gd: the circuits of one room all have their place in the same spot.
+func middle() -> Vector3:
+	return global_transform * zone.get_center()
+
+
+## A friend has seen to the switch.
+func turn(to: bool) -> void:
+	if on != to:
+		on = to
+		refresh()
+		_wait = TELL_EVERY
+		tell()
+
+
 func flip() -> void:
 	on = not on
 	refresh()

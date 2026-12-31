@@ -126,5 +126,56 @@ func _ready() -> void:
 	shared._do(Desk.Kind.PANE, shared.spot_of(fine[0]), Desk.State.WHOLE, 0.0, false)
 	shared._do(Desk.Kind.WALL, shared.spot_of(fine[1]), Desk.State.WHOLE, 0.0, false)
 	ok("what is whole stays whole when the server says so", not fine[0].broken and not fine[1].breached)
+	await _drums()
+	_lights()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+## A friend sets off a fuel drum or shoots a lamp out.
+func _drums() -> void:
+	var shared: Shared = p.shared_props
+	var drum: Node3D = p.props.barrels.filter(func(each: Node3D) -> bool: return each.grounded and each.pad == &"main_street")[0]
+	var others: Array = p.props.barrels.filter(func(each: Node3D) -> bool: return each != drum and each.grounded and each.global_position.distance_to(drum.global_position) < 6.0)
+	var told := []
+	p.props.told = func(thing: Node3D, kind: int, _state: int) -> void: told.append([thing, kind])
+	p.player.global_position = drum.global_position + Vector3(3, 0.5, 0)
+	await ticks(3)
+	var health: float = p.player.health
+	shared._do(Desk.Kind.DRUM, shared.spot_of(drum), Desk.State.BROKEN, 0.0, false)
+	await ticks(30)
+	ok("a drum that a friend sets off burns here", drum.dead and drum._husk.visible and p.props._blasts.any(func(blast: Node3D) -> bool: return blast.busy))
+	ok("it does nothing here that the friend's game settles", told.is_empty() and p.player.health >= health and others.all(func(each: Node3D) -> bool: return not each.dead), [told.size(), others.size()])
+	shared._do(Desk.Kind.DRUM, shared.spot_of(drum), Desk.State.WHOLE, 0.0, false)
+	p.player.global_position += Vector3(8, 0, 0)
+	await ticks(20)
+	ok("and a new one stands there once the server says so", not drum.dead)
+	var lamp: Node3D = p.props.lamps.filter(func(each: Node3D) -> bool: return each.pad == &"main_street" and each.grounded)[0]
+	shared._do(Desk.Kind.LAMP, shared.spot_of(lamp), Desk.State.BROKEN, 30.0, true)
+	ok("a lamp shot out before anybody came is dark, for the time that is left", lamp.broken and absf(lamp.left - 150.0) < 1.0 and told.is_empty(), lamp.left)
+	drum.light(0.0)
+	await ticks(60)
+	var mine := told.filter(func(row: Array) -> bool: return row[1] == Desk.Kind.DRUM).map(func(row: Array) -> Node3D: return row[0])
+	ok("one that goes up here is told, and those it takes with it", drum in mine and others.all(func(each: Node3D) -> bool: return each in mine), [mine.size(), others.size() + 1])
+
+
+## A friend sees to the lights of a room, or breaks one.
+func _lights() -> void:
+	var shared: Shared = p.shared_props
+	var inside: Node = p.get_node(^"PoiInteriors")
+	var circuit: Node3D = inside.rooms[0].circuits[0]
+	var at := shared.spot_of(circuit)
+	var told := []
+	p.no_fake.told = func(thing: Node3D, kind: int, state: int) -> void:
+		told.append([thing, kind, state])
+		shared.say(thing, kind, state)
+	var was: bool = circuit.on
+	shared._do(Desk.Kind.SWITCH, at, Desk.OFF if was else Desk.ON, 0.0, false)
+	ok("a friend at the light switch turns the light here too", circuit.on != was and told.is_empty())
+	circuit.flip()
+	ok("and what is switched here is told", circuit.on == was and told == [[circuit, Desk.Kind.SWITCH, Desk.ON if was else Desk.OFF]], told.size())
+	var bulb: Node3D = circuit.fixtures[0]
+	shared._do(Desk.Kind.BULB, shared.spot_of(bulb), Desk.State.BROKEN, 100.0, false)
+	ok("a light that a friend breaks is broken here, for as long as theirs", bulb.broken and absf(bulb.left - 200.0) < 1.0, bulb.left)
+	var kept := Desk.new()
+	ok("the desk takes on and off, and nothing else for a switch", kept.note(Desk.Kind.SWITCH, at, Desk.ON, 0.0) and kept.note(Desk.Kind.SWITCH, at, Desk.OFF, 1.0) and Desk.checked({"k": Desk.Kind.SWITCH, "p": [1, 2, 3], "s": Desk.State.BROKEN}).is_empty() and Desk.checked({"k": Desk.Kind.LAMP, "p": [1, 2, 3], "s": Desk.ON}).is_empty() and Desk.checked({"k": Desk.Kind.SWITCH, "p": [1, 2, 3], "s": Desk.OFF}).size() == 3)

@@ -211,6 +211,12 @@ func tick(delta: float) -> void:
 
 
 func _go_off() -> void:
+	burn_out()
+	burst.emit(self)
+
+
+## Only what is left of it, without the blast.
+func burn_out() -> void:
 	fuse = -1.0
 	dead = true
 	health = 0.0
@@ -222,7 +228,6 @@ func _go_off() -> void:
 	_husk.visible = true
 	_soot.visible = true
 	_size(Meshes.HUSK_HEIGHT)
-	burst.emit(self)
 
 
 func respawn() -> void:

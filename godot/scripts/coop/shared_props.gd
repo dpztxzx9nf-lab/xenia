@@ -1,5 +1,5 @@
 extends Node
-## Doors, glass, fences, furniture and thin walls are the same for everybody in a shared world. Each
+## Doors, glass, fences, furniture, thin walls, fuel drums and lamps are the same for everybody in a shared world. Each
 ## game has its own, see no_fake_props.gd, and says here what was done to one. What the others say is
 ## done to the one that stands in the same place, and kept for places that are not built yet.
 
@@ -10,6 +10,7 @@ const SAME := 0.3  # Metres between where two games have one thing.
 const SAME_UP := 0.8  # More, since each sets it down on its own ground.
 const LOOK_EVERY := 1.0
 const SHOWN := 110.0  # Splinters further away than this nobody sees fly.
+const HEARD := 25.0  # And a light switch further than this nobody hears.
 const ENOUGH := 1e6  # A blow that breaks anything.
 
 var world: Node3D
@@ -31,6 +32,8 @@ func setup(host: Node3D, ground: Node3D) -> void:
 func _ready() -> void:
 	world.no_fake.told = say
 	world.no_fake.held = is_held
+	world.props.told = say
+	world.props.held = is_held
 	Net.message.connect(_hear)
 	Net.peer_joined.connect(_on_peer_joined)
 	Net.entered.connect(_on_entered)
@@ -154,6 +157,16 @@ func _of(kind: int) -> Array:
 				found.append(room.barriers)
 		Desk.Kind.FURNITURE:
 			found.append(world.no_fake.furniture)
+		Desk.Kind.DRUM:
+			found.append(world.props.barrels)
+		Desk.Kind.LAMP:
+			found.append(world.props.lamps)
+		Desk.Kind.BULB:
+			for room: Node3D in inside.rooms if inside else []:
+				found.append(room.fixtures())
+		Desk.Kind.SWITCH:
+			for room: Node3D in inside.rooms if inside else []:
+				found.append(room.circuits)
 		Desk.Kind.WALL:
 			var broken: Node = world.get_node_or_null(^"WorldDestruction")
 			if broken and broken.walls:
@@ -190,6 +203,13 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 	var thing := _find(kind, at)
 	if thing == null:
 		return
+	if kind == Desk.Kind.SWITCH:
+		if state != Desk.State.WHOLE:
+			var was: bool = thing.on
+			thing.turn(state == Desk.ON)
+			if was != thing.on and not quiet and thing.middle().distance_to(world.player.global_position) < HEARD:
+				world.no_fake._play("switch", thing.middle())
+		return
 	if state == Desk.State.WHOLE and (kind != Desk.Kind.DOOR or _is_broken(thing)):
 		if not _is_broken(thing):
 			return
@@ -207,6 +227,16 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 		if thing.state != Door.State.BROKEN:
 			thing.close()
 			thing.hurt(ENOUGH)
+	elif kind == Desk.Kind.DRUM:
+		if fresh:
+			thing.burn_out()
+			if not world.no_fake.quiet:
+				world.props.show_blast(thing.aim_center())
+	elif kind == Desk.Kind.LAMP:
+		if world.no_fake.quiet and fresh:
+			thing.go_dark()
+		else:
+			thing.take_hit(ENOUGH)
 	elif thing.has_method(&"open"):
 		thing.open()
 	else:
@@ -222,7 +252,7 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 static func _is_broken(thing: Node3D) -> bool:
 	if thing is Door:
 		return thing.state == Door.State.BROKEN
-	for word: StringName in [&"broken", &"breached"]:
+	for word: StringName in [&"broken", &"breached", &"dead"]:
 		if word in thing:
 			return thing.get(word)
 	return "sealed" in thing and not thing.sealed

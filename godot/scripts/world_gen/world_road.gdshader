@@ -13,6 +13,15 @@ uniform vec3 dirt : source_color = vec3(0.710, 0.551, 0.369);
 uniform vec3 rut : source_color = vec3(0.555, 0.436, 0.309);
 uniform vec3 white : source_color = vec3(0.991, 0.937, 0.862);
 uniform vec3 yellow : source_color = vec3(0.921, 0.674, 0.305);
+uniform vec3 snow : source_color = vec3(0.72, 0.755, 0.805);  // As on the ground beside it.
+uniform vec3 slush : source_color = vec3(0.500, 0.478, 0.470);
+uniform float snowline = 345.0;
+
+varying float height;
+
+void vertex() {
+	height = VERTEX.y;
+}
 
 float stripe(float x, float at, float wide) {
 	float soft = max(fwidth(x), 0.01);
@@ -38,6 +47,10 @@ void fragment() {
 	if (tarmac < 0.5 && px < 0.12) {
 		c *= land_earth(UV, px);
 	}
+	// Up in the mountains snow lies on whatever is not paved, trodden to slush where wheels go.
+	float white_out = smoothstep(-18.0, 14.0, height - snowline) * (1.0 - tarmac);
+	float driven = (stripe(abs(x), 1.15, 0.5) * 0.75 + 0.12) * step(0.5, COLOR.r) * (1.0 - smoothstep(edge - 0.8, edge, abs(x)));
+	c = mix(c, mix(snow * 0.96, slush, driven), white_out);
 	NORMAL = normal;
 	// Tarmac has a dull sheen under a low sun. Dirt and gravel have none.
 	float pool = puddles(UV) * tarmac;

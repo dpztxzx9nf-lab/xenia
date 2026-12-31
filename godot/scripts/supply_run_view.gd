@@ -321,7 +321,7 @@ func follow(next: Dictionary) -> bool:
 		var info: Dictionary = Run.drop_info(int(next.get("site", 0)))
 		var cache := String(info.get("cache", "THE CACHE"))
 		var contract := String(info.get("contract", "SUPPLY RUN"))
-		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache, contract, _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
+		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache.capitalize(), contract.capitalize(), _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
 	elif not fresh and phase != _seen_phase:
 		match phase:
 			Run.Phase.CARRY:
@@ -364,8 +364,8 @@ func _pay_words() -> String:
 
 ## Too far off to be a goal for this player, who has no hand in it.
 func _out_of_the_way() -> bool:
-	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["carrier"] == Net.local_id:
-		return false
+	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["phase"] == Run.Phase.CARRY and state["carrier"] == Net.local_id:
+		return false  # Alone this player is number 0, and so is nobody.
 	var off: Vector3 = zone.to_local(player.global_position) - state["at"]
 	return Vector2(off.x, off.z).length() > Run.FAR
 

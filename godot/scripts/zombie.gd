@@ -1209,6 +1209,10 @@ func _launched(zone: int) -> Array:
 	return [BlastWave.throw_of(aim_center(), Ragdoll.BLAST_THROW), "blast"]
 
 
+func just_fell() -> bool:
+	return dead and _die_t > CORPSE_TIME - 0.4
+
+
 ## Dead long enough to be on its way under the ground.
 func sinking() -> bool:
 	return _die_t < SINK_TIME + 0.4

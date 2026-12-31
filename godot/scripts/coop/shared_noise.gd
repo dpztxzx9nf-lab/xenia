@@ -23,6 +23,7 @@ const SPARE := 16.0
 var zone: Node3D
 
 var _told: Dictionary[int, Array] = {}  # What it was -> [when, how loud, where].
+var _burning: Dictionary[int, Array] = {}  # Player -> what they have burning.
 var _allowed: Dictionary[int, Array] = {}  # Player -> [messages left, when that was].
 
 
@@ -63,14 +64,36 @@ func take(who: int, body: Node3D, data: Dictionary) -> bool:
 		return false
 	var radius := clampf(float(data["r"]), 0.0, SHARED[kind])
 	if int(data["n"]) != 0:
-		# So many of each player's, and the oldest gives way.
-		WorldStimuli.lure(-(who * MOST + posmod(int(data["n"]), MOST) + 1), at, radius, clampf(float(data["s"]), 0.1, LONGEST))
+		var seconds := clampf(float(data["s"]), 0.1, LONGEST)
+		WorldStimuli.lure(-(who * MOST + _place_of(who, int(data["n"]), seconds) + 1), at, radius, seconds)
 	else:
 		WorldStimuli.sound(kind, at, radius)
 	return true
 
 
+# Which of a player's few places this one burns in. The one that has been told of least recently
+# gives way, once all of them are taken.
+func _place_of(who: int, id: int, seconds: float) -> int:
+	var time := WorldStimuli.now()
+	var burning: Array = _burning.get_or_add(who, [])
+	if burning.is_empty():
+		for i in MOST:
+			burning.append([0, -INF, -INF])  # What burns there, until when, and when that was told.
+	var best := 0
+	for i in MOST:
+		if burning[i][0] == id:
+			best = i
+			break
+		var free: bool = burning[i][1] < time
+		var best_free: bool = burning[best][1] < time
+		if free and not best_free or free == best_free and burning[i][2] < burning[best][2]:
+			best = i
+	burning[best] = [id, time + seconds, time]
+	return best
+
+
 func forget(who: int) -> void:
+	_burning.erase(who)
 	_allowed.erase(who)
 
 

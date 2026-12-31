@@ -348,6 +348,10 @@ func _lure() -> void:
 	_owner.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": [there.x, "y", there.z], "r": 40.0, "s": 5.0, "n": 0})
 	await ticks(12)
 	ok("nobody makes noise far away, or shots by word alone, or nonsense", WorldStimuli._sounds.is_empty() and WorldStimuli._lures.is_empty(), [WorldStimuli._sounds.size(), WorldStimuli._lures.size()])
+	for id in [6, 12, 6]:
+		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": id})
+	await ticks(12)
+	ok("two flares of one player are two", WorldStimuli._lures.size() == 2, WorldStimuli._lures.size())
 	for i in 30:
 		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": i + 1})
 	await ticks(20)

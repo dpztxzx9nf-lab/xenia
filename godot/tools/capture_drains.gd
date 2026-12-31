@@ -3,6 +3,7 @@ extends Node
 ## godot --path godot --resolution 1600x900 --fixed-fps 60 res://tools/capture_drains.tscn -- --no-signin --out=<folder> <shot>...
 ## A shot is room:<id>:<degrees>[:first] or way:<id>[:degrees][:first]. 0 degrees looks north, and at a way straight at it.
 
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 
 var p: Node3D
@@ -17,6 +18,8 @@ func _ready() -> void:
 			out = arg.trim_prefix("--out=")
 		elif arg.begins_with("room:") or arg.begins_with("way:"):
 			shots.append(arg)
+		elif arg.begins_with("--flood="):  # How full of water, 0 to 1.
+			Flood.hold(float(arg.trim_prefix("--flood=")))
 		elif arg == "--rough":  # Quick stills to look a place over, at half size and without shadows.
 			rough = true
 	# Nothing is drawn until a still is due. This needs --fixed-fps 60, or physics falls behind.
@@ -53,6 +56,7 @@ func _ready() -> void:
 			spot = street * off
 			spot.y = maxf(spot.y, p.zone.field.height_at(spot.x, spot.z) + 0.1)
 		var far: bool = p.player.global_position.distance_to(p.zone.to_global(spot)) > 150.0
+		p.water.swimmer.leave()
 		p.player.traversal = null
 		p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.15)
 		p.player.velocity = Vector3.ZERO

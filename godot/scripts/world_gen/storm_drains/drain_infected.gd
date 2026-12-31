@@ -6,6 +6,7 @@ extends RefCounted
 ## dedicated_server.gd. Both make them, count them and send them round as any other.
 
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -16,6 +17,12 @@ const THINK_EVERY := 0.2
 const RISE_AT := 80.0
 const TOO_NEAR := 12.0  # Nobody sees one appear.
 const RETIRE_AFTER := 8.0  # Seconds without anyone down here.
+## A flood washes those who lie here out of the nearest mouth, if anybody is about to see them come.
+const WASHED_AT := 0.8  # Metres over the walkways.
+const SEEN_FROM := 140.0
+const AT_MOUTH := 3  # As many as that at one mouth,
+const APART := 1.3
+const NOT_BESIDE := 9.0  # and none of them right beside somebody.
 const RETURN_AFTER := 300.0  # Until somebody else lies where one was killed.
 
 var host: Node
@@ -31,6 +38,9 @@ var _ids: Dictionary[int, int] = {}
 var _packs := PackedInt32Array()  # Which pack each bed belongs to.
 var _nav := RID()
 var _regions: Dictionary[StringName, RID] = {}
+var washed_out := 0
+var _washed: Dictionary[StringName, Dictionary] = {}  # Flooded area -> mouth -> how many have come out of it.
+var _by_mouth: Dictionary[int, Array] = {}
 var _wait := 0.0
 var _empty_for := 0.0
 
@@ -133,6 +143,7 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 			rest[k] = RETURN_AFTER
 		held.erase(k)
 		_ids.erase(k)
+	_wash(bodies)
 	var below: Array[Vector3] = []
 	for body in bodies:
 		var spot: Vector3 = zone.to_local(body.global_position)
@@ -148,6 +159,8 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 	for k in Plan.BEDS.size():
 		if held.has(k) or rest.has(k) or host._zombies.size() >= MOST:
 			continue
+		if Flood.deep(_area_of(k)) > WASHED_AT * 0.5:
+			continue
 		var bed := Sites.bed_of(k)
 		var gap := INF
 		for spot in below:
@@ -157,6 +170,66 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 			host._packs[_packs[k]]["left"] += 1
 			_keep(k, zombie.arena_id, zombie)
 			return
+
+
+static func _area_of(k: int) -> StringName:
+	return Sites.area_of(Plan.BEDS[k][0])
+
+
+# The beds of a flooded area are empty for as long as the dead stay away. Whoever lay in them comes out of
+# the mouth nearest to them, one each time so that nobody sees a slow frame.
+func _wash(bodies: Array[Node3D]) -> void:
+	for area in Sites.areas():
+		if not Sites.areas()[area]["wet"]:
+			continue
+		var over := Flood.deep(area)
+		if over < WASHED_AT:
+			if over < 0.0:
+				_washed.erase(area)
+			continue
+		if not _washed.has(area):
+			_washed[area] = {}
+		if host._zombies.size() >= MOST:
+			return
+		for i: int in Sites.areas()[area]["ways"]:
+			var way := Sites.ways()[i]
+			if way["kind"] != &"mouth" or int(_washed[area].get(i, 0)) >= mini(AT_MOUTH, _beds_by(i).size()):
+				continue
+			var street: Transform3D = way["street"]
+			var n := int(_washed[area].get(i, 0))
+			var spot := street * Vector3((n - 1) * APART, 0.1, 1.5 + 0.8 * n)
+			var gap := INF
+			for body in bodies:
+				gap = minf(gap, spot.distance_to(zone.to_local(body.global_position)))
+			if gap > SEEN_FROM or gap < NOT_BESIDE:
+				continue
+			_washed[area][i] = n + 1
+			spot.y = maxf(spot.y, Places.height_at(spot.x, spot.z) + 0.1)
+			var pack := _packs[_beds_by(i)[n]]
+			var zombie: CharacterBody3D = make.call(zone.to_global(spot), Zombie.Kind.WALKER, Variants.first_state(Variants.PLAIN), street.basis.get_euler().y, pack)
+			host._packs[pack]["left"] += 1
+			zombie.home = zone.to_global(spot)
+			zombie.home_range = 25.0
+			washed_out += 1
+			return
+
+
+## The beds that a flood empties through this mouth: those of its area it is the nearest one to.
+func _beds_by(i: int) -> Array:
+	if not _by_mouth.has(i):
+		var found: Array[int] = []
+		for k in Plan.BEDS.size():
+			if _area_of(k) != Sites.ways()[i]["area"]:
+				continue
+			var bed := Sites.bed_of(k).origin
+			var best := -1
+			for j: int in Sites.areas()[_area_of(k)]["ways"]:
+				if Sites.ways()[j]["kind"] == &"mouth" and (best < 0 or bed.distance_to(Sites.ways()[j]["street"].origin) < bed.distance_to(Sites.ways()[best]["street"].origin)):
+					best = j
+			if best == i:
+				found.append(k)
+		_by_mouth[i] = found
+	return _by_mouth[i]
 
 
 func _retire() -> void:

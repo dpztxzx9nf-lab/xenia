@@ -11,6 +11,7 @@ signal climbed_out
 signal waded_out
 
 const Sea := preload("res://scripts/water/sea.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Meshes := preload("res://scripts/water/marine_meshes.gd")
 const Audio := preload("res://scripts/water/water_audio.gd")
 
@@ -22,6 +23,7 @@ const EYES := 1.62
 const STROKE_LIFT := 0.42  # The stroke lies flat at hip height, so the body is raised to the surface.
 const WADE_FROM := 0.35
 const WADE_SLOWEST := 1.7
+const DRAGS_LEGS := 0.6  # The share of a flood's pace that gets hold of somebody on their feet.
 const CRUISE := 2.3
 const SPRINT := 3.8
 const TIRED := 1.35
@@ -55,6 +57,9 @@ var climbing := false
 var immersion := 0.0
 var strokes := 0
 var splashes := 0
+
+## The flooded drain they are in, as Flood.at() tells it, or nothing.
+var flood := {}
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -112,16 +117,26 @@ func wet() -> bool:
 	return swimming() or immersion > 0.05
 
 
+## Where the water stands here on the whole, and where it is just now with its swell.
+func level() -> float:
+	return Sea.LEVEL if flood.is_empty() else float(flood["top"])
+
+
+func top_at(spot: Vector3) -> float:
+	return Sea.top(spot.x, spot.z, _clock) if flood.is_empty() else float(flood["top"]) + Sea.wave(spot.x, spot.z, _clock) * 0.5
+
+
 # Getting in and out
 
 ## Once a physics step after the player's own, with `aboard` while they sit in something.
 func tick(delta: float, clock: float, aboard: bool) -> void:
 	_clock = clock
 	var spot := here()
-	immersion = maxf(Sea.top(spot.x, spot.z, clock) - spot.y, 0.0) if spot.y < Sea.LEVEL + 0.2 else 0.0
+	flood = Flood.at(spot)
+	immersion = maxf(top_at(spot) - spot.y, 0.0) if not flood.is_empty() or spot.y < Sea.LEVEL + 0.2 else 0.0
 	if aboard:
 		immersion = 0.0
-	elif immersion > 0.0 and _zone.field.height_at(spot.x, spot.z) >= Sea.LEVEL:
+	elif flood.is_empty() and immersion > 0.0 and _zone.field.height_at(spot.x, spot.z) >= Sea.LEVEL:
 		immersion = 0.0  # A cellar or a drain below sea level is dry.
 	if swimming():
 		return
@@ -175,6 +190,9 @@ func _wade(delta: float) -> void:
 	# The player's own step speeds up by this much again before it moves them.
 	var flat := Vector3(_player.velocity.x, 0, _player.velocity.z).limit_length(maxf(most - _player.ACCEL * delta, 0.0))
 	_player.velocity = Vector3(flat.x, up, flat.z)
+	if not flood.is_empty():
+		# It pulls at their legs, whether they walk or stand.
+		_player.move_and_collide(flood["flow"] * smoothstep(WADE_FROM, ENTER_AT, immersion) * DRAGS_LEGS * delta)
 	_stroke_wait -= delta * flat.length() * 0.5
 	if _stroke_wait <= 0.0:
 		_stroke_wait = 0.8
@@ -183,13 +201,16 @@ func _wade(delta: float) -> void:
 
 ## Someone who goes down in the water stays on top of it, where a friend can reach them.
 func _float_fallen(spot: Vector3) -> void:
-	var surface := Sea.top(spot.x, spot.z, _clock) - 0.24
+	var surface := top_at(spot) - 0.24
 	if _depth_at(spot) > ENTER_DEPTH and spot.y < surface:
 		_player.global_position.y += surface - spot.y
 		_player.velocity.y = maxf(_player.velocity.y, 0.0)
 
 
 func _depth_at(spot: Vector3) -> float:
+	if not flood.is_empty():
+		var hit := Sea.ray(_zone, spot + Vector3.UP * 0.9, spot + Vector3.DOWN * 3.0, [_player.get_rid()] as Array[RID])
+		return level() - (float(flood["floor"]) if hit.is_empty() else _zone.to_local(hit["position"]).y)
 	return Sea.LEVEL - Sea.floor_under(_zone, Vector3(spot.x, minf(spot.y + 0.9, Sea.LEVEL), spot.z), 0.0, 4.0, [_player.get_rid()] as Array[RID])
 
 
@@ -206,17 +227,23 @@ func carry(delta: float) -> Vector3:
 		return _heading
 	if climbing:
 		return _tick_climb(delta)
+	flood = Flood.at(spot)
+	if flood.is_empty() and _zone.field.height_at(spot.x, spot.z) >= Sea.LEVEL:
+		leave()  # It has run off from under them, or they have come up out of it.
+		return _heading
 	var free: bool = not _player.chat_controls_locked and not _player.overlay_locked
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if free else Vector2.ZERO
 	var down := free and Input.is_action_pressed("crouch")
 	var rise := free and Input.is_action_pressed("jump")
-	var surface := Sea.top(spot.x, spot.z, _clock)
+	var surface := top_at(spot)
 	var rest := surface - FLOAT_AT
 	var wish := _wish(stick, spot.y < rest - 0.35)
 	sprinting = free and wish.length() > 0.1 and Input.is_action_pressed("sprint") and not winded and stamina > 0.0
 	var pace := SPRINT if sprinting else (TIRED if winded else CRUISE)
 	var drag := 1.0 - exp(-DRAG * delta)
 	var goal := wish * pace
+	if not flood.is_empty():
+		goal += flood["flow"]
 	_speed.x = lerpf(_speed.x, goal.x, drag)
 	_speed.z = lerpf(_speed.z, goal.z, drag)
 	if breath <= 0.0:
@@ -235,14 +262,14 @@ func carry(delta: float) -> Vector3:
 	_speed = _player.velocity
 	spot = here()
 	_left_at = spot
-	_spend(delta, spot, Sea.top(spot.x, spot.z, _clock), wish.length() > 0.1 or down)
+	_spend(delta, spot, top_at(spot), wish.length() > 0.1 or down)
 	_show_clip("Swim_Fwd_Loop" if Vector2(_speed.x, _speed.z).length() > 0.55 or down else "Swim_Idle_Loop")
 	_make_ripples(delta, spot, wish.length() > 0.1)
 	var ahead := Vector3(wish.x, 0, wish.z)
 	if ahead.length() < 0.1:
 		ahead = _flat_view()
 	_heading = _heading.slide(Vector3.UP).normalized()
-	_heading = _heading.slerp(ahead.normalized(), 1.0 - exp(-7.0 * delta)) if _heading.dot(ahead.normalized()) > -0.99 else ahead.normalized()
+	_heading = _heading.rotated(Vector3.UP, _heading.signed_angle_to(ahead, Vector3.UP) * (1.0 - exp(-7.0 * delta)))
 	if breath <= 0.0 and _hurt_wait <= 0.0 and not Net.using_dedicated:
 		_hurt_wait = 1.0
 		_player.take_damage(DROWN)
@@ -289,7 +316,7 @@ func _spend(delta: float, spot: Vector3, surface: float, working: bool) -> void:
 func _try_stand(spot: Vector3, down: bool) -> void:
 	if down or _depth_at(spot) >= STAND_DEPTH:
 		return
-	var floor_y := Sea.LEVEL - _depth_at(spot)
+	var floor_y := level() - _depth_at(spot)
 	if spot.y < floor_y:
 		_player.global_position.y += floor_y - spot.y + 0.02
 	leave(Vector3(_speed.x, 0, _speed.z))
@@ -301,7 +328,7 @@ func _try_stand(spot: Vector3, down: bool) -> void:
 ## Swimming at a low deck for a moment, or jumping at it, pulls up onto it.
 func _try_climb(delta: float, spot: Vector3, wish: Vector3, rise: bool) -> bool:
 	var ahead := Vector3(wish.x, 0, wish.z)
-	if ahead.length() < 0.3 or spot.y < Sea.LEVEL - FLOAT_AT - 0.6:
+	if ahead.length() < 0.3 or spot.y < level() - FLOAT_AT - 0.6:
 		_pushed = 0.0
 		return false
 	var ledge := find_ledge(spot, ahead.normalized())
@@ -324,7 +351,7 @@ func find_ledge(spot: Vector3, way: Vector3) -> Vector3:
 	var skip: Array[RID] = [_player.get_rid()]
 	for reach: float in [0.5, CLIMB_REACH]:
 		var over := spot + way * reach
-		over.y = Sea.LEVEL + CLIMB_HIGH + 0.05
+		over.y = level() + CLIMB_HIGH + 0.05
 		var hit := Sea.ray(_zone, over, over + Vector3.DOWN * (CLIMB_HIGH + 0.15), skip)
 		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.7 or hit["collider"] is not StaticBody3D or hit["collider"] is AnimatableBody3D:
 			continue
@@ -383,7 +410,7 @@ static func show_on(body: Node3D, clip: String, delta: float) -> void:
 
 func splash(at: Vector3, force: float) -> void:
 	splashes += 1
-	var spot := Vector3(at.x, Sea.LEVEL + 0.08, at.z)
+	var spot := Vector3(at.x, level() + 0.08, at.z)
 	_spray.position = spot
 	_spray.initial_velocity_min = 1.4 + 1.6 * force
 	_spray.initial_velocity_max = 2.4 + 3.6 * force
@@ -412,7 +439,7 @@ func _make_ripples(delta: float, spot: Vector3, moving: bool) -> void:
 		return
 	WorldStimuli.footstep(_zone.to_global(spot), not sprinting, false, _player)
 	if _stroke:
-		_stroke.position = Vector3(spot.x, Sea.LEVEL, spot.z)
+		_stroke.position = Vector3(spot.x, level(), spot.z)
 		_stroke.volume_db = -9.0 if sprinting else -15.0
 		_stroke.pitch_scale = randf_range(0.9, 1.12)
 		_stroke.play()
@@ -428,7 +455,7 @@ func _drip(at: Vector3) -> void:
 func _ripple(at: Vector3, wide: float) -> void:
 	var ring := _rings[_next_ring]
 	_next_ring = (_next_ring + 1) % _rings.size()
-	ring.position = Vector3(at.x, Sea.LEVEL + 0.03, at.z)
+	ring.position = Vector3(at.x, level() + 0.03, at.z)
 	ring.scale = Vector3(0.5, 1, 0.5)
 	ring.visible = true
 	var paint: StandardMaterial3D = ring.material_override

@@ -14,6 +14,7 @@ const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Wits := preload("res://scripts/zombie_wits.gd")
+const Way := preload("res://scripts/zombie_way.gd")
 const Limbs := preload("res://scripts/zombie_limbs.gd")
 const Nature := preload("res://scripts/zombie_nature.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
@@ -274,6 +275,9 @@ var _flank_rounds := 0
 var _reeling := false  # Winded by a sprint, not by a missed leap.
 var _ambush_left := 0.0
 var _stuck := 0.0
+var _stuck_at := Vector3.INF
+var way: Way  # Round what it got stuck at, once it has.
+var _way_goal := Vector3.INF
 var _sidestep_left := 0.0
 var _sidestep := 1.0
 var _sidesteps := 0.0  # How many of late.
@@ -1870,12 +1874,21 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or breaking > 0.0 or _aback > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
-	if truly().length() >= 0.35:
+	# By where it gets to: wedged into a corner it trembles, and that looks like walking.
+	if global_position.distance_to(_stuck_at) > STUCK_AFTER * 0.35:
 		_stuck = 0.0
+		_stuck_at = global_position
 	elif _headway(wish, _movement_up()) > 0.5:  # It does not walk into anything while it comes round.
 		_stuck += delta
 	if _stuck > STUCK_AFTER:
 		_stuck = 0.0
+		if siege == null:
+			if _chasing and _blocking_barricade() != null:
+				return wish  # It is not stuck, it is breaking its way through.
+			if way == null:
+				way = Way.new(self)
+			way.forget()
+			way.seek(_way_goal)
 		_sidestep = -_sidestep
 		_sidesteps = ceilf(_sidesteps) + 1.0
 		_sidestep_left = minf(SIDESTEP * _sidesteps, SIDESTEP_MOST)
@@ -1889,7 +1902,17 @@ func _next_waypoint(delta: float, lure := Vector3.INF) -> Vector3:
 		if not _flank_done:
 			_watch_flank(delta)
 	if not nav_map.is_valid() or not (_on_nav(global_position) and _on_nav(goal)):
-		return goal
+		_way_goal = goal
+		if way == null or siege != null:
+			return goal
+		var led := way.leads()
+		var at := way.next(goal, delta)
+		if way.leads() and not led:
+			_sidestep_left = 0.0  # It has seen how.
+		return at
+	_way_goal = Vector3.INF
+	if way:
+		way.forget()
 	_path_t -= delta
 	if _path_t <= 0.0 or _path_at >= _path.size():
 		_path_t = PATH_EVERY + randf() * 0.1
@@ -1954,6 +1977,10 @@ func _blocking_barricade() -> Node:
 		return null  # Nobody it knows of is behind that.
 	var up := _movement_up()
 	var goal := _goal()
+	if way != null and siege == null and way.leads():
+		# What is in the way it goes, not between it and whoever it is after.
+		var ahead: Vector3 = way.points[way.at()]
+		goal = ahead + (ahead - global_position).slide(up).normalized()
 	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, goal + up * 0.9, 1)
 	query.exclude = [get_rid()]
 	if player is CollisionObject3D:

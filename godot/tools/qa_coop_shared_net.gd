@@ -725,6 +725,27 @@ func _solids() -> void:
 	_owner.say(Desk.OP, {"k": Desk.Kind.WALL, "p": [at.x, at.y, at.z], "s": Desk.State.BROKEN})
 	await ticks(12)
 	ok("a wall that a player blows open is open here too", panel.breached)
+	var rooms: Array = made.furnished
+	ok("every place has its furniture", rooms.size() == made.houses.size() + load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().size() and rooms.all(func(body: Node3D) -> bool: return body.is_inside_tree()), rooms.size())
+	ok("the crates of the towns too", made._heaped.size() == _server.zone.pois.live.size() and made.heaps.get_child_count() > 0, made.heaps.get_child_count())
+	ok("and what is boarded up inside gives way", _server.doors._fences.any(func(each: Node3D) -> bool: return each.name.begins_with("WoodBarrier") and each.is_in_group(&"breakable")))
+	# Across a family's house, with walls and furniture between them.
+	var homes: Array = load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().filter(func(row: Array) -> bool: return String(row[5]) == "maple_colonial_armed:8")
+	var home: Transform3D = load("res://scripts/world_gen/poi_interiors/poi_room.gd").stand_of(homes[0])
+	put(_owner, home * Vector3(5.4, 0.3, 5.7))
+	await ticks(150)
+	var hunter: CharacterBody3D = _server.raise_held(home * Vector3(-4.5, 0.4, -3.5), _server.Zombie.Kind.WALKER, 0)
+	hunter.wits = null
+	hunter.notice_range = 200.0
+	hunter.lose_range = 400.0
+	var there := false
+	for i in 220:
+		await ticks(6)
+		rec(_owner)["health"] = 100.0
+		there = there or hunter.global_position.distance_to(_server.zone.to_global(home * Vector3(5.4, 0.1, 5.7))) < 1.8
+	ok("one that is after somebody finds its way through a house", there, home.affine_inverse() * _server.zone.to_local(hunter.global_position))
+	_server._zombies.erase(hunter.arena_id)
+	hunter.queue_free()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		put(guest, at + Vector3(300, 0, 0))
 	for row: Array in _server.props.rows.values():

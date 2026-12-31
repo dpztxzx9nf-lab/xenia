@@ -42,6 +42,7 @@ var plan: Plan
 var bare := false
 var openings: Array[Array] = []  # [row, where, number] of each door and pane, for the same.
 var wreck_stands: Array[Transform3D] = []
+var heaps: Array[Array] = []  # [where, what the kit left to stand about there].
 var rails: Array[Array] = []  # And the lengths of its fences.
 ## {id, kind, title, at, frame, node, doors, panes, fences, containers, barrels, furniture, ladders, station, wrecks}
 var stops: Array[Dictionary] = []
@@ -129,7 +130,9 @@ func _raise(row: Dictionary) -> void:
 		if opening["kind"] == &"sealed":
 			continue  # Pried or shot off like those in town.
 		(_now["doors"] if opening["kind"] == &"door" else _now["panes"]).append(live)
-	if not bare:
+	if bare:
+		heaps.append([base, b.live])
+	else:
 		_now["containers"].append_array(_no_fake.hang_all(PAD, b, at))
 	stops.append(_now)
 	_now = {}

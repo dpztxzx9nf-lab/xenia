@@ -317,6 +317,7 @@ func _ladders() -> void:
 
 
 func _alarm() -> void:
+	ok("its light was tried out before anybody needs it", bases._lamp_tried and not bases._core.has_node(^"AlarmTrial"))
 	bases.show_alarm(true)
 	await ticks(40)
 	var lamp: Node = bases._core.get_node_or_null(^"AlarmLamp")

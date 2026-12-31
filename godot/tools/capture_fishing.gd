@@ -1,6 +1,6 @@
 extends Node
 ## Stills of fishing, from the bank to the card.
-## godot --path godot --resolution 1280x720 res://tools/capture_fishing.tscn -- --no-signin --out=<folder> --what=river|eyes|big|shore|log
+## godot --path godot --fixed-fps 60 --resolution 1280x720 res://tools/capture_fishing.tscn -- --no-signin --out=<folder> --what=river|eyes|big|shore|log
 
 const Fishing := preload("res://scripts/fishing/fishing.gd")
 const Creel := preload("res://scripts/fishing/fish_creel.gd")
@@ -22,6 +22,8 @@ func _ready() -> void:
 			out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--what="):
 			what = arg.trim_prefix("--what=")
+	# Nothing is drawn between the stills, which is far quicker without a graphics card. It needs
+	# --fixed-fps 60, and must go if fishing ever gets GPU particles.
 	RenderingServer.render_loop_enabled = false
 	Career.use_qa_account("capture_fishing")
 	Creel.path = "user://capture_fishing_%s.json" % what

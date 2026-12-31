@@ -6,6 +6,7 @@ extends Node
 ## --day             at eleven in the morning instead.
 ## --outside         seen from outside the walls instead of from the yard.
 ## --rounds=N        how often everything takes its turn (24).
+## --infected        with those that roam there, and what they cost instead of the base's own parts.
 ## --shots=<folder>  only pictures from fixed places, to compare how it looks before and after a change.
 ## --profile         the costliest script functions, with and without the base, see profile_host.gd.
 const CalmSky := preload("res://tools/calm_sky.gd")
@@ -17,6 +18,7 @@ const BLOCK := 40
 const SETTLE := 6
 ## "still" stops every script and all physics, so what is left is drawing.
 const LEVERS := ["full", "no paths", "hidden", "asleep", "hidden and asleep", "no lamps", "no beams", "beams stand", "no shade", "no solids", "no particles", "no yard", "no walls", "no stations", "no farm", "still", "still hidden", "still no lamps", "still no paths"]
+const INFECTED := ["full", "no steps", "no poses", "neither", "none in sight"]
 ## Name, where from and to where from the core, and the height of the eyes.
 const SHOTS := [["yard", Vector3(0.5, 1.7, 12), Vector3(0, 1, -8)], ["back", Vector3(-1, 1.7, -12), Vector3(0, 1, 8)], ["above", Vector3(24, 18, 24), Vector3(0, 0, 0)], ["outside", Vector3(16, 1.7, 26), Vector3(0, 1.5, 0)],
 	["home", Vector3(-5, 1.7, -5), Vector3(-10, 1.2, -10)], ["shops", Vector3(4, 1.7, 1), Vector3(12, 1.2, 1)], ["garden", Vector3(8, 1.7, 8), Vector3(13, 0.5, 13)]]
@@ -26,6 +28,7 @@ var bases: Node3D
 var spot := Vector3.INF
 var _undo: Array[Callable] = []
 var _hour := 23.5
+var _roam := false
 
 
 func _ready() -> void:
@@ -38,10 +41,12 @@ func _ready() -> void:
 			rounds = int(arg.trim_prefix("--rounds="))
 		elif arg.begins_with("--shots="):
 			shots = arg.trim_prefix("--shots=")
+	_roam = "--infected" in args
 	if "--day" in args:
 		_hour = 11.0
 	Save.path = "user://frame_base_parts.json"
 	Save.wipe()
+	RenderingServer.render_loop_enabled = shots == ""  # Not while it only waits.
 	p = load("res://scenes/play.tscn").instantiate()
 	p.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(p)
@@ -108,7 +113,7 @@ func _measure(rounds: int) -> void:
 	var sums := {}
 	for i in rounds:
 		# Every second round the other way round, so nothing always comes after the same.
-		var names := LEVERS.duplicate()
+		var names: Array = (INFECTED if _roam else LEVERS).duplicate()
 		if i % 2:
 			names.reverse()
 		_send_away()
@@ -127,8 +132,12 @@ func _measure(rounds: int) -> void:
 			row[3] = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 			row[4] = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 			_let_go()
+	if _roam:
+		var eye := get_viewport().get_camera_3d()
+		var gaps: Array = p._zombies.values().map(func(one: Node3D) -> String: return "%d%s%s" % [one.global_position.distance_to(eye.global_position), "" if eye.is_position_in_frustum(one.global_position + Vector3.UP) else " unseen", " asleep" if one.asleep else (" after somebody" if one._chasing else "")])
+		print("COST infected, metres away: ", ", ".join(gaps))
 	var whole := 0.0
-	for lever: String in LEVERS:
+	for lever: String in INFECTED if _roam else LEVERS:
 		var row: Array = sums[lever]
 		var gaps: Array = row[0]
 		gaps.sort()
@@ -137,7 +146,7 @@ func _measure(rounds: int) -> void:
 		var mean: float = kept.reduce(func(a: float, b: float) -> float: return a + b) / kept.size()
 		if lever == "full":
 			whole = mean
-		print("COST %-20s fps %.0f  mean %.2f  saves %.2f  p99 %.2f  gpu %.2f  cpu %.2f  draws %d  triangles %d" % [lever, 1000.0 / mean, mean, whole - mean, gaps[int(gaps.size() * 0.99)], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4]])
+		print("COST %-20s fps %.0f  mean %.2f  saves %.2f  p99 %.2f  gpu %.2f  cpu %.2f  draws %d  triangles %d  infected %d" % [lever, 1000.0 / mean, mean, whole - mean, gaps[int(gaps.size() * 0.99)], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4], p._zombies.size()])
 
 
 func _pull(lever: String) -> void:
@@ -145,6 +154,16 @@ func _pull(lever: String) -> void:
 	if lever.begins_with("still"):
 		get_tree().paused = true
 		_undo.append(func() -> void: get_tree().paused = false)
+	for one: Node3D in p._zombies.values() if _roam else []:
+		if lever in ["no steps", "neither"]:
+			one.set_physics_process(false)
+			_undo.append(func() -> void:
+				if is_instance_valid(one):
+					one.set_physics_process(true))
+		if lever in ["no poses", "neither"]:
+			_flip(one.humanoid, &"process_mode", Node.PROCESS_MODE_DISABLED)
+		if lever == "none in sight":
+			_flip(one, &"visible", false)
 	match lever.trim_prefix("still "):
 		"no paths":
 			for piece: Node in root.get_children():
@@ -221,7 +240,10 @@ func _shoot(folder: String) -> void:
 		eye.global_position = p.zone.to_global(bases._at + shot[1])
 		eye.look_at(p.zone.to_global(bases._at + shot[2]))
 		eye.make_current()
-		await _wait(12)
+		RenderingServer.render_loop_enabled = false
+		await _wait(30)
+		RenderingServer.render_loop_enabled = true
+		await _wait(6)
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, shot[0]])
 	print("COST pictures in ", folder)
 
@@ -241,6 +263,8 @@ func _stand(off: Vector3, to: Vector3) -> void:
 
 ## Nobody in reach, and no pack for a base to draw them from.
 func _send_away() -> void:
+	if _roam:
+		return
 	for i in p._packs.size():
 		p._send_to_sleep(i)
 		p._packs[i]["rest"] = 1e9

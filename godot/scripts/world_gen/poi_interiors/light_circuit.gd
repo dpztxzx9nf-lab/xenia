@@ -23,6 +23,7 @@ const PLANKS_WITHIN := 0.9
 const MEND_SECONDS := 300.0
 
 var on := false
+var at_first := false  # As the place was left, before anybody saw to the switch.
 var powered := true
 var fixtures: Array[Fixture] = []
 var switches: Array[Switch] = []
@@ -54,6 +55,7 @@ func setup(plan: Dictionary, starts_on: bool) -> void:
 		add_child(made)
 		switches.append(made)
 	on = starts_on
+	at_first = starts_on
 	refresh()
 
 
@@ -61,6 +63,20 @@ func setup(plan: Dictionary, starts_on: bool) -> void:
 func watch(lists: Array[Array]) -> void:
 	_lists = lists
 	_known = -1
+
+
+## Where it is, for coop/prop_desk.gd: the circuits of one room all have their place in the same spot.
+func middle() -> Vector3:
+	return global_transform * zone.get_center()
+
+
+## A friend has seen to the switch.
+func turn(to: bool) -> void:
+	if on != to:
+		on = to
+		refresh()
+		_wait = TELL_EVERY
+		tell()
 
 
 func flip() -> void:
@@ -102,6 +118,12 @@ func words() -> String:
 	if not powered:
 		return "Flip Light Switch (No Power)"
 	return "Turn Light Off" if on else "Turn Light On"
+
+
+## This light of it broke before anybody here could see or hear that.
+func lose(fixture: Fixture) -> void:
+	fixture.go_dark()
+	_on_burst(fixture, Vector3.ZERO)
 
 
 func _on_burst(fixture: Fixture, _at: Vector3) -> void:

@@ -7,8 +7,11 @@ const Lines := preload("res://scripts/missions/story_clips.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
 const RECORDING := "res://audio/story/story.ogg"
 const FADES := 0.3
+const SINK := 140.0  # Pixels a second.
+const ROOM := 12.0  # Between the words and what a key prompt or a note says.
 const RISE := 178.0  # Of the words over the bottom edge, clear of the hotbar.
 
 var line := ""  # What is said now.
@@ -17,6 +20,7 @@ var spoken: Array[String] = []  # For the tests.
 var _flat := AudioStreamPlayer.new()
 var _placed := AudioStreamPlayer3D.new()
 var _now := 0.0
+var _foot := INF  # Where the lower edge of the words is.
 var _wait: Array = []  # [seconds, line, where]
 var _layer := CanvasLayer.new()
 var _plate := PanelContainer.new()
@@ -73,6 +77,7 @@ func _start(which: String, from: Vector3) -> void:
 	stop()
 	line = which
 	_now = 0.0
+	_foot = INF
 	spoken.append(which)
 	_who.text = Lines.CLIPS[which][2]
 	if WorldSfx.silent or not ResourceLoader.exists(RECORDING):
@@ -107,7 +112,11 @@ func _process(delta: float) -> void:
 		_what.text = said
 		_plate.reset_size()
 	_plate.visible = not Boot.map_open
+	var view := _layer.get_viewport().get_visible_rect().size
+	var foot := minf(view.y - RISE * HUD_PREFS.hud_scale(), InteractPrompt.of(self).top() - ROOM)
+	# It makes way at once and sinks back slowly, as prompts come and go while walking.
+	_foot = foot if foot < _foot else move_toward(_foot, foot, SINK * delta)
 	_plate.modulate.a = clampf(minf(_now, float(clip[1]) - _now) / FADES, 0.0, 1.0)
 	_plate.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_plate.pivot_offset = Vector2(_plate.size.x * 0.5, _plate.size.y)
-	_plate.position = Vector2((_layer.get_viewport().get_visible_rect().size.x - _plate.size.x) * 0.5, _layer.get_viewport().get_visible_rect().size.y - RISE * HUD_PREFS.hud_scale() - _plate.size.y)
+	_plate.position = Vector2((view.x - _plate.size.x) * 0.5, _foot - _plate.size.y)

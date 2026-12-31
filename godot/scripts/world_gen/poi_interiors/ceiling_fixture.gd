@@ -131,14 +131,19 @@ func aim_center() -> Vector3:
 	return global_transform * Vector3(0, -_rod - size.y * 0.5, 0)
 
 
-func strike(at: Vector3, way: Vector3, amount: float, _blow: StringName) -> void:
-	if broken or not is_finite(amount) or amount <= 0.0:
-		return
+## It is broken already, for whoever comes later: no glass flies and nobody hears it.
+func go_dark() -> void:
 	broken = true
 	remove_from_group(&"breakable")
 	_lens.mesh = Shapes.lens(style, _rod, true)
-	var was_lit := lit
 	set_lit(false)
+
+
+func strike(at: Vector3, way: Vector3, amount: float, _blow: StringName) -> void:
+	if broken or not is_finite(amount) or amount <= 0.0:
+		return
+	var was_lit := lit
+	go_dark()
 	WorldStimuli.crash(aim_center(), HEARD, self)
 	_scatter(way, was_lit)
 	burst.emit(self, at)

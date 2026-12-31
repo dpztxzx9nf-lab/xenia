@@ -14,6 +14,7 @@ const YELLOW := Color("F4D35E")
 const AIR := Color("63D4F0")
 const RED := Color("FF4A5E")
 const DEEP := Color(0.04, 0.34, 0.46, 0.58)
+const MURKY := Color(0.16, 0.14, 0.08, 0.86)  # In a flooded drain.
 const BAR := Vector2(220.0, 7.0)
 const STRIP := Vector2(470.0, 60.0)
 const NOTE_TIME := 1.8
@@ -77,6 +78,7 @@ func refresh(delta: float, eyes_under: bool) -> void:
 	_shown = move_toward(_shown, 1.0 if want else 0.0, delta * (7.0 if want else 2.5))
 	visible = not Boot.map_open
 	_tint.visible = eyes_under
+	_tint.color = DEEP if swimmer.flood.is_empty() else MURKY
 	_face.visible = _shown > 0.0 or boat != null or _note_left > 0.0
 	if _face.visible:
 		_face.queue_redraw()

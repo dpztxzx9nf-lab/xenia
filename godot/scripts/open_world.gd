@@ -560,6 +560,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
 	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
+	preload("res://scripts/wildfire/wildfire_view.gd").install(self, zone, player)
 	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	skill_trees = SkillTrees.boot(self, player)

@@ -12,6 +12,7 @@ extends Node3D
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const TERRAIN_LAYER := 1 << 6  # As well as layer 1, so a ray can ask for the ground alone.
@@ -248,7 +249,7 @@ func on_deck(spot: Vector2) -> bool:
 func ground_kind(at: Vector3) -> String:
 	var spot := to_local(at)
 	if Drains.inside(spot):
-		return "water" if Drains.in_water(spot, WADES_FROM - 0.13) else "concrete"
+		return "water" if Drains.in_water(spot, WADES_FROM - 0.13) or Flood.over_feet(spot) > 0.04 else "concrete"
 	if is_underground(spot):
 		return "concrete"
 	var sea := WorldField.SEA if not WorldField.has_river(spot.z) or absf(spot.x - field.river_x(spot.z)) > RIVER_REACH else field.river_level(spot.z)

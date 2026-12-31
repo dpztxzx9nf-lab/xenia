@@ -353,10 +353,14 @@ func view_of(who: Node3D) -> Vector3:
 	return player_view() if who == player else who.global_basis * Vector3.FORWARD
 
 
-## Midday and the dead of night, when what grazes lies down.
+func snowed_in() -> bool:
+	return zone.atmosphere.climate != null and zone.atmosphere.climate.blizzard_intensity > 0.4
+
+
+## Midday and the dead of night, when what grazes lies down. In a blizzard it does so at any hour.
 func resting_hour() -> bool:
 	var hour := fposmod(float(zone.atmosphere.time_of_day), 24.0)
-	return hour > 10.8 and hour < 15.6 or hour > 21.8 or hour < 4.4
+	return hour > 10.8 and hour < 15.6 or hour > 21.8 or hour < 4.4 or snowed_in()
 
 
 ## The others of its herd, itself too.
@@ -791,7 +795,7 @@ func _mind_sky() -> void:
 	for bird: Variant in soarers:
 		if is_instance_valid(bird) and (bird.position.distance_to(here) > 420.0 or bird.kind == "vulture" and bird.mood == Soarer.Mood.SOAR and not is_instance_valid(bird.body) and bird.position.distance_to(here) > 160.0):
 			bird.queue_free()
-	if not _loose or soarers.size() >= MOST_SOARERS or WorldStimuli.darkness > 0.45:
+	if not _loose or soarers.size() >= MOST_SOARERS or WorldStimuli.darkness > 0.45 or snowed_in():
 		return
 	for body: Variant in carcasses:
 		if is_instance_valid(body) and not is_small(body) and not body.dressed and body.eaten < 1.0 and WorldStimuli.now() - float(body.get_meta(&"died_at", 0.0)) > RIPE and not body.has_meta(&"turns_at"):
@@ -921,7 +925,7 @@ func _bear(row: Dictionary) -> void:
 
 func _raise_group(row: Dictionary, room: int) -> bool:
 	var key: Vector3i = row["key"]
-	if _groups.has(key):
+	if _groups.has(key) or Wildfire.empties(row["spot"].x, row["spot"].y):
 		return false
 	var gone: Array = _culled.get(key, [0, 0.0])
 	if gone[1] <= WorldStimuli.now():
@@ -971,7 +975,7 @@ func _raise_perch() -> void:
 				bird.queue_free()
 			_perches.erase(flocks[i]["key"])
 			flocks.remove_at(i)
-	if not _loose or flocks.size() >= MOST_FLOCKS:
+	if not _loose or flocks.size() >= MOST_FLOCKS or snowed_in():
 		return
 	if _perches.size() > 160:
 		_perches.clear()

@@ -44,6 +44,7 @@ const SNOW_DEEP := -5.0
 const STIFF_FROM := -4.0
 const STIFF_FULL := -18.0
 const FREEZES := 1.0  # At or under this, what falls is snow.
+const BLIZZARD_BLINDS := 0.6
 
 static var _air: WeakRef  # The WorldAtmosphere of the world that is being played.
 static var _zone: WeakRef  # The LiveZone it is all in, if any.
@@ -56,6 +57,13 @@ static var _held := _asked()  # A held time of year, for Dev Mode and checks.
 static func host(air: WorldAtmosphere, field: WorldField) -> void:
 	_air = weakref(air)
 	_field = field
+
+
+const FRESH := 8.0  # Degrees: enough for the towns by the sea, where winter storms freeze and the season does not.
+const LAID := 170.0  # Seconds until all of it is down,
+const MELTS := 900.0  # and until it has gone again.
+static var _fresh := 0.0
+static var _fresh_at := -10.0
 
 
 static func leave(air: WorldAtmosphere) -> void:
@@ -187,19 +195,34 @@ static func place(x: float, z: float) -> Dictionary:
 ## What plants and soil go by: the mean of the day at a place, so many real seconds from now, or
 ## before now if negative. `land` is WorldField.biome_weights() and `height` its height there.
 static func day_mean(land: Vector4, height: float, ahead := 0.0) -> float:
-	return _mean(land, height, shares(_year_in(ahead)))
+	return _mean(land, height, shares(year_in(ahead)))
 
 
 ## For how many seconds from then on that mean stays as it is, or close enough.
 static func steady_for(ahead: float) -> float:
 	if held():
 		return INF
-	var into := fposmod(_year_in(ahead), 1.0)
+	var into := fposmod(year_in(ahead), 1.0)
 	return maxf((TURN_FROM - into) * SEASON_SECONDS, 1.0) if into < TURN_FROM else maxf(minf(1.0 - into, (1.0 - TURN_FROM) / 16.0) * SEASON_SECONDS, 1.0)
 
 
-static func _year_in(ahead: float) -> float:
+static func year_in(ahead: float) -> float:
 	return fposmod(year() + (0.0 if held() else ahead / SEASON_SECONDS), 4.0)
+
+
+## Which season since the calendar began it is so many seconds from now, for what is another one each time.
+static func season_number(ahead := 0.0) -> int:
+	return floori(_held) if held() else floori((Time.get_unix_time_from_system() + _ahead + ahead) / SEASON_SECONDS)
+
+
+## The weather's clock, which everybody shares.
+static func clock() -> float:
+	var air: WorldAtmosphere = _air.get_ref() if _air else null
+	return air._spell_seconds if air else 0.0
+
+
+static func day_mean_of(land: Vector4, height: float, seasons: Vector4) -> float:
+	return _mean(land, height, seasons)
 
 
 ## How much snow lies at a world place, 0 to 1. The peaks above the snow line always have some.
@@ -212,7 +235,26 @@ static func snow_at(x: float, z: float) -> float:
 
 
 static func snow_from(land: Vector4, height: float, seasons: Vector4) -> float:
-	return smoothstep(SNOW_BELOW, SNOW_DEEP, _mean(land, height, seasons)) * (1.0 - land.z)
+	return smoothstep(SNOW_BELOW, SNOW_DEEP, _mean(land, height, seasons) - fresh_snow()) * (1.0 - land.z)
+
+
+## What the last storm has left: so many degrees more than the season has, snow lies as if it were colder.
+## It comes down in the first minutes of a storm and melts in the quarter of an hour after it.
+static func fresh_snow() -> float:
+	var time := clock()
+	if absf(time - _fresh_at) < 0.5:
+		return _fresh
+	_fresh_at = time
+	_fresh = 0.0
+	var slot: float = WorldWeather.SLOT * WeeklyModifiers.storm_slot_scale()
+	var now := floori(time / slot)
+	for back in ceili(MELTS / slot) + 1:
+		if now - back < 0 or WorldWeather.state_at((now - back + 0.5) * slot) != WorldWeather.State.THUNDERSTORM:
+			continue
+		var into := time - (now - back) * slot
+		_fresh = FRESH * (smoothstep(0.0, LAID, into) if back == 0 else smoothstep(1.0, 0.0, (into - slot) / MELTS))
+		break
+	return _fresh
 
 
 ## How stiff the infected are with frost at a place in the scene, 0 to 1. Nothing keeps them warm, but
@@ -224,6 +266,30 @@ static func stiffness(at: Vector3) -> float:
 	var spot := zone.to_local(at)
 	var air := temperature(spot.x, spot.z)
 	return smoothstep(STIFF_FROM, STIFF_FULL, air) if air < STIFF_FROM and not zone.is_underground(spot) else 0.0
+
+
+## How much of whatever falls at this temperature is snow, 0 to 1.
+static func frost_from(celsius: float) -> float:
+	return smoothstep(FREEZES + 1.5, FREEZES - 1.5, celsius)
+
+
+## A storm where it freezes is a blizzard: 0 to 1 at a world place, now.
+static func blizzard_at(x: float, z: float) -> float:
+	var air: WorldAtmosphere = _air.get_ref() if _air else null
+	if air == null or air.climate == null:
+		return 0.0
+	var storm := air.climate.part(WorldWeather.Part.STORM)
+	return storm * frost_from(temperature(x, z)) if storm > 0.01 else 0.0
+
+
+## The share of their sight that a blizzard leaves the infected and the raiders at a place in the scene.
+static func sight_left(at: Vector3) -> float:
+	var air: WorldAtmosphere = _air.get_ref() if _air else null
+	var zone: Node3D = _zone.get_ref() if _zone else null
+	if zone == null or air == null or air.climate == null or air.climate.part(WorldWeather.Part.STORM) <= 0.01 or not zone.is_inside_tree():
+		return 1.0
+	var spot := zone.to_local(at)
+	return 1.0 - BLIZZARD_BLINDS * blizzard_at(spot.x, spot.z)
 
 
 # Words

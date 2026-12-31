@@ -1,20 +1,23 @@
 extends RefCounted
-## Which doors stand open in a shared world, and which glass, fences and walls are broken. The world
+## Which doors stand open in a shared world, and which glass, fences, walls, fuel drums and lamps are
+## broken, and in which rooms somebody has seen to the lights. The world
 ## server has one of these for whoever comes later, and every game has one for the places that it has
 ## not built yet. Only what is not as it was built is in here. Places are in world metres.
 
 const OP := "ow_prop"
 const ALL := "ow_props"
 
-enum Kind { DOOR, BOARDED, PANE, FENCE, FURNITURE, WALL }
+enum Kind { DOOR, BOARDED, PANE, FENCE, FURNITURE, WALL, DRUM, LAMP, BULB, SWITCH }
 enum State { WHOLE, OPEN_OUT, OPEN_IN, BROKEN }
+const ON := State.OPEN_OUT  # A room's lights are on or off, whatever they were when it was built.
+const OFF := State.OPEN_IN
 const KNOCK := 4  # Not a state: an infected beats at it. Only a world server says so.
 
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 
 ## Seconds that it is remembered. Broken things are whole again after five minutes, see
-## no_fake_props.gd, but a wall is not.
-const LASTS := {Kind.DOOR: 295.0, Kind.BOARDED: 295.0, Kind.PANE: 295.0, Kind.FENCE: 295.0, Kind.FURNITURE: 295.0, Kind.WALL: 7200.0}
+## no_fake_props.gd, but a wall is not. Drums and lamps take as long as in world_interactive_props.gd.
+const LASTS := {Kind.DOOR: 295.0, Kind.BOARDED: 295.0, Kind.PANE: 295.0, Kind.FENCE: 295.0, Kind.FURNITURE: 295.0, Kind.WALL: 7200.0, Kind.DRUM: 118.0, Kind.LAMP: 178.0, Kind.BULB: 295.0, Kind.SWITCH: 295.0}
 const OPEN_LASTS := 1800.0
 const REACH := 95.0  # Metres that somebody can be from what they break: a rocket flies far.
 const DOOR_REACH := 45.0  # And from a door that opens.
@@ -49,6 +52,8 @@ static func key_in(kept: Dictionary, kind: int, at: Vector3) -> String:
 
 ## Where it is, in world metres. Slanted panes all have their place's own middle.
 static func spot_of(thing: Node3D, zone: Node3D) -> Vector3:
+	if thing.has_method(&"middle"):
+		return zone.to_local(thing.middle())
 	var at := thing.global_position
 	if thing is Pane and thing._shape.shape is ConvexPolygonShape3D:
 		var middle := Vector3.ZERO
@@ -66,9 +71,18 @@ static func checked(data: Dictionary, mended := false) -> Array:
 		return []
 	var kind := int(data["k"])
 	var state := int(data["s"])
-	if not LASTS.has(kind) or state < State.WHOLE or state > State.BROKEN or kind != Kind.DOOR and state != State.BROKEN and not (mended and state == State.WHOLE):
+	if not LASTS.has(kind) or state < State.WHOLE or state > State.BROKEN or not _fits(kind, state) and not (mended and state == State.WHOLE):
 		return []
 	return [kind, Vector3(at[0], at[1], at[2]), state]
+
+
+static func _fits(kind: int, state: int) -> bool:
+	match kind:
+		Kind.DOOR:
+			return true
+		Kind.SWITCH:
+			return state == ON or state == OFF
+	return state == State.BROKEN
 
 
 ## True if that is news.

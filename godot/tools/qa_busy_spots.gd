@@ -8,6 +8,7 @@ extends Node
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
 ## --levers=season                  only what the seasons brought, told as milliseconds against the same round with all of it on.
+## --levers=storm                   what a storm costs beside a clear sky, so a cost reads as a negative saving.
 ## --hold=3.4                       a time of the year to hold (3.4 winter, 1.4 summer). Works in a release build too.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
 const CalmSky := preload("res://tools/calm_sky.gd")
@@ -20,6 +21,11 @@ const LEVERS := ["none", "no hud", "no infected", "no player", "no sun shadow", 
 ## "mild" is spring, which has neither snow nor dry grass. "plain shaders" have no season in them at all.
 const SEASON_LEVERS := ["none", "mild", "plain shaders", "old lamps", "no room eyes", "no breath", "still", "still mild", "still plain shaders"]
 const SEASONED := ["world_ground", "world_road", "world_foliage", "poi/poi_matte", "poi/poi_leaves", "surfaces/surface_painted"]
+## What a storm costs: a blizzard with --hold=3.4, rain with --hold=0.4.
+## --levers=wildfire                what flames, smoke and glow of a wildfire cost, 22 m in front of one.
+const FIRE_LEVERS := ["none", "no fire", "still", "still no fire"]
+const FIRE_BURNED := 620.0
+const STORM_LEVERS := ["none", "storm", "still", "still storm"]
 const SEASON_ROUNDS := 14
 const NO_SEASON := """const vec3 SEASON_SNOW = vec3(0.6);
 const vec4 season_here = vec4(0.0);
@@ -39,6 +45,7 @@ var p: Node
 var _levers := LEVERS
 var _rounds := ROUNDS
 var _year := 0.4
+var _fire_at := Vector2.INF
 var _undo: Array[Callable] = []
 var _fight := false
 var _shot_wait := 0.0
@@ -59,6 +66,14 @@ func _ready() -> void:
 		if arg == "--levers=season":
 			_levers = SEASON_LEVERS
 			_rounds = SEASON_ROUNDS
+		if arg == "--levers=storm":
+			_levers = STORM_LEVERS
+			_rounds = SEASON_ROUNDS
+		if arg == "--levers=wildfire":
+			_levers = FIRE_LEVERS
+			_rounds = SEASON_ROUNDS
+			_year = 1.4
+			Climate.hold(_year)
 		if arg.begins_with("--hold="):
 			_year = float(arg.trim_prefix("--hold="))
 			Climate.hold(_year)
@@ -75,6 +90,17 @@ func _ready() -> void:
 	var v := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(v, true)
 	print("COST GPU %s  size %s  %s build" % [RenderingServer.get_video_adapter_name(), get_viewport().size, "debug" if OS.is_debug_build() else "release"])
+	if _levers == FIRE_LEVERS:
+		_fire_at = Wildfire.site(Vector2i(4, 1), 1440.0, Vector4(0, 1, 0, 0))
+		Wildfire.hold(_fire_at, FIRE_BURNED)
+		var ahead := Wildfire.head(Wildfire.now()) + Wildfire.WAY * 22.0
+		await _stand(p.zone.to_global(Vector3(ahead.x, p.zone.height_at(ahead.x, ahead.y) + 0.3, ahead.y)), -Wildfire.WAY)
+		await _wait(300)
+		await _measure("wildfire", levers)
+		Wildfire.release()
+		Save.wipe()
+		get_tree().quit()
+		return
 	for spot: Array in Fps.SPOTS:
 		if only.is_empty() or spot[0] in only:
 			var at := Fps.Places.stand([spot[1], spot[2].x, spot[2].y])
@@ -251,7 +277,7 @@ func _measure(spot: String, levers: bool) -> void:
 			gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.99)], gaps[-1], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4], get_tree().get_nodes_in_group(&"zombies").size()])
 	for lever: String in names:
 		var beside := "still" if lever.begins_with("still") else "none"
-		if lever == beside or _levers != SEASON_LEVERS:
+		if lever == beside or _levers == LEVERS:
 			continue
 		var apart: Array = range(means[lever].size()).map(func(i: int) -> float: return means[beside][i] - means[lever][i])
 		apart.sort()
@@ -261,11 +287,17 @@ func _measure(spot: String, levers: bool) -> void:
 
 
 func _pull(lever: String) -> void:
+	if _fire_at.is_finite():
+		Wildfire.hold(_fire_at, FIRE_BURNED)  # Back to where it was, or it would walk over the player.
 	if lever.begins_with("still"):
 		get_tree().paused = true
 		_undo.append(func() -> void: get_tree().paused = false)
 	var root := get_tree().root
 	match lever.trim_prefix("still "):
+		"no fire":
+			var fire: Node3D = p.get_node("Wildfire")
+			_flip(fire, &"process_mode", Node.PROCESS_MODE_DISABLED)
+			_flip(fire, &"visible", false)
 		"no hud":
 			for layer in root.find_children("*", "CanvasLayer", true, false):
 				if layer.visible:
@@ -297,6 +329,9 @@ func _pull(lever: String) -> void:
 			_flip(root, &"msaa_3d", Viewport.MSAA_DISABLED)
 		"half size":
 			_flip(root, &"scaling_3d_scale", 0.5)
+		"storm":
+			_storm(true)
+			_undo.append(_storm.bind(false))
 		"mild":
 			_season(0.4)
 			_undo.append(_season.bind(_year))
@@ -320,6 +355,12 @@ func _season(year: float) -> void:
 	Climate.hold(year)
 	var weather: Node = p.zone.atmosphere.weather
 	p.zone.atmosphere._seasons.tick(0.0, weather._x, weather._z, 0.0)
+
+
+func _storm(on: bool) -> void:
+	var air: Node = p.zone.atmosphere
+	air.climate.force_state(WorldWeather.State.THUNDERSTORM if on else WorldWeather.State.CLEAR, 0.0)
+	air.snap()
 
 
 ## A lamp's light as it was before it counted what other lamps gave.

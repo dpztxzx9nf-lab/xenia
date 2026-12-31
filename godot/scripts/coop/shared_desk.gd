@@ -56,6 +56,11 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.attacks.owner_spot = made._fighter_spot
 	made.attacks.tell_bites = func(whose: int, rows: Array) -> void:
 		made.damage(whose, rows, "")
+	made.attacks.wound = server.wound
+	made.attacks.siege.clock = server.world_clock
+	made.attacks.siege.day = func() -> float: return ground.atmosphere.day_length_seconds
+	made.attacks.siege.hands = made._hands
+	made.attacks.siege.spill = func(what: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(what, from, spot)
 	made.attacks.absent = func(whose: int) -> bool: return whose < 0
 	made.raids.setup(made)
 	if server.insecure:
@@ -102,8 +107,22 @@ func tick(delta: float) -> void:
 		_tell_all({"op": "ow_box"}.merged(words))
 	if attacks.tick(delta, spots):
 		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
+	if attacks.siege.news:
+		attacks.siege.news = false
+		_tell_all(_night())
 	if matches.tick(delta):
 		_tell_all({"op": "ow_duel", "rows": matches.pack()})
+
+
+## The hordes that were sent for bases, and the crates after them.
+func _night() -> Dictionary:
+	return {"op": "ow_base", "do": "siege"}.merged(attacks.siege.pack())
+
+
+## How many of those who live at a base are in the world.
+func _hands(whose: int) -> int:
+	var row: Dictionary = known().get(whose, {})
+	return host._by_id.values().filter(func(rec: Dictionary) -> bool: return Rules.lets_in(row, rec.get("uid", ""))).size()
 
 
 ## Everybody: id -> [where, whether they stand].
@@ -252,6 +271,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			order.sort_custom(func(a: int, b: int) -> bool: return here.distance_squared_to(WorldNet.vec3(all[a]["at"])) > here.distance_squared_to(WorldNet.vec3(all[b]["at"])))
 			_owed[id] = order
 			_tell(rec, {"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
+			_tell(rec, _night())
 		"row":
 			var row := Rules.clean(data.get("row"))
 			if row.is_empty() or row["uid"] != rec.get("uid", "") or zone.in_camp(zone.to_global(WorldNet.vec3(row["at"]))):
@@ -292,6 +312,9 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "rested"})
 		"strike":
 			raids.strike(rec, data)
+		"relief":
+			if ClanPass.number(data.get("id")) and not rec["downed"]:
+				attacks.siege.open(int(data["id"]), _spot(rec), SLACK)
 		"ask":
 			if ClanPass.number(data.get("to")) and int(data["to"]) < 0:
 				_answer_for(int(data["to"]), rec, data)

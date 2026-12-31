@@ -47,6 +47,8 @@ var accent_i := 0
 var gate_locked := true
 var shut_down := false  # The generator, by somebody's own hand: no power, and nothing to hear.
 var walls_tier := 0
+var nights_held := 0  # Nights that this base came through.
+var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
 var stash_cash := 0
 var stash_scrap := 0
 var last_error := ""
@@ -119,6 +121,8 @@ func bay_of(i: int) -> Dictionary:
 func tier_of(kind: String) -> int:
 	if kind == "walls":
 		return walls_tier
+	if Catalog.WORKS.has(kind):
+		return int(fitted.get(kind, 0))
 	var best := 0
 	for key: String in _bays:
 		var row: Dictionary = _bays[key]
@@ -167,6 +171,8 @@ func read_row(told: Dictionary) -> void:
 	gate_locked = told["gate_locked"]
 	shut_down = told["shut_down"]
 	walls_tier = told["walls"]
+	nights_held = told["held"]
+	fitted = told["works"]
 	stash_cash = told["stash_cash"]
 	stash_scrap = told["stash_scrap"]
 	crew = told["crew"]
@@ -301,6 +307,12 @@ func _raise() -> void:
 	_hang_ladders()
 	_shown_wear = _worn_parts()
 	_raise_walls()
+	if tier_of("wire") > 0:
+		_root.add_child(Look.raise_wire(_ground, tier_of("wire")))
+	if tier_of("siren") > 0:
+		var mast := Look.raise_siren(trim)
+		mast.position = Catalog.MAST + Vector3.UP * _ground.height(Catalog.MAST.x, Catalog.MAST.z)
+		_root.add_child(mast)
 	_mark_bays()
 	if banner and not solids_only:
 		var flag := Look.raise_banner(trim, accent, clan_tag)
@@ -700,7 +712,8 @@ func _sound_alarm(delta: float) -> void:
 	_alarm_clock += delta
 	lamp.light_energy = 1.0 if bool(Settings.get_value("reduced_flashes")) else 2.4 * maxf(0.0, sin(_alarm_clock * 4.2))
 	if floori(before / 1.5) != floori(_alarm_clock / 1.5) or before == 0.0:
-		var horn := WorldSfx.play_3d("siren", _core.global_position + Vector3.UP * 1.8, -4.0, 130.0, 10.0)
+		var mast := tier_of("siren") > 0
+		var horn := WorldSfx.play_3d("siren", _core.global_position + Vector3.UP * (Look.MAST_TALL if mast else 1.8), 0.0 if mast else -4.0, 600.0 if mast else 130.0, 40.0 if mast else 10.0)
 		if horn:
 			horn.pitch_scale = 1.0  # The same horn every time.
 
@@ -1189,6 +1202,16 @@ func next_tier(kind: String, bay: int) -> int:
 			last_error = "Walls already max tier"
 			return 0
 		return walls_tier + 1
+	if Catalog.WORKS.has(kind):
+		var step := tier_of(kind) + 1
+		if step > Catalog.max_tier(kind):
+			last_error = "Already max tier"
+			return 0
+		var nights: int = Catalog.WORKS[kind]["nights"][step - 1]
+		if nights_held < nights:
+			last_error = "Hold your base through %d %s first" % [nights - nights_held, ("more " if nights_held > 0 else "") + ("night" if nights - nights_held == 1 else "nights")]
+			return 0
+		return step
 	if bay < 0 or bay >= Catalog.BAYS:
 		last_error = "Pick a bay"
 		return 0

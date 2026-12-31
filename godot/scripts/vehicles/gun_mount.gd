@@ -353,7 +353,8 @@ func bag() -> Dictionary:
 
 ## The player's own step while they work it, in place of their own guns.
 func work(delta: float, free: bool) -> void:
-	_wait = maxf(0.0, _wait - delta)
+	# What is left of a step counts for the next round, or the gun only fires on whole steps.
+	_wait = maxf(-delta, _wait - delta)
 	var rounds := bag()
 	if reloading > 0.0:
 		reloading -= delta

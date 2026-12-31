@@ -3,6 +3,7 @@ extends Node
 ## and a stranger. Who sees and may use the base, who gets a dropped kit, and one holdout for all.
 ## godot --headless --path godot res://tools/qa_coop_shared_net.tscn -- --insecure --port=7798
 
+const Guest := preload("res://tools/net_guest.gd")
 const Enet := preload("res://scripts/enet_link.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
@@ -213,14 +214,14 @@ func _guns() -> void:
 	ask.call(_owner, "sit", {"seat": 1})
 	await ticks(8)
 	ok("nobody is pushed out", seats.call() == [_owner.id, _friend.id], seats.call())
-	_friend.words = {"mg": [1.2, 0.1, 0.0]}
+	_friend.state = {"mg": [1.2, 0.1, 0.0]}
 	await ticks(10)
 	ok("everybody hears where the gun points", _stranger.row_of(_friend.id).get("mg") == [1.2, 0.1, 0.0], _stranger.row_of(_friend.id))
 	ok("and its rounds count as a heavy gun's", _server._gun_of(rec(_friend)) == "cal50", _server._gun_of(rec(_friend)))
 	ask.call(_friend, "leave")
 	await ticks(8)
 	ok("on foot that is worth nothing", _server._gun_of(rec(_friend)) == "", _server._gun_of(rec(_friend)))
-	_friend.words = {}
+	_friend.state = {}
 	ask.call(_owner, "leave")
 	await ticks(8)
 	ok("both are out again", seats.call() == [0, 0], seats.call())
@@ -379,6 +380,15 @@ func _cell(rules: Holdouts, site: int) -> void:
 	await ticks(20)
 	ok("it falls when they go down", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING, _friend.jobs)
 	_stand(_owner)
+	put(_owner, _server.zone.to_local(rec(_owner)["body"].global_position))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(12)
+	ok("they pick it up again", int(_friend.jobs[0][5]) == _owner.id, _friend.jobs)
+	put(_owner, Sites.stand_of(site) + Vector3(Holdouts.LEAVE_RANGE + 20.0, 0, 0))
+	await ticks(20)
+	ok("it stays behind when they leave", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING and int(_friend.jobs[0][5]) == 0, _friend.jobs)
+	put(_owner, Sites.stand_of(site) + Vector3(1.5, 0, 0))
 	put(_friend, Sites.rack_of(site) + Vector3(0, 0, 1))
 	await ticks(6)
 	_friend.say("ow_hold", {"do": "job", "i": site, "what": "take"})
@@ -564,81 +574,3 @@ func _boxes() -> void:
 		_server.shared.stock.advance(60.0, [])
 	await ticks(12)
 	ok("later all three hear that there is something in it again", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "full").size() == 1))
-
-
-class Guest:
-	var link := Enet.new()
-	var secret := ""
-	var id := 0
-	var at := Vector3.ZERO
-	var log: Array[Dictionary] = []
-	var holdouts: Array = []
-	var you := {}
-	var others: Array = []
-	var jobs: Array = []
-	var doors: Array = []
-	var drops: Array = []
-	var lying: Dictionary[int, Dictionary] = {}  # What this guest knows to lie on the ground,
-	var mine: Array[int] = []  # and what of it they were given.
-
-	var words := {}  # What else this guest's own state says.
-
-	func _init(letter: String) -> void:
-		secret = letter.repeat(48)
-
-	func uid() -> String:
-		return ClanPass.uid_of(secret)
-
-	func say(op: String, words: Dictionary) -> void:
-		words["op"] = op
-		link.send(words, true)
-
-	func heard(op: String, what: String) -> Array:
-		return log.filter(func(data: Dictionary) -> bool: return data["op"] == op and data.get("do") == what)
-
-	func open(port: int) -> void:
-		link.connected.connect(func(_who: ENetPacketPeer) -> void:
-			link.send({"op": "auth", "world": Net.SHARED_WORLD, "name": "QA", "ticket": "", "look": {}, "vaults": 1}, true))
-		link.received.connect(_on_packet)
-		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
-
-	func row_of(who: int) -> Dictionary:
-		var found := others.filter(func(row: Dictionary) -> bool: return int(row["id"]) == who)
-		return found[0] if found else {}
-
-	func pose() -> void:
-		link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}.merged(words), false)
-
-	func close() -> void:
-		if link.peer:
-			link.peer.peer_disconnect_now()
-		for i in 6:
-			link.poll()
-		link.close()
-
-	func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
-		match data.get("op"):
-			"welcome":
-				id = int(data["id"])
-				at = WorldNet.vec3(data["spawn"])
-			"respawn", "correct":
-				at = WorldNet.vec3(data["p"])
-			"snap":
-				you = data["you"]
-				others = data["players"]
-			"ow_hold":
-				holdouts = data["rows"]
-				jobs = data["jobs"]
-				doors = data["doors"]
-			"ow_air":
-				if data.has("rows"):
-					drops = Drops.checked(data["rows"])
-				for id: Variant in data.get("ids", []):
-					lying.erase(int(id))
-					if int(data["by"]) == self.id:
-						mine.append(int(id))
-				if data.has("but"):
-					lying.clear()
-				lying.merge(Drops.Loot.checked(data.get("things")))
-			"ow_base", "ow_pack", "ow_box", "ow_transit", "ow_dogs", "hurt", "feed":
-				log.append(data)

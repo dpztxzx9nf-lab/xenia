@@ -76,11 +76,11 @@ func _alone(id: String) -> void:
 	var had := int(rounds["mag"])
 	var hurt: float = car.health
 	Input.action_press("attack")
-	await ticks(60)
+	await ticks(240)
 	await shoot(id + "_fire_first")
 	Input.action_release("attack")
 	var gone := had - int(rounds["mag"])
-	ok("it fires at its own rate", absf(gone - float(mount.gun["rpm"]) / 60.0) <= 2.0, gone)
+	ok("it fires at its own rate", absf(gone - float(mount.gun["rpm"]) / 60.0 * 4.0) <= 2.0, gone)
 	ok("not into its own vehicle", is_equal_approx(car.health, hurt), [hurt, car.health])
 	# One zombie in the way.
 	var there: Vector3 = car.global_transform * Vector3(6.0, 0.3, 3.0)

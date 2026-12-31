@@ -233,6 +233,8 @@ func _build_world() -> void:
 	hordes.built = shared.walls.inside
 	hordes.bases = shared.attacks.open_bases
 	hordes.join_attack = shared.attacks.join
+	hordes.besieged = shared.attacks.besieged
+	shared.attacks.siege.hordes = hordes
 
 
 ## In the tunnels, or where they asked to wake up. An older game is sent to the plaza.

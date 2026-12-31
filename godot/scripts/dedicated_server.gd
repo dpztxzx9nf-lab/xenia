@@ -970,7 +970,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 				if not rec.get("downed", false) and grid.hear(zone.to_local(rec["body"].global_position), data["row"], Time.get_ticks_msec() * 0.001):
 					word = grid.message(data["row"]["id"])
 					# Others may have shot at it too, and then it is worse than its sender knows.
-					if word["row"]["hp"] == data["row"]["hp"].map(func(left: float) -> int: return roundi(left)):
+					if word["row"]["on"] == data["row"]["on"] and word["row"]["hp"] == data["row"]["hp"].map(func(left: float) -> int: return roundi(left)):
 						_link.broadcast(word, true, from)
 					else:
 						_link.broadcast(word, true)

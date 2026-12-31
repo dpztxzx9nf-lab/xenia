@@ -570,6 +570,16 @@ func _grid() -> void:
 	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
 	await ticks(40)
 	ok("which brings the light back", desk.stations[id]["on"])
+	_owner.log.clear()
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": [20, 100, 100]}})
+	await ticks(10)
+	var ran: bool = desk.stations[id]["on"]
+	_friend.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": [100, 20, 100]}})
+	await ticks(10)
+	ok("two who shoot at different coils bring it down together", ran and not desk.stations[id]["on"] and desk.stations[id]["why"] == "coils" and rows.call(_owner)[-1]["on"] == false and rows.call(_friend)[-1]["on"] == false, desk.stations[id])
+	await ticks(40)
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
+	await ticks(40)
 	var bolt := {"id": id, "on": false, "why": "lightning", "hp": worn}
 	_stranger.say(Desk.OP, {"row": bolt})
 	await ticks(40)

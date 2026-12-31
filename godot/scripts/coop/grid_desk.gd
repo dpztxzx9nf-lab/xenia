@@ -77,6 +77,11 @@ func hear(here: Vector3, said: Variant, now: float) -> bool:
 	if not mended:
 		for i in hp.size():
 			hp[i] = mini(hp[i], row["hp"][i])
+	# Each of two may have left it running, and both together not.
+	if on and not _carries(hp):
+		on = false
+		why = "coils"
+		changed = row["on"]
 	if not changed and hp == row["hp"]:
 		return false
 	row.merge({"on": on, "hp": hp, "alone": 0.0}, true)
@@ -84,6 +89,11 @@ func hear(here: Vector3, said: Variant, now: float) -> bool:
 		row["when"] = now
 		row["why"] = why
 	return true
+
+
+# As TownSubstation.can_carry() has it.
+static func _carries(hp: Array) -> bool:
+	return hp.min() > 0 and hp.reduce(func(sum: int, left: int) -> int: return sum + left, 0) > Station.TRIPS_AT * Station.COIL_HP * hp.size()
 
 
 func known(said: Variant) -> bool:

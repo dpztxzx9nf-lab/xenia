@@ -53,6 +53,9 @@ const PRAISE := 9.0  # Seconds after a job in which a hand on it is praise for t
 const STICKS: Array[StringName] = [&"find_stick", &"bring_stick", &"chew", &"tease"]
 const PLACES := {&"get": "Attack", &"fetch": "Fetch", &"go": "Scout"}
 const SCARE_NEAR := 20.0
+const BIG := 4.0  # Kilos of a fish that is worth a bark in the water,
+const HUGE := 9.0  # and of one that has to be laid on the ground, which is an event.
+const LETS_GO := 2.2  # Seconds left of crew.lost when it turns to its person.
 
 ## What they all know together: dog_pack.gd.
 var crew: RefCounted
@@ -143,6 +146,9 @@ var _errand_part := 0
 var _errand_left := 0.0
 var _nosed: Array[Vector3] = []
 var _praise := 0.0
+var _landed_for := 0.0  # Seconds since the fish it watched came out of the water.
+var _by_fish := Vector2.ZERO  # Where along that it stands, and on which side.
+var _felt := false  # It has said that something bites.
 var _last_word := &""
 var _met := false
 var _friend := Vector3.INF  # Who strokes it, when that is not its own person.
@@ -372,6 +378,7 @@ func think(delta: float) -> void:
 	_voice_wait -= delta
 	_hurt_wait -= delta
 	_doing_for += delta
+	_landed_for += delta
 	_praise = maxf(0.0, _praise - delta)
 	_stroked = maxf(0.0, _stroked - delta)
 	_mind_body(delta)
@@ -754,8 +761,10 @@ func _choose() -> void:
 		if order == Order.FOLLOW and not is_instance_valid(carries):
 			_weigh_game(rows, mine)
 		_weigh_stick(rows, mine)
-		if gap < 14.0 and not crew.on_the_line().is_empty():
+		if gap < 14.0 and (crew.lost > 0.0 and doing == &"angle" or not crew.on_the_line().is_empty()):
 			rows.append([&"angle", 1.15, null, Vector3.INF])
+		elif gap < 14.0 and order == Order.FOLLOW and crew.fishing > 0.0 and crew.pace < 0.6:
+			rows.append([&"wait_bite", 1.05 if crew.tug > 0.9 else 0.66 + nature["close"] * 0.1, null, Vector3.INF])
 		if crew.howled > 0.0 and WorldStimuli.now() > _howls_again and nature["vocal"] > 0.45 and coat in ["husky", "bloodhound"]:
 			rows.append([&"howl", 1.0, null, Vector3.INF])
 		if wet > 0.25 and crew.rain < 0.05 or wet > 0.25 and _dry_here:
@@ -871,6 +880,7 @@ func _take_up(what: StringName, worth := 0.0, with: Node3D = null, at := Vector3
 	mark = with
 	spot = at
 	_doing_for = 0.0
+	_landed_for = 0.0
 	_part = 0
 	_stuck = 0.0
 	_stuck_at = position
@@ -884,7 +894,7 @@ func _drop_it() -> void:
 func _go_about(delta: float) -> bool:
 	var mine: Vector3 = life.here
 	var gap := position.distance_to(mine)
-	if order == Order.FOLLOW and doing in [&"rest", &"play", &"sniff", &"watch", &"greet", &"beside", &"find_stick", &"wait_throw", &"angle"] and (crew.pace > 0.6 and gap > LAG or gap > 16.0):
+	if order == Order.FOLLOW and doing in [&"rest", &"play", &"sniff", &"watch", &"greet", &"beside", &"find_stick", &"wait_throw", &"angle", &"wait_bite"] and (crew.pace > 0.6 and gap > LAG or gap > 16.0):
 		_drop_it()
 		return false
 	if doing in [&"tend", &"fetch", &"hunt", &"track", &"point", &"play"] and not is_instance_valid(mark):
@@ -982,7 +992,9 @@ func _go_about(delta: float) -> bool:
 		&"tease":
 			_tease(mine)
 		&"angle":
-			return _watch_the_line(mine)
+			return _watch_the_line()
+		&"wait_bite":
+			_wait_for_a_bite(mine)
 		_:
 			return false
 	return true
@@ -1214,19 +1226,55 @@ func _lie_beside(mine: Vector3) -> void:
 
 ## It comes to the water's edge beside its person, and barks when the fish jumps. What is landed has
 ## to be smelled.
-func _watch_the_line(mine: Vector3) -> bool:
+func _watch_the_line() -> bool:
 	var fish: Array = crew.on_the_line()
 	if fish.is_empty():
-		_drop_it()
-		return false
+		if crew.lost <= 0.0:
+			_drop_it()
+			return false
+		# It got away. The dog looks for it where it was, and then at its person.
+		wanted_speed = 0.0
+		if crew.lost > LETS_GO:
+			head_for(crew.bait)
+		elif _part != 3:
+			_part = 3
+			if nature["vocal"] > 0.3 and not hushed():
+				voice("whine")
+		return true
 	var at: Vector3 = fish[0]
-	var lies: bool = fish[2] and at.y - position.y < 0.6
+	if fish[2] and _part == 0:
+		_part = 1
+		_by_fish = Vector2.ZERO
+		_landed_for = 0.0
+	# In the first moment it is not yet where it will hang or lie.
+	var lies: bool = fish[2] and _landed_for > 0.2 and at.y - position.y < 0.6
 	if not spot.is_finite():
-		spot = _place_by_the_water(mine, at)
-	if _walk_to(at if lies else spot, 0.5 + float(rig.plan["half"]) if lies else 0.35, 5.0) or _doing_for > 5.0 and not lies:
+		spot = _place_by_the_water(fish[5], at)
+	var goal := spot
+	if lies:
+		# Beside it, at an arm's length from the nearest part of it.
+		var half: Vector3 = fish[6] * Vector3(1, 0, 1)
+		var across := half.cross(Vector3.UP).normalized() if half.length() > 0.05 else Vector3.RIGHT
+		if _by_fish.y == 0.0:
+			var out := position - at
+			_by_fish = Vector2(clampf(out.dot(half) / maxf(half.length_squared(), 0.01), -0.6, 0.6), 1.0 if out.dot(across) >= 0.0 else -1.0)
+			if crew.in_water(at + across * _by_fish.y * 1.1) and not crew.in_water(at - across * _by_fish.y * 1.1):
+				_by_fish.y = -_by_fish.y
+		var off := 0.4 + float(rig.plan["half"]) + half.length() * 0.2
+		if fish[4]:
+			off += 1.5  # None of them wants its nose in that.
+		elif fish[3] >= HUGE and nature["bold"] < 0.5 and _landed_for < 3.0:
+			off += 1.1
+		at += half * _by_fish.x
+		goal = at + across * _by_fish.y * off
+	if _walk_to(goal, 0.25 if lies else 0.35, 5.0) or _doing_for > 5.0 and not lies:
 		wanted_speed = 0.0
 		head_for(at)
-		if fish[1] > 0.9 and _bark_wait <= 0.0 and not hushed():
+		if fish[2] and fish[4]:
+			if _part != 4:
+				_part = 4
+				voice("growl")
+		elif (fish[1] > 0.9 or fish[1] > 0.4 and fish[3] >= BIG or fish[2] and fish[3] >= HUGE and _landed_for < 3.5) and _bark_wait <= 0.0 and not hushed():
 			_bark_wait = life.dice.randf_range(1.2, 3.0) - nature["vocal"]
 			barks += 1
 			rig.lunge = maxf(rig.lunge, 0.16)
@@ -1243,6 +1291,24 @@ func _place_by_the_water(mine: Vector3, fish: Vector3) -> Vector3:
 		if not crew.in_water(mine + side + way * ahead):
 			return mine + side + way * ahead
 	return mine + side * 0.6 - way
+
+
+## With the line in the water it keeps its person company, and tells them of a fish with its ears.
+func _wait_for_a_bite(mine: Vector3) -> void:
+	if not spot.is_finite() or spot.distance_to(mine) > 4.0:
+		spot = _place_by_the_water(mine, crew.bait)
+		_part = 0
+	if (_part == 0 and not _walk_to(spot, 0.35, 3.0)) and _doing_for < 8.0:
+		return
+	_part = 1
+	wanted_speed = 0.0
+	head_for(crew.bait)
+	if crew.tug < 0.9:
+		_felt = false
+	elif not _felt:
+		_felt = true
+		if nature["vocal"] > 0.3 and not hushed():
+			voice("whine")
 
 
 # A stick
@@ -1640,10 +1706,39 @@ func _hold_itself(mine: Vector3, delta: float) -> void:
 			if still:
 				_hold(Pose.BOW)
 				return
+		&"wait_bite":
+			if still:
+				if crew.tug > 0.9:
+					_hold(Pose.POINT if coat == "pointer" else Pose.STAND)
+					rig.wag = 0.0 if coat == "pointer" else 0.7
+					rig.ears = 1.0
+				else:
+					_hold(Pose.LIE if _idle > 14.0 + 26.0 * nature["lively"] else Pose.SIT if _idle > 1.0 else Pose.STAND)
+					rig.ears = 0.9 if crew.tug > 0.0 else 0.35
+					rig.tilt_head = 0.24 * (1.0 if soul % 2 == 0 else -1.0) * nature["clever"] if crew.tug > 0.0 else 0.0
+				# Now and then it looks up at them.
+				watch(mine if crew.tug == 0.0 and fmod(_doing_for + soul, 11.0) < 2.2 else crew.bait)
+				return
 		&"angle":
 			var fish: Array = crew.on_the_line()
+			if still and fish.is_empty() and crew.lost > 0.0:
+				_hold(Pose.STAND)
+				var hopes: bool = crew.lost > LETS_GO
+				rig.ears = 0.9 if hopes else -0.4
+				rig.wag = 0.0
+				rig.tilt_head = 0.3 * (1.0 if soul % 2 == 0 else -1.0) if hopes else 0.0
+				watch(crew.bait if hopes else mine)
+				return
+			if still and not fish.is_empty() and fish[2] and fish[4]:
+				# It smells what is wrong with that one.
+				_hold(Pose.GUARD if nature["bold"] > 0.4 else Pose.COWER)
+				watch(fish[0])
+				return
 			if still and not fish.is_empty():
-				if fish[2]:
+				if fish[2] and fish[3] >= HUGE and _landed_for < 3.0:
+					_hold(Pose.BOW if nature["lively"] > 0.5 else Pose.STAND)
+					rig.ears = 0.9
+				elif fish[2]:
 					# Held up on the line it is begged for, and on the ground it gets a nose in its side.
 					_hold(Pose.TRACK if fish[0].y - position.y < 0.6 else Pose.BEG)
 				else:

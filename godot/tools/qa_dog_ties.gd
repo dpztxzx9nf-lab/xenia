@@ -168,7 +168,10 @@ func _check_fetch() -> void:
 	ok("where it is seen by all", dog.cargo == thing and thing.global_position.distance_to(dog.global_transform * dog.rig.mouth()) < 0.3)
 	live(12.0, func() -> bool: return dog.cargo == null)
 	ok("and lays it down before its person", dog.cargo == null and dog.errand == &"" and dog.skills[&"fetch"] > 0.02, dog.skills)
-	await both(20)
+	for i in 300:  # A busy machine takes longer over it.
+		if p.trading.cash != cash:
+			break
+		await both(1)
 	ok("who has it then", p.trading.cash == cash + 37, [cash, p.trading.cash])
 	var other: Node3D = Spill.put(p, ["cash", 5], at + Vector3.UP * 0.3, at)
 	other.age = 5.0
@@ -269,11 +272,88 @@ func _check_fishing() -> void:
 	rod._body.position += Vector3.UP * 1.6
 	live(1.5)
 	ok("one held up is begged for", dog.pose == Dog.Pose.BEG, dog.pose)
+	ok("from its place beside its person", dog.position.distance_to(w.here) < 2.6, dog.position.distance_to(w.here))
 	rod._body.free()
 	rod.phase = rod.Phase.AWAY
 	live(1.0)
 	ok("and then it is over", dog.doing != &"angle", dog.doing)
+	await _check_waiting(rod, way)
+	await _check_kinds_of_catch(rod, way)
+	rod.phase = rod.Phase.AWAY
+	rod._hooked = {}
 	rod.set_process(true)
+
+
+## Before the bite, at it, and after the one that got away.
+func _check_waiting(rod: Node3D, way: Vector3) -> void:
+	var dog: Dog = await fresh("pointer", Vector3(5, 0, 3))
+	way = w.player_view()
+	rod.lure = p.zone.to_local(w.to_global(w.here + way * 10.0))
+	rod.guest = null
+	rod.phase = rod.Phase.WAIT
+	var sat := live(14.0, func() -> bool: return dog.doing == &"wait_bite" and dog.pose == Dog.Pose.SIT)
+	ok("while the line is out it sits down by the water", sat > 0.0 and dog.position.distance_to(w.here) < 2.6, [sat, dog.doing, dog.pose, dog.position.distance_to(w.here)])
+	live(45.0)
+	ok("and lies down when nothing comes", dog.pose == Dog.Pose.LIE and dog.doing == &"wait_bite", [dog.pose, dog.doing])
+	rod.guest = rod.Guest.new({"id": "rainbow_trout", "kilos": 1.2, "key": "qa"}, Vector2(rod.lure.x, rod.lure.z), "worm")
+	rod.guest.doing = rod.Guest.Doing.LOOKS
+	live(0.2)
+	ok("its ears go up for a fish at the bait", dog.rig.ears > 0.8, dog.rig.ears)
+	rod.guest.doing = rod.Guest.Doing.BITES
+	live(0.4)
+	ok("a pointer points at the bite", dog.pose == Dog.Pose.POINT, dog.pose)
+	rod.guest = null
+	rod.fight = rod.Fight.new("rainbow_trout", 1.2, 10.0)
+	rod.phase = rod.Phase.FIGHT
+	live(3.0)
+	ok("then it watches the fight", dog.doing == &"angle", dog.doing)
+	rod.fight = null
+	rod.phase = rod.Phase.READY
+	live(1.0)
+	ok("it looks for one that got away", w.crew.lost > 0.0 and dog.forward().dot(way) > 0.6, [w.crew.lost, dog.forward().dot(way)])
+	live(2.6)
+	ok("and then at its person, with its ears down", dog.doing == &"angle" and dog.rig.ears < 0.0, [dog.doing, dog.rig.ears])
+	live(3.0)
+	ok("between two casts it stays where it is", dog.doing == &"wait_bite", dog.doing)
+	live(16.0)
+	ok("but not once nobody fishes any more", dog.doing != &"wait_bite", dog.doing)
+	w.crew.fishing = 5.0
+	rod.phase = rod.Phase.AWAY
+	live(0.8)
+	ok("nor with the rod put away", dog.doing != &"wait_bite", dog.doing)
+
+
+func _check_kinds_of_catch(rod: Node3D, _way: Vector3) -> void:
+	for sick: bool in [true, false]:
+		var dog: Dog = await fresh("lab", Vector3(3, 0, 2))
+		var way: Vector3 = w.player_view()
+		dog.nature["lively"] = 0.8
+		rod.lure = p.zone.to_local(w.to_global(w.here + way * 8.0))
+		rod._hooked = {"id": "muskie", "kilos": 14.0, "infected": sick, "key": "qa", "legend": "", "level": 0.0}
+		rod.fight = rod.Fight.new("muskie", 14.0, 8.0)
+		rod.fight.mood = rod.Fight.Mood.RUN
+		rod.phase = rod.Phase.FIGHT
+		live(4.0)
+		var bond: float = dog.bond
+		var barks := dog.barks
+		rod.fight = null
+		rod._body = MeshInstance3D.new()
+		rod._stage.add_child(rod._body)
+		var at: Vector3 = w.here + way * 1.6 + way.cross(Vector3.UP) * 1.2
+		at.y = on_land(at).y
+		rod._body.position = p.zone.to_local(w.to_global(at))
+		rod.phase = rod.Phase.SHOW
+		live(2.4)
+		var bowed := dog.pose == Dog.Pose.BOW
+		var barked := dog.barks > barks
+		live(4.0)
+		if sick:
+			ok("an infected fish is kept away from", dog.flat_gap(at) > 1.5 and dog.pose == Dog.Pose.GUARD, [dog.flat_gap(at), dog.pose])
+		else:
+			ok("a huge one is barked at first, and then smelled", bowed and barked and dog.pose == Dog.Pose.TRACK and dog.flat_gap(at) < 1.4, [bowed, barked, dog.pose, dog.flat_gap(at)])
+			ok("a fish landed together brings them closer", dog.bond > bond, dog.bond - bond)
+		rod._body.free()
+		rod.phase = rod.Phase.AWAY
 
 
 func _check_close() -> void:

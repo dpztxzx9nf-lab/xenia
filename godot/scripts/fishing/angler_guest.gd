@@ -51,6 +51,17 @@ func wants_help() -> bool:
 	return phase == FIGHT and _kilos >= BIG
 
 
+## What fishing.gd's on_the_line() says, for theirs.
+func on_the_line() -> Array:
+	if phase not in [FIGHT, SHOW] or _fish == "" or _rod == null:
+		return []
+	var stands: Vector3 = _home.zone.to_local(place())
+	if phase == SHOW:
+		var seen := is_instance_valid(_shown)
+		return [_shown.position if seen else _end, 0.0, true, _kilos, _sick, stands, _shown.basis.z * 0.5 if seen else Vector3.ZERO]
+	return [_end, 1.0 if _goal.y - _level() > 0.15 else 0.5 if _tension > 0.4 else 0.0, false, _kilos, _sick, stands, Vector3.ZERO]
+
+
 ## False once the rod is put away.
 func hear(said: Variant, delta: float) -> bool:
 	if said is not Array or said.is_empty() or not is_instance_valid(_body) or not ClanPass.number(said[0]):

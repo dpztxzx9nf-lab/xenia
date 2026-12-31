@@ -337,7 +337,13 @@ func _check_hold() -> void:
 	p.field_kit.flare_wait = 0.0
 	p.field_kit.start_flare()
 	ok("a flare waits for the arm too", t.hold.busy() and not t.hold.is_held() and p.field_kit.flare_wait == 0.0)
-	ok("and then leaves with it", await until(func() -> bool: return p.field_kit.flare_wait > 0.0, 0.4))
+	p.player.overlay_locked = true
+	await ticks(20)
+	p.player.overlay_locked = false
+	ok("a menu keeps it back", not t.hold.busy() and p.field_kit.flare_wait == 0.0)
+	await ticks(30)
+	p.field_kit.start_flare()
+	ok("and otherwise it leaves with the arm", await until(func() -> bool: return p.field_kit.flare_wait > 0.0, 0.4))
 
 
 # Molotov

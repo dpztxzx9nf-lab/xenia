@@ -833,7 +833,7 @@ func _toast(words: String, tint: Color) -> void:
 
 func _process(delta: float) -> void:
 	wait = maxf(0.0, wait - delta)
-	if hold.busy() and (_player.dying or hold.is_held() and not can_use()):
+	if hold.busy() and not (can_use() if hold.is_held() else _hands_free()):
 		hold.drop()
 	if _pad_held >= 0.0:
 		_pad_held += delta

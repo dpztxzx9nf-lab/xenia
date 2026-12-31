@@ -28,6 +28,8 @@ const AMMO := 40
 const SCRAP := 14
 const SEEN_FROM := 140.0
 const CUE_SEEN := 90.0
+const SOLID := Vector3(1.85, 1.15, 4.3)
+const SOLID_AT := Vector3(0, 0.58, 0)
 const CUE_NEAR := CUE_SEEN + 10.0  # They are not in the middle of the wreck.
 const HOOD_REST := -38.0
 const HOOD_OPEN := -72.0
@@ -345,9 +347,9 @@ func _raise(index: int, pad: StringName, at: Vector3, yaw: float) -> Dictionary:
 	body.name = "Solid"
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()
-	block.size = Vector3(1.85, 1.15, 4.3)
+	block.size = SOLID
 	shape.shape = block
-	shape.position.y = 0.58
+	shape.position = SOLID_AT
 	body.add_child(shape)
 	node.add_child(body)
 	return {

@@ -425,6 +425,13 @@ func _check_world() -> void:
 	p.zone.atmosphere.set_time_of_day(0.0)
 	await ticks(4)
 	p.night_lights.refresh()
+	# The player starts too far off for the town to be up.
+	var street: Dictionary = field.poi(&"main_street")
+	for i in 200:
+		p.player.global_position = p.zone.to_global(Vector3(street["x"], street["height"] + 1.0, street["z"]))
+		if p.zone.pois.node_of(&"main_street") and p.zone.pois.node_of(&"main_street").has_node("Detail"):
+			break
+		await ticks(5)
 	var detail: Node3D = p.zone.pois.node_of(&"main_street").get_node("Detail")
 	var glow: Node = detail.get_node("NightGlow")
 	var heads: int = detail.get_meta(&"lamp_heads").size()
@@ -506,7 +513,8 @@ func _check_world() -> void:
 	await ticks(40)
 	ok("a molotov lights the brush", fires.active_cells().any(func(cell: Cell) -> bool: return cell.source_kind == "molotov"), fires.active_count())
 	fires.clear()
-	var barrel: Node3D = p.props.barrels[0]
+	await ticks(40)  # They are looked for every half second, and only those that stand.
+	var barrel: Node3D = p.props.barrels.filter(func(each: Node3D) -> bool: return each.is_in_group("barrels") and system._burns(each.global_position))[0]
 	ok("a burst barrel leaves a fire", barrel.is_connected("burst", system._on_barrel_burst))
 	barrel.burst.emit(barrel)
 	ok("where it stood", fires.active_cells().any(func(cell: Cell) -> bool: return cell.source_kind == "barrel" and cell.global_position.distance_to(barrel.global_position) < 6.0), fires.active_count())

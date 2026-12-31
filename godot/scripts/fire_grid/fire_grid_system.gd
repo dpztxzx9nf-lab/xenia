@@ -187,19 +187,19 @@ func _watch_campfires() -> void:
 				fires.ignite_at(at, 0.0, 0.5, "campfire")
 
 
-# Friends. The shared server passes none of this on, so there each player has a grid of their own.
+# Friends. A world server keeps how every substation is, see coop/grid_desk.gd.
 
 func _shared() -> bool:
 	return Net.is_online() and not Net.using_dedicated
 
 
 func _tell_friends(row: Dictionary) -> void:
-	if _shared():
+	if Net.is_online():
 		Net.send({"t": "ow_grid", "row": row})
 
 
 func _on_net_message(from: int, data: Dictionary) -> void:
-	if String(data.get("t", "")) == "ow_grid" and _shared() and _world.remotes.has(from):
+	if String(data.get("t", "")) == "ow_grid" and (from == 0 if Net.using_dedicated else _shared() and _world.remotes.has(from)):
 		grid.follow(from, data.get("row"))
 
 

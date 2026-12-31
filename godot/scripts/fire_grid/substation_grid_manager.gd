@@ -602,7 +602,8 @@ func follow(from: int, row: Variant) -> bool:
 		return false
 	var now := Time.get_ticks_msec()
 	# A flood of changes from one place would make every lamp flicker.
-	if row["on"] != station.online and now < int(_heard.get(from, 0)):
+	# A world server has seen to that already, and tells of all of them at once.
+	if from != 0 and row["on"] != station.online and now < int(_heard.get(from, 0)):
 		return false
 	for k in health.size():
 		station.coils[k].set_health(float(health[k]))

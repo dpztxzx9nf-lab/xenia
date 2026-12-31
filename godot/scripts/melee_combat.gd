@@ -74,6 +74,7 @@ var _player: CharacterBody3D
 var _rest := 0.0
 var _press := -1.0  # Seconds since the press now waiting to become something, or below zero.
 var _let_go := false
+var _drawn := -1.0  # Seconds the next swing has been drawing back under the button, or below zero.
 var _full_for := 0.0
 var _smash_power := 0.0  # Of the smash on its way, or 0.
 var _seen_tick := 0
@@ -151,6 +152,13 @@ func tick_weapon(delta: float) -> void:
 	if _let_go:
 		_press = -1.0
 		_light()
+	elif _press < HOLD_FOR:
+		# It goes back at once, so letting go has only the blow left to wait for.
+		if _drawn < 0.0:
+			_drawn = 0.0
+			_player.humanoid.draw_back()
+		else:
+			_drawn = minf(_drawn + delta, Melee.drawn_back(_player.weapon, _player.humanoid.swing_side()))
 	elif stamina < HEAVY_COST:
 		# Too tired to smash, a held press just keeps swinging.
 		if _press >= HOLD_FOR:
@@ -159,6 +167,7 @@ func tick_weapon(delta: float) -> void:
 	elif _press >= HOLD_FOR:
 		_press = -1.0
 		winding = true
+		_drawn = -1.0
 		charge = 0.0
 		_full_for = 0.0
 		_player.humanoid.wind_up(0.0)
@@ -167,7 +176,8 @@ func tick_weapon(delta: float) -> void:
 func _light() -> void:
 	_smash_power = 0.0
 	spend(LIGHT_COST)
-	_player._swing_weapon()
+	_player._swing_weapon(maxf(0.0, _drawn), _drawn >= 0.0)
+	_drawn = -1.0
 
 
 func _wind(delta: float, down: bool) -> void:
@@ -203,9 +213,10 @@ func _release() -> void:
 
 ## Forget the swing being drawn back or waited for.
 func drop() -> void:
-	if winding and _player.humanoid:
+	if (winding or _drawn >= 0.0) and _player.humanoid:
 		_player.humanoid.unwind()
 	winding = false
+	_drawn = -1.0
 	charge = 0.0
 	_press = -1.0
 	_smash_power = 0.0

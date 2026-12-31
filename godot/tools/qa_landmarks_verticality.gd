@@ -43,7 +43,7 @@ func _ready() -> void:
 		await _check_stores()
 		await _check_origin()
 	if _part("ladders"):
-		for id: StringName in marks.ladders:
+		for id in _on_land():
 			await _check_ladder(id, marks.ladders[id])
 		await _check_let_go()
 		await _check_ladder_down()
@@ -234,6 +234,11 @@ func _check_origin() -> void:
 
 # Ladders
 
+## The ladders of the piers begin in the sea, for swimmers. scripts/water offers those.
+func _on_land() -> Array:
+	return marks.ladders.keys().filter(func(id: StringName) -> bool: return not String(id).begins_with("water_"))
+
+
 func _foot_of(ladder: Ladder) -> Vector3:
 	return ladder.transform * Vector3(0, 0, Ladder.STAND_OFF + 0.35)
 
@@ -280,7 +285,7 @@ func _check_ladder(id: StringName, ladder: Ladder) -> void:
 ## From the top all the way down again, and off at the bottom.
 func _check_ladder_down() -> void:
 	p.player.camera_rig.set_first_person(false)
-	for id: StringName in [&"radar_tower", &"beached_freighter", &"dark_hangar", marks.ladders.keys()[-1]]:
+	for id: StringName in [&"radar_tower", &"beached_freighter", &"dark_hangar", _on_land()[-1]]:
 		var ladder: Ladder = marks.ladders[id]
 		await stand(ladder.transform * ladder.landing)
 		await look_for("] Climb Ladder")

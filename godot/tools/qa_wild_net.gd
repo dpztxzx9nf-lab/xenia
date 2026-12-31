@@ -1,0 +1,138 @@
+extends "res://tools/qa_raids_play.gd"
+## One real game on a real world server, and a friend who only sends what another game would: both see
+## the same herd, whoever is nearer thinks for it, shots and bites reach the other, and nonsense does not.
+## godot --headless --path godot res://tools/qa_wild_net.tscn -- --no-signin
+
+const WildNet := preload("res://scripts/wildlife/wild_net.gd")
+const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+
+var w: Node3D
+
+
+func _ready() -> void:
+	Engine.max_fps = 0
+	_clean_up()
+	Career.use_qa_account(CAREER)
+	for id: String in SAVES:
+		SAVES[id].path = _file(id)
+	SkillTrees.save_override = SKILLS
+	await _join_server()
+	for pack in _server._packs:
+		pack["rest"] = 1e9
+	w = p.get_node("Wildlife")
+	w._loose = false
+	await _share()
+	friend = null
+	p.queue_free()
+	await ticks(3)
+	_clean_up()
+	print("%s  qa_wild_net  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
+	get_tree().quit(mini(fails, 1))
+
+
+func heard(op: String) -> Array:
+	return friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == op)
+
+
+func say(op: String, words: Dictionary) -> void:
+	words["op"] = op
+	words["t"] = op
+	friend.link.send(words, op != WildNet.STATE)
+
+
+func herd(sort: int, coats: Array, at: Vector3) -> Array:
+	var key := Vector3i(7000 + sort, 1, sort)
+	w._groups[key] = []
+	for i in coats.size():
+		var spot := at + Vector3(i * 4.0, 0, 0)
+		spot.y = Spawns.Places.height_at(spot.x, spot.z)
+		w._groups[key].append(w.raise_one(key, i, coats[i], spot, 0.0))
+	return w._groups[key]
+
+
+func row(slot: int, at: Vector3, coat: String, health := 9.0, holds := 0, pace := 0.0) -> Array:
+	return [slot, at.x, at.y, at.z, 0.0, pace, holds, health, 65, 0, coat]
+
+
+func _share() -> void:
+	var spot := Vector3.ZERO
+	for one in Spawns.herds_near(Vector2(700, -900), 1500.0):
+		if Spawns.Places.field().slope_at(one["spot"].x, one["spot"].y) < 0.12:
+			spot = Vector3(one["spot"].x, 0, one["spot"].y)
+			break
+	spot.y = Spawns.Places.height_at(spot.x, spot.z)
+	place(spot + Vector3.UP * 0.2)
+	friend.at = spot + Vector3(12, 0.2, 0)
+	friend.at.y = Spawns.Places.height_at(friend.at.x, friend.at.z) + 0.2
+	await ticks(90)
+	ok("the friend stands here", not p.remotes.is_empty() and w.to_local(p.remotes.values()[0].global_position).distance_to(w.here) < 20.0)
+	# What this game thinks for, the friend hears of.
+	var mine := herd(7, ["elk_bull", "elk_cow", "elk_cow"], spot + Vector3(0, 0, -60))
+	await wait_for(func() -> bool: return heard(WildNet.STATE).size() > 6, 4.0)
+	var told := heard(WildNet.STATE)
+	ok("a herd that this game raised is told of", told.size() > 6 and told[-1]["g"][0][4].size() == 3 and told[-1]["g"][0][4][0][10] == "elk_bull", told.size())
+	say(WildNet.DEED, {"h": [[7007, 1, 7, 1, 1.0, spot.x, spot.y, spot.z]], "d": [], "b": []})
+	await ticks(20)
+	ok("a friend's shot counts, and the herd runs from it", mine[1].health < 3.5 and mine[0].mood == 2, [mine[1].health, mine[0].mood])
+	say(WildNet.DEED, {"h": [[7007, 1, 7, 1, 9.0, spot.x, spot.y, spot.z]], "d": [], "b": []})
+	await ticks(30)
+	ok("and can kill", mine[1].dead)
+	ok("which the friend is told", heard(WildNet.STATE)[-1]["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 1 and one[7] <= 0.0)))
+	for one: Node3D in mine:
+		if is_instance_valid(one):
+			one.queue_free()
+	w._groups.clear()
+	await ticks(3)
+	# What the friend thinks for, this game follows.
+	var at := spot + Vector3(-30, 0, 0)
+	at.y = Spawns.Places.height_at(at.x, at.z)
+	var key := Vector3i(8000, 2, 11)
+	for i in 40:
+		say(WildNet.STATE, {"g": [[8000, 2, 11, 0, [row(0, at + Vector3(0, 0, i * 0.3), "bison_bull", 9.0, 0, 3.0), row(1, at + Vector3(5, 0, 0), "bison_cow", 9.0, 1), row(2, at, "wyrm")]]]})
+		await ticks(6)
+	var theirs: Array = w._groups.get(key, [])
+	ok("their herd is here too, without what does not exist", theirs.size() == 2 and theirs[0].coat == "bison_bull" and theirs[0].led_by == friend.id, theirs.size())
+	if theirs.size() != 2:
+		return
+	ok("it walks where they say", theirs[0].position.distance_to(at + Vector3(0, 0, 11.7)) < 2.5, theirs[0].position - at)
+	ok("and grazes as they say", theirs[1].wild.graze > 0.5)
+	friend.log.clear()
+	w.strike(theirs[1], 1.5, Zombie.Zone.BODY)
+	await ticks(20)
+	var hits := heard(WildNet.DEED)
+	ok("a shot at it is passed on", hits.size() == 1 and is_equal_approx(hits[0]["h"][0][4], 1.5) and hits[0]["h"][0][3] == 1 and theirs[1].health < 7.6, hits)
+	# A bite, where the server keeps health.
+	place(w.to_local(theirs[0].global_position) + Vector3(2, 0.2, 0))
+	await ticks(30)
+	var rec: Dictionary = _server._by_id[Net.local_id]
+	rec["health"] = 100.0
+	rec["armor"] = 0.0
+	rec["shield"] = 0.0
+	say(WildNet.STATE, {"g": [[8000, 2, 11, 0, [row(0, at + Vector3(0, 0, 11.7), "bison_bull"), row(1, at + Vector3(5, 0, 0), "bison_cow")]]]})
+	await ticks(6)
+	say(WildNet.DEED, {"h": [], "d": [], "b": [[Net.local_id, 30.0, w.here.x, w.here.y, w.here.z]]})
+	await ticks(40)
+	ok("one of their animals can hurt this player, and the server knows", rec["health"] < 80.0 and rec["health"] > 60.0 and p.player.health < 80.0, [rec["health"], p.player.health])
+	say(WildNet.DEED, {"h": [], "d": [], "b": [[Net.local_id, 60.0, w.here.x + 300.0, w.here.y, w.here.z]]})
+	await ticks(20)
+	ok("but not from where there is none", rec["health"] > 60.0, rec["health"])
+	# They are gone, or silent.
+	await wait_for(func() -> bool: return theirs[0].led_by == 0, 6.0)
+	ok("once they are silent, this game takes the herd over", theirs.all(func(one: Variant) -> bool: return is_instance_valid(one) and one.led_by == 0))
+	friend.log.clear()
+	await ticks(60)
+	ok("and says so", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 8000)))
+	# Dressed by the friend.
+	theirs[1].hit_from = w.to_global(w.here)
+	theirs[1].take_hit(50.0)
+	say(WildNet.DEED, {"h": [], "d": [[8000, 2, 11, 1]], "b": []})
+	await ticks(20)
+	ok("what a friend has dressed is gone here too", not is_instance_valid(theirs[1]) or theirs[1].is_queued_for_deletion())
+	# A flood.
+	var other := {"id": 5}
+	var passed := 0
+	for i in 200:
+		passed += 1 if not WildNet.server_accept(other, {"op": WildNet.STATE, "g": [[1, 1, 7, 0, [row(0, at, "doe")]]]}, 1000 + i * 5).is_empty() else 0
+	ok("a flood of it is held back", passed < 25, passed)
+	ok("and so are bites", WildNet.server_bite(other, {"d": 900.0}, 5000) == WildNet.HARDEST_BITE and WildNet.server_bite(other, {"d": 20.0}, 5100) == 0.0 and WildNet.server_bite(other, {"d": NAN}, 9000) == 0.0 and WildNet.server_bite(other, {"d": -40.0}, 9900) == 0.0)

@@ -7,6 +7,7 @@ extends Node3D
 ## place in world metres and stays right when the floating origin moves.
 
 const Rig := preload("res://scripts/wildlife/wildlife_rig.gd")
+const WildRig := preload("res://scripts/wildlife/wild_rig.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -16,10 +17,15 @@ const UNDER_LAND := 3.0  # Further down than this is a tunnel, not a dip in the 
 const SEEN_FROM := 230.0
 const FEEL_EVERY := 0.18
 const CARCASS_TIME := 240.0
+const FORGET_OWNER := 2.6  # Seconds without a word from the game that thinks for it.
 
 ## The wildlife manager.
 var life: Node3D
 var rig := _make_rig()
+## The same, with what only a wild one can do. A dog has none.
+var wild: WildRig:
+	get:
+		return rig as WildRig
 var coat := ""
 var health := 2.0
 var full_health := 2.0
@@ -38,6 +44,17 @@ var away := INF
 ## A dog has it in its mouth, or has laid it at its person's feet.
 var held_by: Node3D
 var brought := false
+## Which of its herd it is, for the games of everybody else. -1 is known in this game only.
+var slot := -1
+## The player whose game thinks for it, or 0 when this one does. Then it only follows what it is told.
+var led_by := 0
+## Its last call, as a number that goes up with each and which it was.
+var calls := 0
+## How often it has bitten or hooked, so that others see it too.
+var snaps := 0
+## How much of it something has eaten, 0 to 1.
+var eaten := 0.0
+
 ## How often it has sprung clear when a zombie swings back at it.
 var dodges := 0.45
 
@@ -49,6 +66,13 @@ var _feel_wait := randf() * FEEL_EVERY
 var _swerve := 0.0
 var _skipped := 0.0
 var _gone_for := 0.0
+var _going := Vector3.ZERO
+var _slid := Vector3.ZERO  # Gone since it last thought, on the way it already had.
+var _goal := Vector3.ZERO
+var _goal_yaw := 0.0
+var _unheard := 0.0
+var _heard_calls := -1
+var _heard_snaps := -1
 var _blow_left := -1.0  # A zombie is about to land one on it.
 var _blow_by: Node3D
 
@@ -70,7 +94,7 @@ func _ready() -> void:
 
 
 func _make_rig() -> Rig:
-	return Rig.new()
+	return WildRig.new()
 
 
 ## What the rig is told to draw.
@@ -82,26 +106,68 @@ func forward() -> Vector3:
 	return Basis(Vector3.UP, rotation.y) * Vector3.FORWARD
 
 
-## Called every frame by the manager. Far off, several frames are taken at once.
+## Called every frame by the manager. Further off, several frames are thought through at once, and
+## in between it only goes on the way it was going.
 func tick(delta: float) -> void:
 	away = position.distance_to(life.here)
 	_skipped += delta
-	var every := 0.0 if away < 60.0 else (0.05 if away < 120.0 else 0.12)
-	if _skipped < every:
+	if _skipped < _patience_of_eyes():
+		if not dead and speed > 0.2:
+			position += _going * delta
+			_slid += _going * delta
 		return
+	position -= _slid
+	_slid = Vector3.ZERO
 	delta = minf(_skipped, 0.25)
 	_skipped = 0.0
 	if dead:
 		_lie(delta)
 		return
-	_tick_blow(delta)
-	if dead:
-		return
-	think(delta)
-	move(delta)
+	var from := rotation.y
+	if led_by != 0:
+		_follow_lead(delta)
+	else:
+		_tick_blow(delta)
+		if dead:
+			return
+		think(delta)
+		move(delta)
+	if wild and away < 4.5:
+		_go_round(life.here, delta)
 	rig.pace = speed
 	if away < SEEN_FROM:
+		if wild:
+			wild.turning = angle_difference(from, rotation.y) / delta
+			wild.show_for(away)
 		rig.pose(delta)
+
+
+## Nobody is walked through: it stops at whoever it goes for, or slides past them.
+func _go_round(who: Vector3, delta: float) -> void:
+	if absf(who.y - position.y) > 2.0 or float(rig.plan.get("tall", 1.0)) < 0.3:
+		return
+	var long: float = rig.plan["hind"]["hip"].z
+	var nose := position + forward() * (long + float(rig.plan["half"]) * 1.6)
+	var tail := position - forward() * long
+	var on := Geometry3D.get_closest_point_to_segment(who, nose, tail)
+	var out := (on - who) * Vector3(1, 0, 1)
+	var least: float = float(rig.plan["half"]) * 1.1 + 0.32
+	if out.length() >= least:
+		return
+	var way := out.normalized() if out.length() > 0.05 else -forward()
+	position += way * minf(least - out.length(), 14.0 * delta)
+	if led_by == 0 and way.dot(forward()) < -0.6:
+		speed = minf(speed, 1.0)
+
+
+## How long the eye lets it stand before it has to move its legs again.
+func _patience_of_eyes() -> float:
+	if away < 28.0:
+		return 0.0
+	var behind: bool = life.player_view().dot((position - life.here).normalized()) < -0.2
+	if away < 70.0:
+		return 0.05 if behind else 0.022
+	return 0.10 if behind else (0.045 if away < 130.0 else 0.09)
 
 
 ## What the prompt calls it.
@@ -129,8 +195,8 @@ func move(delta: float) -> void:
 	if speed > 0.1 or absf(turn) > 0.35:
 		rotation.y += clampf(turn, -agile * delta, agile * delta)
 	# It slows down into a sharp turn instead of sliding round it.
-	var going := forward() * speed * clampf(1.15 - absf(turn) * 0.45, 0.35, 1.0)
-	position += going * delta
+	_going = forward() * speed * clampf(1.15 - absf(turn) * 0.45, 0.35, 1.0)
+	position += _going * delta
 	_settle(false, delta)
 
 
@@ -251,16 +317,35 @@ static func _miss(from: Vector3, dir: Vector3, low: Vector3, high: Vector3) -> f
 	return (out - dir * out.dot(dir)).length()
 
 
+## It says something, heard here and in the games of others.
+func cry(what: String, high := 0.7) -> void:
+	calls = (calls / 64 + 1) * 64 + Audio.NAMES.find(what)
+	Audio.play(what, global_position + Vector3.UP * high * float(rig.plan.get("tall", 1.0)), pitch())
+
+
+## How high it speaks: 1 is a middling one of its kind.
+func pitch() -> float:
+	return 1.0
+
+
+func snap_at() -> void:
+	snaps += 1
+	rig.lunge = 0.35
+
+
 ## In the weapons' own damage, about 1 for a rifle round. True if it died of this.
 func take_hit(amount: float, _zone: int = 0) -> bool:
 	if dead or not is_finite(amount) or amount <= 0.0:
 		return false
 	health -= amount
 	WorldSfx.play_impact("flesh", aim_center())
+	if led_by != 0:
+		life.share.pass_hit(self, amount)
 	if health <= 0.0:
 		die()
 		return true
-	hurt_by(hit_from)
+	if led_by == 0:
+		hurt_by(hit_from)
 	return false
 
 
@@ -285,7 +370,66 @@ func die() -> void:
 	rig.ears = -0.5
 	rig.tail = 0.0
 	rig.wag = 0.0
+	if wild:
+		wild.graze = 0.0
+		wild.bed = 0.0
+		wild.droop = 0.0
+		wild.jaw = 0.10
 	life.note_death(self)
+
+
+# When another player's game thinks for it
+
+## A row of wild_net.gd, from the game that does.
+func told(row: Array) -> void:
+	_unheard = 0.0
+	_goal = Vector3(row[1], row[2], row[3])
+	_goal_yaw = row[4]
+	speed = row[5]
+	wanted_speed = speed
+	health = minf(health, row[7])
+	if _heard_calls >= 0 and int(row[8]) != _heard_calls and int(row[8]) % 64 < Audio.NAMES.size():
+		Audio.play(Audio.NAMES[int(row[8]) % 64], global_position + Vector3.UP * 0.7 * float(rig.plan.get("tall", 1.0)), pitch())
+	_heard_calls = int(row[8])
+	if _heard_snaps >= 0 and int(row[9]) != _heard_snaps:
+		rig.lunge = 0.35
+	_heard_snaps = int(row[9])
+	hold_like(int(row[6]))
+
+
+## How it holds itself, in one number: see hold_like().
+func holding() -> int:
+	var bits := (4 if rig.crouch > 0.3 else 0) | (8 if rig.tail > 0.5 else 0) | (16 if rig.ears < -0.4 else 0) | (32 if rig.ears > 0.6 else 0) | (256 if rig.neck > 0.15 else 0) | (512 if rig.neck < -0.4 else 0)
+	if wild:
+		bits |= (1 if wild.graze > 0.5 else 0) | (2 if wild.bed > 0.5 else 0) | (64 if wild.droop > 0.3 else 0) | (128 if wild.jaw > 0.15 else 0)
+	return bits
+
+
+func hold_like(bits: int) -> void:
+	rig.crouch = 1.0 if bits & 4 else 0.0
+	rig.tail = 1.0 if bits & 8 else 0.0
+	rig.ears = -0.9 if bits & 16 else (1.0 if bits & 32 else 0.1)
+	rig.neck = 0.22 if bits & 256 else (-0.5 if bits & 512 else -0.05)
+	rig.look = 0.0
+	if wild:
+		wild.graze = 1.0 if bits & 1 else 0.0
+		wild.bed = 1.0 if bits & 2 else 0.0
+		wild.droop = 1.0 if bits & 64 else 0.0
+		wild.jaw = 0.35 if bits & 128 else 0.0
+
+
+func _follow_lead(delta: float) -> void:
+	_unheard += delta
+	if _unheard > FORGET_OWNER:
+		life.share.take_over(self)
+		return
+	_goal += Basis(Vector3.UP, _goal_yaw) * Vector3.FORWARD * speed * delta
+	var from := position
+	position = _goal if position.distance_to(_goal) > 12.0 else position.lerp(_goal, 1.0 - exp(-7.0 * delta))
+	_going = (position - from) / delta * Vector3(1, 0, 1)
+	rotation.y = lerp_angle(rotation.y, _goal_yaw, 1.0 - exp(-9.0 * delta))
+	heading = forward()
+	_settle(false, delta)
 
 
 func _lie(delta: float) -> void:
@@ -294,7 +438,7 @@ func _lie(delta: float) -> void:
 		_settle(false, delta)
 	if away < SEEN_FROM and _gone_for < 4.0:
 		rig.pose(delta)
-	elif away > 60.0 and _gone_for > CARCASS_TIME or dressed and _gone_for > 1.5:
+	elif away > 60.0 and _gone_for > CARCASS_TIME or eaten >= 1.0 and away > 45.0 or dressed and _gone_for > 1.5:
 		queue_free()
 
 

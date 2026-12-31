@@ -37,6 +37,7 @@ const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
+const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -931,6 +932,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_emote(rec, data)
 		"ow_dogs":
 			_accept_dogs(from, rec, data)
+		"ow_wild", "ow_wild_do":
+			_accept_wild(from, rec, data)
+		"ow_bitten":
+			_accept_bitten(rec, data)
 		"ow_radio":
 			_accept_radio(rec, data)
 		"ow_callout":
@@ -1295,6 +1300,25 @@ func _accept_dogs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> vo
 	for other: Dictionary in _by_id.values():
 		if other["peer"] != from and other["body"].global_position.distance_to(rec["body"].global_position) < DogNet.SEEN_FROM:
 			_link.send_to(other["peer"], packet, false)
+
+
+## The wild animals that a player's game thinks for, and what was done to one of them.
+func _accept_wild(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var packet := WildNet.server_accept(rec, data, Time.get_ticks_msec())
+	if packet.is_empty():
+		return
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other["body"].global_position.distance_to(rec["body"].global_position) < WildNet.HEARD_FROM * 1.5:
+			_link.send_to(other["peer"], packet, packet["op"] == WildNet.DEED)
+
+
+## A player's own game says that an animal got them.
+func _accept_bitten(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false) or shared.matches.spared(int(rec["id"])) or zone.in_camp(rec["body"].global_position):
+		return
+	var harm := WildNet.server_bite(rec, data, Time.get_ticks_msec())
+	if harm > 0.0:
+		hurt_player(rec, harm)
 
 
 func _accept_radio(rec: Dictionary, data: Dictionary) -> void:

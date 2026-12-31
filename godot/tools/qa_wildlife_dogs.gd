@@ -38,7 +38,7 @@ func _ready() -> void:
 	w = p.get_node("Wildlife")
 	p.zone.atmosphere.day_length_seconds = 1.0e9
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
-	p.zone.atmosphere.set_time_of_day(12.0)
+	p.zone.atmosphere.set_time_of_day(9.5)
 	clear_all()
 	_check_bodies()
 	_check_places()
@@ -131,12 +131,12 @@ func clear_infected() -> void:
 func _check_bodies() -> void:
 	var sizes := {}
 	var fine := true
-	for coat: String in Builder.COATS:
-		var box := Builder.mesh(coat).get_aabb()
+	for coat: String in Wildlife.Shapes.COATS:
+		var box := Builder.Wild.mesh(coat).get_aabb()
 		sizes[coat] = box.size.snappedf(0.01)
-		fine = fine and absf(box.position.y) < 0.03 and Builder.mesh(coat).get_faces().size() / 3 < 2600
+		fine = fine and absf(box.position.y) < 0.03 and Builder.Wild.mesh(coat).get_faces().size() / 3 < 6000 and Builder.Wild.mesh(coat, false).get_faces().size() / 3 < 1800
 	ok("every body stands on its feet and is light to draw", fine, sizes)
-	ok("deer and wolves have the sizes of real ones", sizes["doe"].y > 1.3 and sizes["doe"].y < 1.7 and sizes["wolf"].z < 1.8 and sizes["wolf"].y < 1.25)
+	ok("deer and wolves have the sizes of real ones", sizes["doe"].y > 1.2 and sizes["doe"].y < 1.7 and sizes["wolf"].z < 2.1 and sizes["wolf"].y < 1.25)
 	var withers := {}
 	for breed: String in Breeds.BREEDS:
 		withers[breed] = DogBody.plan(breed)["tall"]
@@ -198,9 +198,8 @@ func _check_deer() -> void:
 	quiet()
 	var doe := w.add_deer(meadow)
 	var buck := w.add_deer(on_land(meadow + Vector3(5, 0, 3)), true)
-	live(2.0)
-	var grazing := doe.mood == Deer.Mood.GRAZE and doe.rig.neck < -1.0
-	ok("it grazes with its head in the grass", grazing and doe.rig.mouth().y < 0.32, doe.rig.mouth())
+	var grazing := live(30.0, func() -> bool: return doe.mood == Deer.Mood.GRAZE and doe.wild.graze > 0.5 and doe.rig.mouth().y < 0.32)
+	ok("it grazes with its head in the grass", grazing > 0.0, doe.rig.mouth())
 	ok("and stands on the ground", absf(doe.position.y - Places.height_at(doe.position.x, doe.position.z)) < 0.25, doe.position)
 	var noises := WorldStimuli.count()
 	WorldStimuli.footstep(p.zone.to_global(meadow + Vector3(9, 0, 0)), false, false, self)

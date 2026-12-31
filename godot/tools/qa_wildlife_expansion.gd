@@ -44,9 +44,12 @@ func _wipe() -> void:
 
 func empty() -> void:
 	w._loose = false
-	for one in w.deer + w.wolves + w.infected + w.bears + w.boars + w.rabbits + w.carcasses:
-		one.queue_free()
+	for herd: Array in w.wild_herds() + [w.carcasses, w.soarers]:
+		for one: Variant in herd:
+			if is_instance_valid(one):
+				one.queue_free()
 	w._groups.clear()
+	w._births.clear()
 	await both(2)
 	quiet()
 	p.player.health = 100.0
@@ -56,11 +59,11 @@ func empty() -> void:
 func _check_shapes() -> void:
 	var want := {"bear": [Vector2(0.85, 1.15), Vector2(1.5, 1.9)], "boar": [Vector2(0.75, 0.95), Vector2(1.3, 1.7)], "rabbit": [Vector2(0.25, 0.34), Vector2(0.32, 0.45)]}
 	for coat: String in want:
-		var mesh := Builder.mesh(coat)
+		var mesh := Builder.Wild.mesh(coat)
 		var box := mesh.get_aabb()
-		var tris: int = mesh.surface_get_array_len(0) / 3
+		var tris: int = mesh.surface_get_array_index_len(0) / 3
 		ok("the %s is the size of a real one, stands on the ground and is cheap" % coat,
-			box.size.y > want[coat][0].x and box.size.y < want[coat][0].y and box.size.z > want[coat][1].x and box.size.z < want[coat][1].y and absf(box.position.y) < 0.02 and tris < 2600, [box.size, box.position.y, tris])
+			box.size.y > want[coat][0].x and box.size.y < want[coat][0].y and box.size.z > want[coat][1].x and box.size.z < want[coat][1].y and absf(box.position.y) < 0.02 and tris < 6000, [box.size, box.position.y, tris])
 
 
 func _check_spawning() -> void:

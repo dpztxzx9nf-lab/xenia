@@ -330,7 +330,8 @@ func toggle_order() -> void:
 
 ## Its person has the crosshair on it.
 func looked_at() -> void:
-	_curious = 0.4
+	if doing != &"beside":  # One that lies against them stays down.
+		_curious = 0.4
 
 
 ## With four of them at one's side every frame counts. A mind that works forty times a second is quick
@@ -395,8 +396,8 @@ func think(delta: float) -> void:
 	_mind_post(mine)
 	if _petted > 0.0 or _eating > 0.0:
 		wanted_speed = 0.0
-		if _stroked > 0.0 and flat_gap(mine) > 1.0:
-			_walk_to(mine, 0.9, 3.4)
+		if _stroked > 0.0 and flat_gap(mine) > (0.72 if _stroke_for < 0.9 else 1.1):
+			_walk_to(mine, 0.66, 3.4)  # Right up to them, within an arm's length.
 	elif errand != &"" and _on_errand(delta):
 		pass
 	elif is_instance_valid(foe) and _fights(foe):
@@ -1193,7 +1194,7 @@ func _lie_beside(mine: Vector3) -> void:
 		var side: Vector3 = life.player_view().cross(Vector3.UP)
 		if crew.dogs.any(func(other: Node3D) -> bool: return other != self and other.doing == &"beside" and (other.position - mine).dot(side) > 0.0):
 			side = -side
-		spot = mine + side * (0.42 + float(rig.plan["half"]))
+		spot = mine + side * (0.50 + float(rig.plan["half"]))
 	if _walk_to(spot, 0.22, 1.6) or _doing_for > 6.0:
 		wanted_speed = 0.0
 		# Alongside, with its back to whatever wind there is.

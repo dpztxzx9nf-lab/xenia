@@ -25,7 +25,7 @@ const HOLDS := {
 	Pose.BEG: {"sit": 1.0, "neck": 0.30, "ears": 0.5, "wag": 0.5},
 	# Sitting against a hand or a leg, ears soft.
 	Pose.LEAN: {"sit": 1.0, "leans": 1.0, "neck": 0.24, "head": 0.12, "ears": -0.5, "tail": 0.2, "wag": 0.55, "jaw": 0.07},
-	Pose.BELLY: {"belly": 1.0, "neck": -0.10, "head": 0.25, "ears": -0.3, "tail": 0.1, "wag": 0.8, "jaw": 0.12},
+	Pose.BELLY: {"belly": 1.0, "neck": -0.82, "head": 0.0, "ears": -0.3, "tail": 0.1, "wag": 0.8, "jaw": 0.12},
 	# Down with something between its paws.
 	Pose.CHEW: {"lie": 1.0, "neck": -0.42, "ears": 0.1, "wag": 0.25, "jaw": 0.14},
 	# Down against somebody, with its chin low.

@@ -525,9 +525,9 @@ func _present_touch(delta: float) -> void:
 	var w := smoothstep(0.0, 1.0, _touching)
 	if _model.visible:
 		_model.position += Vector3(0.05, -0.16, 0.04) * w
-		_model.rotation.z -= 0.35 * w
-		_arms[0].position += Vector3(0.05, -0.16, 0.04) * w
-		_hands[0].position += Vector3(0.05, -0.16, 0.04) * w
+		for piece: MeshInstance3D in [_arms[0], _hands[0]]:
+			piece.position += Vector3(0.05, -0.16, 0.04) * w
+			(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * piece.transform))
 	var up := (global_basis.inverse() * Vector3.UP).normalized()
 	var along := Vector3.FORWARD.slide(up).normalized()
 	# The palm down, and the fingers bent a little over what they lie on.

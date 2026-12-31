@@ -16,6 +16,7 @@ const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
 const PAD := &"roadside"
 const KINDS: Array[StringName] = [&"crates", &"drums", &"mailbox", &"split_fence", &"field_fence"]
+const FENCES: Array[StringName] = [&"split_fence", &"field_fence"]
 const CELL := 64.0
 const NEAR := 58.0
 const FAR := 80.0
@@ -74,7 +75,7 @@ func look(most: int) -> bool:
 	for key: Array in up.keys():
 		_mind(key, here)
 	var due: Array[Array] = []
-	var cell := Vector2i(floori(here.x / CELL), floori(here.z / CELL))
+	var cell := cell_of(here)
 	for j in range(-1, 2):
 		for i in range(-1, 2):
 			for row: Array in _cells.get(cell + Vector2i(i, j), []):
@@ -95,7 +96,7 @@ func _sort() -> bool:
 		var places: Array = plan.near.get(kind, [])
 		for number in places.size():
 			var at: Vector3 = (places[number] as Transform3D).origin
-			_cells.get_or_add(Vector2i(floori(at.x / CELL), floori(at.z / CELL)), []).append([kind, number, places[number]])
+			_cells.get_or_add(cell_of(at), []).append([kind, number, places[number]])
 	_ready_yet = true
 	return true
 
@@ -114,17 +115,26 @@ func _raise(row: Array) -> void:
 				made.append(_no_fake.put_at(PAD, &"drum", place * stand, P.RED, self))
 		&"mailbox":
 			made.append(_no_fake.put_at(PAD, &"mailbox", place, P.RED, self))
-		&"split_fence":
-			made.append(_fence(key, &"split", P.TIMBER_LIGHT, place * Vector3(-SPLIT_HALF, 0, 0), place * Vector3(SPLIT_HALF, 0, 0)))
-		&"field_fence":
-			for part: float in [-0.5, 0.0]:
-				made.append(_fence(key, &"field", P.CREAM, place * Vector3(0, 0, part), place * Vector3(0, 0, part + 0.5)))
+		_:
+			for part in lengths(kind, place):
+				made.append(_fence(key, part[0], part[1], part[2], part[3]))
 	up[key] = made
 	for thing in made:
 		if kind in [&"crates", &"mailbox"]:
 			_no_fake.get_parent().stock.settle(thing)
 	if made[0] is not Fence:
 		_field.leave_out(kind, row[1], true)
+
+
+static func cell_of(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+
+
+## What one fence is made of, as [style, paint, from, to]. The world server puts up the same.
+static func lengths(kind: StringName, place: Transform3D) -> Array[Array]:
+	if kind == &"split_fence":
+		return [[&"split", P.TIMBER_LIGHT, place * Vector3(-SPLIT_HALF, 0, 0), place * Vector3(SPLIT_HALF, 0, 0)]]
+	return [[&"field", P.CREAM, place * Vector3(0, 0, -0.5), place.origin], [&"field", P.CREAM, place.origin, place * Vector3(0, 0, 0.5)]]
 
 
 ## A length of fence is drawn by the field until some of it breaks.

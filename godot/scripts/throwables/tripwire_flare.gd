@@ -23,6 +23,8 @@ const LURE_RADIUS := 60.0
 const POP_RADIUS := 65.0
 const LIMP_TIME := 0.35
 
+## A friend's. Their own game says when it is tripped, and tells the zombies.
+var only_shown := false
 var armed_in := ARM_TIME
 var snapped_at := -1.0
 var burn_left := BURN
@@ -152,6 +154,8 @@ func _physics_process(delta: float) -> void:
 	if armed_in > 0.0:
 		armed_in -= delta
 		return
+	if only_shown:
+		return
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if zombie is not Node3D or zombie.get("dead") == true or zombie.get("asleep") == true:
 			continue
@@ -191,8 +195,9 @@ func trip(by: Node3D = null) -> void:
 	if _voice:
 		ember.add_child(_voice)
 	_shine()
-	WorldStimuli.crash(global_position, POP_RADIUS, self)
-	WorldStimuli.lure(get_instance_id(), global_position + Vector3.UP, LURE_RADIUS, burn_left)
+	if not only_shown:
+		WorldStimuli.crash(global_position, POP_RADIUS, self)
+		WorldStimuli.lure(get_instance_id(), global_position + Vector3.UP, LURE_RADIUS, burn_left)
 	tripped.emit(self, by)
 
 

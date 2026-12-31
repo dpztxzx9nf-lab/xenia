@@ -3,7 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## walls, doors, barrels and cars, tripwire flares, and the pouch they are carried in, with its
 ## keys, its save and the loot.
 ## godot --headless --path godot res://tools/qa_throwables_traps.tscn -- --no-signin
-## Add --part=pouch, molotov, frag, c4, tripwire, loot or net to run one part of it.
+## Add --part=pouch, molotov, frag, c4, tripwire, loot, net or friends to run one part of it.
 
 const Ground := preload("res://tools/loot_on_ground.gd")
 const Manager := preload("res://scripts/throwables/throwables_manager.gd")
@@ -41,7 +41,7 @@ func _ready() -> void:
 	clear_all()
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(20)
-	for part: Array in [["pouch", _check_pouch], ["molotov", _check_molotov], ["frag", _check_frag], ["c4", _check_c4], ["tripwire", _check_tripwire], ["loot", _check_loot], ["net", _check_net], ["hold", _check_hold]]:
+	for part: Array in [["pouch", _check_pouch], ["molotov", _check_molotov], ["frag", _check_frag], ["c4", _check_c4], ["tripwire", _check_tripwire], ["loot", _check_loot], ["net", _check_net], ["friends", _check_friends], ["hold", _check_hold]]:
 		if _part(part[0]):
 			await part[1].call()
 			tidy()
@@ -799,6 +799,94 @@ func _check_loot() -> void:
 
 
 # Friends
+
+## What this player throws is written down, and then comes back as if a friend had thrown it.
+func _check_friends() -> void:
+	const What := Manager.What
+	await stand(town(OPEN.x, OPEN.y), Vector3.FORWARD, -0.1)
+	var told: Array[Dictionary] = []
+	t.tell = func(words: Dictionary) -> void: told.append(words)
+	t.throw_frag(Vector3.FORWARD)
+	await until(func() -> bool: return told.size() >= 2, 5.0)
+	t.throw_molotov(Vector3.FORWARD)
+	await until(func() -> bool: return told.size() >= 4, 5.0)
+	var charge := t.throw_charge(Vector3.FORWARD + Vector3.DOWN)
+	await until(func() -> bool: return told.size() >= 6, 5.0)
+	charge.detonate()
+	await until(func() -> bool: return told.size() >= 7, 5.0)
+	var wire := t.string_wire(street(-1, -3, 0.0), street(1, -3, 0.0))
+	wire.trip()
+	ok("a throw is told, and what became of it", told.map(func(words: Dictionary) -> int: return words["w"]) == [What.FRAG, What.BURST, What.BOTTLE, What.BROKE, What.CHARGE, What.STUCK, What.BLAST, What.WIRE, What.TRIPPED], told.map(func(words: Dictionary) -> int: return words["w"]))
+	ok("under one number each", told[0]["n"] == told[1]["n"] and told[2]["n"] == told[3]["n"] and told[1]["n"] != told[2]["n"])
+	tidy()
+	told = told.duplicate()
+	t.tell = t._tell_friends
+	var friend: Node3D = p._remote_for(77)
+	friend.got_state = true
+	friend.global_position = p.player.global_position + Vector3(2, 0, 0)
+	friend.set_process(false)
+	friend.set_physics_process(false)
+	await ticks(2)
+	var walker := zombie(street(0, -8))
+	WorldStimuli._sounds.clear()
+	WorldStimuli._lures.clear()
+	var health: float = walker.health
+	var say := func(i: int, from := 77) -> void: Net.message.emit(from, told[i].duplicate())
+	say.call(0)
+	await ticks(20)
+	var frag: Node3D = t.friends._thing(77, told[0]["n"])
+	ok("a friend's grenade flies here too", frag is Frag and frag.aloft > 0.1 and t.friends.count_of(77) == 1)
+	say.call(1)
+	ok("and goes off where theirs did", t.friends.count_of(77) == 0 and t._blasts[-1].busy and t._blasts[-1].global_position.distance_to(WorldNet.vec3(told[1]["p"]) - p._frame) < 0.5)
+	say.call(2)
+	await ticks(5)
+	ok("so does their bottle", t.friends._thing(77, told[2]["n"]) != null)
+	walker.global_position = WorldNet.vec3(told[3]["p"]) - p._frame + Vector3.UP * 0.1
+	say.call(3)
+	ok("that burns on the ground", t.friends.fires.size() == 1 and t.friends.fires[0].is_burning() and t.fires.is_empty())
+	await ticks(90)
+	ok("without a second reckoning of what it burns", is_instance_valid(walker) and walker.health == health and WorldStimuli._lures.is_empty(), walker.health if is_instance_valid(walker) else -1.0)
+	say.call(4)
+	say.call(5)
+	await ticks(3)
+	var brick: Node3D = t.friends._thing(77, told[4]["n"])
+	ok("their charge sticks where it stuck", brick is Charge and brick.planted and brick.global_position.distance_to(WorldNet.vec3(told[5]["p"]) - p._frame) < 0.1)
+	say.call(6)
+	ok("until they set it off", t.friends.count_of(77) == 0 and t.detonate() == 0)
+	say.call(7)
+	await ticks(60)
+	var trap: Node3D = t.friends._thing(77, told[7]["n"])
+	ok("their wire stands", trap is Tripwire and trap.is_inside_tree() and not trap.is_lit() and t.friends.wires().size() == 1 and t.wires.is_empty())
+	trap.global_position = walker.global_position
+	await ticks(20)
+	ok("and only they say when it is walked into", not trap.is_lit())
+	say.call(8)
+	ok("then it burns here", trap.is_lit() and WorldStimuli._lures.is_empty())
+	var bad := told[0].duplicate()
+	bad["p"] = "here"
+	Net.message.emit(77, bad)
+	bad["p"] = WorldNet.pack_vec3(street(90, 0) + p._frame)
+	Net.message.emit(77, bad)
+	say.call(0, 5150)
+	ok("strangers, nonsense and arms of a hundred metres are ignored", t.friends.count_of(77) == 1 and not t.friends._things.has(5150), t.friends.count_of(77))
+	var theirs: Node3D = p.get_node(^"FireGrid").theirs
+	if theirs:
+		var grass: Vector3i = _grass_near(theirs)
+		Net.message.emit(77, {"t": "ow_fires", "c": [[grass.x, grass.z, float(grass.y), 9.0, 1.0], ["x"], [0, 0, 0.0, NAN, 1.0]]})
+		ok("the grass that they set alight burns here", theirs.active_count() == 1 and p.get_node(^"FireGrid").fires.active_count() == 0, theirs.active_count())
+		await ticks(30)
+		ok("and spreads only as they say", theirs.active_count() == 1)
+		theirs.clear()
+	p.remotes.erase(77)
+	friend.queue_free()
+	await ticks(15)
+	ok("when they leave, what they left goes too", t.friends.count_of(77) == 0)
+
+
+func _grass_near(fires: Node3D) -> Vector3i:
+	var at: Vector3 = fires.to_local(p.player.global_position)
+	return Vector3i(roundi(at.x / fires.Cell.SIZE) + 4, roundi(at.y), roundi(at.z / fires.Cell.SIZE))
+
 
 func _check_net() -> void:
 	var friend: Node3D = p._remote_for(77)

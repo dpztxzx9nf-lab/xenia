@@ -428,6 +428,8 @@ func take(pickup: Pickup, granted := false) -> bool:
 			var healed: float = _player.heal(HEAL)
 			if healed > 0.0:
 				said = "+%d Medkit" % ceili(healed)
+				if is_instance_valid(world.get("survival")):
+					world.survival.on_medkit()
 				if _player.has_method("act"):
 					_player.act("wrap")
 		Pickup.Kind.CASH, Pickup.Kind.SCRAP:
@@ -438,11 +440,13 @@ func take(pickup: Pickup, granted := false) -> bool:
 					purse.add_cash(pickup.count, pickup.why)
 				else:
 					purse.add_scrap(pickup.count, pickup.why)
-		Pickup.Kind.BANDAGE, Pickup.Kind.FOOD:
+		Pickup.Kind.BANDAGE, Pickup.Kind.ANTIBIOTICS, Pickup.Kind.FOOD:
 			var satchel: Variant = world.get("survival")
 			if is_instance_valid(satchel):
 				if pickup.kind == Pickup.Kind.FOOD:
 					satchel.grant(pickup.which, pickup.count)
+				elif pickup.kind == Pickup.Kind.ANTIBIOTICS:
+					satchel.grant_antibiotics(pickup.count)
 				else:
 					satchel.grant_bandage(pickup.count)
 				satchel.save()

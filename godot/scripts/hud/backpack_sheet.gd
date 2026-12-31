@@ -166,7 +166,7 @@ func _lay_cells() -> void:
 		_cells.append({"kind": Kind.PACK, "index": i, "box": Rect2(PAD + i % ACROSS * (cell + GAP), y + i / ACROSS * (tall + GAP), cell, tall)})
 	y += rows * (tall + GAP) - GAP + PART
 	_food_y = y + HEAD - 10.0
-	y += HEAD + (34.0 if _food_lines().size() < 2 else 56.0)
+	y += HEAD + 12.0 + 22.0 * maxi(1, _food_lines().size() + (1 if _aid_line() != "" else 0))
 	_tall = y + 26.0 + PAD
 	at = clampi(at, 0, _cells.size() - 1)
 
@@ -512,6 +512,17 @@ func _food_lines() -> PackedStringArray:
 	return lines
 
 
+## What there is for a wound, or "".
+func _aid_line() -> String:
+	var kit: Variant = _kit()
+	var parts := PackedStringArray()
+	if kit and kit.satchel.bandages > 0:
+		parts.append("Bandages %d" % kit.satchel.bandages)
+	if kit and kit.satchel.antibiotics > 0:
+		parts.append("Antibiotics %d" % kit.satchel.antibiotics)
+	return "    ".join(parts)
+
+
 func _draw_food() -> void:
 	var kit: Variant = _kit()
 	if kit == null:
@@ -523,6 +534,8 @@ func _draw_food() -> void:
 	if kit.get("lining"):
 		Glass.write(_face, Vector2(x, _food_y), kit.Fur.WORN[kit.lining], 16, Glass.SOFT, 0.0, 600, false)
 	var lines := _food_lines()
+	if _aid_line() != "":
+		lines.append(_aid_line())
 	for i in lines.size():
 		Glass.write(_face, Vector2(PAD, _food_y + 28.0 + i * 22.0), lines[i], 16, Glass.INK, 0.0, 500, false)
 

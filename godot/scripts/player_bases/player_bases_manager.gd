@@ -1144,11 +1144,11 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 		"bed":
 			if watch.crowded(_zone.to_local(_player.global_position)):
 				prompt.toast("Not while infected are this close", BAD)
-			elif _player.health >= _player.max_health:
+			elif _player.health >= _player.max_health and not (_kit() and _kit().wants_rest()):
 				prompt.toast("You are rested already", AMBER)
 			else:
 				if _world and _world.survival:
-					_world.survival.bleeding = false
+					_world.survival.rested()
 				_rest(base)
 		"stove":
 			_cook(base)

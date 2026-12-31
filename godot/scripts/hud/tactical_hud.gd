@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 
 ## The driver has the corner for the speed.
 func _driving() -> bool:
-	return is_instance_valid(player.get("ride_vehicle")) or world != null and world.has_method("_riding") and world._riding()
+	return is_instance_valid(player.get("ride_vehicle")) or is_instance_valid(player.get("gun_post")) or world != null and world.has_method("_riding") and world._riding()
 
 
 func _refresh(force: bool) -> void:

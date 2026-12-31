@@ -19,7 +19,7 @@ const LIFT := 0.012
 ## left and right are.
 const FEET: Dictionary[StringName, Array] = {
 	&"deer": [0, Vector2(0.075, 0.095), 0.62, 0.09], &"boars": [0, Vector2(0.075, 0.08), 0.46, 0.11],
-	&"bears": [1, Vector2(0.17, 0.2), 0.72, 0.19], &"wolves": [1, Vector2(0.1, 0.115), 0.6, 0.09], &"infected": [1, Vector2(0.11, 0.125), 0.6, 0.1],
+	&"grazers": [0, Vector2(0.10, 0.12), 0.8, 0.14], &"hunters": [1, Vector2(0.07, 0.08), 0.5, 0.07], &"bears": [1, Vector2(0.17, 0.2), 0.72, 0.19], &"wolves": [1, Vector2(0.1, 0.115), 0.6, 0.09], &"infected": [1, Vector2(0.11, 0.125), 0.6, 0.1],
 }
 
 var world: Node

@@ -259,6 +259,12 @@ func _press_on(whose: int, base: Node3D) -> void:
 		return
 	row["push"] += 1 if watched else 0
 	row["rest"] -= many
+	var lit: int = base.lit_side()
+	if lit >= 0:
+		# All of them come to the light. Every third push is one from a single side, see Tactics.sides.
+		var out := Catalog.section_out(lit * 7).rotated(Vector3.UP, base._yaw)
+		row["side"] = atan2(out.z, out.x)
+		row["push"] = mini(ceili(row["push"] / 3.0) * 3, 6)
 	var from := Tactics.sides(row["push"], row["side"])
 	var crowd := Tactics.crowd(many, base.nights_held, row["push"], row["rest"] <= 0, dice)
 	for i in from.size():
@@ -344,7 +350,8 @@ func _send_plane(whose: int, base: Node3D, came: int) -> void:
 ## more of them came, and enough guns for all who live there.
 static func rows_for(came: int, nights: int, many_hands: int, roll: RandomNumberGenerator) -> Array:
 	var night := true
-	var found := [["cash", CASH.x + CASH.y * came], ["scrap", SCRAP.x + SCRAP.y * came], ["ammo", 2 + many_hands], ["medkit", 1 + many_hands], ["armor", 50], ["blueprint", 1]]
+	# A base that has come through many nights gets more of what it cannot buy.
+	var found := [["cash", CASH.x + CASH.y * came], ["scrap", SCRAP.x + SCRAP.y * came], ["ammo", 2 + many_hands + mini(nights / 3, 3)], ["medkit", 1 + many_hands], ["armor", 50 if nights < 5 else 100], ["blueprint", clampi(1 + nights / 5, 1, 3)]]
 	for i in many_hands:
 		found.append(Loot._gun(Pickup.HEAVY if nights >= 3 else Pickup.RARE, roll, night))
 	return found

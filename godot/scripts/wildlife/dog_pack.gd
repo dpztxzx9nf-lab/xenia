@@ -8,7 +8,6 @@ extends RefCounted
 const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
-const Rabbit := preload("res://scripts/wildlife/wildlife_rabbit.gd")
 const Deer := preload("res://scripts/wildlife/wildlife_deer.gd")
 const Cue := preload("res://scripts/wildlife/wildlife_hud.gd")
 const Hands := preload("res://scripts/wildlife/dog_hands.gd")
@@ -413,7 +412,7 @@ func river_near(at: Vector3, reach: float) -> Vector3:
 ## Something small that was shot and lies about.
 func small_game_near(at: Vector3, reach: float) -> Node3D:
 	for body: Variant in life.carcasses:
-		if is_instance_valid(body) and body is Rabbit and not body.dressed and not is_instance_valid(body.held_by) and body.position.distance_to(at) < reach:
+		if is_instance_valid(body) and life.is_small(body) and not body.dressed and not is_instance_valid(body.held_by) and body.position.distance_to(at) < reach:
 			if not body.brought:
 				return body
 	return null
@@ -431,12 +430,12 @@ func scent_for(dog: Node3D, nose: float) -> Node3D:
 	var best: Node3D = null
 	var least := 1.0
 	var blows := wind.normalized()
-	for herd: Array in [life.deer, life.boars, life.rabbits]:
+	for herd: Array in [life.deer, life.grazers, life.boars, life.rabbits, life.fowl]:
 		for one: Variant in herd:
 			if not is_instance_valid(one) or one.dead or dog._told.get(one.get_instance_id(), 0.0) > WorldStimuli.now():
 				continue
 			var out: Vector3 = one.position - dog.position
-			var reach := nose * lerpf(0.55, 1.1, 0.5 - 0.5 * out.normalized().dot(blows)) * (0.45 if one is Rabbit else 1.0)
+			var reach := nose * lerpf(0.55, 1.1, 0.5 - 0.5 * out.normalized().dot(blows)) * (0.45 if life.is_small(one) else 1.0)
 			if out.length() / reach < least:
 				least = out.length() / reach
 				best = one

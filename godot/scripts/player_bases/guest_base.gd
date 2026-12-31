@@ -51,6 +51,7 @@ func stand(yes: bool) -> void:
 	if look == "":
 		_clear_view()
 		_hang_ladders()
+		_hang_guns()
 		_keep_bare(0.0)
 	else:
 		_raise()
@@ -166,6 +167,18 @@ func brace(part: String) -> bool:
 	if not _pay(0, brace_price()):
 		return false
 	host.ask(peer, "brace", {"part": part}, 0, brace_price())
+	return true
+
+
+func turn_flood(side: int) -> void:
+	host.ask(peer, "flood", {"bay": side})
+
+
+func light_ditch(side: int) -> bool:
+	last_error = ""
+	if not _pay(0, Works.LIGHT_UP):
+		return false
+	host.ask(peer, "ditch", {"bay": side}, 0, Works.LIGHT_UP)
 	return true
 
 

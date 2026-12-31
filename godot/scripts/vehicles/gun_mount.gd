@@ -1,6 +1,7 @@
 extends Node3D
 ## The machine gun on a pickup or a buggy. The second seat works it, standing, while somebody else
-## drives. It hangs on the body of the vehicle, so it leans and bounces along.
+## drives. It hangs on the body of the vehicle, so it leans and bounces along. The one on the wall of a
+## base is the same gun, see player_bases/wall_gun.gd.
 ##
 ## On a pickup it turns on a post in the bed, and the gunner walks round it. On a buggy it runs
 ## round a ring in the roof with the gunner in the middle. A gun points along -Z; 0 is over the hood.
@@ -37,6 +38,11 @@ const GUNS := {
 		"low": [-0.20, -0.48], "high": 0.75, "like": "lmg_tan", "sound": "lmg_tan",
 		"rpm": 700.0, "damage": 1.10, "range": 90.0, "aim": 0.72, "spread": 0.016, "belt": 100, "spare": 200, "reload": 4.8, "kick": 0.008,
 	},
+	"wall_gun": {
+		"title": "Wall Gun", "centre": Vector3(0, 1.40, 0), "ahead": 0.22, "behind": 0.42, "floor": 0.0,
+		"low": [-0.62, -0.62], "high": 0.60, "like": "cal50", "sound": "truck_gun",
+		"rpm": 450.0, "damage": 2.0, "range": 120.0, "aim": 0.70, "spread": 0.012, "belt": 100, "spare": 200, "reload": 5.6, "kick": 0.011,
+	},
 }
 
 var kind := ""
@@ -44,6 +50,7 @@ var gun: Dictionary = {}
 var yaw := 0.0
 var pitch := 0.0
 var user: Node3D  # Whoever works it, in this game.
+var holder: Node3D  # What it stands on, if that is not a vehicle: wall_gun.gd.
 var local := false
 var reloading := 0.0  # Seconds left.
 var swing := Node3D.new()
@@ -104,7 +111,7 @@ func _piece(on: Node3D, part: String, draw: Callable) -> MeshInstance3D:
 # Shapes
 
 func _heavy() -> bool:
-	return kind == "pickup_truck"
+	return kind != "dune_buggy"
 
 
 func _long() -> float:
@@ -113,6 +120,15 @@ func _long() -> float:
 
 func _draw_stand(kit: Shapes) -> void:
 	var centre: Vector3 = gun["centre"]
+	if kind == "wall_gun":
+		# A post on the planks, clamped to the edge of the wall.
+		kit.box(Vector3(0, 0.015, 0), Vector3(0.30, 0.03, 0.18), DARK, Basis.IDENTITY, 0.008)
+		kit.tube(Vector3(0, 0.02, 0), Vector3(0, centre.y - 0.20, 0), 0.042, STEEL, 14)
+		kit.box(Vector3(0, 1.075, -0.22), Vector3(0.34, 0.05, 0.50), STEEL, Basis.IDENTITY, 0.010)
+		for side: float in [-1.0, 1.0]:
+			kit.tube(Vector3(side * 0.13, 1.09, -0.40), Vector3(side * 0.03, centre.y - 0.24, -0.02), 0.016, DARK, 8)
+			kit.tube(Vector3(side * 0.13, 1.095, -0.12), Vector3(side * 0.13, 1.115, -0.12), 0.018, DARK, 6)
+		return
 	if _heavy():
 		# A post on a plate, bolted through the bed, with three legs to hold it still.
 		var foot := Vector3(centre.x, 0.93, centre.z)

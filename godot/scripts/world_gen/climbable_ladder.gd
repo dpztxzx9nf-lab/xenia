@@ -34,6 +34,9 @@ var height := 3.0
 ## Where the climber stands after the top, in here. Its y may be lower than the top: a roof
 ## behind a parapet.
 var landing := Vector3(0, 3, -0.9)
+## Without them there are only two short posts to hold on to at the top, for a landing that people
+## walk along. Say so before `setup`.
+var hoops := true
 var phase := Phase.IDLE
 var climbed := 0.0
 ## Rungs heard since the world was made.
@@ -62,6 +65,11 @@ func _build() -> void:
 	for way: float in [-1.0, 1.0]:
 		var x := way * HALF_WIDE
 		b.block(Vector3(x, height * 0.5, 0), Vector3(0.07, height, 0.09), STEEL)
+		if not hoops:
+			b.bar(Vector3(x, height, 0), Vector3(way * 0.4, height + 0.75, -0.02), 0.06, 0.06, GRIP)
+			for k in maxi(roundi(height / 2.4), 1):
+				b.box(Vector3(x, minf(0.8 + k * 2.4, height - 0.2), -0.1), Vector3(0.05, 0.07, 0.2), STEEL.darkened(0.2))
+			continue
 		# Over the top the rails lean apart, so there is room to walk through.
 		var over := Vector3(way * 0.46, height + HANDRAIL, -0.08)
 		b.bar(Vector3(x, height, 0), over, 0.07, 0.07, GRIP)

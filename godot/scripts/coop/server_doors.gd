@@ -1,5 +1,5 @@
 extends Node3D
-## The doors, boarded doors and panes of a shared world, for the server that runs its infected. In
+## The doors, boarded doors, panes and wooden fences of a shared world, for the server that runs its infected. In
 ## the games they stand there to be looked at, see no_fake_props.gd. Here they only stop whoever has
 ## to beat them down first, and stand as open or broken as the players have left them.
 
@@ -7,11 +7,16 @@ const Desk := preload("res://scripts/coop/prop_desk.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Boarded := preload("res://scripts/world_gen/no_fake_props/boarded_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
+const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
 const Props := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 
+const NOISES := {Desk.Kind.PANE: "glass", Desk.Kind.FENCE: "splinter"}
 const EVERY := 0.1
 const BUILD_EACH := 4  # In one go, so that a new place never costs the server a slow tick.
+const FENCES_EACH := 16
 const CLEAR := 62.0  # Metres. A bit more than in the games, so that none is whole here first.
+const SAME := 0.3  # Metres between a fence here and the same one in a game...
+const SAME_UP := 0.8  # ...which each sets down on its own ground.
 const KNOCK_EVERY := 0.25  # Seconds between two blows that the games are told of, for one door.
 
 var zone: Node3D
@@ -22,6 +27,8 @@ var things: Dictionary[String, Node3D] = {}  # Key, as in prop_desk.gd -> what s
 
 var _built: Dictionary[StringName, int] = {}
 var _wanted: Array[Array] = []
+var _fences: Array[Fence] = []
+var _grounding: Array[Fence] = []  # Those that do not stand yet.
 var _wait := 0.0
 var _look := 0.0
 var _knocked: Dictionary[Node3D, float] = {}
@@ -48,6 +55,9 @@ func _physics_process(delta: float) -> void:
 	for i in mini(BUILD_EACH, _wanted.size()):
 		var row: Array = _wanted.pop_back()
 		_fit(row[0], row[1], row[2], row[3])
+	if _wanted.is_empty():
+		for i in mini(FENCES_EACH, _grounding.size()):
+			_ground(_grounding.pop_back())
 	_look -= EVERY
 	if _look <= 0.0:
 		_look = 1.0
@@ -81,6 +91,32 @@ func want(id: StringName, row: Dictionary, at: Transform3D, number: int) -> void
 	_wanted.append([id, row, at, number])
 
 
+## One length of wooden fence. It is set down as in the games, once all there is to stand on is there.
+func fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: Vector3) -> void:
+	var made := Fence.new()
+	made.setup(id, style, paint, from, to, false)
+	add_child(made)
+	_fences.append(made)
+	_grounding.append(made)
+
+
+func _ground(made: Fence) -> void:
+	made.ground(_floor_under(made.ends[0]), _floor_under(made.ends[1]))
+	adopt(made, Desk.Kind.FENCE)
+
+
+func _floor_under(spot: Vector3) -> Vector3:
+	var ray := PhysicsRayQueryParameters3D.create(to_global(spot + Vector3.UP * 1.4), to_global(spot + Vector3.DOWN * 6.0), 1)
+	for attempt in 8:
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty():
+			break
+		if hit["collider"] is StaticBody3D and hit["collider"].get_parent() != self:
+			return to_local(hit["position"])
+		ray.exclude += [hit["rid"]]
+	return spot
+
+
 func _fit(id: StringName, row: Dictionary, at: Transform3D, number: int) -> void:
 	var thing: StaticBody3D
 	var kind := Desk.Kind.PANE
@@ -108,6 +144,8 @@ func adopt(thing: Node3D, kind: Desk.Kind) -> void:
 		thing.burst.connect(func(_door: Node3D, _way: Vector3) -> void: _on_broken(thing, kind))
 	elif thing.has_signal(&"shattered"):
 		thing.shattered.connect(func(_pane: Node3D, _at: Vector3, _way: Vector3) -> void: _on_broken(thing, kind))
+	elif thing is Fence:
+		thing.splintered.connect(func(_fence: Node3D, _at: Vector3, _way: Vector3) -> void: _on_broken(thing, kind))
 	elif kind == Desk.Kind.WALL:
 		thing.opened.connect(func(_panel: Node3D) -> void: _on_broken(thing, kind))
 	var spot := Desk.spot_of(thing, zone)
@@ -120,9 +158,19 @@ func adopt(thing: Node3D, kind: Desk.Kind) -> void:
 ## A game said this, and the desk has taken it.
 func follow(data: Dictionary) -> void:
 	var row := Desk.checked(data)
-	var thing: Node3D = things.get(Desk.key_in(things, row[0], row[1])) if row else null
+	var thing := _thing_of(row[0], row[1]) if row else null
 	if thing:
 		_put(thing, row[2])
+
+
+func _thing_of(kind: int, spot: Vector3) -> Node3D:
+	var key := Desk.key_in(things, kind, spot)
+	if things.has(key) or kind != Desk.Kind.FENCE:
+		return things.get(key)
+	for made in _fences:
+		if absf(made.spot.x - spot.x) < SAME and absf(made.spot.z - spot.z) < SAME and absf(made.spot.y - spot.y) < SAME_UP:
+			return made
+	return null
 
 
 # The desk knows already, so nothing that comes of this is told.
@@ -149,7 +197,7 @@ func _on_bashed(thing: Node3D, _at: Vector3, kind: int) -> void:
 
 
 func _on_broken(thing: Node3D, kind: int) -> void:
-	WorldStimuli.crash(thing.aim_center(), Props.NOISE["glass" if kind == Desk.Kind.PANE else "door_burst"], thing)
+	WorldStimuli.crash(thing.aim_center(), Props.NOISE[NOISES.get(kind, "door_burst")], thing)
 	_knocked.erase(thing)
 	desk.note(kind, Desk.spot_of(thing, zone), Desk.State.BROKEN, _now())
 	_say(thing, kind, Desk.State.BROKEN)
@@ -168,7 +216,7 @@ func _mend(now: float) -> void:
 		if not desk.is_old(row, now) or people.any(func(spot: Vector3) -> bool: return spot.distance_to(row[1]) < CLEAR):
 			continue
 		desk.rows.erase(key)
-		var thing: Node3D = things.get(Desk.key_in(things, row[0], row[1]))
+		var thing := _thing_of(row[0], row[1])
 		tell.call({"op": Desk.OP, "id": 0, "k": row[0], "p": [row[1].x, row[1].y, row[1].z], "s": Desk.State.WHOLE})
 		if thing:
 			if row[2] == Desk.State.BROKEN:

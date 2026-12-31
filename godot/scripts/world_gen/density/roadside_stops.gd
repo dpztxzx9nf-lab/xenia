@@ -42,6 +42,7 @@ var plan: Plan
 var bare := false
 var openings: Array[Array] = []  # [row, where, number] of each door and pane, for the same.
 var wreck_stands: Array[Transform3D] = []
+var rails: Array[Array] = []  # And the lengths of its fences.
 ## {id, kind, title, at, frame, node, doors, panes, fences, containers, barrels, furniture, ladders, station, wrecks}
 var stops: Array[Dictionary] = []
 
@@ -211,8 +212,6 @@ func _wreck(b: PoiBuilder, x: float, z: float, yaw: float, floor_at := NAN) -> v
 
 
 func _fence(b: PoiBuilder, style: StringName, tint: Color, line: Array[Vector2], floor_at := NAN) -> void:
-	if bare:
-		return
 	for i in line.size() - 1:
 		var count := maxi(roundi(line[i].distance_to(line[i + 1]) / FENCE_LONG), 1)
 		for k in count:
@@ -220,6 +219,9 @@ func _fence(b: PoiBuilder, style: StringName, tint: Color, line: Array[Vector2],
 			for part: int in [k, k + 1]:
 				var spot := line[i].lerp(line[i + 1], float(part) / count)
 				ends.append(_world(b, Vector3(spot.x, b.ground(spot.x, spot.y) if is_nan(floor_at) else floor_at, spot.y)))
+			if bare:
+				rails.append([style, tint, ends[0], ends[1]])
+				continue
 			_now["fences"].append(_no_fake.put_fence(PAD, style, tint, ends[0], ends[1], i == line.size() - 2 and k == count - 1))
 
 

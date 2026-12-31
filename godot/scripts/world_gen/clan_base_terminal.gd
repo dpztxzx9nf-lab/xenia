@@ -97,10 +97,11 @@ func _ready() -> void:
 	_button(ending, "Close", close)
 
 
-func open_for(which: int, title: String, tag: String, tint: int, claimed: bool) -> void:
+func open_for(which: int, title: String, tag: String, tint: int, claimed: bool, theirs := "") -> void:
 	base = which
 	_title.text = title
 	_note.text = "Your clan holds this base. Throw the breaker beside this terminal for full power." if claimed \
+			else "[%s] holds this base. Claim it too and your own banner flies here, with the same breaker for both." % theirs if theirs != "" \
 			else "Nobody holds this base. Claim it to raise your banner, unlock the breaker and wake up here."
 	_tag.text = tag if tag != "" else DEFAULT_TAG
 	_go.text = "Save" if claimed else "Claim base"

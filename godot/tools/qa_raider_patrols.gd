@@ -123,7 +123,7 @@ func noise_of(raider: Npc) -> WorldStimuli.Stimulus:
 
 
 func _check_patrol() -> void:
-	ok("four routes", m.squads.size() == 4 and Patrol.ROUTES.size() == 4, Patrol.ROUTES.map(func(row: Dictionary) -> String: return row["name"]))
+	ok("four routes, and those who come for a base", m.squads.size() == 4 + m.CREWS and Patrol.ROUTES.size() == 4, Patrol.ROUTES.map(func(row: Dictionary) -> String: return row["name"]))
 	var paths_good := true
 	var sizes: Array = []
 	for i in 4:
@@ -428,15 +428,19 @@ func _check_net() -> void:
 	m._on_player_hit(m.raiders[0], 0.9, 0)
 	ok("a peer's hit is sent, not settled", m._hits.size() == 1 and is_equal_approx(m.raiders[0].health, m.raiders[0].max_health))
 	m._hits.clear()
+	for raider in m.raiders:
+		raider.told_at -= 500  # A missing word is forgiven for a moment.
 	m.accept({"r": [[1, 2], "x", [1, 9, 0, 0, 0, 0, 0, 0, 1, 0]], "s": [[4, 4]], "b": 7, "d": [["a", 1, 2]]})
 	ok("rubbish is left alone", m.raiders.all(func(one: Npc) -> bool: return one.is_queued_for_deletion()))
 	await ticks(2)
+	p.is_keeper = false  # Alone it has taken over by now.
+	m._leads = false
 	m.accept(sent)
 	var first := m.raiders[0]
 	# The keeper leaves, and this game takes them over.
 	p.is_keeper = true
 	await ticks(3)
-	ok("they carry on when the keeper changes", not first.replica and squad.members.has(first) and squad.members.size() == 2)
+	ok("they carry on when the keeper changes", not first.replica and squad.members.has(first) and squad.members.size() == 2, [first.replica, squad.members, m.raiders, m.leads()])
 	# The floating origin.
 	var shared := m.shared(first.global_position)
 	var by := Vector3(512, 0, -256)

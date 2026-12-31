@@ -8,6 +8,8 @@ extends RefCounted
 ## happens at the walls. The night is won once nobody is left or the day comes. It is lost once they
 ## have broken open what the base keeps its things in. Then they have what they came for and leave.
 ##
+## On some nights it is no horde but people in a truck, see base_crew.gd. A row stands for either.
+##
 ## After a night that was held a plane drops a crate beside the base, for whoever is there.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
@@ -18,6 +20,7 @@ const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
+const Crew := preload("res://scripts/player_bases/base_crew.gd")
 
 ## The order is sent to other players, so only ever add to the end.
 enum Phase { COMING, HERE, HELD, LOST }
@@ -44,6 +47,8 @@ const MOST := 40  # Of either, in what another game says. A crate lies for a qua
 ## The number of the push goes above the side in one number, which games from before it can read too.
 const PUSH_SHIFT := 3
 const CALLED_SHIFT := 6
+const CREW_BIT := 9  # Set if it is a crew.
+const BY_ROAD := -3  # In place of the number of a horde.
 
 const PLANE_AFTER := 12.0
 const DOWN := Schedule.FLY + Schedule.FALL
@@ -56,6 +61,7 @@ const SCRAP := Vector2i(60, 8)
 
 var attacks: RefCounted  # base_attack.gd
 var hordes: Hordes
+var raiders: Node3D  # raider_manager.gd, or how the server runs them.
 var clock := func() -> float: return 0.0
 var day := func() -> float: return 2880.0
 var hands := func(_whose: int) -> int: return 1  # How many of its clan are in the world.
@@ -63,6 +69,7 @@ var spill := func(_rows: Array, _from: Vector3, _spot: Vector3) -> void: pass
 ## Whose base -> {phase, night, size, left, side, eta, prize, slot, secs, look, best, rest, push, called}.
 ## `rest` are those who are neither on the road nor at the walls yet, see `_press_on`.
 var rows: Dictionary[int, Dictionary] = {}
+var crews: Array[Crew] = []
 var crates: Array[Dictionary] = []  # {id, whose, at, age, open, rows}
 var dice := RandomNumberGenerator.new()
 
@@ -137,7 +144,11 @@ func tick(step: float, people: Array) -> bool:
 	var now: float = clock.call()
 	for whose: int in standing:
 		if not rows.has(whose) and _due(whose, standing[whose], now):
-			_begin(whose, floori(now / float(day.call())))
+			var night := floori(now / float(day.call()))
+			if Crew.comes(standing[whose].core_at(), night, standing[whose].nights_held) and raiders and raiders.spare_crew():
+				begin_crew(whose, night)
+			else:
+				_begin(whose, night)
 	for whose: int in rows.keys():
 		if not is_instance_valid(standing.get(whose)):
 			_call_off(whose)
@@ -146,9 +157,12 @@ func tick(step: float, people: Array) -> bool:
 		else:
 			_tend(whose, standing[whose], step, now)
 	_tend_crates(step)
-	var words := JSON.stringify([rows.keys().map(func(whose: int) -> Array: return [whose, rows[whose]["phase"], rows[whose]["left"], roundi(rows[whose]["eta"] / 5.0)]), crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["open"]])])
-	if words == _said:
+	_tend_crews(standing, step, people)
+	var words := JSON.stringify([rows.keys().map(func(whose: int) -> Array: return [whose, rows[whose]["phase"], rows[whose]["left"], roundi(rows[whose]["eta"] / 5.0)]), crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["open"]]), crews.map(func(crew: Crew) -> int: return crew.id)])
+	if words == _said and not crews.any(func(crew: Crew) -> bool: return crew.news):
 		return false
+	for crew in crews:
+		crew.news = false
 	_said = words
 	news = true
 	return true
@@ -167,6 +181,79 @@ func _due(whose: int, base: Node3D, now: float) -> bool:
 func _begin(whose: int, night: int) -> void:
 	_seen[whose] = night
 	rows[whose] = {"phase": Phase.COMING, "night": night, "size": 0, "left": 0, "side": 0.0, "eta": 0.0, "prize": "", "slot": -2, "secs": 0.0, "look": 0, "best": {}, "rest": 0, "push": 0, "called": 0, "from": dice.randf() * TAU}
+
+
+## People come this time. Also for checks.
+func begin_crew(whose: int, night: int, from := INF, number := -1) -> Crew:
+	var base: Node3D = attacks.bases.call()[whose]
+	_begin(whose, night)
+	var crew := Crew.new()
+	crew.id = _next
+	_next += 1
+	crew.setup(self, base, whose, night, hands.call(whose), number)
+	crew.side = _dry_side(base) if from == INF else from
+	crews.append(crew)
+	rows[whose].merge({"slot": BY_ROAD, "crew": crew, "size": crew.size, "left": crew.size, "side": crew.side, "eta": lead_of(base), "prize": prize_of(base)}, true)
+	return crew
+
+
+## Where the land is flat and dry enough to drive over.
+func _dry_side(base: Node3D) -> float:
+	var core: Vector3 = base.core_at()
+	var best := 0.0
+	var least := INF
+	var from := dice.randf() * TAU
+	for n in BEARINGS:
+		var side := from + n * TAU / BEARINGS
+		var bad := n * 0.05
+		var before := core.y
+		for far in range(1, 8):
+			var high := Places.height_at(core.x + cos(side) * far * 25.0, core.z + sin(side) * far * 25.0)
+			bad += (8.0 if high < Hordes.SHORE else 0.0) + maxf(0.0, absf(high - before) - 3.0) * 0.4
+			before = high
+		if bad < least:
+			least = bad
+			best = side
+	return best
+
+
+func _tend_crews(standing: Dictionary, step: float, people: Array) -> void:
+	for crew: Crew in crews.duplicate():
+		var row: Dictionary = rows.get(crew.whose, {})
+		var on_it: bool = row.get("crew") == crew and row["phase"] <= Phase.HERE
+		if is_instance_valid(standing.get(crew.whose)):
+			crew.tick(standing[crew.whose], step, people, row["eta"] if on_it else 0.0)
+		else:
+			crew.quit()
+		if crew.over:
+			crews.erase(crew)
+
+
+func crew_at(whose: int) -> Crew:
+	return rows[whose].get("crew") if rows.has(whose) else null
+
+
+## Somebody at `spot` wants to pull the charge off their wall, to have the bag back, or to search the
+## truck that was left.
+func meddle(id: int, what: String, spot: Vector3, slack := 0.0) -> bool:
+	for crew in crews:
+		if crew.id == id:
+			var base: Node3D = attacks.bases.call().get(crew.whose)
+			var did := false
+			match what:
+				"search":
+					did = crew.search(spot, slack)
+				"bag":
+					did = crew.give_back(spot, slack)
+				"pull":
+					did = is_instance_valid(base) and crew.pull(base, spot, slack)
+			crew.news = crew.news or did
+			return did
+	return false
+
+
+func gun() -> Array:
+	return Loot._gun(Pickup.HEAVY, dice, true)
 
 
 ## One way at a time, because asking for the ground is slow. They come over land, and set out where
@@ -221,6 +308,9 @@ func _tend(whose: int, base: Node3D, step: float, now: float) -> void:
 		if row["secs"] <= 0.0:
 			rows.erase(whose)
 		return
+	if row.has("crew"):
+		_tend_crew_row(whose, row, step, now)
+		return
 	var core: Vector3 = base.core_at()
 	_press_on(whose, base)
 	var there: int = attacks.at_walls(whose)
@@ -242,6 +332,24 @@ func _tend(whose: int, base: Node3D, step: float, now: float) -> void:
 		_end(whose, Phase.HELD)
 		if there > 0:
 			_send_plane(whose, base, row["size"])
+
+
+func _tend_crew_row(whose: int, row: Dictionary, step: float, now: float) -> void:
+	var crew: Crew = row["crew"]
+	row["eta"] = maxf(0.0, row["eta"] - step)
+	row["side"] = crew.side
+	row["left"] = crew.left()
+	match crew.stage:
+		Crew.Stage.WORK:
+			row["phase"] = Phase.HERE
+			if now > (int(row["night"]) + 1 + DAWN / DAY) * float(day.call()):
+				crew.age = maxf(crew.age, Crew.MOST_TIME)
+		Crew.Stage.OFF:
+			_end(whose, Phase.LOST if crew.loot else Phase.HELD)
+		Crew.Stage.STAYS:
+			_end(whose, Phase.HELD)
+	if crew.over and row["phase"] <= Phase.HERE:
+		_call_off(whose)
 
 
 ## Those who have hung back come round from the other sides once most of the ones before them are down.
@@ -305,6 +413,8 @@ func _end(whose: int, how: Phase) -> void:
 ## The base is gone, or stands elsewhere now.
 func _call_off(whose: int) -> void:
 	hordes.dismiss(whose)
+	if rows[whose].has("crew"):
+		rows[whose]["crew"].quit()
 	rows.erase(whose)
 
 
@@ -322,6 +432,9 @@ func renamed(from: int, to: int) -> void:
 		for band: Dictionary in hordes.bands.values():
 			if band.get("siege") == from:
 				band["siege"] = to
+	for crew in crews:
+		if crew.whose == from:
+			crew.whose = to
 	for crate in crates:
 		if crate["whose"] == from:
 			crate["whose"] = to
@@ -388,8 +501,8 @@ func pack() -> Dictionary:
 	for whose: int in rows:
 		var row := rows[whose]
 		if row["slot"] != -2:
-			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
-	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"])}
+			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT | int(row.has("crew")) << CREW_BIT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
+	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"]), "crews": crews.map(func(crew: Crew) -> Array: return crew.pack())}
 
 
 ## Which way they came from, in eighths of a turn, which push this is, and how many a screamer has
@@ -406,12 +519,16 @@ static func called_of(row: Array) -> int:
 	return int(row[3]) >> CALLED_SHIFT & 7
 
 
+static func by_road(row: Array) -> bool:
+	return int(row[3]) >> CREW_BIT & 1 == 1
+
+
 static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return []
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
 		return each is Array and each.size() == 8 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
-			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 511), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
+			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 1023), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
 
 
 static func checked_crates(told: Variant) -> Array:
@@ -422,7 +539,7 @@ static func checked_crates(told: Variant) -> Array:
 
 
 ## This game runs the zombies from now on, and this is what the last one said.
-func adopt(told: Array, lying: Array, gone: float) -> void:
+func adopt(told: Array, lying: Array, gone: float, by_truck: Array = []) -> void:
 	forget()
 	var standing: Dictionary = attacks.bases.call()
 	for each: Array in checked(told):
@@ -430,15 +547,36 @@ func adopt(told: Array, lying: Array, gone: float) -> void:
 		_seen[whose] = each[2]
 		if each[1] > Phase.HERE or not standing.has(whose):
 			continue
+		if by_road(each):
+			_take_on_crew(each, standing[whose], by_truck, gone)
+			continue
 		_begin(whose, each[2])
 		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "called": called_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
 		rows[whose]["rest"] = maxi(0, each[4] - attacks.at_walls(whose) - behind(whose))
+	# A truck that was left there outlasts its night.
+	for each: Array in Crew.checked(by_truck):
+		if int(each[2]) in [Crew.Stage.OFF, Crew.Stage.STAYS] and standing.has(int(each[1])) and not crews.any(func(crew: Crew) -> bool: return crew.id == int(each[0])):
+			crews.append(Crew.left_behind(self, each, gone))
+			_next = maxi(_next, int(each[0]) + 1)
 	for each: Array in checked_crates(lying):
 		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES - PLANE_AFTER - float(each[5]) - gone, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
 		_next = maxi(_next, int(each[0]) + 1)
 
 
+func _take_on_crew(each: Array, base: Node3D, by_truck: Array, gone: float) -> void:
+	var told := Crew.checked(by_truck).filter(func(row: Array) -> bool: return int(row[1]) == each[0])
+	if told.is_empty() or raiders == null or raiders.spare_crew(int(told[-1][19])) == null:
+		return
+	var crew := begin_crew(each[0], each[2], side_of(each) / 8.0 * TAU, int(told[-1][19]))
+	crew.adopt(told[-1], gone)
+	_next = maxi(_next, crew.id + 1)
+	rows[each[0]].merge({"phase": each[1], "size": each[6], "left": each[4], "side": crew.side, "eta": maxf(0.0, float(each[5]) - gone), "prize": prize_of(base)}, true)
+
+
 func forget() -> void:
+	for crew in crews:
+		crew.quit()
+	crews.clear()
 	rows.clear()
 	crates.clear()
 	_said = ""

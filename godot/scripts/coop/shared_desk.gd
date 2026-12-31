@@ -321,6 +321,9 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "rested"})
 		"strike":
 			raids.strike(rec, data)
+		"meddle":
+			if ClanPass.number(data.get("id")) and data.get("what") is String and not rec["downed"]:
+				attacks.siege.meddle(int(data["id"]), data["what"], _spot(rec), SLACK)
 		"relief":
 			if ClanPass.number(data.get("id")) and not rec["downed"]:
 				attacks.siege.open(int(data["id"]), _spot(rec), SLACK)

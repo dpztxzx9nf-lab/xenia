@@ -9,6 +9,8 @@ const Siege := preload("res://scripts/player_bases/base_attack.gd").Siege
 var _wear := {}
 var _clock := 0.0
 
+var _night := 0
+
 
 func _ready() -> void:
 	Engine.max_fps = 0
@@ -37,6 +39,14 @@ func _ready() -> void:
 		guest.close()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+## The first night from that one on that brings a horde, and no truck.
+func _horde_night(core: Vector3, from: int) -> int:
+	_night = from
+	while Siege.Crew.comes(core, _night, 2):
+		_night += 1
+	return _night
 
 
 func siege() -> Siege:
@@ -106,7 +116,7 @@ func _sets_out() -> void:
 		put(guest, _site + Vector3(2.5, 0.1, 5))
 	var core: Vector3 = walls()[_owner.id].core_at()
 	var day: float = siege().day.call()
-	_clock = Siege.arrives(core, 3, day) - Siege.LEAD - 5.0
+	_clock = Siege.arrives(core, _horde_night(core, 3), day) - Siege.LEAD - 5.0
 	await settle(30)
 	ok("nobody comes too early", siege().rows.is_empty())
 	_clock += 6.0
@@ -166,7 +176,7 @@ func _rubbish() -> bool:
 
 func _leaves() -> void:
 	await hunt(HUNT, func() -> bool: return siege().rows.is_empty())
-	_clock = Siege.arrives(walls()[_owner.id].core_at(), 4, siege().day.call()) - Siege.LEAD + 1.0
+	_clock = Siege.arrives(walls()[_owner.id].core_at(), _horde_night(walls()[_owner.id].core_at(), _night + 1), siege().day.call()) - Siege.LEAD + 1.0
 	await hunt(600, func() -> bool: return siege().rows.has(_owner.id) and siege().rows[_owner.id]["slot"] >= 0)
 	ok("the next night another one", siege().on(_owner.id))
 	_owner.close()

@@ -199,6 +199,22 @@ func _hand() -> Vector3:
 	return life.here + Vector3.UP * 1.5 + _throw_way * 0.5
 
 
+# At the water
+
+## What fishing.gd says of the fish on the player's line, with the place as the dogs know places.
+func on_the_line() -> Array:
+	var rod: Variant = life.world.get("fishing")
+	var fish: Array = rod.on_the_line() if is_instance_valid(rod) else []
+	if not fish.is_empty():
+		fish[0] = life.to_local(life.zone.to_global(fish[0]))
+	return fish
+
+
+func in_water(at: Vector3) -> bool:
+	var spot: Vector3 = life.zone.to_local(life.to_global(at))
+	return not life.world.fishing.waters.at(spot.x, spot.z).is_empty()
+
+
 # Close by
 
 ## How many others lie against the player.

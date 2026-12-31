@@ -218,6 +218,28 @@ func is_paved(at: Vector3) -> bool:
 	return over > 0.045 and over < 0.25
 
 
+## What a tyre stands on, as in vehicle_profiles.gd. `steep` is 0 on the level, `hard` what is_paved says.
+func tyre_ground(at: Vector3, steep: float, hard: bool) -> String:
+	var spot := to_local(at)
+	if is_underground(spot):
+		return "asphalt"
+	var land := height_at(spot.x, spot.z)
+	var road := field.roads.kind_at(spot.x, spot.z)
+	if not hard and road < 0 and spot.y > land + BUILT_UP:
+		return "asphalt"
+	var shares := field.biome_weights(spot.x, spot.z)
+	var snowy := maxf(Climate.snow_from(shares, land, Climate.shares()), smoothstep(SNOW_FROM, SNOW_FROM + 20.0, land) * shares.y) > 0.5
+	if hard or road >= 0:
+		return "packed" if snowy else "asphalt" if hard else "gravel"
+	if steep > 0.17:
+		return "rock"
+	if snowy:
+		return "snow"
+	if shares.z > 0.5 or shares.w > 0.15 and spot.y < BEACH:
+		return "sand"
+	return "grass"
+
+
 func on_deck(spot: Vector2) -> bool:
 	return field.roads.kind_at(spot.x, spot.y) == WorldRoadSplines.Kind.HIGHWAY
 

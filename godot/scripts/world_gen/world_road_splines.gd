@@ -31,6 +31,8 @@ const PULLOUT_WIDE := 7.0
 ## over it. The last ten metres at each end lie on the bank.
 const BRIDGE_REACH := 42.0
 const BRIDGE_OVER := 4.6
+## Where a road joins another on a slope it lies as that one does, and is level again this many steps on.
+const LEVEL_AGAIN := 6
 
 var lines: Array[Dictionary] = []
 
@@ -39,6 +41,8 @@ var px := PackedFloat64Array()
 var py := PackedFloat64Array()
 var pz := PackedFloat64Array()
 var half := PackedFloat64Array()
+## How much the paving climbs for each metre to the right. Only where a road joins another on a slope.
+var tilt := PackedFloat64Array()
 var verge := PackedFloat64Array()
 var road_of := PackedInt32Array()
 ## 1 where segment i is a bridge: its paving hangs over ground that stays as it was.
@@ -203,7 +207,7 @@ func shape(x: float, z: float, land: float, paved: bool) -> float:
 	for i in _near[cell]:
 		if bridge[i] == 1:
 			if paved and _gap(i, x, z) <= half[i]:
-				return py[i] + (py[i + 1] - py[i]) * _part(i, x, z)
+				return py[i] + (py[i + 1] - py[i]) * _part(i, x, z)  # No road joins another on a bridge.
 			continue
 		var ax := px[i]
 		var az := pz[i]
@@ -216,6 +220,10 @@ func shape(x: float, z: float, land: float, paved: bool) -> float:
 		var off := far - half[i]
 		var bed := py[i] + (py[i + 1] - py[i]) * part
 		var even := verge[i] + (verge[i + 1] - verge[i]) * part
+		if tilt[i] != 0.0 or tilt[i + 1] != 0.0:
+			var ran := Vector2(px[i + 1] - ax, pz[i + 1] - az).normalized()
+			var out := clampf(dz * ran.x - dx * ran.y, -half[i] - even, half[i] + even)
+			bed += (tilt[i] + (tilt[i + 1] - tilt[i]) * part) * out
 		if off < nearest:
 			nearest = off
 			level = bed
@@ -257,18 +265,47 @@ func _lay(field: WorldField, id: StringName, kind: Kind, from: StringName, to: S
 		while last > 2 and flat[last - 2].distance_to(Vector2(pad["x"], pad["z"])) < pad["inner"] + 8.0:
 			last -= 1
 			climb[last - 1] = pad["height"]
-	climb = _ease_climb(climb.slice(0, last), flat[0].distance_to(flat[1]), GRADE[kind]) + climb.slice(last)
+	var lean := PackedFloat64Array()
+	lean.resize(count)
+	var held := _meet(field, from, flat, climb, lean, false)
+	last -= _meet(field, to, flat, climb, lean, true)
+	climb = climb.slice(0, held) + _ease_climb(climb.slice(held, last), flat[0].distance_to(flat[1]), GRADE[kind]) + climb.slice(last)
 	var first := px.size()
 	for i in count:
 		px.append(flat[i].x)
 		py.append(climb[i])
 		pz.append(flat[i].y)
 		half.append(HALF[kind])
+		tilt.append(lean[i])
 		verge.append(VERGE + _pullout(kind, i, count) * PULLOUT_WIDE)
 		road_of.append(lines.size())
 		bridge.append(over[i])
 	lines.append({"id": id, "kind": kind, "from": from, "to": to, "first": first, "count": count,
 		"length": flat[0].distance_to(flat[1]) * (count - 1)})
+
+
+## A road that ends on another one lies in that one's slope there, or its level end would stick out
+## of it as a ridge. Returns how many of its points before the last of those are settled.
+func _meet(field: WorldField, id: StringName, flat: PackedVector2Array, climb: PackedFloat64Array, lean: PackedFloat64Array, at_end: bool) -> int:
+	if not field.junctions.has(id):
+		return 0
+	var on: int = field.junctions[id]["point"]
+	var before := maxi(on - 1, 0)
+	if road_of[before] != road_of[on]:
+		before = on
+	var after := on + 1 if on + 1 < px.size() and road_of[on + 1] == road_of[on] else on
+	var run := Vector2(px[after] - px[before], pz[after] - pz[before])
+	var slope := run.normalized() * (py[after] - py[before]) / run.length()
+	var settled := 0
+	for k in mini(LEVEL_AGAIN, flat.size() - 1):
+		var i := flat.size() - 1 - k if at_end else k
+		var way := (flat[mini(i + 1, flat.size() - 1)] - flat[maxi(i - 1, 0)]).normalized()
+		lean[i] = slope.dot(Vector2(-way.y, way.x)) * (1.0 - smoothstep(1.0, LEVEL_AGAIN, k))
+		var off := flat[i] - Vector2(px[on], pz[on])
+		if absf(off.cross(run.normalized())) < half[on] + SHOULDER + 1.5 and settled == k:
+			climb[i] = py[on] + slope.dot(off)
+			settled += 1
+	return maxi(settled - 1, 0)
 
 
 ## Where this road crosses the river. Its survey there goes from bank to bank, not down to the bed.

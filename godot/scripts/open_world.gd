@@ -3000,6 +3000,9 @@ func _spawn_buggies() -> void:
 		buggy.seat_card_top = 84.0
 		buggy.frame = _frame
 		buggy.is_paved = _paved
+		if zone.has_method("tyre_ground"):
+			buggy.tyre_ground = zone.tyre_ground
+			buggy.road_wet = func() -> float: return zone.atmosphere.climate.wetness if zone.atmosphere.climate else 0.0
 		buggy.ground_like = func(at: Vector3) -> String:
 			var local: Vector3 = zone.to_local(at)
 			return Highway.variant_at(Vector2(local.x, local.z))

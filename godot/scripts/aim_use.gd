@@ -50,6 +50,7 @@ var spot := Vector3.INF  # Where on it the crosshair rests, in the scene.
 var frame := Transform3D.IDENTITY  # The box of the best, in the scene.
 var box := AABB()
 var node: Node3D = null
+var lit := true  # Whether aim_glow.gd lights the best. Open water is no thing to light.
 
 var _player: CharacterBody3D
 var _from := Vector3.ZERO

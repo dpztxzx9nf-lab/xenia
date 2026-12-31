@@ -241,7 +241,7 @@ func _come_and_go() -> void:
 	var here: Array[Node3D] = [zombie(_site + Vector3(3, 0, 19)), zombie(_site + Vector3(-4, 0, 20))]
 	await hunt(300)
 	ok("and still keep them out", not here.any(inside))
-	_owner.link = Enet.new()
+	_owner.link = Guest.Enet.new()
 	await _join(_owner)
 	await tell(_owner, _site)
 	ok("the same walls are theirs again once they are back", walls().keys() == [_owner.id] and walls()[_owner.id]._root == stands, walls().keys())

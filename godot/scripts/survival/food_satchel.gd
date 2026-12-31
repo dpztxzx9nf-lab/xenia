@@ -52,9 +52,12 @@ func add(id: String, n: int) -> void:
 	changed.emit()
 
 
-func add_bandages(n: int) -> void:
+## Says how many more there are now.
+func add_bandages(n: int) -> int:
+	var had := bandages
 	bandages = clampi(bandages + n, 0, Catalog.MOST)
 	changed.emit()
+	return bandages - had
 
 
 func take(id: String) -> bool:

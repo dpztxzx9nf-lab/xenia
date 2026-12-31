@@ -76,7 +76,7 @@ static func _house(bedroom: Array, tint: Color) -> Dictionary:
 			[&"bed", Vector3(-2.9, up, 1.3), 0.0, NONE, tint], [&"bed", Vector3(-2.9, up, -3.6), 0.0, NONE, P.MUSTARD],
 			[&"curtains", Vector3(1.5, 0.8, 4.69), 180.0, Vector3(1.9, 1.5, 0), tint], [&"bookcase", Vector3(-3.33, 0, 3.5), 90.0, Vector3(1.3, 1.9, 0.28), OAK], [&"pot_plant", Vector3(0.45, 0, 4.25), 0.0, NONE, P.BRICK],
 			[&"picture", Vector3(-3.49, 1.65, 1.2), 90.0, Vector3(1.2, 0.8, 0), P.TEAL], [&"picture", Vector3(-2.0, 1.6, -1.29), 0.0, Vector3(0.7, 0.55, 0), P.BRICK], [&"coats", Vector3(1.5, 1.7, -1.29), 0.0, NONE, P.MUSTARD],
-			[&"chair", Vector3(-1.75, 0, -1.95), 180.0, NONE, OAK], [&"chair", Vector3(-1.1, 0, -3.3), 0.0, NONE, OAK],
+			[&"chair", Vector3(-1.75, 0, -1.95), 180.0, NONE, OAK], [&"chair", Vector3(-0.5, 0, -2.6), -90.0, NONE, OAK],
 			[&"curtains", Vector3(-1.6, up + 0.8, 4.69), 180.0, Vector3(1.2, 1.4, 0), SAIL], [&"curtains", Vector3(1.6, up + 0.8, 4.69), 180.0, Vector3(1.2, 1.4, 0), SAIL], [&"curtains", Vector3(-1.6, up + 0.8, -4.69), 0.0, Vector3(1.2, 1.3, 0), SAIL],
 			[&"rug", Vector3(-1.3, up, 1.7), 0.0, Vector3(1.6, 0, 2.2), tint], [&"rug", Vector3(-1.3, up, -3.1), 0.0, Vector3(1.6, 0, 2.2), P.MUSTARD],
 			[&"picture", Vector3(-3.49, up + 1.6, 1.4), 90.0, Vector3(0.7, 0.55, 0), P.NAVY], [&"picture", Vector3(-3.49, up + 1.6, -3.4), 90.0, Vector3(1.2, 0.8, 0), P.GREEN],

@@ -27,6 +27,7 @@ varying float lying;  // Snow of the season.
 #include "res://scripts/world_gen/surfaces/style_paint.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/style_land.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/season.gdshaderinc"
+#include "res://scripts/wildfire/wildfire.gdshaderinc"
 
 void vertex() {
 	height = VERTEX.y;
@@ -117,6 +118,17 @@ void fragment() {
 		// Half the floating origin's jump, so nothing slides and the numbers stay small.
 		vec2 at = place - floor(place / 512.0) * 512.0;
 		c *= mix(1.0, mix(land_earth(at, px), land_turf(at, px), leafy), level * (1.0 - 0.6 * white));
+	}
+	float age = wildfire_age(place);
+	if (age > -2.0) {
+		// Black where grass was, grey ash in between, and what still glows. Rock only gets sooty.
+		float ragged = patches(place, 512.0) * 0.6 + patches(place + 53.0, 256.0) * 0.4;
+		float burnt = wildfire_char(age, ragged) * mix(0.45, 1.0, leafy) * (1.0 - white) * (1.0 - rock * 0.6);
+		vec3 ash = mix(vec3(0.20, 0.18, 0.17), vec3(0.44, 0.42, 0.40), smoothstep(0.42, 0.85, patches(place + 131.0, 512.0) * 0.6 + patches(place * 4.0, 1024.0) * 0.4));
+		c = mix(c, ash * (0.75 + 0.5 * light), burnt * 0.94);
+		// Fine sparks near by, which run together into a faint glow further off.
+		float sparks = mix(patches(place * 7.0, 1024.0) * 0.7 + patches(place, 512.0) * 0.3, 0.74, smoothstep(12.0, 40.0, -VERTEX.z));
+		EMISSION = vec3(1.0, 0.20, 0.02) * 1.1 * burnt * wildfire_ember(age, sparks);
 	}
 	c = style_to_linear(clamp(c, 0.0, 1.0));
 	ALBEDO = mix(style_moonlit(c, day), c, mesa);  // The cliffs are dimmed already.

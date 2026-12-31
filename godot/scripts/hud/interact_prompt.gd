@@ -144,6 +144,19 @@ func _make_room() -> void:
 		free -= NOTE_GAP
 
 
+## How far down the screen is free above everything this layer shows now. Subtitles stay above it.
+func top() -> float:
+	var free := INF
+	if not visible:
+		return free
+	if _rows.any(func(row: Dictionary) -> bool: return row["card"].visible):
+		free = _column.global_position.y
+	for card: Control in _notes.get_children():
+		if card.visible:
+			free = minf(free, card.global_position.y)
+	return free
+
+
 ## `voice` began, changed or ended its prompt.
 func heed(voice: Node) -> void:
 	if voice.asking() and voice not in _voices:

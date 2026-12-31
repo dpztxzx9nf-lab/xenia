@@ -246,7 +246,7 @@ static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots:
 		if lots[k] == "":
 			(free if Catalog.is_lot(i) else bare).append(Transform3D(Basis.IDENTITY, at))
 			continue
-		var size := Vector2.ONE * (Catalog.PLOT_SIZE if i >= Catalog.PLOTS else Catalog.LOT_SIZE if lots[k] == "home" else 3.7)
+		var size := Vector2.ONE * (Catalog.PLOT_SIZE if i >= Catalog.PLOTS else Catalog.LOT_SIZE if lots[k] in ["home", "bunkhouse"] else 3.7)
 		_solid(body, Vector3(size.x, DEEP, size.y), at + Vector3.DOWN * DEEP * 0.5)
 		var slab := Node3D.new()
 		slab.position = at
@@ -376,6 +376,49 @@ static func raise_bunk(trim: Color) -> Node3D:
 	return root
 
 
+## What the first survivor sleeps on, before there is a bunkhouse: a mat, a sleeping bag and a pack
+## for a pillow, with the head at +x.
+## A scaffold to look over the wall from: planks as high as `high`, a rail and a ladder at the back.
+static func raise_perch(high: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Perch"
+	_stand(root, "perch|%.2f" % high, func(kit: Kit) -> void:
+		var wood := _paint(WOOD, Surface.Kind.WOOD)
+		var dark := _paint(WOOD.darkened(0.2), Surface.Kind.WOOD)
+		for x: float in [-0.62, 0.62]:
+			for z: float in [-0.42, 0.42]:
+				kit.box(Vector3(x, high * 0.5 - 0.15, z), Vector3(0.09, high + 0.2, 0.09), wood, Basis.IDENTITY, 0.0)
+			kit.box(Vector3(x, high * 0.5, 0), Vector3(0.05, 0.1, 1.0), dark, Basis(Vector3.RIGHT, atan2(high, 0.84) * 0.6), 0.0)
+		for k in 4:
+			kit.box(Vector3(0, high - 0.03, -0.375 + k * 0.25), Vector3(1.44, 0.06, 0.23), wood.lightened(0.05 * (k % 2)), Basis.IDENTITY, 0.01)
+		for x: float in [-0.2, 0.2]:
+			kit.box(Vector3(x, high * 0.5 + 0.1, -0.56), Vector3(0.06, high + 0.5, 0.06), dark, Basis.IDENTITY, 0.0)
+		for k in ceili(high / 0.32):
+			kit.tube(Vector3(-0.2, 0.25 + k * 0.32, -0.56), Vector3(0.2, 0.25 + k * 0.32, -0.56), 0.022, dark, 6))
+	var body := StaticBody3D.new()
+	var hull := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.4, high, 1.0)
+	hull.shape = box
+	hull.position.y = high * 0.5
+	body.add_child(hull)
+	root.add_child(body)
+	return root
+
+
+static func raise_bedroll() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Bedroll"
+	_stand(root, "bedroll", func(kit: Kit) -> void:
+		var bag := _paint(Color("55683F"), Surface.Kind.CANVAS)
+		kit.box(Vector3(0, 0.02, 0), Vector3(2.0, 0.05, 0.84), _paint(Color("4B5563"), Surface.Kind.CANVAS), Basis.IDENTITY, 0.02)
+		kit.box(Vector3(-0.2, 0.075, 0), Vector3(1.5, 0.1, 0.72), bag, Basis.IDENTITY, 0.045)
+		kit.box(Vector3(0.5, 0.09, 0), Vector3(0.2, 0.1, 0.74), bag.lightened(0.25), Basis.IDENTITY, 0.045)
+		kit.pillow(Vector3(0.78, 0.13, 0), Vector3(0.34, 0.22, 0.5), _paint(Color("7A5A3A"), Surface.Kind.CANVAS))
+		kit.tube(Vector3(0.7, 0.0, 0.66), Vector3(0.7, 0.2, 0.66), 0.06, _paint(STEEL), 8))
+	return root
+
+
 static func _draw_bunk(kit: Kit, trim: Color, outside: bool) -> void:
 	var wood := _paint(WOOD, Surface.Kind.WOOD)
 	for x: float in [-0.92, 0.92]:
@@ -474,7 +517,7 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 	for wall: Array in built["walls"]:
 		_solid(body, wall[0], wall[1], 0.0, wall[2])
 	if not built["plain"].is_empty():
-		var plain := _body(root, "metal" if kind != "home" else "wood")
+		var plain := _body(root, "wood" if kind in ["home", "bunkhouse"] else "metal")
 		for slab: Array in built["plain"]:
 			_solid(plain, slab[0], slab[1], 0.0, slab[2])
 	match kind:
@@ -493,6 +536,11 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 				fridge.position = Rooms.FRIDGE + Vector3(-Rooms.FRIDGE_SIZE.x * 0.5, 0.0, -Rooms.FRIDGE_SIZE.z * 0.5)
 				root.add_child(fridge)
 				_stand(fridge, "fridge_door", Rooms.draw_fridge_door)
+		"bunkhouse":
+			body.set_meta(&"surface", "wood")
+			_stand(root, key, func(kit: Kit) -> void: Rooms.draw_bunkhouse(kit, t, trim, accent))
+			_solid(_body(root, "stone"), Vector3(1.9, 1.4, 1.0), Vector3(Rooms.DOOR.x, -0.7, Rooms.HALF + 0.5))
+			_raise_door(root, trim)
 		"tower":
 			_stand(root, key, func(kit: Kit) -> void: Rooms.draw_tower(kit, t, trim, deck))
 			if t > 1:

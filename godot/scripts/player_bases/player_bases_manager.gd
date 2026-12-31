@@ -52,6 +52,7 @@ const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 const AMBER := UiKit.AMBER
 
+var household := Household.new(self)
 var _map_known := 0  # How much of the map there was when this base was saved: see new_ground.gd.
 var builder: Builder
 var larder_ui: LarderUi
@@ -186,6 +187,8 @@ func _process(delta: float) -> void:
 	_mind_paths(delta)
 	_tick_shared(delta)
 	watch.tick(delta)
+	if _planted:
+		household.tick(delta)
 
 
 ## Whether a place in world metres is inside anybody's walls.
@@ -654,6 +657,8 @@ func suffer(rows: Array, by := "") -> void:
 			continue
 		var part: String = row[0]
 		var whole := wall_hp() if part.begins_with("w") else _station_hp(int(part))
+		if whole > 0.0 and stage_of(part) == 2 and by == "":
+			household.bitten(part, clampf(float(row[1]), 0.0, 400.0))
 		if whole <= 0.0 or stage_of(part) == 2:
 			continue
 		wear[part] = clampf(float(wear.get(part, 0.0)) + clampf(float(row[1]), 0.0, 400.0) * Catalog.BITE / whole * 100.0, 0.0, 100.0)
@@ -797,6 +802,7 @@ func save_state() -> void:
 		"loose": [loose.x, loose.y],
 		"away": _heard_away,
 		"paths": paths,
+		"folk": folk,
 	})
 
 
@@ -845,6 +851,7 @@ func load_state() -> void:
 			if ClanPass.is_uid(uid):
 				crew[uid] = ClanPass.clean_name(data["crew"][uid])
 	paths = Talents.clean(data.get("paths"), owner_uid, crew)
+	folk = Rules.clean_folk(data.get("folk"))
 	_bays.clear()
 	var raw: Variant = data.get("bays", {})
 	if raw is Dictionary:
@@ -885,6 +892,7 @@ func wipe() -> void:
 	banner = false
 	crew = {}
 	paths = {"who": {}, "shelf": 0}
+	folk = []
 	Save.wipe()
 
 
@@ -1987,13 +1995,40 @@ func _fire_at_raider(bay: int) -> bool:
 	return true
 
 
+## A mechanic who lives here has been at it.
+func ease_wear(part: String, by: float) -> void:
+	if not wear.has(part):
+		return
+	if wear[part] - by < 1.0:
+		_mended(part)
+		return
+	var was := wear.duplicate()
+	wear[part] -= by
+	_shut_vault()
+	_show_wear(was)
+
+
+## Metres from the base to its owner.
+func _away_from_home() -> float:
+	return _zone.to_local(_player.global_position).distance_to(_at)
+
+
+func aid(who: int) -> bool:
+	return household.help_up(who)
+
+
 func _fire_turret(bay: int, zombies: Dictionary) -> void:
 	var tier := int(bay_of(bay)["tier"])
 	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale()
 	var best := _nearest(zombies, bay_spot(bay), Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
-	if best == null or not best.has_method("take_hit"):
-		return
-	if watch.is_attacker(best.arena_id):
+	if best != null and best.has_method("take_hit"):
+		shoot_for_base(best, damage)
+
+
+## A hit by something or somebody of this base, for nobody's credit.
+func shoot_for_base(best: Node3D, damage: float, blunted := true) -> void:
+	var zombies: Dictionary = _world._zombies
+	if blunted and watch.is_attacker(best.arena_id):
 		damage *= Watch.HIDE
 	if best.get("replica") == true:
 		# Somebody else runs this zombie, so it is told like any other hit.
@@ -2053,8 +2088,17 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
+
+
+## A survivor moves in, if there is a bed.
+func take_in(who: int) -> bool:
+	if not _planted or folk.size() >= beds() or folk.any(func(row: Array) -> bool: return row[0] == who):
+		return false
+	folk.append([who, int(Time.get_unix_time_from_system()), 60.0, 100.0])
+	save_state()
+	return true
 
 
 ## The bases this player may wake up in, for the choice of where to: their own first.
@@ -2430,6 +2474,8 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["ok"] = true
 			else:
 				reply["why"] = "It is broken" if wear.has(data.get("part")) else "Nothing left to do there"
+		"aid":
+			reply["ok"] = ClanPass.number(data.get("bay")) and household.help_up(int(data["bay"]))
 		"flood":
 			turn_flood(Rules._side(data.get("bay"), -1))
 			reply["ok"] = true

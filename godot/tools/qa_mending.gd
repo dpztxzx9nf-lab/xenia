@@ -41,6 +41,14 @@ func _ready() -> void:
 	get_tree().quit(mini(fails, 1))
 
 
+## Like a timer, but the friend's link goes on being read. One that nobody reads for seconds loses packets,
+## and what is sent for sure then waits behind them for about as long again.
+func rest(seconds: float) -> void:
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		await ticks(1)
+
+
 func hurt(amount: float) -> void:
 	_server.hurt_player(entry, amount)
 	for n in 30:
@@ -134,15 +142,15 @@ func _blood() -> void:
 	await ticks(60)
 	p.survival.bleeding = true
 	var from: float = entry["health"]
-	await get_tree().create_timer(5.0).timeout
+	await rest(5.0)
 	await ticks(10)
 	var cost: float = from - float(entry["health"])
 	ok("a wound bleeds on the server as well", cost > 5.5 and cost < 10.5 and absf(p.player.health - float(entry["health"])) < 1.2, [cost, p.player.health, entry["health"]])
 	p.survival.satchel.add_bandages(1)
 	p.survival.start_wrap()
-	await get_tree().create_timer(3.5).timeout
+	await rest(3.5)
 	from = float(entry["health"])
-	await get_tree().create_timer(2.0).timeout
+	await rest(2.0)
 	ok("a bandage ends it there too", not p.survival.bleeding and entry["health"] == from and absf(p.player.health - from) < 0.6, [from, p.player.health, entry["health"]])
 	entry["health"] = 4.0
 	await ticks(30)
@@ -182,7 +190,7 @@ func _bite() -> void:
 	await ticks(60)
 	ok("a broken leg costs the same there", absf(p.player.health - float(entry["health"])) < 25.0 and kit.blocks_sprint(), [p.player.health, entry["health"]])
 	kit.bleeding = true
-	await get_tree().create_timer(1.5).timeout
+	await rest(1.5)
 	ok("the infected there smell an open wound", Mends.is_bleeding(entry, Time.get_ticks_msec() / 1000.0))
 	kit.bite_chance = 0.0
 	if is_instance_valid(foe):
@@ -224,7 +232,7 @@ func _friend() -> void:
 	await ticks(8)
 	ok("with one it offers to bandage", "to bandage" in p.friend_aid.offered() and offers().size() == 1, offers())
 	Input.action_press("interact")
-	await get_tree().create_timer(0.8).timeout
+	await rest(0.8)
 	await ticks(1)
 	ok("the bar runs while the key is held", p.friend_aid.working(), p.friend_aid._done)
 	Input.action_release("interact")
@@ -254,11 +262,11 @@ func _friend() -> void:
 	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bleeding"}, true)
 	await ticks(30)
 	ok("a friend's bandage closes the wound and heals", not kit.bleeding and float(entry["health"]) > 68.0 and absf(p.player.health - float(entry["health"])) < 1.0, [kit.bleeding, entry["health"], p.player.health])
-	await get_tree().create_timer(0.8).timeout
+	await rest(0.8)
 	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "leg"}, true)
 	await ticks(30)
 	ok("and splints the leg", kit.wounds.splint and not kit.blocks_sprint())
-	await get_tree().create_timer(0.8).timeout
+	await rest(0.8)
 	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bite"}, true)
 	await ticks(30)
 	ok("what is not there is turned down", said("bite").size() == 1 and said("bite")[0].get("no") == true, friend.log)

@@ -9,6 +9,7 @@ extends Node3D
 ## the noise and the splinters for the ones in here.
 
 const Aim := preload("res://scripts/aim_use.gd")
+const Desk := preload("res://scripts/coop/prop_desk.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/poi_interiors/poi_interior_sites.gd")
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
@@ -133,14 +134,24 @@ func _wire_door(door: Door) -> void:
 
 func _wire_room(room: Room) -> void:
 	for circuit in room.circuits:
-		circuit.flipped.connect(func(_on: bool) -> void: _play("switch", _player.global_position + Vector3.UP * 1.3))
+		circuit.flipped.connect(func(on: bool) -> void:
+			_play("switch", _player.global_position + Vector3.UP * 1.3)
+			_tell_of(circuit, on))
 		for fixture in circuit.fixtures:
-			fixture.burst.connect(func(_which: Room.Fixture, at: Vector3) -> void: _play("bulb", at))
+			fixture.burst.connect(func(which: Room.Fixture, at: Vector3) -> void:
+				_play("bulb", at)
+				if _no_fake:
+					_no_fake._tell(which, Desk.Kind.BULB))
 	if _no_fake == null:
 		return
 	for barrier in room.barriers:
 		barrier.knocked.connect(func(_which: Node3D, at: Vector3) -> void: _play("knock", at))
 		barrier.splintered.connect(_no_fake._on_fence_splintered)
+
+
+func _tell_of(circuit: Room.Circuit, on: bool) -> void:
+	if _no_fake:
+		_no_fake._tell(circuit, Desk.Kind.SWITCH, Desk.ON if on else Desk.OFF)
 
 
 func _play(cue: String, at: Vector3) -> void:
@@ -191,7 +202,9 @@ func _on_flooded(id: StringName) -> void:
 	for room in rooms:
 		if room.pad == id:
 			for circuit in room.circuits:
-				circuit.on = true
+				if not circuit.on:
+					circuit.on = true
+					_tell_of(circuit, true)
 				circuit.refresh()
 
 

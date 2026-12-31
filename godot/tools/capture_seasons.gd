@@ -1,6 +1,8 @@
 extends Node
 ## The same places in every season.
 ## xvfb-run godot --path godot --resolution 1280x720 res://tools/capture_seasons.tscn -- --no-signin --out=<folder>
+##   [--blizzard]  in the storm of the season
+##   [--after]  a few minutes after that storm
 ##   [--breath]  from in front of the player as they breathe out
 ##   [--only=town,pine] [--years=0.4,1.4,2.4,3.4] [--hour=11] [--chill=0.7]
 
@@ -15,6 +17,7 @@ const SHOTS := {
 	"lodge": [&"timber_lodge", Vector2(50, 70), Vector2(0, 0)],
 	"desert": [&"airfield", Vector2(60, 60), Vector2(0, -80)],
 	"harbor": [&"kelp_bay_port", Vector2(-60, -60), Vector2(0, 60)],
+	"cove": [&"gull_cove", Vector2(2, -100), Vector2(0, 60)],
 }
 
 var p: Node3D
@@ -25,6 +28,8 @@ var hour := 11.0
 var chill := 0.0
 var storm := false
 var breath := false
+var blizzard := false
+var after := false
 var _yaw := 0.0
 
 
@@ -39,6 +44,8 @@ func _ready() -> void:
 			"--chill": chill = float(part[1])
 			"--storm": storm = true
 			"--breath": breath = true
+			"--blizzard": blizzard = true
+			"--after": after = true
 	RenderingServer.render_loop_enabled = false
 	Career.use_qa_account("capture_seasons")
 	p = load("res://scenes/play.tscn").instantiate()
@@ -64,16 +71,18 @@ func _ready() -> void:
 		for year in years:
 			Climate.hold(float(year))
 			p.zone.atmosphere.time_of_day = hour
-			p.zone.atmosphere.climate.force_state(WorldWeather.State.LIGHT_RAIN if storm else WorldWeather.State.CLEAR, 0.0)
+			p.zone.atmosphere.climate.force_state(WorldWeather.State.THUNDERSTORM if blizzard else WorldWeather.State.LIGHT_RAIN if storm else WorldWeather.State.CLEAR, 0.0)
+			if blizzard or after:
+				p.zone.atmosphere._spell_seconds = (6.9 if blizzard else 7.4) * WorldWeather.SLOT
 			p.zone.atmosphere.snap()
 			p.survival.body.chill = chill
-			await _wait(90 if storm else 20)
+			await _wait(90 if storm or blizzard else 20)
 			if breath:
 				await _breathe_out()
 			RenderingServer.render_loop_enabled = true
 			for i in 4:
 				await RenderingServer.frame_post_draw
-			var name := "%s-%s%s" % [shot, year, "-storm" if storm else ""]
+			var name := "%s-%s%s" % [shot, year, "-blizzard" if blizzard else "-after" if after else "-storm" if storm else ""]
 			get_viewport().get_texture().get_image().save_jpg(out.path_join("%s.jpg" % name), 0.9)
 			RenderingServer.render_loop_enabled = false
 			get_tree().paused = false

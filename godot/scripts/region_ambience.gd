@@ -43,7 +43,8 @@ const COUNTRY := "res://audio/soundscape/"
 const AIR_WIND_DB := -13.0  # In a gale. See _tick_air for a breeze.
 const AIR_NIGHT_DB := -17.0
 const CALM := 2.5  # Metres a second of wind that nobody hears,
-const GALE := 14.0  # and the most there is to hear.
+const GALE := 14.0  # and the most there is to hear, but for a blizzard,
+const HOWL := 1.2  # which is so much louder still.
 const BELOW_DB := -10.0  # The hollow air of a tunnel.
 const UNDER_GROUND := 0.2  # What is left of the beds down there.
 ## How many crickets there are in each region.
@@ -237,7 +238,7 @@ func _read_sky(here: Vector3) -> void:
 func _tick_air(delta: float) -> void:
 	var gust := 0.6 * sin(_clock * 0.29 + 0.8) + 0.4 * sin(_clock * 0.71)
 	var blow := clampf(inverse_lerp(CALM, GALE, _blow + gust * 0.22 * _blow), 0.0, 1.0)
-	_ease_air(_wind, sqrt(blow) * _open, AIR_WIND_DB, delta)
+	_ease_air(_wind, sqrt(blow) * _open * (1.0 + HOWL * smoothstep(GALE, WorldWeather.BLIZZARD_WIND, _blow)), AIR_WIND_DB, delta)
 	var crickets := 0.0
 	for id: String in CRICKETS:
 		crickets += CRICKETS[id] * float(_mix.get(id, 0.0))

@@ -14,6 +14,8 @@ const INSIDE := Color("2A2F2C")
 var kind := &"crate"
 var number := 0
 var looted := false
+## Whether it is here at all just now.
+var there := true
 
 var _hinge: Node3D
 var _goods: Node3D

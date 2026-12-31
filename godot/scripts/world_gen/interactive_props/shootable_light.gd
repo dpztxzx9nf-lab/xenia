@@ -225,6 +225,13 @@ func zone_on_ray(from: Vector3, dir: Vector3, _radius: float) -> int:
 func take_hit(amount: float, _zone: int = 0) -> bool:
 	if broken or not grounded or not is_finite(amount) or amount <= 0.0:
 		return false
+	go_dark()
+	shattered.emit(self, global_transform * Meshes.LENS_AT[kind], -(cone.get_parent() as Node3D).global_basis.y)
+	return true
+
+
+## Its glass is gone, without a sound.
+func go_dark() -> void:
 	broken = true
 	dead = true
 	left = RESPAWN_SECONDS
@@ -232,8 +239,6 @@ func take_hit(amount: float, _zone: int = 0) -> bool:
 	glow(0.0, false)
 	_lens.mesh = Meshes.broken_lens(kind)
 	_lens.material_override = Meshes.paint()
-	shattered.emit(self, global_transform * Meshes.LENS_AT[kind], -(cone.get_parent() as Node3D).global_basis.y)
-	return true
 
 
 func mend() -> void:

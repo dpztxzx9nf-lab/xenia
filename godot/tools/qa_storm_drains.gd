@@ -482,7 +482,7 @@ func _check_caches() -> void:
 		ok("the %s stays open" % kind, cache.looted and cache.swung() > 1.0, cache.swung())
 		cash = p.trading.cash
 		await press()
-		ok("and has nothing more", "Search" not in d.offered() and p.trading.cash == cash and not cache.search())
+		ok("and has nothing more", "Search" not in d.offered() and p.trading.cash == cash and not cache.search(), [d.offered(), p.trading.cash - cash])
 
 
 # Zombies

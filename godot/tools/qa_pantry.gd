@@ -223,7 +223,7 @@ func _sheet() -> void:
 	ok("walking off shuts it", not ui.is_open())
 	await ticks(40)
 	ok("and the door", bases._fridge_door.rotation.y == 0.0)
-	var there: Node = bases._door.get_parent()
+	var there: Node = bases._home
 	ok("what is stored can be seen", there.get_node(^"PantryGoods").get_meta(&"level") > 0 and there.get_node(^"FridgeGoods").get_meta(&"level") > 0)
 
 

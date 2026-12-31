@@ -1068,7 +1068,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"id": id,
 		"slot": rec["slot"],
 		"tick": _tick,
-		"clock": snappedf(world_clock(), DAY_CLOCK_GRAIN),
+		"clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "cal": Climate.calendar(),
 		"world_time_hours": snappedf(world_time_hours(), 0.001),
 		"name": player_name,
 		"spawn": WorldNet.pack_vec3(body.global_position),
@@ -1269,7 +1269,7 @@ func _broadcast_snapshots() -> void:
 			"tick": _tick,
 			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1), "lf": rec.get("lifting", 0)}.merged(Mends.told_by(rec)),
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "cal": Climate.calendar(), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
 		}, false)
 
 

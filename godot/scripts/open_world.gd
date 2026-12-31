@@ -1325,7 +1325,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "cal": Climate.calendar(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1624,6 +1624,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	_follow(from, term)
 	_note_packs(data.get("packs"))
 	_follow_clock(data.get("clock"))
+	Climate.follow(data.get("cal"))
 	_show_run(data.get("run"))
 	_show_events(data.get("drop"), data.get("hot"))
 	if poi_gens:
@@ -2806,6 +2807,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.global_position = _open_shared(data.get("spawn"))
 				player.spawn_point = player.global_position
 				_follow_clock(data.get("clock"))
+				Climate.follow(data.get("cal"))
 			var mine := _clean_name(String(data.get("name", "")))
 			if mine != "":
 				_names[Net.local_id] = mine

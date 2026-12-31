@@ -54,6 +54,7 @@ var _look := 0.0
 var _apart := 0.0
 var _speech := 0.0
 var _straight := false
+var _doubt := 0.0
 var _lies := 0.0
 var _low := false
 var _pace := 0.0
@@ -168,11 +169,14 @@ func _physics_process(delta: float) -> void:
 	if waits and gap > ASLEEP:
 		_pace = 0.0
 		return
+	_doubt = 3.0 if _stuck > 0.4 and _straight else maxf(0.0, _doubt - delta)
 	_look -= delta
 	if _look <= 0.0:
 		_look = 0.2
 		foe = _nearest_foe()
-		_straight = _way._clear(global_position, player.global_position)
+		# On stairs only the trail will do: through the air is no way.
+		# Nor when it only looks clear, over something low that they have run into.
+		_straight = _doubt <= 0.0 and absf(player.global_position.y - global_position.y) < 0.7 and _way._clear(global_position, player.global_position)
 	_mark_trail(gap)
 	_follow(delta, gap)
 
@@ -231,8 +235,13 @@ func _mark_trail(gap: float) -> void:
 		_trail.append(at)
 		if _trail.size() > TRAIL_MOST:
 			_trail.pop_front()
-	if _straight and gap < 14.0:
-		_trail.clear()
+	if _straight and gap < 14.0 and _look == 0.2:
+		# What lies behind them already is of no use, but the rest is, once the guide is out of sight.
+		var nearest := 0
+		for i in _trail.size():
+			if _trail[i].distance_squared_to(global_position) < _trail[nearest].distance_squared_to(global_position):
+				nearest = i
+		_trail = _trail.slice(nearest)
 	while not _trail.is_empty() and _flat(_trail[0], global_position) < 0.55 and absf(_trail[0].y - global_position.y) < 1.2:
 		_trail.pop_front()
 
@@ -265,7 +274,7 @@ func _follow(delta: float, gap: float) -> void:
 			wish = out.normalized()
 	_move(delta, wish, speed)
 	_stuck = _stuck + delta if wish != Vector3.ZERO and _pace < 0.5 else maxf(0.0, _stuck - delta * 2.0)
-	var lost := gap > LOST or gap > 5.0 and _stuck > STUCK or absf(player.global_position.y - global_position.y) > 3.5 and gap < 12.0 and _trail.is_empty()
+	var lost := gap > LOST or gap > 5.0 and _stuck > STUCK or absf(player.global_position.y - global_position.y) > 3.5 and gap < 12.0 and _trail.size() < 2
 	_apart = _apart + delta if lost and not waits else 0.0
 	if _apart > 1.5 and player.is_on_floor() and not player.dying:
 		rejoin()

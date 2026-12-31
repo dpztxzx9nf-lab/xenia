@@ -107,7 +107,7 @@ func _map(to: Vector3) -> Array[Vector3]:
 		for side: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 			var from := at + side * STEP + Vector3.UP * 0.5
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 1.2, 1, skip))
-			if hit.is_empty() or hit["position"].y - at.y > 0.42 or known.has(key.call(hit["position"])):
+			if hit.is_empty() or hit["position"].y - at.y > 0.32 or known.has(key.call(hit["position"])):
 				continue
 			ask.transform = Transform3D(Basis.IDENTITY, hit["position"] + Vector3.UP * 1.02)
 			if not space.intersect_shape(ask, 1).is_empty():
@@ -119,6 +119,11 @@ func _map(to: Vector3) -> Array[Vector3]:
 	nearest.sort_custom(func(a: Array, b: Array) -> bool: return a[0].distance_to(goal) < b[0].distance_to(goal))
 	print("      felt out ", queue.size(), " spots, the nearest ", p.zone.to_local(nearest[0][0]), " for ", to)
 	return []
+
+
+func _trace() -> void:
+	var w: Walker = folk.walkers[0]
+	print("      ", here().snapped(Vector3.ONE * 0.1), " walker ", folk.to_local(w.global_position).snapped(Vector3.ONE * 0.1), " pace ", snappedf(w.pace(), 0.1), " stuck ", snappedf(w._stuck, 0.1), " straight ", w._straight, " trail ", w._trail.size(), " leads ", w._way.leads(), " apart ", snappedf(w._apart, 0.1))
 
 
 func _blocks(to: Vector3) -> Array:
@@ -157,6 +162,8 @@ func _go(to: Vector3, seconds := 40.0) -> bool:
 			for door: Node3D in doors:
 				if door.state == Door.State.SHUT and door.aim_center().distance_to(p.player.global_position) < 2.6:
 					door.open(p.player.global_position)
+		if spot >= 0 and tick % 40 == 0:
+			_trace()
 		await get_tree().physics_frame
 	Input.action_release("move_forward")
 	if i < way.size():
@@ -342,5 +349,8 @@ func _spots() -> void:
 		var stood := here()
 		var walker: Walker = folk._lead(PERSON, row[1], 0.0)
 		var there: bool = await _go(row[3], 60.0)
-		await ticks(200)
+		for k in 5:
+			await ticks(40)
+			if spot >= 0:
+				_trace()
 		ok(row[4], stood.distance_to(row[1]) < 0.8 and there and walker.global_position.distance_to(p.player.global_position) < 6.0, [stood.distance_to(row[1]), there, here(), walker.global_position.distance_to(p.player.global_position)])

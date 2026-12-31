@@ -64,7 +64,7 @@ func _check_numbers() -> void:
 	ok("the first night brings nothing heavy", first.size() == 11 and first.all(func(who: Array) -> bool: return who[0] != Zombie.Kind.BRUTE and who[1] != Variants.HOWLER), first)
 	ok("later ones do", hard.size() == 11 and hard.any(func(who: Array) -> bool: return who[0] == Zombie.Kind.BRUTE) and hard.any(func(who: Array) -> bool: return who[1] == Variants.HOWLER), hard)
 	ok("each section is found again from where one stands in front of it", range(Catalog.SECTIONS).all(func(i: int) -> bool: return Tactics.section_at(Catalog.section_offset(i) + Catalog.section_out(i) * 1.2) == i), range(Catalog.SECTIONS).map(func(i: int) -> int: return Tactics.section_at(Catalog.section_offset(i) + Catalog.section_out(i) * 1.2)))
-	ok("what another game says of the pushes is told apart from the side", Siege.side_of([0, 0, 0, 5 | 2 << 3]) == 5 and Siege.push_of([0, 0, 0, 5 | 2 << 3]) == 2)
+	ok("what another game says of the pushes is told apart from the side", Siege.side_of([0, 0, 0, 5 | 2 << 3]) == 5 and Siege.push_of([0, 0, 0, 5 | 2 << 3 | 6 << 6]) == 2 and Siege.called_of([0, 0, 0, 5 | 2 << 3 | 6 << 6]) == 6)
 
 
 ## One of them, so far outside of a section of the wall.
@@ -181,6 +181,7 @@ func _check_pushes() -> void:
 	var from: Array = groups.map(func(group: Dictionary) -> float: return group["side"])
 	ok("once they are down the next come from two other sides", groups.size() == 2 and absf(absf(angle_difference(from[0], from[1])) - PI) < 0.1 and absf(absf(angle_difference(from[0], row["side"])) - PI * 0.5) < 0.1, [from, row["side"]])
 	ok("which is said, with the time it takes them to walk", await until(func() -> bool: return bases.watch.hud.standing().contains("MORE FROM"), 120), bases.watch.hud.standing())
+	row["called"] = 4
 	var who: Array = groups.map(func(group: Dictionary) -> Array: return group["who"].duplicate(true))
 	p.hordes.told = p.hordes.pack_rows()
 	bases.watch.walking = JSON.parse_string(JSON.stringify(bases.watch.attacks.draw.told()))
@@ -189,7 +190,7 @@ func _check_pushes() -> void:
 	ok("and with the same people in each push", kept == who and not who.is_empty(), [who, kept])
 	await ticks(12)
 	row = siege.rows.get(0, {})
-	ok("whoever takes over just then has the same night", siege.on(0) and row["push"] == 1 and row["left"] >= 1, row)
+	ok("whoever takes over just then has the same night", siege.on(0) and row["push"] == 1 and row["called"] == 4 and row["left"] >= 1, row)
 	var lull := Engine.get_physics_frames()
 	await until(func() -> bool: return attackers().size() >= 3, 6000)
 	print("TIME between two pushes %.0f s" % ((Engine.get_physics_frames() - lull) / 60.0))

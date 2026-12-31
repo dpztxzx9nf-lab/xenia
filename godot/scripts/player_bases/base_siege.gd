@@ -43,6 +43,7 @@ const MOST := 40  # Of either, in what another game says. A crate lies for a qua
 
 ## The number of the push goes above the side in one number, which games from before it can read too.
 const PUSH_SHIFT := 3
+const CALLED_SHIFT := 6
 
 const PLANE_AFTER := 12.0
 const DOWN := Schedule.FLY + Schedule.FALL
@@ -380,17 +381,22 @@ func pack() -> Dictionary:
 	for whose: int in rows:
 		var row := rows[whose]
 		if row["slot"] != -2:
-			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
+			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
 	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"])}
 
 
-## Which way they came from, in eighths of a turn, and which push this is, as `pack` tells it.
+## Which way they came from, in eighths of a turn, which push this is, and how many a screamer has
+## brought so far, as `pack` tells it.
 static func side_of(row: Array) -> int:
 	return int(row[3]) & 7
 
 
 static func push_of(row: Array) -> int:
-	return int(row[3]) >> PUSH_SHIFT
+	return int(row[3]) >> PUSH_SHIFT & 7
+
+
+static func called_of(row: Array) -> int:
+	return int(row[3]) >> CALLED_SHIFT & 7
 
 
 static func checked(told: Variant) -> Array:
@@ -398,7 +404,7 @@ static func checked(told: Variant) -> Array:
 		return []
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
 		return each is Array and each.size() == 8 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
-			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 63), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
+			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 511), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
 
 
 static func checked_crates(told: Variant) -> Array:
@@ -418,7 +424,7 @@ func adopt(told: Array, lying: Array, gone: float) -> void:
 		if each[1] > Phase.HERE or not standing.has(whose):
 			continue
 		_begin(whose, each[2])
-		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
+		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "called": called_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
 		rows[whose]["rest"] = maxi(0, each[4] - attacks.at_walls(whose) - behind(whose))
 	for each: Array in checked_crates(lying):
 		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES - PLANE_AFTER - float(each[5]) - gone, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})

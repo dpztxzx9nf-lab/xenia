@@ -6,6 +6,8 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const ScreenEdge := preload("res://scripts/screen_edge.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const BLOOD := Color(0.58, 0.02, 0.05)
+const FEVER := Color(0.42, 0.20, 0.08)
+const WOUNDS: Array[Color] = [Color("D8D2C2"), Color("F2B65C"), Color("FF7466")]  # By how bad it is.
 const HEAT := Color(1.0, 0.62, 0.24)
 const FROST := Color(0.80, 0.91, 1.0)
 const FOOT := 46.0  # Clear of the bottom of the screen, at a HUD scale of 1.
@@ -160,8 +162,8 @@ func frost_alpha() -> float:
 
 func _paint_badges() -> void:
 	var rows: Array = kit.need_rows() + kit.badge_rows()
-	if kit.bleeding:
-		rows.append({"label": "BLEEDING    [H] BANDAGE" if kit.satchel.bandages > 0 else "BLEEDING", "left": 0.0, "tint": Color("FF7466"), "bleed": true})
+	for wound: Array in kit.wound_rows():
+		rows.append({"label": wound[0], "left": 0.0, "tint": WOUNDS[wound[1]], "bleed": true})
 	var feels: String = kit.body_words()
 	if feels != "":
 		rows.append({"label": feels, "left": 0.0, "tint": Color("B9D7F2") if kit.chill >= kit.body.heat else Color("F2B65C"), "chill": true})
@@ -193,10 +195,10 @@ func _paint_wrap() -> void:
 	_wrap_back.visible = wrapping
 	_wrap_label.visible = wrapping
 	if wrapping:
-		var share: float = clampf(1.0 - kit.wrap_left / kit.WRAP_TIME, 0.0, 1.0)
+		var share: float = clampf(1.0 - kit.wrap_left / kit.aid_time, 0.0, 1.0)
 		_wrap_fill.anchor_right = share
 		_wrap_fill.offset_right = 0.0
-		_wrap_label.text = "FIELD BANDAGE"
+		_wrap_label.text = kit.AID_WORDS.get(kit.aid, "")
 
 
 func _paint_edge(delta: float) -> void:
@@ -207,6 +209,8 @@ func _paint_edge(delta: float) -> void:
 	_frost = smoothstep(0.12, 1.0, kit.chill) * 0.55
 	if _bleed > 0.0:
 		_edge.show_edge(BLOOD, _bleed)
+	elif kit.fever() > 0.0:
+		_edge.show_edge(FEVER, kit.fever() * (0.42 if Prefs.reduced_flashes() else 0.42 + 0.08 * sin(_pulse * 2.6)))
 	elif kit.body.heat > kit.chill:
 		_edge.show_edge(HEAT, smoothstep(0.45, 1.0, kit.body.heat) * 0.22)
 	else:

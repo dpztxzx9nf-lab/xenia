@@ -154,6 +154,7 @@ func _show_specks() -> void:
 	var find := preload("res://scripts/world_gen/rarity_glow.gd").light(2, 1.0)
 	var coats: Array[Material] = [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override]
 	find.free()
+	coats.append_array(preload("res://scripts/fishing/fishing.gd").coats())
 	for piece: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		for i in piece.mesh.get_surface_count() if piece.mesh else 0:
 			coats.append(piece.get_active_material(i))

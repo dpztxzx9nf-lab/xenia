@@ -129,6 +129,12 @@ func lifting() -> int:
 	return 0 if _buf.is_empty() or not ClanPass.number(_buf[-1].get("lf", 0)) else int(_buf[-1].get("lf", 0))
 
 
+## What they do with their fishing rod, as fishing.gd wrote it. Empty without one.
+func rod_state() -> Array:
+	var said: Variant = null if _buf.is_empty() else _buf[-1].get("rod")
+	return said if said is Array else []
+
+
 ## Where they point the gun on a vehicle, and how far a new belt has come. Nothing without one.
 func at_gun() -> Array:
 	return [] if _buf.is_empty() else Mount.heard(_buf[-1].get("mg"))

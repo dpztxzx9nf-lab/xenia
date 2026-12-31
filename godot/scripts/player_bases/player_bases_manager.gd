@@ -1050,7 +1050,7 @@ func _stove_words() -> Array:
 		return ["Cook %s" % kit.Catalog.label(dish), _with_words(kit.Catalog.RECIPES[dish])]
 	if kit and kit.satchel.count(kit.Catalog.RAW) > 0:
 		return ["Cook the Meat", "With potatoes it makes a full meal"]
-	return ["Stove", "Bring meat, or something from the garden"]
+	return ["Stove", "Bring meat, fish, or something from the garden"]
 
 
 func _with_words(parts: Dictionary) -> String:

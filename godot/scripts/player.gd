@@ -102,6 +102,8 @@ var fortify_lock := false
 ## share of the usual pace.
 var hands_full := false
 var burden_pace := 1.0
+## The body faces where the player looks, as with a gun up, though there is none in hand.
+var faces_view := false
 ## The gun on a vehicle that this player works, and the rounds they have for each kind of those.
 var gun_post: Node3D = null
 var belts := {}
@@ -2465,7 +2467,7 @@ func _physics_process(delta: float) -> void:
 	var shooting := not chat_controls_locked and not overlay_locked and (Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
 	# In shoulder view the camera sets aim, not the direction the feet travel.
 	# Keep the existing free turn during a sprint until the player raises the weapon.
-	var shoulder_aim := camera != null and weapon != "" and (not sprinting or shooting or aiming_pose)
+	var shoulder_aim := camera != null and (weapon != "" or faces_view) and (not sprinting or shooting or aiming_pose)
 	if shoulder_aim:
 		var aim_forward := view_dir.slide(up)
 		aim_forward = aim_forward.normalized() if aim_forward.length_squared() > 0.001 else forward

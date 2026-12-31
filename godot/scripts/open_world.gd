@@ -220,6 +220,7 @@ var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
 var wildlife: Node3D
+var fishing: Node3D
 var holdouts: Node3D
 var supply_drops: Node3D
 var stock: StockKeeper  # What is left in all that can be opened.
@@ -574,6 +575,8 @@ func _furnish() -> void:
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
+	fishing = preload("res://scripts/fishing/fishing.gd").boot(self, zone, player)
+	add_child(fishing)
 	wildlife = preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player)
 	add_child(wildlife)
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
@@ -2332,7 +2335,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2360,6 +2363,10 @@ func _add_to_state(st: Dictionary) -> void:
 		st["mg"] = player.gun_post.told()
 	if player_emotes and player_emotes.current != "":
 		st["em"] = player_emotes.current
+	if fishing:
+		var rod: Array = fishing.told()
+		if not rod.is_empty():
+			st["rod"] = rod
 
 
 func _on_local_shot(from: Vector3, ends: Array) -> void:

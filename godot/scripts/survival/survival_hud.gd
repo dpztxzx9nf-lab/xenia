@@ -6,6 +6,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const ScreenEdge := preload("res://scripts/screen_edge.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const BLOOD := Color(0.58, 0.02, 0.05)
+const HEAT := Color(1.0, 0.62, 0.24)
 const FROST := Color(0.80, 0.91, 1.0)
 const FOOT := 46.0  # Clear of the bottom of the screen, at a HUD scale of 1.
 const DRIVING := 78.0  # Above the row of car keys.
@@ -161,8 +162,9 @@ func _paint_badges() -> void:
 	var rows: Array = kit.need_rows() + kit.badge_rows()
 	if kit.bleeding:
 		rows.append({"label": "BLEEDING    [H] BANDAGE" if kit.satchel.bandages > 0 else "BLEEDING", "left": 0.0, "tint": Color("FF7466"), "bleed": true})
-	if kit.chill > 0.18:
-		rows.append({"label": "CHILL  %d%%" % roundi(kit.chill * 100.0), "left": 0.0, "tint": Color("B9D7F2"), "chill": true})
+	var feels: String = kit.body_words()
+	if feels != "":
+		rows.append({"label": feels, "left": 0.0, "tint": Color("B9D7F2") if kit.chill >= kit.body.heat else Color("F2B65C"), "chill": true})
 	while _pills.size() < rows.size():
 		var pill := Label.new()
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -205,5 +207,7 @@ func _paint_edge(delta: float) -> void:
 	_frost = smoothstep(0.12, 1.0, kit.chill) * 0.55
 	if _bleed > 0.0:
 		_edge.show_edge(BLOOD, _bleed)
+	elif kit.body.heat > kit.chill:
+		_edge.show_edge(HEAT, smoothstep(0.45, 1.0, kit.body.heat) * 0.22)
 	else:
 		_edge.show_edge(FROST, _frost)

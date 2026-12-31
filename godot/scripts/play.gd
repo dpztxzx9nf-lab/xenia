@@ -194,6 +194,10 @@ func _remote_for(id: int) -> Node3D:
 	add_child(r)
 	r.global_position = player.global_position + Vector3(0.0, -50.0, 0.0)
 	remotes[id] = r
+	if get("zone") is Node3D and get("zone").has_method("is_underground"):
+		var breath: CPUParticles3D = load("res://scripts/survival/breath.gd").new()
+		breath.setup(r, get("zone"))
+		r.add_child(breath)
 	_update_net_label()
 	return r
 

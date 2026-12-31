@@ -43,6 +43,8 @@ var _target := PackedFloat32Array()
 var _x := 0.0
 var _z := 0.0
 var _placed := false
+var _frost := 0.0  # 1 where whatever falls is snow.
+var _frost_target := 0.0
 var _wait := 0.0
 var _falling: Array[WeatherParticles] = []
 var _cover: WeatherCover  # What stands over the ground around the camera.
@@ -74,6 +76,8 @@ func set_focus(x: float, z: float) -> void:
 func snap(seconds: float) -> void:
 	_target = profile_at(_x, _z, seconds)
 	_now = _target.duplicate()
+	_frost = _frost_at(_x, _z)
+	_frost_target = _frost
 	_placed = true
 	_wait = LOOK_EVERY
 
@@ -85,9 +89,11 @@ func advance(delta: float, seconds: float) -> void:
 	if _wait <= 0.0:
 		_wait = LOOK_EVERY
 		_target = profile_at(_x, _z, seconds)
+		_frost_target = _frost_at(_x, _z)
 	var share := 1.0 - exp(-delta / EASE)
 	for i in PARTS:
 		_now[i] = lerpf(_now[i], _target[i], share)
+	_frost = lerpf(_frost, _frost_target, share)
 
 
 ## Show what falls or drifts, in this light.
@@ -106,7 +112,9 @@ func paint(delta: float, light: Color) -> void:
 
 ## The eased weather now.
 func part(which: Part) -> float:
-	return climate.over(which, _now[which], _now[Part.SNOW]) if climate else _now[which]
+	if climate == null:
+		return _now[which]
+	return climate.over(which, maxf(_now[Part.SNOW], _now[Part.RAIN]) if which == Part.SNOW else _now[which], _frost)
 
 
 func wind() -> Vector3:
@@ -132,6 +140,11 @@ func _look_up(delta: float) -> void:
 	var eye := camera.global_position
 	var up := PhysicsRayQueryParameters3D.create(eye, eye + Vector3.UP * ROOF_WITHIN, 1)
 	_roof_target = float(not camera.get_world_3d().direct_space_state.intersect_ray(up).is_empty())
+
+
+## Rain turns to snow within a few degrees. The high passes always have their flurries in the cold.
+static func _frost_at(x: float, z: float) -> float:
+	return smoothstep(Climate.FREEZES + 1.5, Climate.FREEZES - 1.5, Climate.temperature(x, z))
 
 
 # Pure answers, the same on every machine

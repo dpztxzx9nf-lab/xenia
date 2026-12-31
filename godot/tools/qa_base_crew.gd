@@ -40,7 +40,7 @@ func _ready() -> void:
 	bases.gate_locked = true
 	bases._raise()
 	bases.nights_held = 3
-	for part: Array in [["schedule", _check_schedule], ["robbed", _check_robbed], ["pulled", _check_pulled], ["killed", _check_killed], ["beaten", _check_beaten], ["bag", _check_bag], ["unseen", _check_unseen], ["guns", _check_guns]]:
+	for part: Array in [["schedule", _check_schedule], ["robbed", _check_robbed], ["pulled", _check_pulled], ["killed", _check_killed], ["beaten", _check_beaten], ["bag", _check_bag], ["unseen", _check_unseen], ["guns", _check_guns], ["handover", _check_handover]]:
 		if only == "" or part[0] in only.split(","):
 			await _tidy()
 			await part[1].call()
@@ -261,3 +261,28 @@ func _check_guns() -> void:
 	ok("and it at them", hurt)
 	await stand(bases.core_at() + Vector3(3, 0, 6))
 	bases._bays.erase("2")
+
+
+## Another game runs them from now on, while a second crew is at somebody else's base.
+func _check_handover() -> void:
+	await hide()
+	var other: RefCounted = m.spare_crew()
+	other.busy = true
+	var crew := send()
+	other.busy = false
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
+	var ours: Array = crew.squad.members.duplicate()
+	var stranger: Node3D = m.enlist(other, 0, 0, ours[0].global_position + Vector3(6, 0, 0), 0.0)
+	other.roles.append(0)
+	other.numbers.append(0)
+	other.members.assign([stranger])
+	var told := siege.pack()
+	crew.squad.leave()
+	siege.crews.clear()
+	siege.rows.clear()
+	siege.adopt(told["rows"], [], 0.0, told["crews"])
+	var now: Crew = siege.crews[0] if not siege.crews.is_empty() else null
+	ok("they carry on for whoever runs them next", now != null and now.stage == Crew.Stage.WORK and now.squad.members.size() == ours.size() and ours.all(func(one: Node3D) -> bool: return one in now.squad.members and one.squad == now.squad), [told["crews"]])
+	ok("and those at another base stay there", stranger.squad == other and other.members == [stranger])
+	down(stranger)
+	ok("they still get to the wall", await follow(func() -> bool: return now.fuse > 0.0, 90.0))

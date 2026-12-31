@@ -755,15 +755,15 @@ func stash() -> Array:
 
 ## [id, whose, stage, seconds in it, x and z of where the truck stands, from which side in thousandths,
 ## to which side it stands, section, seconds left on the charge, blasts, who has the bag, x, y and z of
-## where it lies, night, how many came, searched, how many are up]
+## where it lies, night, how many came, searched, how many are up, which squad]
 func pack() -> Array:
 	var lies := bag if bag.is_finite() else Vector3.ZERO
 	var at := stop if stop.is_finite() else Vector3.ZERO
 	return [id, whose, stage, snappedf(age, 0.1), snappedf(at.x, 0.01), snappedf(at.z, 0.01), roundi(side * 1000.0), int(hand), section if fuse > 0.0 else -1, snappedf(maxf(fuse, 0.0), 0.1), blasts,
-		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up]
+		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1]
 
 
-const PARTS := 19
+const PARTS := 20
 
 
 static func checked(told: Variant) -> Array:
@@ -798,11 +798,16 @@ func adopt(row: Array, gone: float) -> void:
 			squad.leave()
 			squad = null
 		return
+	# There may be a crew at another base as well, so only those who came with this one.
+	for other: RefCounted in raiders.squads:
+		if other.index == int(row[19]) and other != squad and other.get_script() == squad.get_script() and not other.busy:
+			squad.leave()
+			squad = other
+			squad.join(self)
 	for one: Node3D in raiders.raiders:
-		if one.dead or one.squad == null or one.squad.get_script() != squad.get_script():
+		if one.dead or one.squad != squad or squad.index != int(row[19]):
 			continue
-		one.squad.members.erase(one)
-		one.squad = squad
+		squad.members.erase(one)
 		squad.members.append(one)
 		squad.roles.append(one.role)
 		squad.numbers.append(one.number)

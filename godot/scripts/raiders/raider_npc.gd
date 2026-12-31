@@ -905,7 +905,8 @@ func _move(delta: float) -> void:
 	if _go.is_finite():
 		var out := (_go - global_position).slide(Vector3.UP)
 		if out.length() > 0.45:
-			if _stuck > 0.7:
+			# One that has found a way keeps to it for as long as that gets it anywhere.
+			if _stuck > 0.7 and (_way == null or not _way.leads() or _here_for > 1.4):
 				if _way == null:
 					_way = Way.new(self)
 				_way.seek(_go)

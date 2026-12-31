@@ -31,6 +31,7 @@ var tint := Color.WHITE
 var steel := false
 var state := State.SHUT
 var health := HEALTH
+var went := 0.0  # Which way it swung open last: 1 for out, -1 for in.
 ## Seconds until a broken one may be hung again.
 var left := 0.0
 
@@ -128,7 +129,8 @@ func open(from: Vector3) -> void:
 		return
 	state = State.OPEN
 	_stand(false)
-	_swing(-1.0 if to_local(from).z >= 0.0 else 1.0)
+	went = -1.0 if to_local(from).z >= 0.0 else 1.0
+	_swing(went)
 	opened.emit(self)
 
 

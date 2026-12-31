@@ -123,11 +123,10 @@ func _ready() -> void:
 
 
 func _wire_door(door: Door) -> void:
-	door.opened.connect(func(which: Door) -> void:
-		WorldStimuli.sound(WorldStimuli.Kind.TOOLS, which.aim_center(), 10.0, which)
-		_play("door_open", which.aim_center()))
-	door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
+	door.opened.connect(func(which: Door) -> void: WorldStimuli.sound(WorldStimuli.Kind.TOOLS, which.aim_center(), 10.0, which))
 	if _no_fake:
+		door.opened.connect(_no_fake._on_door_swung.bind("door_open"))
+		door.shut.connect(_no_fake._on_door_swung.bind("door_shut"))
 		door.bashed.connect(_no_fake._on_door_bashed)
 		door.burst.connect(_no_fake._on_door_burst)
 

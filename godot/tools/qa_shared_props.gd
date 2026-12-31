@@ -1,0 +1,77 @@
+extends Node
+## What one game does to doors, glass, fences and walls is done to the same ones in another.
+## godot --headless --fixed-fps 60 --path godot res://tools/qa_shared_props.tscn -- --no-signin
+
+const Desk := preload("res://scripts/coop/prop_desk.gd")
+const Shared := preload("res://scripts/coop/shared_props.gd")
+const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
+
+var p: Node
+var fails := 0
+
+
+func ok(what: String, good: bool, seen: Variant = "") -> void:
+	print("PASS " if good else "FAIL ", what, "  ", seen)
+	fails += int(not good)
+
+
+func ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _ready() -> void:
+	p = load("res://scenes/play.tscn").instantiate()
+	add_child(p)
+	await ticks(40)
+	var shared: Shared = p.shared_props
+	var kit: Node = p.no_fake
+	var pad: Dictionary = p.zone.field.poi(&"main_street")
+	p.player.global_position = p.zone.to_global(Vector3(pad["x"], pad["height"] + 1.0, pad["z"]))
+	for i in 60:
+		await ticks(10)
+		if kit.doors.size() > 5 and kit.panes.size() > 20:
+			break
+	await ticks(60)
+	var said: Array = []
+	kit.told = func(thing: Node3D, kind: int, state: int) -> void:
+		said.append([kind, state])
+		shared.say(thing, kind, state)
+	# Every one of them is told from every other by where it is.
+	for kind: int in Desk.LASTS:
+		var all: Array = []
+		for list: Array in shared._of(kind):
+			all.append_array(list.filter(func(thing: Node3D) -> bool: return thing.is_inside_tree()))
+		var lost: Array = all.filter(func(thing: Node3D) -> bool: return shared._find(kind, shared.spot_of(thing)) != thing)
+		ok("%s: %d, and each is found again by its place" % [Desk.Kind.keys()[kind], all.size()], lost.is_empty() and all.size() > 0, lost.slice(0, 4).map(func(thing: Node3D) -> Array: return [thing.get("pad"), shared.spot_of(thing)]))
+		var keys := {}
+		for thing: Node3D in all:
+			keys[Desk.key_of(kind, shared.spot_of(thing))] = true
+		ok("and no two are taken for one", keys.size() == all.size(), [keys.size(), all.size()])
+	var door: Door = kit.doors[0]
+	var at := shared.spot_of(door)
+	door.open(door.global_transform * Vector3(0, 0, 2))
+	ok("a door that opens is told, and which way", said == [[Desk.Kind.DOOR, Desk.State.OPEN_IN]], said)
+	door.close()
+	ok("and that it shuts", said[-1] == [Desk.Kind.DOOR, Desk.State.WHOLE], said)
+	shared._do(Desk.Kind.DOOR, at + Vector3(0.05, 0.1, 0.0), Desk.State.OPEN_OUT, 0.0, false)
+	await ticks(40)
+	ok("a friend opens it here too, the same way", door.state == Door.State.OPEN and door._hinges[0].rotation.y < -1.0, door._hinges[0].rotation.y)
+	shared._do(Desk.Kind.DOOR, at, Desk.State.BROKEN, 100.0, false)
+	ok("and breaks it, for as long as it was theirs", door.state == Door.State.BROKEN and absf(door.left - 200.0) < 1.0, door.left)
+	var pane: Node3D = kit.panes[0]
+	shared.desk.note(Desk.Kind.PANE, shared.spot_of(pane), Desk.State.BROKEN, Shared._now() - 60.0)
+	var pieces: int = kit.debris.get_child_count()
+	shared._count = -1
+	shared._wait = 0.0
+	await ticks(3)
+	ok("what broke before anybody came is broken, without a sound", pane.broken and absf(pane.left - 240.0) < 2.0 and kit.debris.get_child_count() == pieces, pane.left)
+	var walls: Node = p.get_node(^"WorldDestruction").walls
+	var wall: Node3D = walls.panels[0]
+	shared._do(Desk.Kind.WALL, shared.spot_of(wall), Desk.State.BROKEN, 0.0, false)
+	ok("a wall that a friend blew open is open", wall.breached)
+	for thing: Node3D in [kit.fences.filter(func(each: Node3D) -> bool: return each.grounded)[0]]:
+		shared._do(Desk.Kind.FENCE, shared.spot_of(thing), Desk.State.BROKEN, 0.0, false)
+		ok("a fence too", thing.broken)
+	print("DONE fails=", fails)
+	get_tree().quit(mini(fails, 1))

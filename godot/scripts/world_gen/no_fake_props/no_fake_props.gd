@@ -3,9 +3,9 @@ extends Node3D
 ## boarded doors that have to be pried, windows that shatter, wooden fences that splinter, and
 ## lockers, crates, shipping containers and the like to search.
 ##
-## Each player's own game keeps its own doors, glass and fences, and nothing of them is sent. What
-## there is to search is everybody's, see stock/stock_keeper.gd. A friend walking up to a door that is shut here has already opened theirs, so this
-## one opens ahead of them.
+## Each player's own game keeps its own doors, glass and fences, and coop/shared_props.gd does to
+## them what was done to them in another. What there is to search is everybody's, see
+## stock/stock_keeper.gd.
 ##
 ## Whatever can be broken is in the group "breakable" while it stands. player.gd tells it of
 ## shots, swings and rockets, zombie.gd bashes it, and this node looks after vehicles, blasts,
@@ -17,6 +17,7 @@ const Aim := preload("res://scripts/aim_use.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
+const Desk := preload("res://scripts/coop/prop_desk.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Boarded := preload("res://scripts/world_gen/no_fake_props/boarded_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
@@ -92,6 +93,10 @@ var loot: LootCrates
 var props: Node3D
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
+## Optional. Called with every door that opens or shuts and everything that breaks, what kind of
+## thing it is and how it is now, both as in coop/prop_desk.gd.
+var told: Callable
+var quiet := false  # It was so before anybody came: no sound, no splinters.
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -343,8 +348,8 @@ func fit(id: StringName, row: Dictionary, base: Transform3D, number: int) -> Nod
 		var door := Door.new()
 		door.setup(id, row, id in STEEL_PADS)
 		door.transform = at
-		door.opened.connect(func(which: Door) -> void: _play("door_open", which.aim_center()))
-		door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
+		door.opened.connect(_on_door_swung.bind("door_open"))
+		door.shut.connect(_on_door_swung.bind("door_shut"))
 		door.bashed.connect(_on_door_bashed)
 		door.burst.connect(_on_door_burst)
 		add_child(door)
@@ -484,7 +489,18 @@ func _in_reach() -> Node3D:
 	return look.take()
 
 
+func _tell(thing: Node3D, kind: Desk.Kind, state := Desk.State.BROKEN) -> void:
+	if told.is_valid():
+		told.call(thing, kind, state)
+
+
 # Doors
+
+func _on_door_swung(door: Door, cue: String) -> void:
+	_tell(door, Desk.Kind.DOOR, Desk.State.WHOLE if door.state == Door.State.SHUT else Desk.State.OPEN_OUT if door.went > 0.0 else Desk.State.OPEN_IN)
+	if not quiet:
+		_play(cue, door.aim_center())
+
 
 func _on_door_bashed(door: Door, at: Vector3) -> void:
 	_play("door_bash", at)
@@ -497,6 +513,9 @@ func _on_door_bashed(door: Door, at: Vector3) -> void:
 
 func _on_door_burst(door: Door, way: Vector3) -> void:
 	door.left = MEND_SECONDS
+	_tell(door, Desk.Kind.DOOR)
+	if quiet:
+		return
 	var at := door.aim_center()
 	_play("door_burst", at)
 	WorldStimuli.crash(at, NOISE["door_burst"], door)
@@ -514,6 +533,9 @@ func _on_boarded_bashed(door: Boarded, at: Vector3) -> void:
 
 func _on_boarded_burst(door: Boarded, way: Vector3) -> void:
 	door.left = MEND_SECONDS
+	_tell(door, Desk.Kind.BOARDED)
+	if quiet:
+		return
 	var at := door.aim_center()
 	_play("splinter" if not door.steel else "door_burst", at)
 	WorldStimuli.crash(at, NOISE["door_burst"], door)
@@ -535,14 +557,15 @@ func _mind_doors() -> void:
 		if not is_instance_valid(friend):
 			continue
 		for door in doors:
-			if door.state == Door.State.SHUT and door.global_position.distance_squared_to(friend.global_position) < DOOR_WIDE and door.gap_to(friend.global_position) < 1.1:
+			# Only if word of it was lost: they stand in the doorway already.
+			if door.state == Door.State.SHUT and door.global_position.distance_squared_to(friend.global_position) < DOOR_WIDE and door.gap_to(friend.global_position) < 0.2:
 				door.open(friend.global_position)
 	if crowd.is_empty():
 		return
 	for door: Door in _crowd_doors.of(doors, _player.global_position):
 		for zombie: Node3D in crowd:
-			# Whoever runs the zombies has let this one through, so here it breaks the door down.
-			if door.state == Door.State.SHUT and door.global_position.distance_squared_to(zombie.global_position) < DOOR_WIDE and door.gap_to(zombie.global_position) < 0.5:
+			# Whoever runs the zombies has let this one through, and word of that was lost.
+			if door.state == Door.State.SHUT and door.global_position.distance_squared_to(zombie.global_position) < DOOR_WIDE and door.gap_to(zombie.global_position) < 0.12:
 				door.hurt(Door.HEALTH, door.global_position - zombie.global_position)
 
 
@@ -579,6 +602,9 @@ func _nobody_near(at: Vector3) -> bool:
 
 func _on_pane_shattered(pane: Pane, at: Vector3, way: Vector3) -> void:
 	pane.left = MEND_SECONDS
+	_tell(pane, Desk.Kind.PANE)
+	if quiet:
+		return
 	_play("glass", at)
 	WorldStimuli.crash(at, NOISE["glass"], pane)
 	var push := _push(way, pane.global_basis.z)
@@ -599,6 +625,9 @@ func _on_pane_shattered(pane: Pane, at: Vector3, way: Vector3) -> void:
 
 func _on_fence_splintered(fence: Fence, at: Vector3, way: Vector3) -> void:
 	fence.left = MEND_SECONDS
+	_tell(fence, Desk.Kind.FENCE)
+	if quiet:
+		return
 	_play("splinter", at)
 	WorldStimuli.crash(at, NOISE["splinter"], fence)
 	var push := _push(way, fence.global_basis.z)
@@ -621,6 +650,9 @@ func _on_fence_splintered(fence: Fence, at: Vector3, way: Vector3) -> void:
 
 func _on_furniture_splintered(thing: Breakable, at: Vector3, way: Vector3) -> void:
 	thing.left = MEND_SECONDS
+	_tell(thing, Desk.Kind.FURNITURE)
+	if quiet:
+		return
 	_play("splinter", at)
 	WorldStimuli.crash(at, NOISE["splinter"], thing)
 	var push := _push(way, thing.global_basis.z)

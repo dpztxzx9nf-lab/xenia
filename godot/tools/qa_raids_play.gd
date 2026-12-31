@@ -187,19 +187,26 @@ func _strike_guest() -> void:
 	ok("nor one at infected beyond the wall, on the way it went", not _strikes(base, gate - out * 12.0))
 	ok("infected somewhere else are no excuse", _strikes(base, gate + out.cross(Vector3.UP) * 25.0) and _strikes(base, gate - out * 60.0))
 	ok("nor are dead ones", _strikes(base, gate + out * 1.5, true))
+	ok("but one that this very blast killed is", not _strikes(base, gate + out * 1.5, true, true))
 
 
 class Infected extends Node3D:
 	var dead := false
 
+	func just_fell() -> bool:
+		return is_in_group(&"fallen_zombies")
+
 
 ## Whether a shot at the gate counts while one of the infected stands at `spot`.
-func _strikes(base: Node3D, spot: Vector3, dead := false) -> bool:
+func _strikes(base: Node3D, spot: Vector3, dead := false, now := false) -> bool:
 	var one := Infected.new()
 	one.dead = dead
 	p.zone.add_child(one)
 	one.position = spot
-	p._zombies[-7] = one
+	if now:
+		one.add_to_group(&"fallen_zombies")
+	else:
+		p._zombies[-7] = one
 	base._blows.clear()
 	base.struck("w3", 5.0, &"")
 	var counts: bool = not base._blows.is_empty()

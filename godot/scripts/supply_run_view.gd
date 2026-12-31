@@ -364,8 +364,8 @@ func _pay_words() -> String:
 
 ## Too far off to be a goal for this player, who has no hand in it.
 func _out_of_the_way() -> bool:
-	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["carrier"] == Net.local_id:
-		return false
+	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["phase"] == Run.Phase.CARRY and state["carrier"] == Net.local_id:
+		return false  # Alone this player is number 0, and so is nobody.
 	var off: Vector3 = zone.to_local(player.global_position) - state["at"]
 	return Vector2(off.x, off.z).length() > Run.FAR
 

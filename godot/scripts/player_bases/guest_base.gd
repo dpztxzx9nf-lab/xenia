@@ -96,8 +96,10 @@ func _helps(part: String) -> bool:
 	var hit := part_spot(part)
 	var eye := _zone.to_local(_player.camera_rig.camera.global_position)
 	var way: Vector3 = (_zone.global_transform.basis.inverse() * -_player.camera_rig.camera.global_transform.basis.z).normalized()
-	for one: Variant in zombies.values():
-		if not is_instance_valid(one) or one.get("dead") == true:
+	# With those that the same shot or blast has just killed, which happens before the walls hear of it.
+	var fallen := _player.get_tree().get_nodes_in_group(&"fallen_zombies").filter(func(one: Node) -> bool: return one.just_fell())
+	for one: Variant in zombies.values() + fallen:
+		if not is_instance_valid(one) or one.get("dead") == true and one not in fallen:
 			continue
 		var chest := _zone.to_local(one.global_position) + Vector3.UP
 		if chest.distance_to(hit) < BESIDE:

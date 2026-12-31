@@ -1887,7 +1887,6 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 				return wish  # It is not stuck, it is breaking its way through.
 			if way == null:
 				way = Way.new(self)
-			way.forget()
 			way.seek(_way_goal)
 		_sidestep = -_sidestep
 		_sidesteps = ceilf(_sidesteps) + 1.0

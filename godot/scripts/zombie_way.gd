@@ -76,9 +76,11 @@ func forget() -> void:
 
 ## It is stuck on its way to `goal`.
 func seek(goal: Vector3) -> void:
-	if _seeking or _wait > 0.0 or not goal.is_finite():
+	if _seeking:
 		return
-	forget()
+	forget()  # Where that led it is stuck as well.
+	if _wait > 0.0 or not goal.is_finite():
+		return
 	_wait = AGAIN
 	_asked = Engine.get_physics_frames()
 	_from = _body.global_position
@@ -107,7 +109,7 @@ func next(goal: Vector3, delta: float) -> Vector3:
 		if _flat(_body.global_position, goal) < 12.0 and _clear(_body.global_position, goal):
 			forget()
 			return goal
-		if goal.distance_to(_to) > MOVED:
+		if goal.distance_to(_to) > MOVED and _wait <= 0.0 and not _seeking:
 			var old := points
 			var at := _at
 			seek(goal)

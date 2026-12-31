@@ -20,8 +20,8 @@ const TILTS: Array[float] = [0.04, -0.03, 0.02, -0.05, 0.03]
 const WOOD := Color("7A5636")
 const POST := Color("60432E")
 const PLANK := Color("A87B4C")
-const INK := Color("3A2A20")
-const SHEETS: Array[Color] = [Color("F0E6CC"), Color("E9DDBE"), Color("F3EBD6"), Color("EADFC4"), Color("F0E6CC")]
+const INK := Color("0F0A07")
+const SHEETS: Array[Color] = [Color("CDBE9C"), Color("C4B48F"), Color("D1C4A5"), Color("C7B893"), Color("CDBE9C")]  # Dark enough to read in the sun.
 const PINS: Array[Color] = [Color("C8402F"), Color("3E6FA8"), Color("C8402F"), Color("D9A441"), Color("3E6FA8")]
 
 static var _wood: Mesh
@@ -52,7 +52,8 @@ func setup(which: int, stall: Transform3D, covered: bool) -> void:
 		var sheet := _show(_sheets[i], 34.0)
 		sheet.position = Vector3(SPOTS[i].x, SPOTS[i].y, 0.048)
 		sheet.rotation.z = TILTS[i]
-		var text := _words("", 40, 0.00104, INK)
+		var text := _words("", 43, 0.00104, INK)
+		text.shaded = false  # The shine of the sun on it made black ink pale.
 		text.name = "Text"
 		text.width = (PAPER.x - 0.05) / text.pixel_size
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

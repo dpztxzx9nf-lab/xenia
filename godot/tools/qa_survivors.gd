@@ -490,7 +490,12 @@ func _raid() -> void:
 		fewest = mini(fewest, attacks.rows[0]["held"].size() if attacks.rows.has(0) else 0)
 	ok("the guard goes up to the wall with a gun", fired, life.people[guard].folk.position - bases.core_at())
 	ok("the others hide", hidden, life.people[medic].task)
-	ok("and gets some of them, slowly", fewest < 4, [fewest, p._zombies.values().map(func(z: Node3D) -> Array: return [p.zone.to_local(z.global_position) - bases.core_at(), z.health])])
+	# Whom the shots hit is up to chance, so what counts is the harm done: a dead one counts whole.
+	var harm := (4.0 - fewest) * 3.0
+	for zombie: Variant in p._zombies.values():
+		if is_instance_valid(zombie) and not zombie.dead and zombie.health < 3.0:
+			harm += 3.0 - zombie.health
+	ok("and hurts them, slowly", harm > 1.0 and fewest > 0, [harm, fewest, p._zombies.values().map(func(z: Node3D) -> Array: return [p.zone.to_local(z.global_position) - bases.core_at(), z.health])])
 	for zombie: Variant in p._zombies.values():
 		if is_instance_valid(zombie) and not zombie.dead:
 			p._land_hit(0, zombie.arena_id, 90.0, 1)

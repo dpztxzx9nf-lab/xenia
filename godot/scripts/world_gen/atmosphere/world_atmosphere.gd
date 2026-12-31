@@ -14,6 +14,7 @@ extends Node3D
 ##
 ## Lamps can follow get_light_trigger_factor(), or switch on phase_changed / night_changed.
 
+const SeasonsPaint := preload("res://scripts/world_gen/atmosphere/seasons_paint.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 signal phase_changed(phase: Phase)
@@ -126,6 +127,7 @@ var _cloud_drift := Vector2.ZERO
 var _daylit: Array[ShaderMaterial] = []
 ## From 0 in the open to 1 deep underground, where no daylight reaches.
 var shade := 0.0
+var _seasons := SeasonsPaint.new()
 ## How much lamplight bounces about down here, 0 to 1, so nobody is a black shape under the lamps.
 var bounce := 0.0
 
@@ -155,6 +157,7 @@ func setup(field: WorldField, state_only := false) -> void:
 func _exit_tree() -> void:
 	Climate.leave(self)
 	if key_light:
+		SeasonsPaint.clear()
 		RenderingServer.global_shader_parameter_set(&"style_lift", 0.0)
 
 
@@ -411,6 +414,7 @@ func _paint(delta: float) -> void:
 	for paint in _daylit:
 		paint.set_shader_parameter("day", day)
 	climate.tint(look, dark)
+	_seasons.tick(delta, weather._x, weather._z, shade)
 	# Shadows stop growing just above the horizon, where the light is almost gone anyway.
 	var way := look.light_way
 	way.y = maxf(way.y, LOWEST_LIGHT)

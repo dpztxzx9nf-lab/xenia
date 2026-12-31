@@ -152,7 +152,7 @@ func _show_specks() -> void:
 	var rim_of_hit := ShaderMaterial.new()
 	rim_of_hit.shader = preload("res://scripts/mockup_human.gd").HIT_RIM
 	var find := preload("res://scripts/world_gen/rarity_glow.gd").light(2, 1.0)
-	var coats: Array[Material] = [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override]
+	var coats: Array[Material] = [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override, preload("res://scripts/survival/breath.gd").paint()]
 	find.free()
 	for piece: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		for i in piece.mesh.get_surface_count() if piece.mesh else 0:

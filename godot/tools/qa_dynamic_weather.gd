@@ -386,7 +386,7 @@ func _check_picture() -> void:
 	weather.force_state(State.THUNDERSTORM, 0.0)
 	weather.advance(FRAME, clock, region)
 	ok("the region has the storm's rain and wind", region.part(P.RAIN) == 1.0 and region.part(P.GLOOM) == 1.0 and region.wind().length() > 10.0 and weather.rain_intensity == 1.0)
-	ok("on the snowy pass it falls as snow", weather.over(P.RAIN, 0.0, 0.9) == 0.0 and weather.over(P.SNOW, 0.9, 0.9) == 1.0)
+	ok("on the snowy pass it falls as snow", weather.over(P.RAIN, 0.0, 1.0) == 0.0 and weather.over(P.SNOW, 0.9, 1.0) == 1.0)
 	for hour: float in [12.0, 0.0]:
 		var dark := WorldAtmosphere.light_trigger_at(hour)
 		var clear := WorldAtmosphere.look_at_hour(hour)
@@ -448,6 +448,7 @@ func _check_sounds() -> void:
 
 
 func _check_open_world() -> void:
+	Climate.hold(1.4)  # In winter this rain would be snow.
 	Net.slot = 0
 	var play: Node3D = load("res://scenes/play.tscn").instantiate()
 	add_child(play)

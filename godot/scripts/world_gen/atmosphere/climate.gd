@@ -41,12 +41,15 @@ const RAINY := 3.0
 ## Snow lies where the season's own mean is under the first, and is deep under the second.
 const SNOW_BELOW := 0.0
 const SNOW_DEEP := -5.0
+const STIFF_FROM := -4.0
+const STIFF_FULL := -18.0
 const FREEZES := 1.0  # At or under this, what falls is snow.
 
 static var _air: WeakRef  # The WorldAtmosphere of the world that is being played.
+static var _zone: WeakRef  # The LiveZone it is all in, if any.
 static var _field: WorldField
 static var _ahead := 0.0  # How far the server's calendar is ahead of this machine's.
-static var _held := -1.0  # A held time of year, for Dev Mode and checks.
+static var _held := _asked()  # A held time of year, for Dev Mode and checks.
 
 
 ## WorldAtmosphere does this.
@@ -60,6 +63,11 @@ static func leave(air: WorldAtmosphere) -> void:
 		_air = null
 		_field = null
 		_ahead = 0.0
+
+
+## LiveZone does this.
+static func stand_in(zone: Node3D) -> void:
+	_zone = weakref(zone)
 
 
 # The calendar
@@ -83,6 +91,15 @@ static func hold(year: float) -> void:
 
 static func release() -> void:
 	_held = -1.0
+
+
+## `-- --year=3.4` runs a check, or a debug build, in midwinter.
+static func _asked() -> float:
+	if OS.is_debug_build():
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--year="):
+				return fposmod(float(arg.trim_prefix("--year=")), 4.0)
+	return -1.0
 
 
 static func held() -> bool:
@@ -148,14 +165,18 @@ static func reckon(land: Vector4, height: float, hour: float, seasons: Vector4, 
 	return made - rain * RAINY
 
 
-static func _mean(land: Vector4, height: float, seasons: Vector4) -> float:
-	var made := -maxf(height - HIGH_FROM, 0.0) * PER_METRE
+## The mean of the day at sea level for each kind of land.
+static func land_means(seasons: Vector4) -> Vector4:
+	var made := Vector4.ZERO
 	for i in 4:
-		var turn := 0.0
+		made[i] = MEAN[i]
 		for s in 4:
-			turn += seasons[s] * float(BY_SEASON[s][i])
-		made += land[i] * (MEAN[i] + turn)
+			made[i] += seasons[s] * float(BY_SEASON[s][i])
 	return made
+
+
+static func _mean(land: Vector4, height: float, seasons: Vector4) -> float:
+	return land.dot(land_means(seasons)) - maxf(height - HIGH_FROM, 0.0) * PER_METRE
 
 
 ## How much snow lies at a world place, 0 to 1. The peaks above the snow line always have some.
@@ -169,6 +190,17 @@ static func snow_at(x: float, z: float) -> float:
 
 static func snow_from(land: Vector4, height: float, seasons: Vector4) -> float:
 	return smoothstep(SNOW_BELOW, SNOW_DEEP, _mean(land, height, seasons)) * (1.0 - land.z)
+
+
+## How stiff the infected are with frost at a place in the scene, 0 to 1. Nothing keeps them warm, but
+## the frost does not reach under the ground.
+static func stiffness(at: Vector3) -> float:
+	var zone: Node3D = _zone.get_ref() if _zone else null
+	if zone == null or not zone.is_inside_tree():
+		return 0.0
+	var spot := zone.to_local(at)
+	var air := temperature(spot.x, spot.z)
+	return smoothstep(STIFF_FROM, STIFF_FULL, air) if air < STIFF_FROM and not zone.is_underground(spot) else 0.0
 
 
 # Words

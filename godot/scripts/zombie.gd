@@ -83,6 +83,7 @@ const LAMP_EVERY := 0.2  # Seconds between two looks for a light, and how long o
 const LAMP_WAKES := 0.4
 # Noises, flares and lights further off than anyone it has noticed. See world_stimuli.gd.
 const LISTEN_EVERY := 0.25
+const FROST_SLOWS := 0.3  # In the hardest frost.
 const LURE_PACE := 0.85  # Of its chasing speed.
 const LURE_NEAR := 1.7
 const LURE_KEEP := 8.0  # Seconds it still heads for where a noise was.
@@ -253,6 +254,8 @@ var _flank_side := 0.0  # Which way round it goes, 0 before it has picked one.
 var _flank_from := Vector3.ZERO  # Where it stood, as seen by its prey, when it set out.
 var _flank_flips := 0
 var _flank_slow := 0.0
+var _frost_wait := 0.0
+var _frost_pace := 1.0
 var _flank_done := false
 var _flank_rounds := 0
 var _reeling := false  # Winded by a sprint, not by a missed leap.
@@ -816,6 +819,17 @@ func _hands() -> int:
 
 func _harm() -> float:
 	return DAMAGE[kind] * [BITES, ONE_ARMED, 1.0][_hands()]
+
+
+## In hard frost they stiffen. Asked now and then, and never in a match.
+func _frosted(delta: float) -> float:
+	if arena_speed > 0.0:
+		return 1.0
+	_frost_wait -= delta
+	if _frost_wait <= 0.0:
+		_frost_wait = randf_range(3.0, 5.0)
+		_frost_pace = 1.0 - FROST_SLOWS * Climate.stiffness(global_position)
+	return _frost_pace
 
 
 func _crawl_speed() -> float:
@@ -1436,6 +1450,7 @@ func _physics_process(delta: float) -> void:
 		speed *= lerpf(CRIPPLE_PACE, 1.0, 1.0 - _cripple / CRIPPLE_TIME)
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _aback > 0.0 and _ambush_left <= 0.0:
 		speed = 0.0
+	speed *= _frosted(delta)
 	var goes := speed > 0.0 or beside and _rising <= 0.0
 	speed *= _headway(wish, up)
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO

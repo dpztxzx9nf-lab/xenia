@@ -389,12 +389,9 @@ func _raise_buildings() -> void:
 ## so what is inside them stands by the numbers and not by what is under it.
 func _raise_shells() -> void:
 	for row in Plans.shells():
-		var ground: Dictionary = Places.field().poi(row[0])
 		var room := Room.new()
 		room.setup(row[5], row[0])
-		var foot: float = Places.QUAY_TOP + 1.0 if is_nan(row[4]) else float(ground["height"]) + float(row[4])
-		room.position = Vector3(ground["x"] + row[1], foot, ground["z"] + row[2])
-		room.rotation.y = deg_to_rad(row[3])
+		room.transform = Room.stand_of(row)
 		add_child(room)
 		rooms.append(room)
 		var fake: Variant = get_parent().get("no_fake")

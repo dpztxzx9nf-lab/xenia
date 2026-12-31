@@ -8,6 +8,7 @@ const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Boarded := preload("res://scripts/world_gen/no_fake_props/boarded_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
+const Barrier := preload("res://scripts/world_gen/poi_interiors/wood_barrier.gd")
 const Props := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 
 const NOISES := {Desk.Kind.PANE: "glass", Desk.Kind.FENCE: "splinter"}
@@ -98,6 +99,17 @@ func fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: V
 	add_child(made)
 	_fences.append(made)
 	_grounding.append(made)
+
+
+## Boards or a wooden rack inside a place, which give way as a fence does. `row` is as in room_plans.gd.
+func barrier(id: StringName, row: Array, room: Transform3D) -> void:
+	var made := Barrier.new()
+	made.stand_in(row[0], id, row[1], deg_to_rad(row[2]), row[3], row[4])
+	made.transform = room * made.transform
+	made.spot = made.position
+	add_child(made)
+	_fences.append(made)
+	adopt(made, Desk.Kind.FENCE)
 
 
 func _ground(made: Fence) -> void:

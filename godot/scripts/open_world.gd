@@ -2023,6 +2023,8 @@ func _shift_world(by: Vector3) -> void:
 		zombie._lure += by
 		if zombie.wits:
 			zombie.wits.shift(by)
+		if zombie.way:
+			zombie.way.shift(by)
 		zombie._flank_from += by
 		zombie._enter_from += by
 		for i in zombie._path.size():

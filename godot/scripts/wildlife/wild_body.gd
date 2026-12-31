@@ -219,8 +219,8 @@ static func _toned(coat: Dictionary) -> Dictionary:
 		if out[key] is Color and key != "eye":
 			var tint: Color = out[key]
 			var strong := tint.s
-			tint.s = minf(1.0, strong * lerpf(1.35, 0.92, smoothstep(0.15, 0.6, strong)))
-			tint.v = minf(1.0, tint.v * (1.22 if strong > 0.12 else 1.0))
+			tint.s = minf(1.0, strong * lerpf(1.35, 0.88, smoothstep(0.2, 0.6, strong)))
+			tint.v = minf(1.0, tint.v * (lerpf(1.22, 1.08, smoothstep(0.35, 0.6, strong)) if strong > 0.12 else 1.0))
 			out[key] = tint
 	return out
 

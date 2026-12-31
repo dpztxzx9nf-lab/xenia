@@ -35,6 +35,7 @@ const PACE := 1.9
 const TURNS_BACK := 25.0  # Seconds of silence.
 const MOST_GROUPS := 60  # That another game may hand over.
 const MOST_IN_GROUP := 14
+const TOLD_KINDS := 100
 ## What of WorldStimuli counts, and as what.
 const HEARD := {
 	WorldStimuli.Kind.GUNSHOT: Cause.SHOTS, WorldStimuli.Kind.ENGINE: Cause.ENGINE, WorldStimuli.Kind.HORN: Cause.NOISE,
@@ -124,10 +125,14 @@ func set_out(whose: int, base: Node3D, going: Dictionary, many: int) -> void:
 	groups.append({"whose": whose, "pack": going["pack"], "cause": going["cause"], "n": many, "took": going["n"], "gap": Vector2(off.x, off.z).length(), "side": atan2(off.z, off.x), "lost": 0.0})
 
 
-## All who are on their way, for whoever runs the zombies next.
+## All who are on their way, for whoever runs the zombies next. A push of a night's horde also says
+## who is in it, as one number each.
 func told() -> Array:
 	return groups.map(func(group: Dictionary) -> Array:
-		return [group["whose"], group["pack"], group["cause"], group["n"], group["took"], roundi(group["gap"]), snappedf(group["side"], 0.01)])
+		var row := [group["whose"], group["pack"], group["cause"], group["n"], group["took"], roundi(group["gap"]), snappedf(group["side"], 0.01)]
+		if group.has("who"):
+			row.append(group["who"].map(func(one: Array) -> int: return int(one[0]) * TOLD_KINDS + int(one[1])))
+		return row)
 
 
 ## Another game ran the zombies until now, and this is what it last said. Those who were on their
@@ -136,14 +141,24 @@ func adopt(rows: Variant, standing: Dictionary) -> void:
 	if rows is not Array:
 		return
 	for row: Variant in (rows as Array).slice(0, MOST_GROUPS):
-		if row is not Array or (row as Array).size() != 7 or not (row as Array).all(ClanPass.number) or int(row[1]) < 0 or int(row[1]) >= packs.size():
+		if row is not Array or (row as Array).size() not in [7, 8] or not (row as Array).slice(0, 7).all(ClanPass.number) or int(row[1]) < 0 or int(row[1]) >= packs.size():
 			continue
 		groups.append({
 			"whose": int(row[0]), "pack": int(row[1]), "cause": clampi(int(row[2]), 0, Cause.size() - 1), "n": clampi(int(row[3]), 1, MOST_IN_GROUP),
 			"took": clampf(float(row[4]), 0.0, MOST_IN_GROUP), "gap": clampf(float(row[5]), 0.0, 999.0), "side": clampf(float(row[6]), -TAU, TAU), "lost": 0.0,
 		})
+		if (row as Array).size() == 8:
+			groups[-1]["who"] = _told_who(row[7])
 		if not standing.has(int(row[0])):
 			send_home(groups[-1])
+
+
+static func _told_who(told: Variant) -> Array:
+	if told is not Array or not (told as Array).all(ClanPass.number):
+		return []
+	return (told as Array).slice(0, MOST_IN_GROUP).map(func(one: Variant) -> Array:
+		var number := maxi(0, int(one))
+		return [clampi(number / TOLD_KINDS, 0, Zombie.Kind.BRUTE), clampi(number % TOLD_KINDS, 0, Zombie.Variants.NAMES.size() - 1)])
 
 
 ## They walk. Those who have not heard or seen anything for a while go home again.

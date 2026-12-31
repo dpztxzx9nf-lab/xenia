@@ -380,6 +380,9 @@ func _answer_for(whose: int, rec: Dictionary, data: Dictionary) -> void:
 	elif data["what"] == "mend" and (data.get("part") is String and (data["part"] == "" or Catalog.is_part(data["part"]))):
 		reply["ok"] = book.mend(whose, data["part"], rec["name"], now())
 		reply["why"] = "" if reply["ok"] else "Already repaired"
+	elif data["what"] == "brace" and data.get("part") is String and Catalog.is_part(data["part"]):
+		reply["ok"] = book.brace(whose, data["part"])
+		reply["why"] = "" if reply["ok"] else "Nothing left to do there"
 	else:
 		reply["why"] = "That has to wait until %s is back" % row["owner"]
 	_tell(rec, reply)

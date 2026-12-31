@@ -17,6 +17,7 @@ const Draw := preload("res://scripts/player_bases/base_draw.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
 
 ## The order is sent to other players, so only ever add to the end.
 enum Phase { COMING, HERE, HELD, LOST }
@@ -29,8 +30,9 @@ const LEAD := 240.0  # Seconds from the warning until they are there,
 const SIREN := 120.0  # and how much sooner a siren on a mast gives it.
 const LATE := 20.0  # A world that comes to it later than this waits for the next night.
 const LEAST := 8
-const EACH_WORTH := 0.6
-const EACH_NIGHT := 0.7
+const MOST_CAME := 40
+const EACH_WORTH := 0.8
+const EACH_NIGHT := 1.2
 const EACH_HAND := 4.0  # For everybody of the clan who is in the world, after the first.
 const DARK := 0.7  # Of them, if nothing at the base can be heard or seen.
 const BEARINGS := 12
@@ -38,6 +40,10 @@ const STRIDE := 28.0  # Metres between two looks at the ground on the way.
 const CLEAR := 170.0  # Metres that nobody may be near to where they set out.
 const TOLD_FOR := 10.0
 const MOST := 40  # Of either, in what another game says. A crate lies for a quarter of an hour.
+
+## The number of the push goes above the side in one number, which games from before it can read too.
+const PUSH_SHIFT := 3
+const CALLED_SHIFT := 6
 
 const PLANE_AFTER := 12.0
 const DOWN := Schedule.FLY + Schedule.FALL
@@ -54,7 +60,8 @@ var clock := func() -> float: return 0.0
 var day := func() -> float: return 2880.0
 var hands := func(_whose: int) -> int: return 1  # How many of its clan are in the world.
 var spill := func(_rows: Array, _from: Vector3, _spot: Vector3) -> void: pass
-## Whose base -> {phase, night, size, left, side, eta, prize, slot, secs, look, best}
+## Whose base -> {phase, night, size, left, side, eta, prize, slot, secs, look, best, rest, push, called}.
+## `rest` are those who are neither on the road nor at the walls yet, see `_press_on`.
 var rows: Dictionary[int, Dictionary] = {}
 var crates: Array[Dictionary] = []  # {id, whose, at, age, open, rows}
 var dice := RandomNumberGenerator.new()
@@ -94,7 +101,7 @@ static func lead_of(base: Node3D) -> float:
 ## So many of them. `hands_on` are those of the clan who are in the world.
 static func size_for(base: Node3D, hands_on: int) -> int:
 	var many: float = LEAST + base.worth() * EACH_WORTH + mini(base.nights_held, 10) * EACH_NIGHT + maxi(hands_on - 1, 0) * EACH_HAND
-	return clampi(roundi(many * (1.0 if base.powered() else DARK)), LEAST, Hordes.MOST)
+	return clampi(roundi(many * (1.0 if base.powered() else DARK)), LEAST, MOST_CAME)
 
 
 ## What they are after: where things are kept, or else what earns, or else whatever there is.
@@ -117,7 +124,9 @@ func on(whose: int) -> bool:
 
 ## Those who have not yet reached the walls.
 func behind(whose: int) -> int:
-	return hordes.size_of(rows[whose]["slot"]) if on(whose) and _band(whose) != {} else 0
+	if not on(whose):
+		return 0
+	return int(rows[whose]["rest"]) + (hordes.size_of(rows[whose]["slot"]) if _band(whose) != {} else 0)
 
 
 ## True if there is news for everyone. `people` are all players, in world metres.
@@ -157,7 +166,7 @@ func _due(whose: int, base: Node3D, now: float) -> bool:
 ## Also for checks, which cannot wait for the night.
 func _begin(whose: int, night: int) -> void:
 	_seen[whose] = night
-	rows[whose] = {"phase": Phase.COMING, "night": night, "size": 0, "left": 0, "side": 0.0, "eta": 0.0, "prize": "", "slot": -2, "secs": 0.0, "look": 0, "best": {}, "from": dice.randf() * TAU}
+	rows[whose] = {"phase": Phase.COMING, "night": night, "size": 0, "left": 0, "side": 0.0, "eta": 0.0, "prize": "", "slot": -2, "secs": 0.0, "look": 0, "best": {}, "rest": 0, "push": 0, "called": 0, "from": dice.randf() * TAU}
 
 
 ## One way at a time, because asking for the ground is slow. They come over land, and set out where
@@ -189,10 +198,11 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 	if row["look"] < BEARINGS:
 		return
 	row["size"] = size_for(base, hands.call(whose))
-	row["slot"] = hordes.send(whose, row["best"]["at"], core, row["size"], people)
+	row["slot"] = hordes.send(whose, row["best"]["at"], core, mini(row["size"], Hordes.MOST), people)
 	if row["slot"] < 0:
 		rows.erase(whose)  # The roads are full of them already.
 		return
+	row["rest"] = maxi(0, row["size"] - Hordes.MOST)
 	row["prize"] = prize_of(base)
 	row["side"] = row["best"]["side"]
 	row["left"] = row["size"]
@@ -212,6 +222,7 @@ func _tend(whose: int, base: Node3D, step: float, now: float) -> void:
 			rows.erase(whose)
 		return
 	var core: Vector3 = base.core_at()
+	_press_on(whose, base)
 	var there: int = attacks.at_walls(whose)
 	row["left"] = there + behind(whose)
 	if _band(whose) != {}:
@@ -231,6 +242,49 @@ func _tend(whose: int, base: Node3D, step: float, now: float) -> void:
 		_end(whose, Phase.HELD)
 		if there > 0:
 			_send_plane(whose, base, row["size"])
+
+
+## Those who have hung back come round from the other sides once most of the ones before them are down.
+## With nobody near to see it they all go at it together.
+func _press_on(whose: int, base: Node3D) -> void:
+	var row := rows[whose]
+	var there: int = attacks.at_walls(whose)
+	if row["rest"] <= 0 or _band(whose) != {}:
+		return
+	var watched: bool = attacks.watched(base)
+	if watched and there > Tactics.FEW_LEFT:
+		return
+	var many := Tactics.next_push(row["rest"], attacks.MOST_COMING - there)
+	if many <= 0:
+		return
+	row["push"] += 1 if watched else 0
+	row["rest"] -= many
+	var from := Tactics.sides(row["push"], row["side"])
+	var crowd := Tactics.crowd(many, base.nights_held, row["push"], row["rest"] <= 0, dice)
+	for i in from.size():
+		var part: Array = []
+		for n in crowd.size():
+			if n % from.size() == i:
+				part.append(crowd[n])
+		if not part.is_empty():
+			attacks.send(whose, base, from[i], part)
+
+
+## Those at the base have been counted, and the rest of their horde keeps back.
+func hold_back(whose: int, many: int) -> void:
+	rows[whose]["rest"] += many
+
+
+## One of them screams, and a few more hear it. Returns how many.
+func called(whose: int) -> int:
+	if not on(whose):
+		return 0
+	var row := rows[whose]
+	var more := clampi(Tactics.CALLED_MOST - int(row["called"]), 0, Tactics.CALLS)
+	row["called"] += more
+	row["size"] += more
+	row["rest"] += more
+	return more
 
 
 func _end(whose: int, how: Phase) -> void:
@@ -327,8 +381,22 @@ func pack() -> Dictionary:
 	for whose: int in rows:
 		var row := rows[whose]
 		if row["slot"] != -2:
-			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
+			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
 	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"])}
+
+
+## Which way they came from, in eighths of a turn, which push this is, and how many a screamer has
+## brought so far, as `pack` tells it.
+static func side_of(row: Array) -> int:
+	return int(row[3]) & 7
+
+
+static func push_of(row: Array) -> int:
+	return int(row[3]) >> PUSH_SHIFT & 7
+
+
+static func called_of(row: Array) -> int:
+	return int(row[3]) >> CALLED_SHIFT & 7
 
 
 static func checked(told: Variant) -> Array:
@@ -336,7 +404,7 @@ static func checked(told: Variant) -> Array:
 		return []
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
 		return each is Array and each.size() == 8 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
-			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
+			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 511), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
 
 
 static func checked_crates(told: Variant) -> Array:
@@ -356,7 +424,8 @@ func adopt(told: Array, lying: Array, gone: float) -> void:
 		if each[1] > Phase.HERE or not standing.has(whose):
 			continue
 		_begin(whose, each[2])
-		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": each[3] / 8.0 * TAU, "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
+		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "called": called_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
+		rows[whose]["rest"] = maxi(0, each[4] - attacks.at_walls(whose) - behind(whose))
 	for each: Array in checked_crates(lying):
 		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES - PLANE_AFTER - float(each[5]) - gone, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
 		_next = maxi(_next, int(each[0]) + 1)

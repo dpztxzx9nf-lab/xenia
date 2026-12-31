@@ -3,9 +3,9 @@ extends Node3D
 ## search, fuel drums that go up, and field fences that hold until they are shot, beaten or
 ## driven down. From further off world_field_props.gd draws them all, many at a time.
 ##
-## Each player's own game keeps its own, like everything of no_fake_props.gd, which these are
-## handed to. Whatever has been emptied or broken stays as it is; the rest is put away behind
-## the player.
+## They are handed to no_fake_props.gd. Whatever has been broken stays as it is; the rest is put
+## away behind the player. What was emptied is empty again when it is next put up, see
+## stock/stock_keeper.gd.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
@@ -120,6 +120,9 @@ func _raise(row: Array) -> void:
 			for part: float in [-0.5, 0.0]:
 				made.append(_fence(key, &"field", P.CREAM, place * Vector3(0, 0, part), place * Vector3(0, 0, part + 0.5)))
 	up[key] = made
+	for thing in made:
+		if kind in [&"crates", &"mailbox"]:
+			_no_fake.get_parent().stock.settle(thing)
 	if made[0] is not Fence:
 		_field.leave_out(kind, row[1], true)
 
@@ -170,4 +173,4 @@ static func _is_whole(thing: Node3D) -> bool:
 		return not thing.broken
 	if thing is Barrel:
 		return not thing.dead and thing.fuse < 0.0
-	return not thing.looted
+	return true

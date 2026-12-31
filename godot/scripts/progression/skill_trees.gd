@@ -1,7 +1,8 @@
 class_name SkillTrees
 extends Node
-## The open world's one skill tree: XP, skill points, and the Combat, Survival & Hunting and
-## Base Tech branches, with two lanes of five perks in each.
+## The open world's one skill tree: XP, skill points, and the Gunsmith, Scavenger and Fighter
+## paths, with two lanes of five perks in each. A player's strongest path, or the one they choose,
+## is also what they bring to the base they live at: see player_bases/base_talents.gd.
 ##
 ## Gameplay systems read modifiers through `SkillTrees.modifier("reload_speed_mult")` or
 ## `get_modifier`. Missing trees leave every key at its default, so practice and local
@@ -20,6 +21,7 @@ const SAVE_WAIT := 1.2
 const RESPEC_CASH := 250
 const BASE_LEVEL_XP := 52
 const LEVEL_XP_STEP := 15
+const RANKS: Array[int] = [2, 5, 8]  # Perks in a path for what it brings to a base: I, II and III.
 const PACK_BASE := 16  # As vehicle_logistics.gd has it.
 const MOST_SCORE := 40  # More than this at once is a score the server gave back, not play.
 
@@ -40,69 +42,83 @@ const XP := {
 
 const TREES: Array[Dictionary] = [
 	{
-		"id": "combat",
-		"title": "COMBAT",
-		"blurb": "Reload, aim, hit, climb, and breach.",
+		"id": "gunsmith",
+		"title": "GUNSMITH",
+		"blurb": "Better guns, cheaper parts, mended gear.",
 		"lanes": [
-			{"title": "GUNPLAY", "perks": [
-				{"id": "quick_reload", "title": "Quick Reload", "tip": "+18% faster weapon reload."},
+			{"title": "WEAPONS", "perks": [
 				{"id": "steady_ads", "title": "Steady ADS", "tip": "-18% aim sway and recoil."},
-				{"id": "snap_shot", "title": "Snap Shot", "tip": "+10% faster reload, -8% aim sway."},
+				{"id": "bench_hand", "title": "Bench Hand", "tip": "-25% cost of making attachments."},
 				{"id": "iron_grip", "title": "Iron Grip", "tip": "-12% recoil."},
-				{"id": "deadeye", "title": "Deadeye", "tip": "+8% faster reload, -10% aim sway."},
-			]},
-			{"title": "VANGUARD", "perks": [
-				{"id": "quick_hands", "title": "Quick Hands", "tip": "A further +20% faster reload."},
+				{"id": "fine_tuning", "title": "Fine Tuning", "tip": "Tune guns one step past your bay, for 20% less."},
 				{"id": "steady_aim", "title": "Steady Aim", "tip": "A further -20% recoil and aim sway."},
-				{"id": "heavy_hitter", "title": "Heavy Hitter", "tip": "+25% melee damage and zombie stagger."},
+			]},
+			{"title": "WORKSHOP", "perks": [
+				{"id": "field_repair", "title": "Field Repair", "tip": "Patch your armor with Raw Salvage from the backpack."},
+				{"id": "master_smith", "title": "Master Smith", "tip": "-20% crafting and foundry Scrap cost."},
+				{"id": "grease_monkey", "title": "Grease Monkey", "tip": "+25% fuel economy and vehicle repair."},
+				{"id": "nest_optics", "title": "Nest Optics", "tip": "+20% turret damage and range."},
+				{"id": "cheap_frames", "title": "Cheap Frames", "tip": "-15% base station Cash and Scrap cost."},
+			]},
+		],
+	},
+	{
+		"id": "scavenger",
+		"title": "SCAVENGER",
+		"blurb": "Find more, carry more, open what is locked.",
+		"lanes": [
+			{"title": "FINDER", "perks": [
+				{"id": "salvage_eye", "title": "Salvage Eye", "tip": "Unsearched containers and wrecks nearby pulse."},
+				{"id": "deep_search", "title": "Deep Search", "tip": "One container in three also holds a Supply Bundle."},
+				{"id": "scavenger", "title": "Scavenger", "tip": "+25% Scrap and Cash from containers and wrecks."},
+				{"id": "lock_picks", "title": "Lock Picks", "tip": "Open padlocks in a second, without a sound."},
+				{"id": "deep_pockets", "title": "Deep Pockets", "tip": "Carry 30% more spare rounds."},
+			]},
+			{"title": "HUNTER", "perks": [
+				{"id": "tracker", "title": "Tracker", "tip": "See the tracks that animals leave."},
+				{"id": "trail_pack", "title": "Trail Pack", "tip": "+2 backpack slots."},
+				{"id": "keen_harvest", "title": "Keen Harvest", "tip": "+25% hunting yield."},
+				{"id": "quiet_step", "title": "Quiet Step", "tip": "-25% footstep noise."},
+				{"id": "apex_hunter", "title": "Apex Hunter", "tip": "+2 backpack slots, +15% hunting yield."},
+			]},
+		],
+	},
+	{
+		"id": "fighter",
+		"title": "FIGHTER",
+		"blurb": "Take more, hit harder, stand against a horde.",
+		"lanes": [
+			{"title": "BODY", "perks": [
+				{"id": "iron_lungs", "title": "Iron Lungs", "tip": "+20% sprint stamina and faster regen."},
+				{"id": "grit", "title": "Grit", "tip": "+20 max health, and falls slow you less."},
 				{"id": "parkour_flow", "title": "Parkour Flow", "tip": "+15% faster slide recovery and mantling."},
+				{"id": "field_medic", "title": "Field Medic", "tip": "+30% healing, and faster bandages."},
+				{"id": "second_wind", "title": "Second Wind", "tip": "Every kill gives back stamina."},
+			]},
+			{"title": "HORDE", "perks": [
+				{"id": "quick_reload", "title": "Quick Reload", "tip": "+18% faster weapon reload."},
+				{"id": "heavy_hitter", "title": "Heavy Hitter", "tip": "+25% melee damage and zombie stagger."},
+				{"id": "crowd_fighter", "title": "Crowd Fighter", "tip": "+15% damage with four or more infected close by."},
+				{"id": "quick_hands", "title": "Quick Hands", "tip": "A further +20% faster reload."},
 				{"id": "demolitionist", "title": "Demolitionist", "tip": "+20% throwable and trap blast size and damage."},
 			]},
 		],
 	},
-	{
-		"id": "survival",
-		"title": "SURVIVAL & HUNTING",
-		"blurb": "Stay alive, stay quiet, and live off the trail.",
-		"lanes": [
-			{"title": "HUNTER", "perks": [
-				{"id": "trail_pack", "title": "Trail Pack", "tip": "+2 backpack slots."},
-				{"id": "keen_harvest", "title": "Keen Harvest", "tip": "+25% hunting yield."},
-				{"id": "quiet_camp", "title": "Quiet Camp", "tip": "+1 backpack slot, +10% hunting yield."},
-				{"id": "field_dress", "title": "Field Dress", "tip": "+20% hunting yield."},
-				{"id": "apex_hunter", "title": "Apex Hunter", "tip": "+2 backpack slots, +15% hunting yield."},
-			]},
-			{"title": "SURVIVOR", "perks": [
-				{"id": "iron_lungs", "title": "Iron Lungs", "tip": "+20% sprint stamina and faster regen."},
-				{"id": "scavenger", "title": "Scavenger", "tip": "+25% Scrap and Cash from containers and wrecks."},
-				{"id": "quiet_step", "title": "Quiet Step", "tip": "-25% footstep noise."},
-				{"id": "field_medic", "title": "Field Medic", "tip": "+30% healing, and faster bandages."},
-				{"id": "grit", "title": "Grit", "tip": "+20 max health, and falls slow you less."},
-			]},
-		],
-	},
-	{
-		"id": "base_tech",
-		"title": "BASE TECH",
-		"blurb": "Power, salvage, and a base that holds.",
-		"lanes": [
-			{"title": "COMPOUND", "perks": [
-				{"id": "cheap_frames", "title": "Cheap Frames", "tip": "-15% base station Cash and Scrap cost."},
-				{"id": "hot_rig", "title": "Hot Rig", "tip": "+20% tycoon rig payout."},
-				{"id": "thick_plate", "title": "Thick Plate", "tip": "+25% base wall and gate durability."},
-				{"id": "nest_optics", "title": "Nest Optics", "tip": "+20% turret damage and range."},
-				{"id": "compound_grid", "title": "Compound Grid", "tip": "-10% station cost, +15% rig payout."},
-			]},
-			{"title": "ENGINEER", "perks": [
-				{"id": "power_savant", "title": "Power Savant", "tip": "+20% solar, wind, and generator output."},
-				{"id": "master_smith", "title": "Master Smith", "tip": "-20% crafting and foundry Scrap cost."},
-				{"id": "grease_monkey", "title": "Grease Monkey", "tip": "+25% fuel economy and vehicle repair."},
-				{"id": "fortifier", "title": "Fortifier", "tip": "+25% barricade and fortification durability."},
-				{"id": "salvage_eye", "title": "Salvage Eye", "tip": "Unsearched containers and wrecks nearby pulse."},
-			]},
-		],
-	},
 ]
+
+## Perks that the three paths have no place for. Whoever had learned one keeps it and all it does,
+## until they respec. Nobody can learn them any more.
+const KEPT: Dictionary[String, String] = {
+	"snap_shot": "Snap Shot",
+	"deadeye": "Deadeye",
+	"quiet_camp": "Quiet Camp",
+	"field_dress": "Field Dress",
+	"hot_rig": "Hot Rig",
+	"thick_plate": "Thick Plate",
+	"compound_grid": "Compound Grid",
+	"power_savant": "Power Savant",
+	"fortifier": "Fortifier",
+}
 
 const PERK_MODS := {
 	"quick_reload": {"reload_speed_mult": 1.18},
@@ -135,6 +151,15 @@ const PERK_MODS := {
 	"heavy_hitter": {"melee_damage_mult": 1.25, "melee_stagger_mult": 1.25},
 	"parkour_flow": {"slide_recovery_mult": 1.15, "mantle_speed_mult": 1.15},
 	"demolitionist": {"blast_radius_mult": 1.20, "blast_damage_mult": 1.20},
+	"bench_hand": {"part_cost_mult": 0.75},
+	"fine_tuning": {"tuning_bonus": 1.0, "tuning_cost_mult": 0.80},
+	"field_repair": {"field_repair_bonus": 1.0},
+	"deep_search": {"bundle_bonus": 0.34},
+	"lock_picks": {"lock_picks_bonus": 1.0},
+	"deep_pockets": {"reserve_mult": 1.30},
+	"tracker": {"tracker_bonus": 1.0},
+	"second_wind": {"kill_stamina_bonus": 14.0},
+	"crowd_fighter": {"crowd_damage_mult": 1.15},
 }
 
 const DEFAULTS := {
@@ -168,16 +193,32 @@ const DEFAULTS := {
 	"wall_hp_mult": 1.0,
 	"turret_damage_mult": 1.0,
 	"turret_range_mult": 1.0,
+	"part_cost_mult": 1.0,
+	"tuning_bonus": 0.0,
+	"tuning_cost_mult": 1.0,
+	"field_repair_bonus": 0.0,
+	"bundle_bonus": 0.0,
+	"lock_picks_bonus": 0.0,
+	"reserve_mult": 1.0,
+	"tracker_bonus": 0.0,
+	"kill_stamina_bonus": 0.0,
+	"crowd_damage_mult": 1.0,
 }
 
 ## What helps in a fight. None of it counts in a match between players.
 const FIGHTING: Array[String] = [
 	"sprint_stamina_mult", "sprint_regen_mult", "fall_slow_mult", "reload_speed_mult", "recoil_mult", "ads_sway_mult",
 	"melee_damage_mult", "melee_stagger_mult", "slide_recovery_mult", "mantle_speed_mult",
+	"kill_stamina_bonus", "crowd_damage_mult", "reserve_mult",
 ]
 
 static var current: SkillTrees
 static var even_fight := false
+## What a tool wall takes off parts and tuning here and now. The base sets it, see base_talents.gd.
+static var bench_scale := 1.0
+## What a workout at a training post does, and until when.
+const WARM := {"sprint_stamina_mult": 1.20, "melee_damage_mult": 1.10}
+static var _warm_until := 0
 ## Checks point this at their own file before the node is made.
 static var save_override := ""
 ## And these at the files of the two old trees, if they want any.
@@ -189,6 +230,7 @@ var xp := 0
 var points := 0
 var respecs := 0
 var unlocked: Array[String] = []
+var chosen := ""  # The path the player wants to bring to a base. "" is whichever is strongest.
 
 var _qa_account := ""
 var _save_left := -1.0
@@ -251,10 +293,19 @@ static func modifier(key: String, fallback := NAN) -> float:
 	if even_fight and key in FIGHTING:
 		return float(DEFAULTS[key])
 	if current != null:
-		return current.get_modifier(key)
+		return current.get_modifier(key) * (float(WARM[key]) if WARM.has(key) and workout_left() > 0.0 else 1.0)
 	if not is_nan(fallback):
 		return fallback
 	return float(DEFAULTS.get(key, 1.0))
+
+
+static func work_out(seconds: float) -> void:
+	_warm_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+
+
+## Seconds that a workout still helps.
+static func workout_left() -> float:
+	return maxf(0.0, (_warm_until - Time.get_ticks_msec()) / 1000.0)
 
 
 ## What crafting, the foundry and fortifications cost.
@@ -265,6 +316,17 @@ static func scaled_cost(amount: int) -> int:
 ## What the stations of the player's own compound cost.
 static func station_cost(amount: int) -> int:
 	return _cost(amount, "base_cost_mult")
+
+
+## What a weapon part or a step of tuning costs: the player's own hand, and the tool wall of the
+## base they stand in.
+static func part_cost(amount: int) -> int:
+	return maxi(1, ceili(amount * modifier("part_cost_mult") * bench_scale)) if amount > 0 else 0
+
+
+## The spare rounds that fit for a gun.
+static func most_reserve(kind: String) -> int:
+	return int(int(Weapons.spec(kind)["reserve"]) * 2 * modifier("reserve_mult"))
 
 
 static func _cost(amount: int, key: String) -> int:
@@ -309,6 +371,52 @@ func perk_of(id: String) -> Dictionary:
 		if String(perk["id"]) == id:
 			return perk
 	return {}
+
+
+## How many perks of a path are known.
+func learned(path: String) -> int:
+	var count := 0
+	for tree: Dictionary in TREES:
+		if tree["id"] == path:
+			for lane: Dictionary in tree["lanes"]:
+				for perk: Dictionary in lane["perks"]:
+					count += 1 if has_perk(String(perk["id"])) else 0
+	return count
+
+
+## 0 to 3: how much a path brings to a base.
+func rank(path: String) -> int:
+	var known := learned(path)
+	return RANKS.filter(func(need: int) -> bool: return known >= need).size()
+
+
+## The one path this player brings to a base, "" while no path has got that far.
+func path() -> String:
+	if chosen != "" and rank(chosen) > 0:
+		return chosen
+	var best := ""
+	for tree: Dictionary in TREES:
+		if rank(tree["id"]) > 0 and (best == "" or learned(tree["id"]) > learned(best)):
+			best = tree["id"]
+	return best
+
+
+func choose(path: String) -> bool:
+	if rank(path) < 1 or chosen == path:
+		return false
+	chosen = path
+	_touch()
+	changed.emit()
+	return true
+
+
+## What was learned in the tree there was before, and is in none of the paths.
+func kept() -> Array[String]:
+	var names: Array[String] = []
+	for id in unlocked:
+		if KEPT.has(id):
+			names.append(KEPT[id])
+	return names
 
 
 func can_unlock(id: String) -> bool:
@@ -418,6 +526,7 @@ func respec(purse: Object) -> bool:
 		return false
 	points += unlocked.size()
 	unlocked.clear()
+	chosen = ""
 	respecs += 1
 	_rebuild_mods()
 	_apply_pack()
@@ -493,6 +602,7 @@ func save() -> bool:
 		"points": points,
 		"respecs": respecs,
 		"unlocked": unlocked,
+		"path": chosen,
 	}))
 
 
@@ -554,6 +664,7 @@ func _blank() -> void:
 	xp = 0
 	points = 0
 	respecs = 0
+	chosen = ""
 	unlocked.clear()
 
 
@@ -562,6 +673,8 @@ func _read(data: Dictionary) -> void:
 	xp = maxi(0, int(data.get("xp", 0)))
 	points = maxi(0, int(data.get("points", 0)))
 	respecs = maxi(0, int(data.get("respecs", 0)))
+	var told := str(data.get("path", ""))
+	chosen = told if TREES.any(func(tree: Dictionary) -> bool: return tree["id"] == told) else ""
 	unlocked.clear()
 	if data.get("unlocked") is Array:
 		_learn(data["unlocked"])
@@ -570,7 +683,7 @@ func _read(data: Dictionary) -> void:
 func _learn(perks: Array) -> void:
 	for item: Variant in perks:
 		var id := String(item)
-		if not perk_of(id).is_empty() and not unlocked.has(id):
+		if (KEPT.has(id) or not perk_of(id).is_empty()) and not unlocked.has(id):
 			unlocked.append(id)
 
 

@@ -6,6 +6,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const Bag := preload("res://scripts/hud/tactical_bag.gd")
 const CornerHud := preload("res://scripts/hud/corner_hud.gd")
 const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
+const DogCard := preload("res://scripts/hud/dog_card.gd")
 const POINTER := &"pointer_panels"
 const LOOK_EVERY := 0.1
 
@@ -14,6 +15,7 @@ var world: Node
 var player: Node
 var corner: CornerHud
 var sheet: Sheet
+var dogs: DogCard
 
 var _core_btn: Button
 var _paint := ""
@@ -44,7 +46,10 @@ func _ready() -> void:
 	sheet = Sheet.new()
 	sheet.setup(world, player, bag)
 	sheet.closed.connect(_close_pack)
+	dogs = DogCard.new()
+	dogs.setup(world)
 	add_child(sheet)
+	add_child(dogs)  # Over it, since the sheet takes every click.
 	_core_btn = sheet.core_btn
 	_core_btn.pressed.connect(_place_core)
 	_hide_old_hud()
@@ -74,7 +79,7 @@ func _fit() -> void:
 
 func _process(delta: float) -> void:
 	var hide := player == null or Boot.map_open or bool(player.get("dying")) \
-			or bool(player.get("chat_controls_locked")) or bool(player.get("match_controls_locked"))
+			or bool(player.get("chat_controls_locked")) and not dogs.typing() or bool(player.get("match_controls_locked"))
 	visible = not hide
 	if hide:
 		if bag.open:
@@ -88,12 +93,13 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_EVERY
 		_refresh(false)
 	corner.tick(delta)
+	dogs.present(bag.open, delta)
 	corner.visible = corner.visible and not bag.open and not _driving()
 
 
 ## The driver has the corner for the speed.
 func _driving() -> bool:
-	return is_instance_valid(player.get("ride_vehicle")) or world != null and world.has_method("_riding") and world._riding()
+	return is_instance_valid(player.get("ride_vehicle")) or is_instance_valid(player.get("gun_post")) or world != null and world.has_method("_riding") and world._riding()
 
 
 func _refresh(force: bool) -> void:
@@ -112,6 +118,8 @@ func _input(event: InputEvent) -> void:
 	if player == null or Boot.map_open or Settings.menu_open():
 		return
 	if world and world.get("hud") and world.hud.has_method("paused") and world.hud.paused():
+		return
+	if dogs.take_key(event):
 		return
 	if _emote_open():
 		return

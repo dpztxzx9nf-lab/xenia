@@ -157,7 +157,7 @@ func clashes(found: Dictionary[String, Rect2]) -> Array:
 
 
 func _check_layout() -> void:
-	w._net_label.text = "ONLINE WORLD    YOU ARE THE ONLY SURVIVOR HERE"
+	w._net_label.text = "Online world   ·   nobody else is here"
 	w.trading.cash = 123456
 	w.trading.scrap = 98765
 	ok("alone there is no plate for oneself", not w.squad_hud.visible and w.squad_hud._plates.is_empty())

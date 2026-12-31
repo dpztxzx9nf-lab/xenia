@@ -21,6 +21,7 @@ var site := Vector3.ZERO
 var live := false
 var stash_open := false
 var stimuli_live := false
+var guarded := true  # In a shared world the guards are everybody's, and come from drop_rules.gd.
 var kind := "stash"
 var life_left := LIFE
 
@@ -77,10 +78,10 @@ func raise(seconds := LIFE, pack := false) -> void:
 	_signal.position = foot
 	add_child(_signal)
 	_hang(seconds)
-	if pack:
-		_raise_cluster()
-	else:
+	if not pack:
 		_raise_stash()
+	elif guarded:
+		_raise_cluster()
 	_play("crackle", -6.0)
 	_pulse()
 

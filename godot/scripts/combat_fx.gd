@@ -98,7 +98,12 @@ static func smear(host: Node, at: Vector3, way: Vector3, size: float) -> void:
 	_lay(host, at, -_up(at), 1.2, Vector2(0.27, 0.13 * size), Pool.Blood.Form.SMEAR, way)
 
 
-static func _lay(host: Node, at: Vector3, way: Vector3, reach: float, half: Vector2, form: int, along := Vector3.ZERO) -> void:
+## A pool on the ground under this place.
+static func puddle(host: Node, at: Vector3, width: float, seconds: float) -> void:
+	_lay(host, at, -_up(at), 2.0, Vector2(width * 1.5, width * 1.15), Pool.Blood.Form.POOL, Vector3.ZERO, seconds)
+
+
+static func _lay(host: Node, at: Vector3, way: Vector3, reach: float, half: Vector2, form: int, along := Vector3.ZERO, seconds := Pool.Blood.LIFE) -> void:
 	var pool := Pool.of(host)
 	if pool == null:
 		return
@@ -108,7 +113,7 @@ static func _lay(host: Node, at: Vector3, way: Vector3, reach: float, half: Vect
 	if met.is_empty() or not _stands_still(met["collider"]):
 		return
 	var slant := 1.0 + 0.9 * way.slide(met["normal"]).length() if form == Pool.Blood.Form.SPATTER else 1.0
-	pool.blood.lay(met["position"], met["normal"], along if along != Vector3.ZERO else way, Vector2(half.x * slant, half.y), form, at.distance_to(met["position"]) / 9.0)
+	pool.blood.lay(met["position"], met["normal"], along if along != Vector3.ZERO else way, Vector2(half.x * slant, half.y), form, at.distance_to(met["position"]) / 9.0, seconds)
 
 
 static func _drops(pool: Node3D, at: Vector3, away: Vector3, amount: int, speed: float, wide: float, near: float) -> void:

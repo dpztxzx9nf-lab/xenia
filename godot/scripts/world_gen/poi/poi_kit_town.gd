@@ -14,15 +14,74 @@ const STOREY := 3.2
 const BELT: Array[Vector2] = [Vector2(0, 0), Vector2(0.06, 0), Vector2(0.12, 0.09), Vector2(0.12, 0.17), Vector2(0, 0.24)]
 
 
+## The middle of the road through town, as (z, x): it swings east both ways out of the crossing.
+const MIDDLE: Array[Vector2] = [Vector2(-88, 6.8), Vector2(-80, 6.1), Vector2(-56, 4.1), Vector2(-32, 2.3), Vector2(-16, 1.1), Vector2(0, 0), Vector2(16, 1.2), Vector2(40, 2.9), Vector2(64, 4.6), Vector2(88, 6.3)]
+const LANES := 5.2
+const LOT := 0.05
+## What lies between the road and the fronts: [side of the road, from z, to z, out to x, height].
+## A pavement or an asphalt lot; NAN is a pavement of its own WALK along the road.
+const WALK := 3.0
+const FRONTAGE: Array[Array] = [
+	[-1.0, -27.0, -17.0, -14.0, FLOOR], [-1.0, -17.0, 16.0, -9.5, FLOOR],  # Past the plaza.
+	[-1.0, -78.5, -27.0, -14.0, LOT],  # Where one parks for the shops.
+	[-1.0, 16.0, 29.5, -12.0, LOT], [-1.0, 29.5, 56.5, -9.0, LOT],  # In and out of the gas station.
+	[1.0, -76.0, -71.0, NAN, FLOOR], [1.0, -71.0, -54.0, 14.5, FLOOR], [1.0, -54.0, -28.0, NAN, FLOOR],
+	[1.0, 15.0, 41.0, 17.5, LOT], [1.0, 41.0, 62.0, NAN, FLOOR],
+]
+## The corner before the diner, between the road and the highway east.
+const CORNER: Array[Vector2] = [Vector2(5.65, 5.72), Vector2(17.5, 6.75), Vector2(17.5, 15.0), Vector2(6.27, 15.0)]
+## The way from the pod stairs, round the back of the diner, to that corner.
+const STATION_WALK: Array[Array] = [
+	[[Vector2(38.2, 26.4), Vector2(43.5, 26.4), Vector2(43.5, 33.6), Vector2(38.2, 33.6)], P.PAVING],
+	[[Vector2(38.2, 13.4), Vector2(40.8, 13.4), Vector2(40.8, 26.5), Vector2(38.2, 26.5)], P.PAVING],
+	[[Vector2(17.4, 9.6), Vector2(40.8, 11.2), Vector2(40.8, 13.6), Vector2(17.4, 12.2)], P.PAVING],
+]
+const BANK := 0.8  # How far the edge of a pavement slopes out to the soil.
+const STALL := 3.1
+const STALL_DEEP := 5.2
+
+
+## How far over the pad the paving beside the road lies at a spot, 0 where there is none.
+static func paving_at(x: float, z: float) -> float:
+	if x < -18.0 or x > 44.0 or z < -78.5 or z > 62.0:
+		return 0.0
+	if x > 17.5:
+		for part in STATION_WALK:
+			if z > 9.0 and z < 34.0 and Geometry2D.is_point_in_polygon(Vector2(x, z), PackedVector2Array(part[0])):
+				return FLOOR
+		return 0.0
+	for strip in FRONTAGE:
+		if z < strip[1] or z > strip[2] or signf(x - _middle(z)) != strip[0]:
+			continue
+		var from := _kerb(z, strip[0])
+		var to: float = from + strip[0] * WALK if is_nan(strip[3]) else strip[3]
+		if x >= minf(from, to) and x <= maxf(from, to):
+			return strip[4]
+	return FLOOR if Geometry2D.is_point_in_polygon(Vector2(x, z), CORNER) else 0.0
+
+
+static func _middle(z: float) -> float:
+	for k in range(1, MIDDLE.size()):
+		if z <= MIDDLE[k].x:
+			return remap(z, MIDDLE[k - 1].x, MIDDLE[k].x, MIDDLE[k - 1].y, MIDDLE[k].y)
+	return MIDDLE[-1].y
+
+
+static func _kerb(z: float, side: float) -> float:
+	return _middle(z) + side * (LANES - 0.04)
+
+
 static func main_street(b: PoiBuilder) -> void:
 	_junction(b)
+	_pavements(b)
 	b.group(&"TownHall")
 	b.push(-37, 0, -2, 90)
 	town_hall(b)
 	b.pop()
 	_plaza(b)
 	b.group(&"ShopRow")
-	b.plinth(Rect2(-32, -78.5, 18, 55), FLOOR, P.PAVING, P.CONCRETE)
+	b.plinth(Rect2(-32, -78.5, 12.9, 55), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(-19.1, -78.5, 5.1, 55), FLOOR, P.PAVING, P.CONCRETE)
 	var shops: Array[Array] = [
 		[-31.0, 13.0, 2, "GENERAL STORE", P.CREAM, P.GREEN, P.GREEN, false],
 		[-43.6, 11.0, 2, "HARDWARE", P.BRICK, P.CREAM, P.NAVY, true],
@@ -39,7 +98,8 @@ static func main_street(b: PoiBuilder) -> void:
 		PoiParts.bench(b, -18.0, z, 90, FLOOR)
 		PoiParts.planter(b, -14.9, z, 1.0, 2.4, FLOOR, P.MUSTARD)
 	b.group(&"PostOffice")
-	b.plinth(Rect2(14.5, -71, 18, 17), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(14.5, -71, 5.6, 17), FLOOR, P.PAVING, P.CONCRETE)
+	b.plinth(Rect2(20.1, -71, 12.4, 17), FLOOR, P.PAVING, P.CONCRETE)
 	b.push(25.5, FLOOR, -62.5, -90)
 	storefront(b, 13.0, 11.0, 2, "POST OFFICE", P.WHITE, P.NAVY, P.RED, false)
 	b.pop()
@@ -50,10 +110,17 @@ static func main_street(b: PoiBuilder) -> void:
 	gas_station(b, "XENIA GAS", P.RED)
 	b.pop()
 	b.group(&"Diner")
-	b.plinth(Rect2(17.5, 17, 20, 22), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(17.5, 17, 8.6, 22), FLOOR, P.PAVING, P.CONCRETE)
+	b.plinth(Rect2(26.1, 17, 11.4, 22), FLOOR, P.PAVING, P.CONCRETE)
 	b.push(30, FLOOR, 28, -90)
 	diner(b, "ROSIE'S DINER")
+	# Painted on its back, which is the first of the town that is seen from the pod stairs.
+	var was := b.use(Tier.DETAIL)
+	b.letter("WELCOME TO", Vector3(1.4, 2.56, -4.03), 0.46, P.NAVY, false, Basis(Vector3.UP, PI))
+	b.letter("MAIN TOWN", Vector3(1.4, 1.68, -4.03), 1.0, P.RED, false, Basis(Vector3.UP, PI))
+	b.use(was)
 	b.pop()
+	lots(b, STATION_WALK, FLOOR)
 	b.group(&"Motel")
 	b.push(40, 0, 78, -90)
 	motel(b, 6, P.TEAL, P.CREAM, P.ORANGE)
@@ -79,7 +146,7 @@ static func main_street(b: PoiBuilder) -> void:
 ## Square off the crossing, where the ends of the roads meet, and paint its crosswalks.
 static func _junction(b: PoiBuilder) -> void:
 	b.group(&"Crossing")
-	b.plinth(Rect2(-6.4, -6.4, 12.8, 12.8), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.yard(Rect2(-6.4, -6.4, 12.8, 12.8), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	var was := b.use(Tier.DETAIL)
 	for k in 7:
 		var off := -3.9 + k * 1.3
@@ -88,9 +155,95 @@ static func _junction(b: PoiBuilder) -> void:
 	b.use(was)
 
 
+## Pavements with a kerb along the road, and the lots people left their cars on.
+static func _pavements(b: PoiBuilder) -> void:
+	b.group(&"Pavements")
+	for strip in FRONTAGE:
+		var side: float = strip[0]
+		var top: float = strip[4]
+		var pieces := ceili((strip[2] - strip[1]) / 8.0)
+		for k in pieces:
+			var z0 := lerpf(strip[1], strip[2], float(k) / pieces)
+			var z1 := lerpf(strip[1], strip[2], (k + 1.0) / pieces)
+			var in0 := _kerb(z0, side)
+			var in1 := _kerb(z1, side)
+			var out0: float = in0 + side * WALK if is_nan(strip[3]) else strip[3]
+			var out1: float = in1 + side * WALK if is_nan(strip[3]) else strip[3]
+			# An end with nothing after it slopes down to the soil, as the far edge does.
+			var from := BANK if k == 0 and not _goes_on(side, strip[1]) else 0.0
+			var to := BANK if k == pieces - 1 and not _goes_on(side, strip[2]) else 0.0
+			var spread: Array[Vector2] = [Vector2(0, -from), Vector2(side * BANK, -from), Vector2(side * BANK, to), Vector2(0, to)]
+			_slab(b, [Vector2(in0, z0), Vector2(out0, z0), Vector2(out1, z1), Vector2(in1, z1)], top, P.ASPHALT if top == LOT else P.PAVING, spread)
+			if top == FLOOR:
+				_stone(b, Vector2(in0, z0), Vector2(in1, z1), Vector2(side, 0))
+	_slab(b, CORNER, FLOOR, P.PAVING, [Vector2.ZERO, Vector2(BANK, 0), Vector2(BANK, 0), Vector2.ZERO])
+	_stone(b, CORNER[0], CORNER[3], Vector2.RIGHT)
+	_stone(b, CORNER[1], CORNER[0], Vector2.DOWN)
+	# The pole and the hydrant stand on an island, where nobody may park.
+	_slab(b, [Vector2(-14, -50.6), Vector2(-9.4, -50.6), Vector2(-9.4, -46.6), Vector2(-14, -46.6)], FLOOR, P.CONCRETE, [])
+	_stalls(b, -14.0, 1.0, -77.5, -50.8)
+	_stalls(b, -14.0, 1.0, -46.4, -27.2)
+	_stalls(b, 17.5, -1.0, 15.6, 40.4)
+
+
+static func _goes_on(side: float, z: float) -> bool:
+	var here := FRONTAGE.filter(func(strip: Array) -> bool: return strip[0] == side and (strip[1] == z or strip[2] == z))
+	return here.size() > 1 or side > 0.0 and z == CORNER[2].y
+
+
+## Paving from below the soil up to `top`, its foot moved out by `spread`.
+static func _slab(b: PoiBuilder, outline: Array[Vector2], top: float, tint: Color, spread: Array[Vector2]) -> void:
+	var corners: Array[Vector3] = []
+	for k in 4:
+		var foot := outline[k] + (spread[k] if k < spread.size() else Vector2.ZERO)
+		corners.append(Vector3(foot.x, -0.5, foot.y))
+	for spot in outline:
+		corners.append(Vector3(spot.x, top, spot.y))
+	var was := b.clad(PoiBuilder.outdoors(Surface.of_landmark(tint)))
+	b.hull(corners, P.CONCRETE, true, tint)
+	b.clad(was)
+
+
+## Lots and driveways of another place: [four corners in order, colour]. They lie `top` over its pad.
+static func lots(b: PoiBuilder, rows: Array[Array], top := LOT) -> void:
+	b.group(&"Lots")
+	for row in rows:
+		var outline: Array[Vector2] = []
+		outline.assign(row[0])
+		var middle := (outline[0] + outline[1] + outline[2] + outline[3]) * 0.25
+		var spread: Array[Vector2] = []
+		for spot in outline:
+			spread.append((spot - middle).sign() * 0.5)
+		_slab(b, outline, top, row[1], spread)
+
+
+## The kerb: a row of pale stone along the edge of a pavement.
+static func _stone(b: PoiBuilder, from: Vector2, to: Vector2, inward: Vector2) -> void:
+	var was := b.use(Tier.DETAIL)
+	var wide := (to - from).orthogonal().normalized() * 0.2
+	if wide.dot(inward) < 0.0:
+		wide = -wide
+	var y := FLOOR + 0.008
+	b.face([Vector3(from.x, y, from.y), Vector3(to.x, y, to.y), Vector3(to.x + wide.x, y, to.y + wide.y), Vector3(from.x + wide.x, y, from.y + wide.y)], Vector3(from.x, -9, from.y), P.STONE_LIGHT)
+	b.use(was)
+
+
+## Slanted bays, their closed end along x, opening the way `out` points.
+static func _stalls(b: PoiBuilder, x: float, out: float, from: float, to: float) -> void:
+	var was := b.use(Tier.DETAIL)
+	var y := LOT + 0.012
+	var lean := STALL_DEEP * 0.45
+	for k in floori((to - from - lean) / STALL) + 1:
+		var z := from + k * STALL
+		var near := x + out * 0.9
+		var far := x + out * STALL_DEEP
+		b.face([Vector3(near, y, z), Vector3(far, y, z + lean), Vector3(far, y, z + lean + 0.13), Vector3(near, y, z + 0.13)], Vector3(near, -9, z), P.WHITE)
+	b.use(was)
+
+
 static func _plaza(b: PoiBuilder) -> void:
 	b.group(&"Plaza")
-	b.plinth(Rect2(-27.5, -17, 18, 32), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(-27.5, -17, 18, 32), FLOOR, P.PAVING, P.CONCRETE)
 	var was := b.use(Tier.DETAIL)
 	# A bold pattern of paving bands around the fountain.
 	var plain := b.clad(Surface.Kind.BRICK)
@@ -188,6 +341,7 @@ static func _pier(b: PoiBuilder, foot: Vector3, wide: float, tall: float, tint: 
 	b.box(foot + Vector3(0, tall - 0.12, 0), Vector3(wide + 0.14, 0.24, wide + 0.14), stone)
 
 
+## Its hands are town_clock.gd's.
 static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
 	var was := b.use(Tier.SKYLINE)
 	b.push(foot.x, foot.y, foot.z)
@@ -213,8 +367,6 @@ static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
 		b.turned([Vector2(1.18, 0.0), Vector2(1.18, 0.05), Vector2(0, 0.05)], 20, [P.WARM], Vector3(0, 0, 2.2), flat)
 		b.skin = Coat.MATTE
 		b.use(Tier.DETAIL)
-		b.bar(Vector3(0, 0, 2.29), Vector3(0.5, 0.55, 2.29), 0.12, 0.05, P.CHARCOAL)
-		b.bar(Vector3(0, 0, 2.29), Vector3(-0.25, 0.95, 2.29), 0.09, 0.05, P.CHARCOAL)
 		for n in 12:
 			var way := Vector2.from_angle(n * TAU / 12.0) * 1.02
 			b.box(Vector3(way.x, way.y, 2.27), Vector3(0.1, 0.1, 0.04), P.CHARCOAL)
@@ -577,7 +729,7 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 	PoiParts.roof_box(b, Vector3(wide * 0.2, storey * 2.0 + 0.32, -1.2))
 	b.pop()
 	# Marked bays in front.
-	b.plinth(Rect2(-wide * 0.5 - 1.0, edge + 1.4, wide + 2.0, 6.0), 0.06, P.ASPHALT, P.CONCRETE_DARK, 0.45)
+	b.yard(Rect2(-wide * 0.5 - 1.0, edge + 1.4, wide + 2.0, 6.0), 0.06, P.ASPHALT, P.CONCRETE_DARK, 0.45)
 	var was := b.use(Tier.DETAIL)
 	for k in rooms * 2 + 1:
 		b.box(Vector3(-wide * 0.5 + k * each * 0.5, 0.07, edge + 4.2), Vector3(0.12, 0.05, 4.4), P.WHITE)

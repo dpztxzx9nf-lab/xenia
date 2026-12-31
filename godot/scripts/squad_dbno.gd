@@ -105,7 +105,8 @@ func _sync_allies() -> void:
 		var body: Node3D = friends[id]
 		if not is_instance_valid(body):
 			continue
-		if body.has_method("is_down") and body.is_down():
+		var held: bool = is_instance_valid(body.get("humanoid")) and body.humanoid.get("lifted") == true
+		if body.has_method("is_down") and body.is_down() and not held:
 			seen[id] = true
 			_ensure_mark(id, body)
 			_pulse_mark(id)

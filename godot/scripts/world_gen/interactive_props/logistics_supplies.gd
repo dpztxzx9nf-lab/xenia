@@ -1,17 +1,17 @@
 extends Node3D
-## Fuel cans and repair kits standing about at the pumps, depots, hangars and yards. Each player's
-## own game keeps its own, as with the loot crates, and one that was taken comes back in a while.
+## Fuel cans and repair kits standing about at the pumps, depots, hangars and yards. One that was
+## taken is gone for everybody until somebody leaves another there, see stock_keeper.gd.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
 
-const RESPAWN_SECONDS := 240.0
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.15
 const SEEN_FROM := 90.0
-const MOST_LEFT := 24  # Bundles that a search left lying. The oldest goes first.
+const TOSS_TIME := 0.62
+const MOST_LEFT := 48  # Bundles that a search left lying. The oldest goes first.
 
 ## [item, pad, x, z, yaw]: metres from the pad's middle, and degrees. All of them are outdoors.
 const SPOTS: Array[Array] = [
@@ -41,15 +41,27 @@ class Supply extends Node3D:
 	var pad := &""
 	var spot := Vector3.ZERO
 	var grounded := false
-	var left := 0.0  # Seconds until it is back.
+	var left := 0.0  # Above 0 while it is gone. world_gen/stock/ says when it is back.
 	var amount := 1
 	var once := false  # Left by a search, so it does not come back.
+	var flies := false
+	var ask: Callable  # In a shared world it goes to one player only, so whoever wants it asks first.
 
 	func waiting() -> bool:
-		return grounded and left <= 0.0
+		return grounded and left <= 0.0 and not flies
+
+	func go() -> void:
+		left = 1.0
+		visible = false
+
+	func come_back() -> void:
+		left = 0.0
+		visible = waiting()
 
 
 var supplies: Array[Supply] = []
+var stock: Node
+var give_back: Callable  # Takes one of an item out of the pack again.
 
 var _zone: Node3D
 var _player: Node3D
@@ -89,7 +101,7 @@ func weigh(look: RefCounted) -> void:
 ## Set something down for good at a place in the scene: what a search turned up. It waits there
 ## until somebody has taken all of it.
 func leave(item: String, amount: int, at: Vector3) -> Supply:
-	var old := supplies.filter(func(supply: Supply) -> bool: return supply.once)
+	var old := supplies.filter(func(supply: Supply) -> bool: return supply.once and not supply.ask.is_valid())
 	if old.size() >= MOST_LEFT:
 		_drop(old[0])
 	var supply := Supply.new()
@@ -109,6 +121,25 @@ func leave(item: String, amount: int, at: Vector3) -> Supply:
 	return supply
 
 
+## The same, thrown there from somewhere else in the scene. `at` is on the floor.
+func toss(item: String, amount: int, from: Vector3, at: Vector3) -> Supply:
+	var supply := leave(item, amount, at)
+	supply.spot = to_local(at)
+	supply.flies = true
+	var start := to_local(from)
+	var turned := supply.rotation.y
+	var fly := func(part: float) -> void:
+		supply.position = start.lerp(supply.spot, 1.0 - pow(1.0 - part, 2.0)) + Vector3.UP * sin(part * PI) * 0.55
+		supply.rotation = Vector3((1.0 - part) * 3.0, turned - (1.0 - part) * 2.0, 0)
+		supply.scale = Vector3.ONE * lerpf(0.3, 1.0, minf(part * 1.6, 1.0))
+	fly.call(0.0)
+	var way := supply.create_tween()
+	way.tween_method(fly, 0.0, 1.0, TOSS_TIME)
+	way.tween_method(func(part: float) -> void: supply.position.y = supply.spot.y + sin(part * PI) * 0.07, 0.0, 1.0, 0.2)
+	way.tween_callback(func() -> void: supply.flies = false)
+	return supply
+
+
 func _drop(supply: Supply) -> void:
 	supplies.erase(supply)
 	supply.queue_free()
@@ -121,15 +152,9 @@ func collect(supply: Supply, taken := 1) -> void:
 		if supply.amount < 1:
 			_drop(supply)
 		return
-	supply.left = RESPAWN_SECONDS
-	supply.visible = false
-
-
-func _process(delta: float) -> void:
-	for supply in supplies:
-		if supply.left > 0.0:
-			supply.left -= delta
-			supply.visible = supply.waiting()
+	supply.go()
+	if stock:
+		stock.open(supply, supply.global_position, [], "Loot", -INF, false, give_back.bind(supply.item))
 
 
 ## Each is set down once the floor meant for it is there: the first time anyone is near.

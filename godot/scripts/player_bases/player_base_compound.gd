@@ -6,6 +6,7 @@ extends Node3D
 const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
+const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
@@ -13,12 +14,16 @@ const FX := preload("res://scripts/combat_fx.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Sounds := preload("res://scripts/siege_tactics/siege_parts.gd")
+const Works := preload("res://scripts/player_bases/base_works.gd")
+const Blaze := preload("res://scripts/player_bases/base_blaze.gd")
+const WallGun := preload("res://scripts/player_bases/wall_gun.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 
 const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
+const LAMP_TRIED_FROM := 40.0
 const GATE_SLIDE := 0.7  # Seconds.
 const FOE_FOR := 45.0  # Seconds after the last blow that a raid is over, as raid_desk.gd counts it.
 const AIM_EVERY := 0.2
@@ -47,6 +52,10 @@ var accent_i := 0
 var gate_locked := true
 var shut_down := false  # The generator, by somebody's own hand: no power, and nothing to hear.
 var walls_tier := 0
+var nights_held := 0  # Nights that this base came through.
+var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
+var flood := -1  # The side that the floodlight shines on, or -1.
+var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKING.
 var stash_cash := 0
 var stash_scrap := 0
 var last_error := ""
@@ -56,10 +65,14 @@ var wear: Dictionary = {}
 var bites: Dictionary = {}
 ## What lies in front of the broken vault for anybody to take: cash and scrap.
 var loose := Vector2i.ZERO
+var embattled := false  # Infected are at it right now.
 var solids_only := false  # Nobody looks at it: the server.
 var trade: Node
 ## Those the owner has let into the clan: ClanPass uid -> name.
 var crew: Dictionary = {}
+var owner_uid := ""  # ClanPass.
+## What the skill paths of the owner and the crew bring, and what is on the supply shelf. See base_talents.gd.
+var paths: Dictionary = {"who": {}, "shelf": 0}
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -69,6 +82,8 @@ var _yaw := 0.0
 var _bays: Dictionary = {}  # "0" -> {kind, tier}
 var _farm: Dictionary = {}  # "12" -> what grows there, see player_base_farm.gd
 var _tend_wait := 0.0
+var _sky := {}
+var _sky_at := Vector3.INF
 var _root: Node3D
 var _core: Node3D
 var _ground: Ground
@@ -82,8 +97,10 @@ var _gate_y := 0.0
 var _gate_stood := []  # [place, whether it was locked] when it was last drawn
 var _guns: Array[Gun] = []
 var _beams: Array[Node3D] = []
+var _blazes := -1  # The side whose fire is shown.
 var _aim_wait := 0.0
 var _aims: Dictionary[int, float] = {}  # bay -> where its gun or its light last looked
+var _guns_up: Dictionary[int, WallGun] = {}  # The section it stands at -> the gun there
 var _ladders: Dictionary[String, Node3D] = {}  # What it is and where -> the ladder there
 var _stood_as: Dictionary = {}  # bay -> its kind and tier as last raised, for what is new to come up
 var _stood_at := Vector3.INF
@@ -97,6 +114,7 @@ var _foe_for := 0.0
 var _lit_up := {}  # What each searchlight follows, by bay.
 var _lamps: Array[OmniLight3D] = []  # In the workshops, only in the dark.
 var _alarm_on := false
+var _lamp_tried := false
 var _alarm_clock := 0.0
 var _shown_wear: Dictionary = {}  # Part -> 1 or 2, as it was last drawn.
 var _marks: Dictionary[int, Mark] = {}  # bay -> what infected go for there
@@ -119,6 +137,8 @@ func bay_of(i: int) -> Dictionary:
 func tier_of(kind: String) -> int:
 	if kind == "walls":
 		return walls_tier
+	if Catalog.WORKS.has(kind):
+		return int(fitted.get(kind, 0))
 	var best := 0
 	for key: String in _bays:
 		var row: Dictionary = _bays[key]
@@ -167,9 +187,15 @@ func read_row(told: Dictionary) -> void:
 	gate_locked = told["gate_locked"]
 	shut_down = told["shut_down"]
 	walls_tier = told["walls"]
+	nights_held = told["held"]
+	fitted = told["works"]
+	flood = told["flood"]
+	ditch = told["ditch"]
 	stash_cash = told["stash_cash"]
 	stash_scrap = told["stash_scrap"]
 	crew = told["crew"]
+	owner_uid = told["uid"]
+	paths = told["paths"]
 	wear = told["wear"]
 	loose = Vector2i(told["loose"][0], told["loose"][1])
 	_at = WorldNet.vec3(told["at"])
@@ -185,6 +211,31 @@ func core_at() -> Vector3:
 
 func bunk_spot() -> Vector3:
 	return Catalog.bunk_stand(_at, _yaw, _bays)
+
+
+## How high the edge of a section of the wall is, in world metres.
+func wall_top(section: int) -> float:
+	_survey()
+	var turn := section / 7 * PI * 0.5
+	return _at.y + _ground.span(Catalog.section_offset(section), Vector2(Look.PANEL * 0.5, Look.wall_thickness(walls_tier) * 0.5), turn).y + Look.wall_height(walls_tier)
+
+
+## How high the planks of the walkway are behind a section, in world metres. INF if there are none.
+func deck_top(section: int) -> float:
+	if tier_of("walk") <= 0 or walls_tier <= 0 or not Works.has_deck(section) or stage_of("w%d" % section) == 2:
+		return INF
+	_survey()
+	return _at.y + Works.deck_at(_ground, walls_tier, section / 7, Catalog.section_offset(section % 7).x)
+
+
+## The side that draws infected with its light, or -1.
+func lit_side() -> int:
+	return flood if tier_of("floods") > 0 and powered() else -1
+
+
+## The side of the trench that burns, or -1. Nobody is there to put it out while its owner is away.
+func burning_side() -> int:
+	return ditch if tier_of("trench") > 0 and not is_absent() else -1
 
 
 ## Whether a place is inside the walls, if there are any.
@@ -270,6 +321,7 @@ func _raise() -> void:
 		_stood_as = {}
 		_stood_at = Vector3.INF
 		_hang_ladders()
+		_hang_guns()
 		return
 	_survey()
 	_keep_bare(Catalog.COMPOUND)
@@ -298,9 +350,20 @@ func _raise() -> void:
 		_root.add_child(station)
 		_fit_out(i, held, station)
 		_add_ramp(i, held, station)
-	_hang_ladders()
 	_shown_wear = _worn_parts()
+	_hang_ladders()
+	_hang_guns()
 	_raise_walls()
+	if tier_of("wire") > 0:
+		_root.add_child(Look.raise_wire(_ground, tier_of("wire")))
+	if tier_of("siren") > 0:
+		var mast := Look.raise_siren(trim)
+		mast.position = Catalog.MAST + Vector3.UP * _ground.height(Catalog.MAST.x, Catalog.MAST.z)
+		_root.add_child(mast)
+	if tier_of("floods") > 0:
+		_root.add_child(Works.raise_floods(_ground, trim))
+	if tier_of("trench") > 0:
+		_root.add_child(Works.raise_ditch(_ground, trim))
 	_mark_bays()
 	if banner and not solids_only:
 		var flag := Look.raise_banner(trim, accent, clan_tag)
@@ -311,6 +374,16 @@ func _raise() -> void:
 		var bunk := Look.raise_bunk(trim)
 		bunk.position = Catalog.BUNK + Vector3.UP * _ground.span(Catalog.BUNK, Vector2(1.0, 0.5)).y
 		_root.add_child(bunk)
+	for path in Talents.PATHS:
+		var rank := talent(path)
+		if rank > 0:
+			var spot: Array = Talents.SPOTS[path]
+			var piece := Look.raise_talent(path, rank, trim)
+			piece.position = spot[0] + Vector3.UP * _ground.span(spot[0], Talents.HALF[path], spot[1]).y
+			piece.rotation.y = spot[1]
+			piece.set_meta(&"talent", path)
+			_root.add_child(piece)
+	_show_shelf()
 	_lit.clear()
 	for vis: Node3D in _root.find_children("*", "GeometryInstance3D", true, false):
 		# The core runs on its own battery, and so does the lock of the gate.
@@ -323,6 +396,56 @@ func _raise() -> void:
 	else:
 		_join()
 	_glow()
+
+
+## 0 to 3: how far the best of a skill path has come among those who live here.
+func talent(path: String) -> int:
+	return Talents.rank_of(paths, path, owner_uid, shared)
+
+
+func wall_scale() -> float:
+	return Talents.WALLS[talent("fighter")]
+
+
+func turret_scale() -> float:
+	return Talents.TURRETS[talent("gunsmith")]
+
+
+func mend_scale() -> float:
+	return Talents.MENDING[talent("gunsmith")]
+
+
+func shelf_room() -> int:
+	return Talents.SHELF[talent("scavenger")]
+
+
+## The bundles that can be had from the shelf.
+func on_shelf() -> int:
+	return mini(int(paths.get("shelf", 0)), shelf_room())
+
+
+func _show_shelf() -> void:
+	if solids_only or not is_instance_valid(_root):
+		return
+	var shelf := _root.get_node_or_null(^"SupplyShelf") as Node3D
+	if shelf == null:
+		return
+	var goods := shelf.get_node_or_null(^"Goods") as MultiMeshInstance3D
+	if goods == null:
+		goods = MultiMeshInstance3D.new()
+		goods.name = "Goods"
+		goods.multimesh = MultiMesh.new()
+		goods.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		goods.multimesh.mesh = Talents.Goods.mesh_of("bundle")
+		goods.multimesh.instance_count = Talents.SHELF[-1]
+		for i in Talents.SHELF[-1]:
+			goods.multimesh.set_instance_transform(i, Talents.bundle_spot(i))
+		goods.material_override = Talents.Goods.paint()
+		goods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		goods.visibility_range_end = 60.0
+		shelf.add_child(goods)
+	goods.multimesh.visible_instance_count = on_shelf()
+	goods.visible = on_shelf() > 0
 
 
 ## One mesh for the shade of everything that stands still, and one for all that glows, so that the
@@ -454,7 +577,15 @@ func keeps_farm() -> bool:
 
 ## How the beds or the barrels in a bay stand at this moment.
 func growth(i: int) -> Dictionary:
-	return Farm.stand(_farm.get(str(i), {}), bay_of(i), Farm.now())
+	return Farm.stand(_farm.get(str(i), {}), bay_of(i), Farm.now(), farm_sky())
+
+
+## What the season goes by at this base. The land only has to be asked again when the base moves.
+func farm_sky() -> Dictionary:
+	if _sky_at != _at or _sky.is_empty():
+		_sky_at = _at
+		_sky = Climate.place(_at.x, _at.z)
+	return {} if _sky.is_empty() else _sky.merged({"warm": powered()})
 
 
 func water_left() -> int:
@@ -475,6 +606,12 @@ func _tend(delta: float) -> void:
 
 func _show_growth(station: Node3D, i: int, held: Dictionary) -> void:
 	var row := growth(i)
+	if String(held["kind"]) != "water":
+		# Two that only matter for how it looks: the cloth is rolled up in mild weather.
+		var sky := farm_sky()
+		var air := Climate.day_mean(sky["land"], sky["tall"]) if sky else 14.0
+		row["cloth"] = Farm.covers(row["cover"], row["at"]) and (air < Farm.CLOTH_COLD or air > Farm.CLOTH_HOT)
+		row["warm"] = String(held["kind"]) == "greenhouse" and not sky.is_empty() and sky["warm"] and air + Farm.GLASS < Farm.HEATED
 	var key := Look.growth_key(String(held["kind"]), int(held["tier"]), row)
 	if station.get_meta(&"growth", "") == key:
 		return
@@ -561,7 +698,11 @@ func _hang_ladders() -> void:
 			at.y = low
 			var tall := _tops[i] + top - low
 			var frame := Transform3D(Basis(Vector3.UP, _yaw), _at) * Transform3D(Basis(Vector3.UP, turn), at)
-			wanted["%d|%s|%.2f|%s" % [i, kind, tall, frame.origin.snappedf(0.05)]] = [frame, tall, Vector3(0, tall, -over)]
+			wanted["%d|%s|%.2f|%s" % [i, kind, tall, frame.origin.snappedf(0.05)]] = [frame, tall, Vector3(0, tall, -over), true]
+		if tier_of("walk") > 0 and walls_tier > 0:
+			for row: Array in Works.ladders(_ground, walls_tier, _worn_walls()):
+				var frame: Transform3D = Transform3D(Basis(Vector3.UP, _yaw), _at) * (row[0] as Transform3D)
+				wanted["walk|%.2f|%s" % [row[1], frame.origin.snappedf(0.05)]] = [frame, row[1], Vector3(0, row[1], -0.5), false]
 	var known: Dictionary = _ladder_book()
 	for key: String in _ladders.keys():
 		if not wanted.has(key):
@@ -576,9 +717,38 @@ func _hang_ladders() -> void:
 			var ladder := Ladder.new()
 			ladder.name = "BaseLadder"
 			add_child(ladder)
+			ladder.hoops = wanted[key][3]
 			ladder.setup(wanted[key][0], wanted[key][1], wanted[key][2])
 			_ladders[key] = ladder
 			known[_ladder_id(key)] = ladder
+
+
+## The guns stay where they are while the rest of the base is put up anew, because somebody may be at one.
+func _hang_guns() -> void:
+	var wanted: Dictionary[int, Transform3D] = {}
+	if _root and not solids_only and tier_of("walk") > 0 and walls_tier > 0:
+		for row: Array in Works.guns(_ground, walls_tier, tier_of("gun"), _worn_walls()):
+			wanted[row[0]] = Transform3D(Basis(Vector3.UP, _yaw), _at) * (row[1] as Transform3D)
+	for section: int in _guns_up.keys():
+		if not wanted.has(section) or not _guns_up[section].transform.is_equal_approx(wanted[section]):
+			_guns_up[section].take_down()
+			_guns_up.erase(section)
+	for section in wanted:
+		if not _guns_up.has(section):
+			var gun := WallGun.new()
+			gun.base = self
+			gun.transform = wanted[section]
+			add_child(gun)
+			_guns_up[section] = gun
+
+
+## Whether somebody at this place, in world metres, stands at one of the guns.
+func at_gun(spot: Vector3) -> bool:
+	if tier_of("gun") <= 0 or tier_of("walk") <= 0 or walls_tier <= 0:
+		return false
+	_survey()
+	return Works.guns(_ground, walls_tier, tier_of("gun"), _worn_walls()).any(func(row: Array) -> bool:
+		return (Transform3D(Basis(Vector3.UP, _yaw), _at) * (row[1] as Transform3D)).origin.distance_to(spot) < 2.0)
 
 
 func _ladder_id(key: String) -> StringName:
@@ -677,7 +847,33 @@ func show_alarm(on: bool) -> void:
 	_alarm_clock = 0.0
 
 
+func _alarm_lamp() -> OmniLight3D:
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("FF3B2A")
+	lamp.omni_range = 18.0
+	lamp.shadow_enabled = false
+	lamp.position = Vector3(-0.32, 2.3, -0.28)
+	return lamp
+
+
+## The first time this light falls on the ground and the walls, the graphics driver builds shaders for
+## it, and that stopped the game just when the siren went off. So it hangs there without any light for
+## a second when somebody first comes near.
+func _try_alarm_lamp() -> void:
+	if _lamp_tried or solids_only or _player == null or not is_instance_valid(_core) \
+			or _core.global_position.distance_to(_player.global_position) > LAMP_TRIED_FROM:
+		return
+	_lamp_tried = true
+	var lamp := _alarm_lamp()
+	lamp.name = "AlarmTrial"
+	lamp.light_energy = 0.0
+	lamp.set_meta(&"unshared", true)
+	_core.add_child(lamp)
+	get_tree().create_timer(1.0).timeout.connect(lamp.queue_free)
+
+
 func _sound_alarm(delta: float) -> void:
+	_try_alarm_lamp()
 	if _foe_for > 0.0:
 		_foe_for -= delta
 		if _foe_for <= 0.0:
@@ -689,18 +885,15 @@ func _sound_alarm(delta: float) -> void:
 			lamp.queue_free()
 		return
 	if lamp == null:
-		lamp = OmniLight3D.new()
+		lamp = _alarm_lamp()
 		lamp.name = "AlarmLamp"
-		lamp.light_color = Color("FF3B2A")
-		lamp.omni_range = 18.0
-		lamp.shadow_enabled = false
-		lamp.position = Vector3(-0.32, 2.3, -0.28)
 		_core.add_child(lamp)
 	var before := _alarm_clock
 	_alarm_clock += delta
 	lamp.light_energy = 1.0 if bool(Settings.get_value("reduced_flashes")) else 2.4 * maxf(0.0, sin(_alarm_clock * 4.2))
 	if floori(before / 1.5) != floori(_alarm_clock / 1.5) or before == 0.0:
-		var horn := WorldSfx.play_3d("siren", _core.global_position + Vector3.UP * 1.8, -4.0, 130.0, 10.0)
+		var mast := tier_of("siren") > 0
+		var horn := WorldSfx.play_3d("siren", _core.global_position + Vector3.UP * (Look.MAST_TALL if mast else 1.8), 0.0 if mast else -4.0, 600.0 if mast else 130.0, 40.0 if mast else 10.0)
 		if horn:
 			horn.pitch_scale = 1.0  # The same horn every time.
 
@@ -737,16 +930,24 @@ func _raise_walls() -> void:
 		old.queue_free()
 	if walls_tier <= 0:
 		return
+	var worn := _worn_walls()
+	var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
+	var walls := Look.raise_walls(_ground, walls_tier, Catalog.TRIM[trim_i], Catalog.ACCENT[accent_i], gate_locked, was, worn, self)
+	_root.add_child(walls)
+	if tier_of("walk") > 0:
+		walls.add_child(Works.raise_deck(_ground, walls_tier, Catalog.TRIM[trim_i], worn))
+	if not solids_only:
+		_slide(walls.get_node(^"Gate"))
+	_gate_stood = [_at, gate_locked]
+
+
+## Section of the wall -> 1 for battered or 2 for broken, as it is drawn.
+func _worn_walls() -> Dictionary:
 	var worn := {}
 	for part: String in _shown_wear:
 		if part.begins_with("w"):
 			worn[int(part)] = _shown_wear[part]
-	var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
-	var walls := Look.raise_walls(_ground, walls_tier, Catalog.TRIM[trim_i], Catalog.ACCENT[accent_i], gate_locked, was, worn, self)
-	_root.add_child(walls)
-	if not solids_only:
-		_slide(walls.get_node(^"Gate"))
-	_gate_stood = [_at, gate_locked]
+	return worn
 
 
 # Wear and repairs
@@ -768,7 +969,7 @@ func works(kind: String) -> bool:
 ## What a part takes before it breaks, in the hit points of the catalog. 0 if there is no such part.
 func part_hp(part: String) -> float:
 	if part.begins_with("w"):
-		return Catalog.tier_stat("walls", "hp", walls_tier)
+		return Catalog.tier_stat("walls", "hp", walls_tier) * wall_scale()
 	var held := bay_of(int(part))
 	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
 
@@ -832,7 +1033,26 @@ func mend_price(part := "") -> Vector2i:
 			continue
 		var share := float(wear.get(each, 0.0)) / 100.0 * Catalog.MEND / (Catalog.SECTIONS if each.begins_with("w") else 1)
 		sum += Vector2(priced_cash(held["kind"], held["tier"]), priced_scrap(held["kind"], held["tier"])) * share
+	sum *= mend_scale()
 	return Vector2i(ceili(sum.x - 0.001), ceili(sum.y - 0.001))
+
+
+## Whether a part can be shored up from here while infected are at it: a section that still stands, from
+## inside of it.
+func can_brace(part: String, spot: Vector3) -> bool:
+	return part.begins_with("w") and stage_of(part) < 2 and float(wear.get(part, 0.0)) >= 5.0 and walls_in(spot)
+
+
+func brace_price() -> int:
+	return maxi(1, roundi(Catalog.BRACE_SCRAP * mend_scale()))
+
+
+func _braced(part: String) -> void:
+	var was := wear.duplicate()
+	wear[part] = float(wear.get(part, 0.0)) - Catalog.BRACES
+	if wear[part] <= 0.0:
+		wear.erase(part)
+	_show_wear(was)
 
 
 ## Why the gate cannot be worked, or nothing.
@@ -876,6 +1096,9 @@ func _show_wear(was := {}) -> void:
 	_shown_wear = now
 	if before != walls.call(now):
 		_raise_walls()
+		if tier_of("walk") > 0:
+			_hang_ladders()
+			_hang_guns()
 	_mark_bays()
 
 
@@ -1000,6 +1223,7 @@ func _aim(delta: float, zombies: Variant) -> void:
 	_tend(delta)
 	_swing_door(delta)
 	_sound_alarm(delta)
+	_show_works()
 	_aim_wait -= delta
 	var look := _aim_wait <= 0.0
 	if look:
@@ -1052,6 +1276,24 @@ func _aim(delta: float, zombies: Variant) -> void:
 		beam.rotation.x = rotate_toward(beam.rotation.x, tilt, 0.8 * delta)
 
 
+## The floodlight that is on, and the side of the trench that burns.
+func _show_works() -> void:
+	var floods := _root.get_node_or_null(^"Floods") as Node3D
+	if floods:
+		Works.show_flood(floods, lit_side())
+	var burns := burning_side()
+	if burns == _blazes:
+		return
+	_blazes = burns
+	var old := _root.get_node_or_null(^"Blaze")
+	if old:
+		old.die_down()
+	if burns >= 0:
+		var blaze := Blaze.new()
+		_root.add_child(blaze)
+		blaze.setup(_ground, burns)
+
+
 func _nearest(zombies: Variant, from: Vector3, reach: float) -> Node3D:
 	var best: Node3D = null
 	if zombies is Dictionary:
@@ -1094,6 +1336,7 @@ func _clear_view() -> void:
 	_lamps.clear()
 	_guns.clear()
 	_beams.clear()
+	_blazes = -1
 	_lit.clear()
 	_signs.clear()
 
@@ -1135,13 +1378,28 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		elif i < Catalog.RING:
 			# A tower has only its ladder.
 			look.area(["station", i, self], frame, Look.machine_box(kind))
+	if lets_in:
+		for piece: Node in _root.get_children():
+			if piece.has_meta(&"talent"):
+				look.area(["talent", piece.get_meta(&"talent"), self], (piece as Node3D).global_transform, Talents.BOXES[piece.get_meta(&"talent")])
+		for gun: WallGun in _guns_up.values():
+			look.area(["gun", gun, self], gun.global_transform, WallGun.BOX)
+		if tier_of("floods") > 0:
+			for side in Works.SIDES:
+				# From the yard, and from the walkway above.
+				look.area(["flood", side, self], _root.global_transform * Transform3D(Works.turned(side), Works.pole_spot(_ground, side)), AABB(Vector3(-0.22, 0.7, -0.3), Vector3(0.44, 3.3, 0.45)))
+		if tier_of("trench") > 0:
+			for side in Works.SIDES:
+				look.area(["ditch", side, self], _root.global_transform * Transform3D(Works.turned(side), Works.lever_spot(_ground, side)), AABB(Vector3(-0.28, 0.0, -0.28), Vector3(0.56, 1.5, 0.56)))
 	if not lets_in or walls_tier <= 0:
 		return
 	var tall := Look.wall_height(walls_tier)
 	for part: String in wear:
-		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2):
+		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2 or embattled and gate_locked):
 			look.area(["repair", part, self], _zone.global_transform * Transform3D(Basis(Vector3.UP, _yaw + int(part) / 7 * PI * 0.5), part_spot(part)), AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.3), Vector3(Look.PANEL, tall if stage_of(part) < 2 else 0.9, 0.6)))
 	var gate := _root.get_node_or_null(^"Perimeter/Gate") as Node3D
+	if embattled and gate_locked and float(wear.get("w%d" % Catalog.GATE, 0.0)) >= 5.0:
+		return  # Nobody wants it open now, and it can be shored up.
 	if gate == null or stage_of("w%d" % Catalog.GATE) == 2:
 		return
 	if gate_locked:
@@ -1189,6 +1447,19 @@ func next_tier(kind: String, bay: int) -> int:
 			last_error = "Walls already max tier"
 			return 0
 		return walls_tier + 1
+	if Catalog.WORKS.has(kind):
+		var step := tier_of(kind) + 1
+		if step > Catalog.max_tier(kind):
+			last_error = "Already max tier"
+			return 0
+		var nights: int = Catalog.WORKS[kind]["nights"][step - 1]
+		if nights_held < nights:
+			last_error = "Hold your base through %d %s first" % [nights - nights_held, ("more " if nights_held > 0 else "") + ("night" if nights - nights_held == 1 else "nights")]
+			return 0
+		if kind == "gun" and (tier_of("walk") <= 0 or walls_tier <= 0):
+			last_error = "It stands on the walkway. Build that first"
+			return 0
+		return step
 	if bay < 0 or bay >= Catalog.BAYS:
 		last_error = "Pick a bay"
 		return 0

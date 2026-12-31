@@ -54,6 +54,7 @@ var loot: LootCrates
 
 var _zone: Node3D
 var _player: CharacterBody3D
+var _work := Room.Box.Padlock.Work.new()
 var _offered: Node3D
 var _stream_wait := 0.0
 var _mend_wait := 0.0
@@ -122,11 +123,10 @@ func _ready() -> void:
 
 
 func _wire_door(door: Door) -> void:
-	door.opened.connect(func(which: Door) -> void:
-		WorldStimuli.sound(WorldStimuli.Kind.TOOLS, which.aim_center(), 10.0, which)
-		_play("door_open", which.aim_center()))
-	door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
+	door.opened.connect(func(which: Door) -> void: WorldStimuli.sound(WorldStimuli.Kind.TOOLS, which.aim_center(), 10.0, which))
 	if _no_fake:
+		door.opened.connect(_no_fake._on_door_swung.bind("door_open"))
+		door.shut.connect(_no_fake._on_door_swung.bind("door_shut"))
 		door.bashed.connect(_no_fake._on_door_bashed)
 		door.burst.connect(_no_fake._on_door_burst)
 
@@ -272,7 +272,7 @@ func _mend(step: float) -> void:
 func _wear_on(thing: Node3D, step: float) -> void:
 	thing.left -= step
 	if thing.left <= 0.0:
-		if _no_fake._nobody_near(thing.global_position):
+		if _no_fake.may_mend(thing):
 			thing.mend()
 		else:
 			thing.left = 5.0
@@ -298,7 +298,7 @@ func _on_swing() -> void:
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if _player and _player.traversal:
-		hud.offer(_jump_name(), "Let Go")
+		hud.offer("" if _player.gun_post else _jump_name(), "Let Go")  # A gun on a wall says so itself.
 		return
 	var target := _in_reach() if free else null
 	if target == null:
@@ -308,9 +308,18 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 					hud.offer(_jump_name(), "Let Go")
 					_offered = building.ladder
 					return
+		_work.stop()
 		hud.offer("", "")
 		_offered = null
 		return
+	if target is Room.Box and target.locked():
+		if _work.tick(hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
+			use(target)
+			hud.offer("", "")
+			target = null
+		_offered = target
+		return
+	_work.stop()
 	hud.offer(key, words_for(target))
 	if target is Ladder and (target as Ladder).try_walk_up(_player):
 		hud.offer(_jump_name(), "Let Go")
@@ -380,12 +389,9 @@ func _raise_buildings() -> void:
 ## so what is inside them stands by the numbers and not by what is under it.
 func _raise_shells() -> void:
 	for row in Plans.shells():
-		var ground: Dictionary = Places.field().poi(row[0])
 		var room := Room.new()
 		room.setup(row[5], row[0])
-		var foot: float = Places.QUAY_TOP + 1.0 if is_nan(row[4]) else float(ground["height"]) + float(row[4])
-		room.position = Vector3(ground["x"] + row[1], foot, ground["z"] + row[2])
-		room.rotation.y = deg_to_rad(row[3])
+		room.transform = Room.stand_of(row)
 		add_child(room)
 		rooms.append(room)
 		var fake: Variant = get_parent().get("no_fake")
@@ -445,17 +451,22 @@ func search(box: Room.Box) -> bool:
 	if not box.search():
 		return false
 	_play(box.cue(), box.global_position + Vector3.UP * 0.6)
-	Loot.give(Loot.roll(box.style, dice), get_parent(), _player, _drop_gun.bind(box))
-	return true
-
-
-## On the floor in front, to be picked up or left like any other.
-func _drop_gun(box: Room.Box) -> void:
-	if loot == null:
-		return
+	var world := get_parent()
+	var purse: Variant = world.get("trading")
 	var atmosphere: Variant = _zone.get("atmosphere") if _zone else null
-	var gun := Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position))
-	loot.drop_weapon(to_local(box.global_transform * Vector3(0, 0, box.size_of().z * 0.5 + 0.7)), gun[0], gun[1])
+	var found := Loot.roll(box.style, dice)
+	for row in found:
+		if row[0] == "gun":
+			row.assign(["gun", 1] + Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position)))
+		elif row[0] == "cash" and purse:
+			row[1] = purse.worth_here(row[1])
+	if box.lock:
+		found.append_array(Room.Box.Padlock.extra(_player, dice, to_local(box.global_position), atmosphere != null and atmosphere.is_night()))
+	world.stock.open(box, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
+	var skills: Variant = world.get("skill_trees")
+	if skills:
+		skills.award("loot")
+	return true
 
 
 func _on_pane_shattered(pane: StaticBody3D, at: Vector3, way: Vector3) -> void:

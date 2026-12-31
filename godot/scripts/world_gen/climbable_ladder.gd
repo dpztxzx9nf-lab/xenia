@@ -34,6 +34,9 @@ var height := 3.0
 ## Where the climber stands after the top, in here. Its y may be lower than the top: a roof
 ## behind a parapet.
 var landing := Vector3(0, 3, -0.9)
+## Without them there are only two short posts to hold on to at the top, for a landing that people
+## walk along. Say so before `setup`.
+var hoops := true
 var phase := Phase.IDLE
 var climbed := 0.0
 ## Rungs heard since the world was made.
@@ -62,6 +65,11 @@ func _build() -> void:
 	for way: float in [-1.0, 1.0]:
 		var x := way * HALF_WIDE
 		b.block(Vector3(x, height * 0.5, 0), Vector3(0.07, height, 0.09), STEEL)
+		if not hoops:
+			b.bar(Vector3(x, height, 0), Vector3(way * 0.4, height + 0.75, -0.02), 0.06, 0.06, GRIP)
+			for k in maxi(roundi(height / 2.4), 1):
+				b.box(Vector3(x, minf(0.8 + k * 2.4, height - 0.2), -0.1), Vector3(0.05, 0.07, 0.2), STEEL.darkened(0.2))
+			continue
 		# Over the top the rails lean apart, so there is room to walk through.
 		var over := Vector3(way * 0.46, height + HANDRAIL, -0.08)
 		b.bar(Vector3(x, height, 0), over, 0.07, 0.07, GRIP)
@@ -120,12 +128,12 @@ func gap_to(player: Node3D) -> float:
 
 
 ## Walking into the rungs with forward held takes hold, the same as the key.
-## The landing is the far side of the rails, so walking off the roof stays a walk.
+## From the landing it never does, or whoever climbed up is pulled back on at once.
 func try_walk_up(player: CharacterBody3D) -> bool:
 	if player.traversal or gap_to(player) > 0.58:
 		return false
 	var spot := global_transform.affine_inverse() * player.global_position
-	if spot.z < 0.12:
+	if spot.z < 0.12 or _on_landing(spot):
 		return false
 	if not Input.is_action_pressed("move_forward"):
 		return false
@@ -135,13 +143,21 @@ func try_walk_up(player: CharacterBody3D) -> bool:
 	return attach(player)
 
 
+## The landing may be behind the rails or beside them, as at a hatch against a wall.
+func _on_landing(spot: Vector3) -> bool:
+	if absf(spot.y - landing.y) >= 0.9:
+		return false
+	var flat := Vector2(spot.x, spot.z)
+	return spot.z < 0.0 or flat.distance_to(Vector2(landing.x, landing.z)) < flat.distance_to(Vector2(0, STAND_OFF))
+
+
 func attach(player: CharacterBody3D) -> bool:
 	if gap_to(player) == INF or not player.hold_to(self):
 		return false
 	_player = player
 	_from = global_transform.affine_inverse() * player.global_position
 	_part = 0.0
-	if absf(_from.y - landing.y) < 0.9 and _from.z < 0.0:
+	if _on_landing(_from):
 		# From the landing: back out over the edge, then down.
 		phase = Phase.STEP_OVER
 		climbed = -1.0

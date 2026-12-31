@@ -3,6 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## clean reset after completion or when the player walks out.
 ## godot --headless --path godot res://tools/qa_poi_holdouts.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
@@ -144,8 +145,8 @@ func _check_crate() -> void:
 		await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 		await press()
 		await ticks(8)
-	ok("opening the crate pays cash", p.trading.cash > cash_before, [cash_before, p.trading.cash])
-	ok("opening the crate pays scrap", p.trading.scrap > scrap_before, [scrap_before, p.trading.scrap])
+	ok("opening the crate throws out cash", Ground.amount(p, "cash") > 0 and p.trading.cash == cash_before, [cash_before, p.trading.cash])
+	ok("and scrap", Ground.amount(p, "scrap") > 0 and p.trading.scrap == scrap_before, [scrap_before, p.trading.scrap])
 	ok("the holdout resets after the crate is taken", hold.phase == Holdouts.Phase.IDLE and hold.alive() == 0 and not hold.crate_at().is_finite(), [hold.phase, hold.alive()])
 	ok("the worklight goes out on reset", not hold.flood_lit() and not hold.humming())
 
@@ -257,7 +258,7 @@ func _check_post(i: int) -> void:
 		var down := PhysicsRayQueryParameters3D.create(p.zone.to_global(spot + Vector3.UP * 0.6), p.zone.to_global(spot + Vector3.DOWN * 0.6), 1)
 		var hit := space.intersect_ray(down)
 		ok("%s: it stands on the yard" % title, not hit.is_empty() and absf(p.zone.to_local(hit["position"]).y - spot.y) < 0.06, hit.get("position"))
-	ok("%s: nothing stands in it" % title, _room(at, Vector3(1.6, 1.6, 1.1), turn) and _room(Sites.crate_of(i), Vector3(1.2, 0.8, 0.8), turn))
+	ok("%s: nothing stands in it" % title, _room(at, Vector3(1.6, 1.6, 1.1), turn) and _room(Sites.crate_of(i), Vector3(1.56, 1.0, 1.1), turn))
 	for n in Sites.POST_WAYS.size():
 		ok("%s: way in %d is open" % [title, n], _room(Sites.way_in(i, n, 8), Vector3(0.7, 1.4, 0.7), turn))
 	face(p.zone.to_global(at) - p.player.global_position)
@@ -273,14 +274,14 @@ func _check_post(i: int) -> void:
 			hold.clear_wave()
 		await ticks(6)
 	ok("%s: it is held after four waves" % title, hold.phase == Holdouts.Phase.DONE, [hold.phase, hold.wave])
-	ok("%s: the crate has army kit" % title, hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "armor") and hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "rounds"), hold.crate_loot)
+	ok("%s: the crate has army kit" % title, hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "armor") and hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "ammo"), hold.crate_loot)
 	put(hold.crate_at() + turn * Vector3(0.0, 0.15, -1.3))
 	await ticks(10)
-	var cash_before: int = p.trading.cash
+	Ground.clear(p)
 	await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 	await press()
 	await ticks(6)
-	ok("%s: the crate opens and it is quiet again" % title, p.trading.cash > cash_before and hold.phase == Holdouts.Phase.IDLE, [hold.phase, p.trading.cash - cash_before])
+	ok("%s: the crate opens and it is quiet again" % title, Ground.amount(p, "cash") > 0 and hold.phase == Holdouts.Phase.IDLE, [hold.phase, Ground.amount(p, "cash")])
 
 
 ## Waits for the whole wave to get to somebody at the generator.
@@ -307,6 +308,8 @@ func _room(at: Vector3, size: Vector3, turn: Basis) -> bool:
 	look.shape = box
 	look.collision_mask = 1
 	look.exclude = [p.player.get_rid()]
+	for view: Node3D in hold.views:  # The generator itself may stand there.
+		look.exclude += [(view.get_node(^"Solid") as StaticBody3D).get_rid()]
 	look.transform = Transform3D(turn, p.zone.to_global(at + Vector3.UP * (size.y * 0.5 + 0.35)))
 	return p.get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty()
 

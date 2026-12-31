@@ -139,6 +139,8 @@ static func _ground(b: PoiBuilder) -> void:
 
 static func _pit(b: PoiBuilder) -> void:
 	b.use(Tier.SHELL)
+	# Some of these layers are as brown as timber, and would be taken for boards.
+	var guess := b.clad(Surface.Kind.PLAIN)
 	for ring in MinePit.RINGS.size() - 1:
 		for side in MinePit.SIDES:
 			var a := MinePit.spot(ring, side)
@@ -159,10 +161,14 @@ static func _pit(b: PoiBuilder) -> void:
 				# Level rock lies a finger over the soil, which it meets at the outer edge.
 				var over := Vector3.UP * 0.045
 				var out := over if ring else Vector3.UP * 0.01
+				var was := b.clad(Surface.Kind.EARTH)
 				b.face([a + out, c + out, d + over], under, tint)
 				b.face([a + out, d + over, e + over], under, tint)
+				b.clad(was)
 			var low := Vector3.DOWN * 1.6
+			b.tread = &"" if fall > 1.2 else &"dirt"
 			b.solid_points(PackedVector3Array([a, c, d, e, a + low, c + low, d + low, e + low]))
+			b.tread = &""
 	# Rubble at the foot of the faces, and a berm of it along the outer edge of the way down.
 	b.use(Tier.DETAIL)
 	for ring: int in [3, 5, 7]:
@@ -176,6 +182,7 @@ static func _pit(b: PoiBuilder) -> void:
 					b.boulder(foot, Vector3(1.0, 0.6, 0.9) * (0.8 + 0.5 * absf(sin(side * 3.0))), STRATA[side % 5], STRATA[side % 5].lightened(0.15), side + ring, 0)
 			if side % 2 == 0:
 				b.boulder(a + Vector3(0, 0.1, 0), Vector3(0.8, 0.45, 0.8), STRATA[(side + ring) % 5], BENCH.lightened(0.1), side * 3 + ring, 0)
+	b.clad(guess)
 
 
 static func _pit_gear(b: PoiBuilder) -> void:
@@ -335,6 +342,7 @@ static func _ridge(b: PoiBuilder) -> void:
 				var one: Array[Vector3] = [top[part[0]], top[part[1]], top[part[2]]]
 				var flat := absf((one[1] - one[0]).cross(one[2] - one[0]).normalized().y)
 				var shade: float = 0.06 * ((i * 5 + j * 3 + part[1]) % 4)
+				b.clad(Surface.Kind.LAWN if flat > 0.86 else Surface.Kind.PLAIN)
 				b.face(one, under, TURF.darkened(shade) if flat > 0.86 else ROCK.darkened(shade) if (i + j) % 3 else STRATA[3].darkened(shade))
 			var foot := CEILING if hollow(i, j) else -3.0
 			var points := PackedVector3Array(top)
@@ -459,7 +467,7 @@ static func _shed(b: PoiBuilder, what: int, row: Array) -> void:
 		1: front = [Parts.doorway(0, 1.6, 2.5, P.GREEN), Parts.clear_window(-4.2, 0.9, 2.4, 1.6), Parts.clear_window(4.2, 0.9, 2.4, 1.6)]
 		2: front = [Parts.doorway(-5.0, 1.6, 2.5, P.TEAL), Parts.doorway(5.0, 1.6, 2.5, P.TEAL), Parts.clear_window(0, 2.0, 5.0, 1.0)]
 	Suburb._shell(b, wide, deep, tall, row[6], front, [Parts.doorway(half - 3.0, 1.3, 2.3, P.CHARCOAL), Parts.clear_window(-half + 3.0, 1.4, 2.4, 1.2)],
-		[Parts.clear_window(0, 1.4, 1.8, 1.2)], [Parts.clear_window(0, 1.4, 1.8, 1.2)], P.WHITE, P.STEEL if what == 0 else P.CREAM)
+		[Parts.clear_window(0, 1.4, 1.8, 1.2)], [Parts.clear_window(0, 1.4, 1.8, 1.2)], P.WHITE, P.CONCRETE if what == 0 else P.CREAM)
 	if what:
 		Suburb._lid(b, wide, deep, tall)
 	b.push(0, tall, 0)
@@ -690,9 +698,11 @@ static func _magazine(b: PoiBuilder) -> void:
 	b.box(Vector3(0, 2.95, 4.08), Vector3(4.6, 0.5, 0.08), P.RED)
 	b.letter("DANGER  EXPLOSIVES", Vector3(0, 2.95, 4.14), 0.34, P.WHITE)
 	b.push(0, -FLOOR, 0)
+	var was := b.clad(Surface.Kind.LAWN)
 	for side: float in [-1.0, 1.0]:
 		b.hull(PoiBuilder.corners_of(Rect2(side * 9.0 - 3.4, -8.4, 6.8, 14.8), -0.3, Rect2(side * 9.0 - 0.7, -6.4, 1.4, 10.8), 2.9), TURF.darkened(0.08))
 	b.hull(PoiBuilder.corners_of(Rect2(-12.4, -11.4, 24.8, 6.6), -0.3, Rect2(-9.6, -8.8, 19.2, 1.4), 2.9), TURF.darkened(0.12))
+	b.clad(was)
 	b.pop()
 	b.shaded(false)
 	b.block(Vector3(-3.6, 0.9, -1.0), Vector3(1.0, 1.8, 4.6), P.TIMBER)

@@ -4,6 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## how bodies take a round. Nothing here may change what a shot does.
 ## godot --headless --path godot res://tools/qa_gunplay_feel.tscn -- --no-signin
 
+const GunFeel := preload("res://scripts/gun_feel.gd")
 const Hud := preload("res://scripts/combat_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Raider := preload("res://scripts/raiders/raider_npc.gd")
@@ -247,7 +248,7 @@ func _check_recoil() -> void:
 			var kick := float(Weapons.spec(gun)["recoil"])
 			var wide: float = rig._framing.y
 			who._apply_kick(Weapons.spec(gun))
-			ok("%s, %s: the whole kick arrives, no more" % [gun, view], is_equal_approx(rig._recoil_due.x, kick * WeaponBuild.recoil_scale(gun) * who.loot_recoil_scale() * SkillTrees.modifier("recoil_mult")))
+			ok("%s, %s: the whole kick arrives, no more" % [gun, view], is_equal_approx(rig._recoil_due.x, kick * WeaponBuild.recoil_scale(gun) * who.loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * GunFeel.step(gun, 0.0).x))
 			var climb := 0.0
 			var punch := 0.0
 			var back := 0.0

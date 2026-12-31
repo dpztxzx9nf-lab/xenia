@@ -3,14 +3,10 @@ extends Node3D
 ## Standing close after a short rest slowly puts health back.
 
 const Box := preload("res://scripts/audio/sound_box.gd")
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
+const Flames := preload("res://scripts/throwables/throwables_meshes.gd")
 const Fire := preload("res://scripts/fire_glow.gd")
 
-const STONE := Color("6A6560")
-const STONE_DARK := Color("4A4642")
-const LOG := Color("6B4226")
-const LOG_DARK := Color("3E2616")
-const EMBER := Color("FF7A2A")
-const FLAME := Color("FFC15A")
 const HEAL_RANGE := 5.5
 const DAY_ENERGY := 1.55
 const NIGHT_ENERGY := 3.8
@@ -100,45 +96,31 @@ func _enter_tree() -> void:
 
 
 func _build() -> void:
-	for i in 8:
-		var turn := TAU * float(i) / 8.0
-		_box(Vector3(cos(turn) * 0.42, 0.08, sin(turn) * 0.42), Vector3(0.22, 0.16, 0.18), STONE if i % 2 == 0 else STONE_DARK)
-	_log(Vector3(-0.18, 0.14, 0.0), Vector3(0.22, 0.14, 0.16), LOG)
-	_log(Vector3(0.16, 0.16, -0.04), Vector3(-0.2, 0.18, 0.18), LOG_DARK)
-	_log(Vector3(0.0, 0.2, -0.18), Vector3(0.04, 0.2, 0.2), LOG)
-	_flame = MeshInstance3D.new()
-	var cone := SphereMesh.new()
-	cone.radius = 0.16
-	cone.height = 0.42
-	_flame.mesh = cone
-	_flame.position = Vector3(0, 0.38, 0)
-	var glow := Boot.matte(FLAME)
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.emission_enabled = true
-	glow.emission = EMBER
-	glow.emission_energy_multiplier = 2.4
+	var pile := Camp.campfire()
+	add_child(pile)
 	if ghost:
-		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glow.albedo_color = Color(0.28, 0.86, 0.38, 0.42)
-	_flame.material_override = glow
-	add_child(_flame)
-	var core := MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.08
-	ball.height = 0.16
-	core.mesh = ball
-	core.position = Vector3(0, 0.22, 0)
-	core.material_override = glow
-	add_child(core)
-	_core = core
-	if ghost:
+		pile.material_override = _paint()
 		return
-	# The heart of it is hotter than the flame round it, and both glow.
-	glow.albedo_color = WorldGrade.hot(FLAME, 1.35)
+	# Tongues of fire that turn to whoever looks, a tall one among three small.
+	_flame = _tongue(self, Vector3(0, 0.12, 0), Vector2(0.5, 0.95))
+	for i in 3:
+		var turn := TAU * i / 3.0
+		_tongue(_flame, Vector3(cos(turn) * 0.13, -0.02, sin(turn) * 0.13), Vector2(0.34, 0.5 + 0.1 * i))
+	# The heart of it is a bed of embers.
+	_core = MeshInstance3D.new()
+	var bed := SphereMesh.new()
+	bed.radius = 0.15
+	bed.height = 0.09
+	bed.radial_segments = 12
+	bed.rings = 4
+	_core.mesh = bed
+	_core.position = Vector3(0, 0.06, 0)
 	var heart := StandardMaterial3D.new()
 	heart.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	heart.albedo_color = WorldGrade.hot(Color("FFE7A6"), 1.8)
-	core.material_override = heart
+	heart.albedo_color = WorldGrade.hot(Color("FF9A3C"), 1.6)
+	_core.material_override = heart
+	_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_core)
 	_cover = StaticBody3D.new()
 	_cover.collision_layer = 1
 	_cover.collision_mask = 0
@@ -171,43 +153,24 @@ func _build() -> void:
 	add_child(_voice)
 
 
-func _log(from: Vector3, to: Vector3, tint: Color) -> void:
-	var piece := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	var span := to - from
-	mesh.top_radius = 0.055
-	mesh.bottom_radius = 0.06
-	mesh.height = maxf(span.length(), 0.2)
-	mesh.radial_segments = 8
-	piece.mesh = mesh
-	piece.position = (from + to) * 0.5
-	piece.material_override = _paint(tint)
-	add_child(piece)
-	if span.length() > 0.001:
-		var axis := span.normalized()
-		var side := axis.cross(Vector3.UP)
-		if side.length() < 0.05:
-			side = axis.cross(Vector3.RIGHT)
-		side = side.normalized()
-		piece.basis = Basis(side, axis, side.cross(axis).normalized())
+func _tongue(into: Node3D, foot: Vector3, size: Vector2) -> MeshInstance3D:
+	var tongue := MeshInstance3D.new()
+	var sheet := QuadMesh.new()
+	sheet.size = size
+	sheet.center_offset = Vector3(0, size.y * 0.5, 0)
+	tongue.mesh = sheet
+	tongue.material_override = Flames.flame()
+	tongue.position = foot
+	tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	into.add_child(tongue)
+	return tongue
 
 
-func _box(at: Vector3, size: Vector3, tint: Color) -> void:
-	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	piece.mesh = mesh
-	piece.position = at
-	piece.material_override = _paint(tint)
-	add_child(piece)
-
-
-func _paint(tint: Color) -> StandardMaterial3D:
-	var mat := Boot.matte(tint)
-	if ghost:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.28, 0.86, 0.38, 0.42)
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+func _paint() -> StandardMaterial3D:
+	var mat := Boot.matte(Color.WHITE)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.28, 0.86, 0.38, 0.42)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return mat
 
 

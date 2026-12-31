@@ -14,21 +14,21 @@ const EYE_HEIGHT := 1.65
 const SLIDE_EYE := 0.55
 const DIVE_EYE := 0.38
 const SLIDE_ROLL := 2.5 * PI / 180.0
-const SLIDE_MIN_SPEED := 5.4
-const SLIDE_END_SPEED := 2.15
-const SLIDE_TIME_FLAT := 0.86
+static var SLIDE_MIN_SPEED := 5.4
+static var SLIDE_END_SPEED := 2.15
+static var SLIDE_TIME_FLAT := 0.86
 const SLIDE_TIME_MIN := 0.75
 const SLIDE_TIME_MAX := 0.95
 const SLIDE_CANCEL_LOCK := 0.05
 const SLIDE_FOV_DIP := 3.1
 const DIVE_HOLD := 0.18
-const DIVE_UP := 2.18
-const DIVE_SKID := 0.52
+static var DIVE_UP := 2.18
+static var DIVE_SKID := 0.52
 const DIVE_RECOVER := 0.22
 const DIVE_RECOVER_MOVE := 0.12
 const DIVE_FOV_DIP := 2.2
 const DIVE_POSE_IN := 0.24  # Seconds from the stride into the flying pose.
-const DIVE_GRAVITY := 0.78  # Of ordinary gravity, so the stretch hangs a little longer.
+static var DIVE_GRAVITY := 0.78  # Of ordinary gravity, so the stretch hangs a little longer.
 const Clearance := preload("res://scripts/stance_clearance.gd")
 const CLIMB_POSE_IN := 0.07
 const CAMERA_DIP_IN := 22.0
@@ -203,6 +203,10 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 		_cancel_slide(true)
 		_want_jump_cancel = true
 		_consumed_jump = true
+	if _slide_after_vault and state == Move.NONE:
+		# Falling from the vault into that slide, with all of its speed.
+		var pull := float(body.GRAVITY) * float(body.FALL_PULL)
+		return {"override": true, "tangent": body.velocity.slide(up), "radial": body.velocity.dot(up) - pull * delta, "crouching": true, "sprinting": false}
 	var handled := {}
 	match state:
 		Move.SLIDE:
@@ -237,7 +241,7 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 func after_move(delta: float, up: Vector3) -> void:
 	if body == null:
 		return
-	if _slide_after_vault and state != Move.VAULT:
+	if _slide_after_vault and state != Move.VAULT and body.is_on_floor():
 		_slide_after_vault = false
 		_start_slide()
 	if state == Move.DIVE_AIR and body.is_on_floor():

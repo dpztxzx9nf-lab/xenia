@@ -30,6 +30,16 @@ Sculpted zombies: Shambler, Runner, Brute, the armored boss, and three civilians
    Hair, the necktie, helmet, plate carrier, knee pads, belts, pouches and all paint were made for this project.
    godot/tools/bake_zombies.gd turns the exported models into the .scn files.
 
+More zombie people: pensioner, mechanic, student, hunter, mother, clerk, camper and drifter
+   Files: zombies/v1/<name>.scn, <name>_paint.webp, <name>_relief.webp, <name>_limbs.res
+   Bodies, faces, skin, clothes, shoes, hair and eyebrows: MakeHuman system assets, and for the clerk's suit and the
+   drifter's hair the MakeHuman community packs suits01 and hair01
+   Source: http://www.makehumancommunity.org
+   Taken from the same two packages as the MakeHuman zombies above
+   License: CC0 1.0 Universal
+   License file: MAKEHUMAN-CC0-LICENSE.txt
+   Reshaped, torn, wounded and repainted for this game.
+
 Gear on the armored zombies: police vest, riot vest, helmet and visor, and turnout coat and fire helmet
    Files: zombies/gear/<outfit>_<body>_<piece>.scn, <outfit>_paint.webp, <outfit>_relief.webp, visor_paint.webp
    Original models and paint, shaped around the sculpted zombies above by godot/tools/make_zombie_gear.py.

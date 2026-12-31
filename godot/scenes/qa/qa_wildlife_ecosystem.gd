@@ -119,7 +119,7 @@ func clear_infected() -> void:
 
 func wipe_wildlife() -> void:
 	w._loose = false
-	for herd: Array in [w.deer, w.wolves, w.infected, w.strays, w.carcasses]:
+	for herd: Array in w.wild_herds() + [w.strays, w.carcasses, w.soarers]:
 		for one: Variant in herd:
 			if is_instance_valid(one):
 				one.queue_free()
@@ -132,8 +132,8 @@ func wipe_wildlife() -> void:
 
 
 func _check_bodies() -> void:
-	ok("blighted wolves and rabid hounds keep natural animal scale", Builder.plan("blight")["root"].y < 1.1 and Builder.plan("hound")["root"].y < 0.7)
-	ok("their coats are weathered charcoal and matted brown, not neon", Builder.COATS["blight"]["top"].g < 0.3 and Builder.COATS["hound"]["top"].g < 0.3 and Builder.COATS["blight"]["top"].s < 0.2)
+	ok("blighted wolves and rabid hounds keep natural animal scale", Builder.Wild.plan("blight")["root"].y < 1.1 and Builder.Wild.plan("hound")["root"].y < 0.7)
+	ok("their coats are weathered charcoal and matted brown, not neon", Wildlife.Shapes.COATS["blight"]["back"].g < 0.3 and Wildlife.Shapes.COATS["hound"]["back"].g < 0.3 and Wildlife.Shapes.COATS["blight"]["back"].s < 0.2)
 	ok("deer still roam in small groups of two or three", Spawns.herds_near(Vector2(700, -900), 1500.0).all(func(row: Dictionary) -> bool: return int(row["count"]) >= 2 and int(row["count"]) <= 3))
 	ok("the manager, the animal and the companion live in the wildlife folder", ResourceLoader.exists("res://scripts/wildlife/wildlife_manager.gd") and ResourceLoader.exists("res://scripts/wildlife/wild_animal.gd") and ResourceLoader.exists("res://scripts/wildlife/companion_dog.gd"))
 
@@ -273,6 +273,7 @@ func _check_dog() -> void:
 	var dog: Dog = found[0]
 	w.raw_meat = 1
 	await both(3)
+	await look_for("Feed the Stray")
 	ok("food offers a calm feed prompt", "Feed the Stray" in w.offered(), w.offered())
 	await press()
 	ok("feeding it tames a companion", w.companion == dog and dog.order == Dog.Order.FOLLOW, dog.order)
@@ -280,6 +281,7 @@ func _check_dog() -> void:
 	live(4.0)
 	ok("it follows at a heel", dog.position.distance_to(w.here) < 8.0, dog.position.distance_to(w.here))
 	await stand_at(dog.position + Vector3(1.3, 0, 0), dog.position)
+	await look_for(dog.dog_name)
 	ok("looked at, it can be told to stay", "%s: Stay" % dog.dog_name in w.offered(), w.offered())
 	await press()
 	ok("a tap makes it stay", dog.order == Dog.Order.STAY, dog.order)
@@ -288,6 +290,7 @@ func _check_dog() -> void:
 	live(3.0)
 	ok("and it waits where it was left", dog.position.distance_to(left_at) < 0.6, dog.position.distance_to(left_at))
 	await stand_at(dog.position + Vector3(1.3, 0, 0), dog.position)
+	await look_for(dog.dog_name)
 	await press()
 	ok("another tap brings it along", dog.order == Dog.Order.FOLLOW, dog.order)
 	night()

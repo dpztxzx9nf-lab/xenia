@@ -20,6 +20,7 @@ const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
@@ -54,9 +55,6 @@ var last_crack := 0
 ## The stalls that are paid out of this. They get the key before the tills do.
 var market: Node3D
 
-var _seen_crates: Dictionary = {}
-var _seen_wrecks: Dictionary = {}
-var _seen_boxes: Dictionary = {}
 var _extracts := 0
 var _save_wait := SAVE_EVERY
 var _shown := true
@@ -110,7 +108,6 @@ func tick_world(delta: float) -> void:
 	if _moved != Vector2i.ZERO:
 		prompt.toast("Your %s is safe in the Vault Hub Bank" % MoneyKey.words(_moved), CASH_TINT)
 		_moved = Vector2i.ZERO
-	_watch_loot()
 	_watch_extract()
 	_till_wait -= delta
 	if _till_wait <= 0.0:
@@ -271,9 +268,15 @@ func note_kill(variant: int, night: bool) -> void:
 	earn(pay, "Infected")
 
 
-func note_loot() -> void:
-	earn(worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale()))), "Loot")
-	add_cash(worth_here(SkillTrees.scaled_loot(LOOT_CASH, true)), "Loot")
+## What is in anything that is opened, besides its own finds.
+func loose_change() -> Array:
+	return [["cash", worth_here(SkillTrees.scaled_loot(LOOT_CASH, true))],
+		["scrap", worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale())))]]
+
+
+## It falls out at a place in the scene.
+func note_loot(from: Vector3) -> void:
+	Spill.burst(world, from, loose_change())
 
 
 ## What is found in a place that is far and dangerous is worth more.
@@ -317,34 +320,6 @@ func _owner() -> String:
 
 # What pays by itself
 
-func _watch_loot() -> void:
-	if world == null:
-		return
-	var loot: Variant = world.get("loot")
-	if loot:
-		for crate in loot.crates:
-			_note_once(_seen_crates, crate, crate.is_open)
-	var wrecks: Variant = world.get("wrecks")
-	if wrecks:
-		for wreck: Dictionary in wrecks.wrecks:
-			if wreck.get("node") != null:
-				_note_once(_seen_wrecks, wreck["node"], bool(wreck.get("searched", false)))
-	var fake: Variant = world.get("no_fake")
-	if fake:
-		for box in fake.containers:
-			_note_once(_seen_boxes, box, bool(box.looted))
-
-
-## Pays when it is opened, and again once it has been filled and opened anew.
-func _note_once(seen: Dictionary, box: Node, opened: bool) -> void:
-	var id := box.get_instance_id()
-	if not opened:
-		seen.erase(id)
-	elif not seen.has(id):
-		seen[id] = true
-		note_loot()
-
-
 func _watch_extract() -> void:
 	var lifts: Variant = world.get("extract_beacons") if world else null
 	if lifts == null:
@@ -368,7 +343,7 @@ func crack(till: Till) -> bool:
 		return false
 	last_crack = till.payout
 	_play(till.cue(), till.global_position)
-	add_cash(till.payout, till.title())
+	world.stock.open(till, till.to_global(till.mouth()), [["cash", till.payout]], till.title(), -INF, false)
 	return true
 
 

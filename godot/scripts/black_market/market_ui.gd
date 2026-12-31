@@ -15,6 +15,7 @@ var buttons: Dictionary[String, Button] = {}
 
 var _market: Node3D
 var _open := false
+var _on_sale := false
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
 var _panel: PanelContainer
 var _title: Label
@@ -52,7 +53,9 @@ func open(place: String) -> void:
 	_market.player.overlay_locked = true
 	_title.text = "Black Market  ·  %s" % place
 	_note.text = _market.elsewhere(place)
-	show_tab(tab)
+	_on_sale = not _market.deals(place).is_empty()
+	_tabs[Catalog.SALE].visible = _on_sale
+	show_tab(Catalog.SALE if _on_sale else Catalog.RARE if tab == Catalog.SALE else tab)
 
 
 func close() -> void:
@@ -63,6 +66,18 @@ func close() -> void:
 	if is_instance_valid(_market.player):
 		_market.player.overlay_locked = false
 	Input.mouse_mode = _was_mouse
+
+
+## The clock of a sale runs on, and at its end the prices are the old ones again.
+func _process(_delta: float) -> void:
+	if not _open or not _on_sale:
+		return
+	if _market.deals(_market._at.title).is_empty():
+		_on_sale = false
+		_tabs[Catalog.SALE].visible = false
+		show_tab(Catalog.RARE if tab == Catalog.SALE else tab)
+	elif tab == Catalog.SALE:
+		_hint.text = _market.hint(tab)
 
 
 func _input(event: InputEvent) -> void:

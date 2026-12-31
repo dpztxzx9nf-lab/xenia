@@ -44,7 +44,7 @@ static func choices(world: Node, player: Node) -> Array[Dictionary]:
 			})
 	var gun := String(player.weapon)
 	var better := Tuning.next_tier(player, gun)
-	if better > 0 and Tuning.MOST[clampi(bases.tier_of("gunsmith"), 0, 3)] >= better:
+	if better > 0 and Tuning.best(bases.tier_of("gunsmith")) >= better:
 		found.append({"words": "%s %s" % [Rarity.tier_name(better).capitalize(), Weapons.spec(gun)["label"]], "cash": Tuning.price(better).x, "scrap": Tuning.price(better).y})
 	for kind: String in Market.CONTRABAND:
 		if kind not in player.owned_weapons or player.loot_rarity_of(kind) < Rarity.Tier.CONTRABAND:

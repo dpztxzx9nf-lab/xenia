@@ -10,6 +10,8 @@
 uniform sampler2DArray surface_paint : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray surface_bump : filter_linear_mipmap, repeat_enable;
 
+#include "res://scripts/world_gen/surfaces/style_land.gdshaderinc"
+
 const int SURFACE_PLAIN = 0;
 const int SURFACE_STEEL = 4;
 const int SURFACE_ASPHALT = 3;
@@ -22,6 +24,11 @@ const int SURFACE_SLABS = 12;
 const int SURFACE_STUCCO = 13;
 const int SURFACE_CANVAS = 14;
 const int SURFACE_LEAVES = 15;
+const int SURFACE_BARK = 16;
+const int SURFACE_EARTH = 17;
+const int SURFACE_LAWN = 18;
+const int SURFACE_PAVED = 19;  // Slabs and asphalt outdoors, told apart only for the snow.
+const int SURFACE_STREET = 20;
 const float SURFACE_FADE_FROM = 45.0;
 const float SURFACE_FADE_TO = 80.0;
 // Bumps are too fine to be seen from further off than this.
@@ -35,8 +42,15 @@ const float SURFACE_TINT[5] = float[5](0.50, 0.60, 0.55, 0.14, 0.75);
 const float SURFACE_DEEP[5] = float[5](0.8, 0.7, 0.6, 0.1, 0.9);
 const float SURFACE_ROUGH[5] = float[5](0.64, 0.57, 0.80, 0.70, 0.51);  // The mean of the layer.
 
+// How much of the light from all around a face gets, by the way it looks in the world. The light
+// of the sky is one flat colour, so without this the walls and the ceiling of a room are one.
+float surface_open(vec3 world_normal) {
+	float side = dot(world_normal, vec3(0.80, 0.0, 0.60));
+	return clamp(0.92 + 0.08 * world_normal.y + 0.17 * side - 0.22 * max(-world_normal.y, 0.0), 0.0, 1.0);
+}
+
 int surface_kind(float alpha) {
-	return int(round((1.0 - alpha) * 16.0));
+	return int(round((1.0 - alpha) * 32.0));
 }
 
 float surface_dice(vec3 p) {
@@ -119,8 +133,23 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 	if (kind == SURFACE_PLAIN || near <= 0.0) {
 		return 1.0;
 	}
+	if (kind == SURFACE_EARTH || kind == SURFACE_LAWN) {
+		if (n.y < 0.5) {
+			return 1.0;  // The cut edge of a yard.
+		}
+		// Trodden ground: the grit and pebbles of the land around it, in patches packed harder and softer.
+		vec2 lay = spot.xz;
+		float px = max(length(max(abs(spot_x), abs(spot_y))), 0.0008);
+		if (kind == SURFACE_LAWN) {
+			paint *= mix(1.0, land_turf(lay, px), near);
+			return 1.0;
+		}
+		float worn = surface_grain(lay * 0.22) * 0.6 + surface_grain(lay * 0.9 + 31.0) * 0.4;
+		paint *= mix(1.0, (1.0 + worn * 0.24) * land_earth(lay, px), near);
+		return 1.0;
+	}
 	float made_rough = 1.0;
-	if (kind >= SURFACE_BRICK) {
+	if (kind >= SURFACE_BRICK && kind != SURFACE_BARK) {
 		vec3 was = paint;
 		surface_built(kind, spot, normalize(n), max(length(max(abs(spot_x), abs(spot_y))), 0.0008), paint, made_rough);
 		paint = mix(was, paint, near);
@@ -146,6 +175,15 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 			right = up;
 			up = -was;
 		}
+		// Drawn, not photographed: thin streaks along the board and a slow change of tone, so that
+		// cut timber never looks like bark. Bark itself is SURFACE_BARK and keeps the photograph.
+		vec2 lay = vec2(dot(spot, right), dot(spot, up));
+		float px = max(length(max(abs(spot_x), abs(spot_y))), 0.0008);
+		float fine = 1.0 - smoothstep(0.002, 0.012, px);
+		float sway = surface_grain(vec2(lay.x * 6.0, lay.y * 1.3)) * 0.05;
+		paint *= 1.0 + near * 0.16 * surface_grain(vec2((lay.x + sway) * 16.0, lay.y * 0.7));
+		paint *= 1.0 + near * fine * 0.22 * surface_grain(vec2((lay.x + sway) * 90.0, lay.y * 2.2));
+		return 1.0;
 	}
 	float each = 1.0 / SURFACE_WIDE[layer];
 	vec3 uv = vec3(vec2(dot(spot, right), -dot(spot, up)) * each, float(layer));

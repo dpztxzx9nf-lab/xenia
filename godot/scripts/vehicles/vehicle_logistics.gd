@@ -30,6 +30,8 @@ const STILL := 1.0  # Metres a second. Anything faster is leaving.
 const ANSWER := 2.0  # How long another game gets to say that the fuel arrived.
 const HEAL := 35.0  # As in world_loot_crates.gd.
 const PLATE := 50.0
+const PATCH := 25.0  # Armor that Field Repair makes of so much Raw Salvage.
+const PATCH_COSTS := 3
 const SHOWN := 1.25
 const SAVE_EVERY := 20.0
 const GOOD := Color("4ED8C8")
@@ -80,6 +82,8 @@ func _ready() -> void:
 	add_child(ui)
 	supplies = Supplies.new()
 	supplies.setup(_zone, _player)
+	supplies.stock = _world.get("stock")
+	supplies.give_back = _give_back
 	add_child(supplies)
 	for craft: Node3D in vehicles().values():
 		craft.rear_is_cargo = true
@@ -319,7 +323,8 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 	if found is Supplies.Supply:
 		var supply: Supplies.Supply = found
 		var label: String = Trunk.ITEMS[supply.item]["label"]
-		if pack.room_for({"id": supply.item, "n": 1}) < 1:
+		# In a shared world a bundle goes to one player whole.
+		if pack.room_for({"id": supply.item, "n": 1}) < (supply.amount if supply.ask.is_valid() else 1):
 			hud.offer(key, "Field Pack Full", DULL, "Stow something in a trunk to take the %s" % label)
 		else:
 			hud.offer(key, "Pick Up " + label + ("  ×%d" % supply.amount if supply.amount > 1 else ""), GOLD, "Field Pack %d/%d" % [pack.used(), pack.capacity])
@@ -342,6 +347,10 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 func collect(supply: Supplies.Supply) -> bool:
 	if not supply.waiting():
 		return false
+	if supply.ask.is_valid():
+		if pack.room_for({"id": supply.item, "n": 1}) >= supply.amount:
+			supply.ask.call()
+		return false
 	var got := pack.add(supply.item, supply.amount)
 	if got < 1:
 		return false
@@ -351,6 +360,15 @@ func collect(supply: Supplies.Supply) -> bool:
 	hud.offer("", "")
 	_changed()
 	return true
+
+
+## Somebody else had it first.
+func _give_back(item: String) -> void:
+	for i in pack.slots.size():
+		if pack.slots[i]["id"] == item:
+			pack.take(i)
+			_changed()
+			return
 
 
 ## This hears the key before the vehicles do, for while the trunk is open.
@@ -475,7 +493,7 @@ func _take_ammo(trunk: Trunk, index: int) -> bool:
 	if not _player._ammo.has(kind):
 		return _refuse("You carry nothing that fires it")
 	var bag: Dictionary = _player._ammo[kind]
-	var room := int(Weapons.spec(kind)["reserve"]) * 2 - int(bag["reserve"])
+	var room := SkillTrees.most_reserve(kind) - int(bag["reserve"])
 	if room < 1:
 		return _refuse("Ammo already full")
 	var out := trunk.take(index, room)
@@ -518,6 +536,10 @@ func use_item(source: Trunk, index: int) -> bool:
 			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
 			_changed()
 			return true
+		"salvage":
+			return _patch_armor(source)
+		"bundle":
+			return _unpack(source, index)
 		"barricade", "roadblock":
 			var forts: Variant = _world.get("forts")
 			if not is_instance_valid(forts) or source != pack and not _move(source, pack, index, "Your field pack is full"):
@@ -534,6 +556,48 @@ func use_item(source: Trunk, index: int) -> bool:
 			_changed()
 			return true
 	return false
+
+
+## Field Repair: plates cut from raw salvage, wherever the player stands.
+func _patch_armor(source: Trunk) -> bool:
+	if SkillTrees.modifier("field_repair_bonus") < 0.5:
+		return _refuse("Melt it down at a smelter")
+	if source.count("salvage") < PATCH_COSTS:
+		return _refuse("Needs %d Raw Salvage" % PATCH_COSTS)
+	var good: float = _player.add_armor(PATCH)
+	if good <= 0.0:
+		return _refuse("Armor already full")
+	for i in PATCH_COSTS:
+		source.spend("salvage")
+	_play("repair", _player.global_position)
+	hud.toast("+%d Armor   ·   %d Raw Salvage used" % [ceili(good), PATCH_COSTS], GOOD)
+	_changed()
+	return true
+
+
+## A Supply Bundle is a magazine for the gun in hand and a bandage.
+func _unpack(source: Trunk, index: int) -> bool:
+	if not open_bundle():
+		return _refuse("Ammo and bandages are full")
+	source.take(index)
+	_changed()
+	return true
+
+
+## Gives what is in a bundle, as far as there is room for it. False if there is none at all.
+func open_bundle() -> bool:
+	var got: Dictionary = _player.add_ammo(1)
+	var kit: Variant = _world.get("survival")
+	var words := PackedStringArray()
+	if int(got["amount"]) > 0:
+		words.append("+%d %s rounds" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", "")])
+	if is_instance_valid(kit) and kit.grant_bandage(1) > 0:
+		words.append("+1 Bandage")
+	if words.is_empty():
+		return false
+	WorldSfx.play_pickup(_player.global_position)
+	hud.toast(", ".join(words), GOOD)
+	return true
 
 
 ## Pours a can or spends a repair kit on a vehicle. False if it would do nothing.

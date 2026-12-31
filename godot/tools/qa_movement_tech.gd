@@ -52,6 +52,7 @@ func _ready() -> void:
 	await _check_dive()
 	await _check_slopes()
 	await _check_climb()
+	await _check_jumps()
 	print("QA movement tech: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	get_tree().quit(int(fails > 0))
 
@@ -168,6 +169,93 @@ func _check_dive() -> void:
 	ok("prone can stand on open ground", player.stealth.try_stand() and not player.stealth.is_prone(), player.stealth.stance)
 	_tech().reset()
 	await ticks(6)
+
+
+func _tap_jump() -> void:
+	Input.action_press("jump")
+	await ticks(2)
+	Input.action_release("jump")
+
+
+## A press a moment early or late still jumps, and never twice.
+func _check_jumps() -> void:
+	_place(Vector3(0.0, 0.05, 20.0), Vector3.FORWARD)
+	await ticks(20)
+	await _tap_jump()
+	var up_for := 0
+	var down_for := 0
+	while not player.is_on_floor() and up_for + down_for < 120:
+		if player.velocity.y > 0.0:
+			up_for += 1
+		else:
+			down_for += 1
+		await ticks(1)
+	ok("a jump comes down faster than it goes up", down_for > 10 and down_for < up_for, [up_for, down_for])
+	await _check_jump_reach()
+	for early: Array in [[0.07, true], [0.30, false]]:
+		await ticks(20)
+		_place(Vector3(0.0, 3.0, 20.0), Vector3.FORWARD)
+		player.velocity = Vector3.ZERO
+		var land := int(sqrt(2.0 * 3.0 / (player.GRAVITY * player.FALL_PULL)) * Engine.physics_ticks_per_second)
+		await ticks(land - int(float(early[0]) * Engine.physics_ticks_per_second))
+		var in_air: bool = not player.is_on_floor()
+		await _tap_jump()
+		var high := 0.0
+		for i in 40:
+			await ticks(1)
+			if i > 4:
+				high = maxf(high, player.velocity.y)
+		ok("a jump pressed %.2f s before landing %s" % [early[0], "counts" if early[1] else "is forgotten"], in_air and (high > 0.5) == early[1], [in_air, high])
+	for late: Array in [[3, true], [16, false]]:
+		await ticks(40)
+		_block(Vector3(4.0, 1.5, 24.0), Vector3(2.0, 3.0, 2.0), "Perch")
+		_place(Vector3(4.0, 3.05, 24.0), Vector3.FORWARD)
+		await ticks(20)
+		player.global_position += Vector3(0.0, 0.0, -1.6)
+		await ticks(int(late[0]))
+		var off: bool = not player.is_on_floor()
+		await _tap_jump()
+		var rose: bool = player.velocity.y > 2.0
+		ok("a jump pressed %d ticks after an edge %s" % [late[0], "counts" if late[1] else "does not"], off and rose == late[1], [off, player.velocity.y])
+		if rose:
+			await ticks(3)
+			var before := player.velocity.y
+			await _tap_jump()
+			ok("and there is no second jump in the air", player.velocity.y < before, [before, player.velocity.y])
+
+
+## How far over the ground a jump has got when it is back down to `low`, and how long that took.
+func _jump_reach(speed: float, low: float) -> Vector2:
+	_place(Vector3(-14.0, 6.0, 40.0), Vector3.FORWARD)
+	player.velocity = Vector3(0.0, player.JUMP_VELOCITY, -speed)
+	Input.action_press("move_forward")
+	if speed > 5.0:
+		Input.action_press("sprint")
+	var from := player.global_position
+	var before := from
+	var took := 0
+	while took < 200:
+		before = player.global_position
+		await ticks(1)
+		took += 1
+		if player.velocity.y < 0.0 and player.global_position.y < from.y + low:
+			break
+	var share := clampf((before.y - from.y - low) / maxf(before.y - player.global_position.y, 0.001), 0.0, 1.0)
+	_release_move()
+	Input.action_release("sprint")
+	return Vector2(from.z - lerpf(before.z, player.global_position.z, share), took)
+
+
+## Coming down quicker must not cost any distance.
+func _check_jump_reach() -> void:
+	var pull: float = player.FALL_PULL
+	await _jump_reach(0.0, 0.0)  # The first one after another check starts from what that left behind.
+	for kind: Array in [["standing", 0.0, 0.0], ["walking", player.WALK_SPEED, 0.0], ["sprinting", player.SPRINT_SPEED, 0.0], ["tactical sprint", player.TAC_SPRINT_SPEED, 0.0], ["sprinting, 3 m down", player.SPRINT_SPEED, -3.0]]:
+		player.FALL_PULL = 1.0
+		var plain: Vector2 = await _jump_reach(kind[1], kind[2])
+		player.FALL_PULL = pull
+		var quick: Vector2 = await _jump_reach(kind[1], kind[2])
+		ok("a %s jump goes as far as with plain gravity" % kind[0], absf(plain.x - quick.x) < 0.06 and quick.y < plain.y, [plain, quick])
 
 
 func _drop_onto(at: Vector3) -> void:

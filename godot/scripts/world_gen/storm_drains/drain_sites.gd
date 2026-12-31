@@ -37,6 +37,8 @@ static var _beside: Dictionary[StringName, Dictionary] = {}  # Room -> way -> th
 static var _nearest: Dictionary[StringName, Dictionary] = {}
 static var _covers: Array[Dictionary] = []
 
+const CELL := 8.0  # Everybody's place is asked for several times a frame, so what lies where is listed by squares this wide.
+
 
 # What there is
 
@@ -91,8 +93,31 @@ static func survey() -> void:
 			var top: Vector3 = _ways[i]["street"].origin - area["origin"]
 			box = box.expand(top + Vector3.UP)
 		area["bounds"] = AABB(box.position + area["origin"], box.size)
+		area["cells"] = _cells_of(area)
 		_covers.append_array(_covers_of(area))
 	_areas = found
+
+
+## Square -> [rooms, tunnels, ladders] that reach into it, each in the order of the whole area.
+static func _cells_of(area: Dictionary) -> Dictionary[Vector2i, Array]:
+	const SPARE := 1.0
+	var cells: Dictionary[Vector2i, Array] = {}
+	var list := func(kind: int, what: Variant, on: Rect2) -> void:
+		var last := Vector2i((on.end / CELL).floor())
+		var first := Vector2i((on.position / CELL).floor())
+		for x in range(first.x, last.x + 1):
+			for z in range(first.y, last.y + 1):
+				cells.get_or_add(Vector2i(x, z), [[] as Array[StringName], [] as Array[Dictionary], [] as Array[int]])[kind].append(what)
+	for id: StringName in area["rooms"]:
+		list.call(0, id, Rect2(Plan.ROOMS[id]["at"], Vector2.ZERO).grow(float(Plan.ROOMS[id]["half"]) + GRIP + SPARE))
+	for run: Dictionary in area["runs"]:
+		var a: Vector2 = run["a"]
+		list.call(1, run, Rect2(a, Vector2.ZERO).expand(a + (run["way"] as Vector2) * float(run["long"])).grow(float(run["half"]) + NICHE.z + GRIP + SPARE))
+	for i: int in area["ways"]:
+		if _ways[i]["kind"] == &"lid":
+			var foot: Vector3 = (_ways[i]["frame"] as Transform3D).origin
+			list.call(2, i, Rect2(Vector2(foot.x, foot.z), Vector2.ZERO).grow(SHAFT.x + SHAFT.z + SPARE))
+	return cells
 
 
 # What of the map each part lies under, in world metres, and how high it reaches.
@@ -355,12 +380,15 @@ static func where(spot: Vector3) -> Dictionary:
 static func _where(area: Dictionary, spot: Vector3) -> Dictionary:
 	var at: Vector3 = spot - area["origin"]
 	var flat := Vector2(at.x, at.z)
-	for id: StringName in area["rooms"]:
+	var cell: Array = (area["cells"] as Dictionary).get(Vector2i((flat / CELL).floor()), [])
+	if cell.is_empty():
+		return {}
+	for id: StringName in cell[0]:
 		var room := Plan.ROOMS[id]
 		var off: Vector2 = (flat - room["at"]).abs()
 		if maxf(off.x, off.y) <= float(room["half"]) and _between(at.y - room.get("y", 0.0), id):
 			return {"area": area["id"], "room": id}
-	for run: Dictionary in area["runs"]:
+	for run: Dictionary in cell[1]:
 		var off: Vector2 = flat - run["a"]
 		var along: float = off.dot(run["way"])
 		if along < 0.0 or along > run["long"]:
@@ -376,13 +404,12 @@ static func _where(area: Dictionary, spot: Vector3) -> Dictionary:
 			if absf(along - niche[0]) <= NICHE.x * 0.5 + GRIP and here.x * niche[1] > 0.0 and absf(here.x) <= float(run["half"]) + NICHE.z + GRIP:
 				return {"area": area["id"], "run": run, "at": here}
 	# A shaft, up to its lid, or a little way into a wall.
-	for i: int in area["ways"]:
+	for i: int in cell[2]:
 		var way := _ways[i]
-		if way["kind"] == &"lid":
-			var here: Vector3 = (way["frame"] as Transform3D).affine_inverse() * at
-			if absf(here.x) <= SHAFT.x * 0.5 + 0.1 and here.z <= 0.1 and here.z >= -SHAFT.z - 0.1 and here.y > -2.0 and here.y < float(way["tall"]) - 0.35:
-				return {"area": area["id"], "room": way["room"], "lid": i, "at": here}
-	for id: StringName in area["rooms"]:
+		var here: Vector3 = (way["frame"] as Transform3D).affine_inverse() * at
+		if absf(here.x) <= SHAFT.x * 0.5 + 0.1 and here.z <= 0.1 and here.z >= -SHAFT.z - 0.1 and here.y > -2.0 and here.y < float(way["tall"]) - 0.35:
+			return {"area": area["id"], "room": way["room"], "lid": i, "at": here}
+	for id: StringName in cell[0]:
 		var room := Plan.ROOMS[id]
 		var off: Vector2 = (flat - room["at"]).abs()
 		if maxf(off.x, off.y) <= float(room["half"]) + GRIP and _between(at.y - room.get("y", 0.0), id):

@@ -72,6 +72,10 @@ func _show(into: Node3D, what: String, tint: Color) -> void:
 	into.add_child(shown)
 
 
+func lock_spot() -> Vector3:
+	return Vector3.INF
+
+
 func title() -> String:
 	return _plan["title"]
 
@@ -130,9 +134,7 @@ static func mesh_of(what: String, tint: Color) -> Mesh:
 			"ice_chest":
 				_draw_chest(b)
 			"ice_door":
-				b.box(Vector3(0.55, 0.62, 0.03), Vector3(1.1, 1.24, 0.06), P.WHITE)
-				b.letter("ICE", Vector3(0.55, 0.78, 0.07), 0.42, P.NAVY)
-				b.box(Vector3(1.0, 0.5, 0.09), Vector3(0.05, 0.4, 0.06), P.STEEL_DARK)
+				_draw_ice_door(b)
 			"flap_left":
 				_draw_flap(b, 1.0)
 			"flap_right":
@@ -157,14 +159,48 @@ static func _draw_leaf(b: PoiBuilder, way: float, tint: Color) -> void:
 
 
 static func _draw_chest(b: PoiBuilder) -> void:
-	b.box(Vector3(0, 0.95, -0.4), Vector3(1.3, 1.9, 0.05), P.SKY)
+	var blue := P.SKY
+	b.box(Vector3(0, 1.0, -0.4), Vector3(1.26, 1.8, 0.05), blue)
 	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(way * 0.6, 0.95, 0), Vector3(0.1, 1.9, 0.85), P.SKY)
-	b.box(Vector3(0, 0.21, 0), Vector3(1.12, 0.42, 0.85), P.SKY)
-	b.box(Vector3(0, 1.78, 0), Vector3(1.12, 0.24, 0.85), P.SKY)
-	b.box(Vector3(0, 1.04, -0.36), Vector3(1.1, 1.24, 0.02), ICE)
-	# What is left at the bottom has melted into one lump.
-	b.box(Vector3(-0.1, 0.52, -0.05), Vector3(0.8, 0.2, 0.55), P.WHITE, Basis(Vector3.UP, 0.12))
+		b.box(Vector3(way * 0.605, 1.0, 0), Vector3(0.09, 1.8, 0.85), blue)
+		b.box(Vector3(way * 0.553, 1.04, 0.03), Vector3(0.016, 1.24, 0.78), P.WHITE)
+		# A white band down each side.
+		b.box(Vector3(way * 0.652, 1.62, 0), Vector3(0.006, 0.1, 0.85), P.WHITE)
+		for z: float in [-0.34, 0.34]:
+			b.box(Vector3(way * 0.55, 0.05, z), Vector3(0.1, 0.1, 0.1), P.CHARCOAL)
+	b.box(Vector3(0, 0.25, 0), Vector3(1.12, 0.3, 0.85), blue)
+	b.box(Vector3(0, 1.72, 0), Vector3(1.12, 0.12, 0.85), blue)
+	# The machinery breathes through a grille at the bottom.
+	b.box(Vector3(0, 0.23, 0.428), Vector3(0.96, 0.18, 0.008), P.CHARCOAL)
+	for k in 5:
+		b.box(Vector3(0, 0.165 + k * 0.034, 0.436), Vector3(0.94, 0.016, 0.014), P.STEEL)
+	# The sign on top stands a little proud of the box.
+	b.box(Vector3(0, 1.84, 0.0), Vector3(1.3, 0.16, 0.9), P.WHITE)
+	b.box(Vector3(0, 1.84, 0.452), Vector3(1.2, 0.11, 0.008), P.NAVY)
+	b.letter("COLD", Vector3(0, 1.84, 0.46), 0.075, P.WHITE)
+	# Inside: a frosted lining and a wire shelf, and what is left at the bottom has melted together.
+	b.box(Vector3(0, 1.04, -0.36), Vector3(1.1, 1.24, 0.02), P.WHITE)
+	b.box(Vector3(0, 0.415, 0), Vector3(1.1, 0.03, 0.8), P.WHITE)
+	for k in 10:
+		b.box(Vector3(-0.49 + k * 0.109, 1.05, -0.02), Vector3(0.012, 0.012, 0.66), P.STEEL)
+	for z: float in [-0.34, 0.0, 0.31]:
+		b.box(Vector3(0, 1.04, z), Vector3(1.1, 0.014, 0.014), P.STEEL)
+	for lump: Array in [[-0.24, 0.12, -0.12, 0.5, 0.3], [0.2, 0.08, 0.02, 0.44, -0.2], [-0.02, 0.06, 0.14, 0.6, 0.1]]:
+		b.box(Vector3(lump[0], 0.43 + lump[1] * 0.5, lump[2]), Vector3(lump[3], lump[1], 0.34), ICE, Basis(Vector3.UP, lump[4]))
+
+
+## 1.1 m wide from the hinge, with a seal round it, a panel with the word and a long handle.
+static func _draw_ice_door(b: PoiBuilder) -> void:
+	b.box(Vector3(0.55, 0.62, 0.005), Vector3(1.08, 1.22, 0.02), P.CHARCOAL)
+	b.box(Vector3(0.55, 0.62, 0.035), Vector3(1.1, 1.24, 0.045), P.WHITE)
+	b.box(Vector3(0.5, 0.62, 0.062), Vector3(0.86, 1.08, 0.012), P.SKY.lightened(0.25))
+	b.letter("ICE", Vector3(0.5, 0.74, 0.084), 0.42, P.NAVY)
+	b.box(Vector3(0.5, 0.36, 0.071), Vector3(0.7, 0.035, 0.008), P.RED)
+	for y: float in [0.16, 1.08]:
+		b.box(Vector3(0.02, y, 0.05), Vector3(0.07, 0.12, 0.05), P.STEEL)
+	for y: float in [0.38, 0.86]:
+		b.box(Vector3(1.02, y, 0.08), Vector3(0.05, 0.06, 0.05), P.STEEL_DARK)
+	b.box(Vector3(1.02, 0.62, 0.11), Vector3(0.036, 0.6, 0.03), P.STEEL)
 
 
 static func _draw_flap(b: PoiBuilder, way: float) -> void:

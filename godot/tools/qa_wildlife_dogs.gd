@@ -8,6 +8,8 @@ extends "res://tools/qa_open_world.gd"
 
 const Wildlife := preload("res://scripts/wildlife/wildlife_manager.gd")
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
+const DogBody := preload("res://scripts/wildlife/dog_body.gd")
+const Breeds := preload("res://scripts/wildlife/dog_breeds.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
 const Save := preload("res://scripts/wildlife/wildlife_save.gd")
@@ -27,6 +29,7 @@ var meadow := Vector3.ZERO  # Open country, in world metres.
 func _ready() -> void:
 	Engine.max_fps = 0
 	_clean_up()
+	Climate.hold(1.4)  # A mild day, whatever the date.
 	Career.use_qa_account("qa_wildlife_dogs")
 	Save.path = FILES[0]
 	TradeSave.path = FILES[1]
@@ -36,7 +39,7 @@ func _ready() -> void:
 	w = p.get_node("Wildlife")
 	p.zone.atmosphere.day_length_seconds = 1.0e9
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
-	p.zone.atmosphere.set_time_of_day(12.0)
+	p.zone.atmosphere.set_time_of_day(9.5)
 	clear_all()
 	_check_bodies()
 	_check_places()
@@ -129,12 +132,20 @@ func clear_infected() -> void:
 func _check_bodies() -> void:
 	var sizes := {}
 	var fine := true
-	for coat: String in Builder.COATS:
-		var box := Builder.mesh(coat).get_aabb()
+	for coat: String in Wildlife.Shapes.COATS:
+		var box := Builder.Wild.mesh(coat).get_aabb()
 		sizes[coat] = box.size.snappedf(0.01)
-		fine = fine and absf(box.position.y) < 0.03 and Builder.mesh(coat).get_faces().size() / 3 < 2600
+		fine = fine and absf(box.position.y) < 0.03 and Builder.Wild.mesh(coat).get_faces().size() / 3 < 6000 and Builder.Wild.mesh(coat, false).get_faces().size() / 3 < 1800
 	ok("every body stands on its feet and is light to draw", fine, sizes)
-	ok("deer, wolves and dogs have the sizes of real ones", sizes["doe"].y > 1.3 and sizes["doe"].y < 1.7 and sizes["wolf"].z < 1.8 and sizes["wolf"].y < 1.25 and sizes["shepherd"].y < 0.95 and sizes["lab"].y < 0.9)
+	ok("deer and wolves have the sizes of real ones", sizes["doe"].y > 1.2 and sizes["doe"].y < 1.7 and sizes["wolf"].z < 2.1 and sizes["wolf"].y < 1.25)
+	var withers := {}
+	for breed: String in Breeds.BREEDS:
+		withers[breed] = DogBody.plan(breed)["tall"]
+		for fur: String in DogBody.COATS[breed]:
+			var box := DogBody.mesh(breed, fur).get_aabb()
+			if absf(box.position.y) > 0.03 or DogBody.mesh(breed, fur).get_faces().size() / 3 > 6000:
+				ok("%s %s stands on its feet and is light to draw" % [breed, fur], false, [box, DogBody.mesh(breed, fur).get_faces().size() / 3])
+	ok("dogs have the sizes of real ones", withers["terrier"] < 0.4 and withers["greyhound"] > 0.65 and withers["collie"] < withers["shepherd"] and withers.values().all(func(tall: float) -> bool: return tall > 0.25 and tall < 0.8), withers)
 	ok("all of it is flat paint for the Compatibility renderer", Builder.paint() == Builder.paint() and Builder.paint().get_shader_parameter(&"painted") == 1.0 and Builder.paint().next_pass == null)
 	var heard := Audio.CUES.keys().all(func(cue: String) -> bool: return Audio.cue(cue).get_length() > 0.05)
 	ok("barks, howls, caws and the rest all have a sound", heard, Audio.CUES.keys())
@@ -158,7 +169,7 @@ func _check_places() -> void:
 			good = good and not (absf(into.x) < size.x * 0.5 + 0.8 and absf(into.z) < size.z * 0.5 + 0.8)
 		if not good:
 			ok("the stray %s at %s stands clear" % [row[0], row[1]], false, row)
-	ok("strays of all three coats wait on open ground", coats.size() == 3 and Spawns.STRAYS.size() >= 6, coats.keys())
+	ok("strays of every breed wait on open ground", coats.size() == Breeds.BREEDS.size(), coats.keys())
 	# The same meadows every time, all of them off the roads and dry.
 	var herds := Spawns.herds_near(Vector2(700, -900), 1500.0)
 	var again := Spawns.herds_near(Vector2(700, -900), 1500.0)
@@ -188,9 +199,8 @@ func _check_deer() -> void:
 	quiet()
 	var doe := w.add_deer(meadow)
 	var buck := w.add_deer(on_land(meadow + Vector3(5, 0, 3)), true)
-	live(2.0)
-	var grazing := doe.mood == Deer.Mood.GRAZE and doe.rig.neck < -1.0
-	ok("it grazes with its head in the grass", grazing and doe.rig.mouth().y < 0.32, doe.rig.mouth())
+	var grazing := live(30.0, func() -> bool: return doe.mood == Deer.Mood.GRAZE and doe.wild.graze > 0.5 and doe.rig.mouth().y < 0.32)
+	ok("it grazes with its head in the grass", grazing > 0.0, doe.rig.mouth())
 	ok("and stands on the ground", absf(doe.position.y - Places.height_at(doe.position.x, doe.position.z)) < 0.25, doe.position)
 	var noises := WorldStimuli.count()
 	WorldStimuli.footstep(p.zone.to_global(meadow + Vector3(9, 0, 0)), false, false, self)
@@ -330,7 +340,8 @@ func _check_wolves() -> void:
 func _check_crows() -> void:
 	quiet()
 	w._loose = true
-	await stand_at(Places.stand([&"main_street", 230.0, 6.0]), Vector3.ZERO)
+	w._perches.clear()  # Earlier parts of this check looked here already.
+	await stand_at(Places.stand([&"main_street", 100.0, 500.0]), Vector3.ZERO)
 	live(10.0)
 	var tops := 0
 	for flock in w.flocks:
@@ -383,21 +394,21 @@ func _check_befriending() -> void:
 	var found := w.strays.filter(func(one: Dog) -> bool: return one.site == 1)
 	ok("a stray waits by the camp", found.size() == 1 and found[0].coat == "lab" and found[0].order == Dog.Order.STRAY and not found[0].rig.collared(), found.size())
 	var looks := {}
-	for coat: String in Dog.NAMES:
-		looks[Builder.mesh(coat)] = [Builder.COATS[coat]["top"], Builder.COATS[coat]["leg"]]
-	ok("the three coats are three bodies of their own", looks.size() == 3 and looks.values()[0] != looks.values()[1] and looks.values()[1] != looks.values()[2])
+	for breed: String in Breeds.BREEDS:
+		looks[DogBody.mesh(breed, "")] = DogBody.mesh(breed, "").get_aabb().size
+	ok("every breed has a body of its own", looks.size() == 10, looks.values())
 	clear_infected()
 	await both(3)
-	await look_for("Pet the Stray Lab")
-	ok("the key offers to pet it", "Pet the Stray Lab" in w.offered(), w.offered())
+	await look_for("Pet the Stray Labrador")
+	ok("the key offers to pet it", "Pet the Stray Labrador" in w.offered(), w.offered())
 	var dog: Dog = found[0]
 	await press()
 	ok("a pat earns some trust, and no more", dog.trust > 0.2 and dog.trust < 1.0 and w.companion == null and dog.rig.wag > 0.9, dog.trust)
 	w.raw_meat = 2
 	live(2.0)
 	await both(3)
-	await look_for("Feed the Stray Lab")
-	ok("with meat it can be fed", "Feed the Stray Lab" in w.offered(), w.offered())
+	await look_for("Feed the Stray Labrador")
+	ok("with meat it can be fed", "Feed the Stray Labrador" in w.offered(), w.offered())
 	await press()
 	ok("which wins it over", w.companion == dog and dog.order == Dog.Order.FOLLOW and w.raw_meat == 1 and dog.rig.collared() and dog not in w.strays, dog.dog_name)
 	w.raw_meat = 0

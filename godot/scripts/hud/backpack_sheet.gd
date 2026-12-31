@@ -33,11 +33,13 @@ const ABOUT := {
 	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Melt it down at a smelter", "steel": "For building at your base",
-	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap",
+	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names",
+	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it",
 }
-const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up"}
+const PATCHES := "Three of them patch your armor. A smelter melts it down"
+const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up"}
 
 var world: Node
 var player: Node
@@ -242,7 +244,13 @@ func use_words(cell: int) -> String:
 			return "Hold" if String(player.get("weapon")) != String(item["weapon"]) else ""
 		Kind.QUICK:
 			return USES.get(item["id"], "Hold" if int(_cells[cell]["index"]) == 4 else "")
+	if item["id"] == "salvage" and _patches():
+		return "Patch armor"
 	return USES.get(item["id"], "")
+
+
+func _patches() -> bool:
+	return SkillTrees.modifier("field_repair_bonus") > 0.5
 
 
 func _can_drop(cell: int) -> bool:
@@ -273,7 +281,7 @@ func _use_tile(index: int) -> void:
 	var id := String(bag.tile(index).get("id", ""))
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
-	if id in ["barricade", "roadblock", "ingot", "marine_part"]:
+	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage"]:
 		bag.use(index)
 	else:
 		bag.equip(index)
@@ -505,6 +513,8 @@ func _draw_food() -> void:
 	for need: Array in [["Food", kit.needs.food], ["Water", kit.needs.water]]:
 		x += Glass.write(_face, Vector2(x, _food_y), need[0], 16, Glass.SOFT, 0.0, 600, false) + 8.0
 		x += Glass.write(_face, Vector2(x, _food_y), "%d%%" % ceili(need[1]), 16, Glass.RED if need[1] < kit.Needs.LOW else Glass.INK, 0.0, 600, false) + 24.0
+	if kit.get("lining"):
+		Glass.write(_face, Vector2(x, _food_y), kit.Fur.WORN[kit.lining], 16, Glass.SOFT, 0.0, 600, false)
 	var lines := _food_lines()
 	for i in lines.size():
 		Glass.write(_face, Vector2(PAD, _food_y + 28.0 + i * 22.0), lines[i], 16, Glass.INK, 0.0, 500, false)
@@ -572,7 +582,7 @@ func _card_rows() -> Array[Array]:
 		if item["id"] == "ammo":
 			said = Glass.title(String(item["weapon"])) + " ammo"
 		rows.append([said, 25, Glass.INK, 700, ""])
-		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else String(ABOUT.get(item["id"], "")), 17, Glass.SOFT, 500, ""])
+		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else (PATCHES if item["id"] == "salvage" and _patches() else String(ABOUT.get(item["id"], ""))), 17, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))
@@ -586,7 +596,7 @@ func _card_rows() -> Array[Array]:
 	else:
 		var parts := PackedStringArray()
 		for chip: Dictionary in bag.mods_of(kind):
-			if chip["part"] != "—":
+			if String(chip["part"]) not in ["—", "factory", "flash_hider", "standard", "bare", "none"]:  # What it comes with is no news.
 				parts.append(String(chip["part"]).replace("_", " ").capitalize())
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows

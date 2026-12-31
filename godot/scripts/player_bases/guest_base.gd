@@ -14,6 +14,12 @@ var _blows := {}  # [part, whether it was a blast] -> how hard this player has h
 
 const BUILT_NEAR := 420.0
 const LET_GO := 520.0
+## A shot that hits a wall was meant for the infected if one of them was this close to where it went,
+## more the further off they are, and a blast or a blow if one was this close to what it hit.
+const MISSED_BY := 1.6
+const MISSED_BY_FAR := 0.07  # For each metre.
+const BESIDE := 5.0
+const BEHIND := 30.0  # Of the wall, for whoever shoots out from inside.
 
 
 func setup(manager: Node, whose: int) -> void:
@@ -30,6 +36,7 @@ func follow(told: Dictionary) -> void:
 	row = told
 	var was := wear
 	read_row(told)
+	_show_shelf()
 	_show_wear(was)
 
 
@@ -37,13 +44,14 @@ func follow(told: Dictionary) -> void:
 func stand(yes: bool) -> void:
 	_planted = yes
 	_near = _gap() < (LET_GO if _near else BUILT_NEAR)
-	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays])
+	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays, fitted, Talents.PATHS.map(talent)])
 	if look == _drawn:
 		return
 	_drawn = look
 	if look == "":
 		_clear_view()
 		_hang_ladders()
+		_hang_guns()
 		_keep_bare(0.0)
 	else:
 		_raise()
@@ -73,9 +81,34 @@ func struck(part: String, amount: float, blow: StringName) -> void:
 	if not Rules.raidable(row):
 		host.say_nothing_to_raid(self)
 		return
+	if _helps(part):
+		return
 	var key := [part, 1 if blow == &"blast" else 0]
 	_blows[key] = float(_blows.get(key, 0.0)) + amount
 	raise_alarm(_player)
+
+
+## Whoever fights infected at somebody's walls is no raider, wherever their stray shots land. Else the
+## guns of the base would turn on those who came to help.
+func _helps(part: String) -> bool:
+	var zombies: Variant = host._world.get("_zombies") if host._world else null
+	if zombies is not Dictionary or _player.camera_rig == null:
+		return false
+	var hit := part_spot(part)
+	var eye := _zone.to_local(_player.camera_rig.camera.global_position)
+	var way: Vector3 = (_zone.global_transform.basis.inverse() * -_player.camera_rig.camera.global_transform.basis.z).normalized()
+	# With those that the same shot or blast has just killed, which happens before the walls hear of it.
+	var fallen := _player.get_tree().get_nodes_in_group(&"fallen_zombies").filter(func(one: Node) -> bool: return one.just_fell())
+	for one: Variant in zombies.values() + fallen:
+		if not is_instance_valid(one) or one.get("dead") == true and one not in fallen:
+			continue
+		var chest := _zone.to_local(one.global_position) + Vector3.UP
+		if chest.distance_to(hit) < BESIDE:
+			return true
+		var far := (chest - eye).dot(way)
+		if far > 0.0 and far < eye.distance_to(hit) + BEHIND and chest.distance_to(eye + way * far) < MISSED_BY + far * MISSED_BY_FAR:
+			return true
+	return false
 
 
 func send_blows() -> void:
@@ -129,10 +162,39 @@ func mend(part := "") -> bool:
 	return true
 
 
+func brace(part: String) -> bool:
+	last_error = ""
+	if not _pay(0, brace_price()):
+		return false
+	host.ask(peer, "brace", {"part": part}, 0, brace_price())
+	return true
+
+
+func turn_flood(side: int) -> void:
+	host.ask(peer, "flood", {"bay": side})
+
+
+func light_ditch(side: int) -> bool:
+	last_error = ""
+	if not _pay(0, Works.LIGHT_UP):
+		return false
+	host.ask(peer, "ditch", {"bay": side}, 0, Works.LIGHT_UP)
+	return true
+
+
 func toggle_gate() -> void:
 	last_error = _gate_trouble()
 	if last_error == "":
 		host.ask(peer, "gate", {"locked": not gate_locked})
+
+
+## The bundles are out of the pack already. What does not fit comes back.
+func fill_shelf(n: int) -> void:
+	host.ask(peer, "shelf", {"put": n})
+
+
+func take_bundle() -> void:
+	host.ask(peer, "shelf", {"put": -1})
 
 
 func toggle_power() -> void:

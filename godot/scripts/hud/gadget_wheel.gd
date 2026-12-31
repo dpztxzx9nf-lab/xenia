@@ -10,9 +10,9 @@ const RING := 233.0
 const CORE := 125.0
 const ICON := 38.0
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
-const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food"]
-const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "backpack": "Backpack"}
-const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "backpack": "Tab"}
+const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "rod", "whistle", "send"]
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "rod": "", "whistle": "", "send": "", "backpack": "Tab"}
 
 ## True while it is up, so the view does not turn with it.
 static var is_open := false
@@ -190,6 +190,11 @@ func _read_states() -> void:
 	_states["decoy"] = ["Let go to throw a %s" % kind.replace("_", " ") if kind != "" else "Let go to make one, %d scrap" % (decoys.CRAFT_COST if is_instance_valid(decoys) else 0), is_instance_valid(decoys) and not player.in_match and (kind != "" or decoys._scrap() >= decoys.CRAFT_COST)]
 	var meals: Variant = world.get("survival")
 	_states["food"] = meals.wheel_state() if is_instance_valid(meals) else ["Nothing to eat or drink", false]
+	var angler: Variant = world.get("fishing")
+	_states["rod"] = angler.wheel_state() if is_instance_valid(angler) else ["Nowhere to fish", false]
+	var animals: Variant = world.get("wildlife")
+	_states["whistle"] = animals.crew.whistle_words() if is_instance_valid(animals) else ["No dogs yet", false]
+	_states["send"] = animals.crew.errands.words() if is_instance_valid(animals) else ["No dogs yet", false]
 	_states["backpack"] = ["Let go to open", not player.in_match]
 
 
@@ -199,7 +204,7 @@ func _do(what: String) -> void:
 		"flashlight":
 			world.field_kit.toggle()
 		"flare":
-			world.field_kit.throw_flare()
+			world.field_kit.start_flare()
 		"grapple":
 			player.grapple.press()
 		"drone":
@@ -211,9 +216,15 @@ func _do(what: String) -> void:
 			if decoys._first_held() == "":
 				decoys.craft()
 			else:
-				decoys.throw_now()
+				decoys.start_throw()
 		"food":
 			world.survival.use_field()
+		"rod":
+			world.fishing.wheel()
+		"whistle":
+			world.wildlife.crew.whistle()
+		"send":
+			world.wildlife.crew.errands.send()
 		"backpack":
 			world.hud.kit._open_pack()
 
@@ -251,5 +262,5 @@ func _draw_face() -> void:
 	Glass.write(_face, Vector2(0, 0), NAMES[chosen], 28, Color(Glass.INK, solid), 0.5, 700, false)
 	Glass.write(_face, Vector2(0, 26), _states[chosen][0], 15, Color(Glass.SOFT, Glass.SOFT.a * solid), 0.5, 500, false)
 	var own: String = OS.get_keycode_string(world.field_kit.flare_key()) if chosen == "flare" and world.field_kit else KEYS[chosen]
-	if _pad < 0:
+	if _pad < 0 and own != "":
 		Glass.key(_face, Vector2(-Glass.key_wide(own, 13) * 0.5, 52), own, 13, solid)

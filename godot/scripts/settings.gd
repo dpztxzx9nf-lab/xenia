@@ -65,7 +65,7 @@ var defaults: Dictionary = {
 	"reticle_shape": "Cross", "reticle_length": 4.0, "reticle_thickness": 1.5, "reticle_gap": 0.0, "reticle_dot": 2.0,
 	"reticle_outline": true, "reticle_opacity": 0.9, "reticle_motion": "Full", "damage_numbers": "Add up", "hit_sounds": false,
 	"high_contrast": false, "hud_always": false, "reduced_flashes": false,
-	"global_chat": true, "party_notifications": true, "dev_mode": false, "dev_weather": "Auto",
+	"global_chat": true, "party_notifications": true, "dev_mode": false, "dev_weather": "Auto", "dev_season": "Auto",
 	"lobby_wallpaper_mode": "single", "lobby_wallpaper": "highway_dusk", "lobby_wallpaper_favorites": [], "lobby_wallpaper_timer": 60,
 	"pad_horizontal": 1.0, "pad_vertical": 0.8, "pad_aim": 0.65,
 	"pad_deadzone_min": 0.12, "pad_deadzone_max": 0.98, "pad_curve": "Standard", "pad_invert_y": false, "pad_binds": {},
@@ -221,12 +221,12 @@ func _validated(draft: Dictionary) -> Dictionary:
 	# Keep a saved owner preference across boot, before the account session is restored.
 	if Account.signed_in and not DevMode.owner_session():
 		next["dev_mode"] = false
-	for key in ["window_mode", "resolution", "fps_cap", "reticle_shape", "reticle_motion", "damage_numbers", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer", "dev_weather"]:
+	for key in ["window_mode", "resolution", "fps_cap", "reticle_shape", "reticle_motion", "damage_numbers", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer", "dev_weather", "dev_season"]:
 		var choices: Array = {
 			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,
 			"fps_cap": FPS_CAPS, "reticle_shape": Crosshair.SHAPES, "reticle_motion": Crosshair.MOTIONS, "damage_numbers": DAMAGE_NUMBERS, "pad_curve": ["Standard", "Linear"], "quality": QUALITY.LEVELS,
 			"lobby_wallpaper_mode": ["single", "rotate_favorites"], "lobby_wallpaper_timer": [0, 45, 60],
-			"dev_weather": DevMode.weather_choices(),
+			"dev_weather": DevMode.weather_choices(), "dev_season": DevMode.season_choices(),
 		}[key]
 		if draft.get(key) in choices:
 			next[key] = draft[key]

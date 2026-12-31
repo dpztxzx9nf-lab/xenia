@@ -14,7 +14,9 @@ const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Wits := preload("res://scripts/zombie_wits.gd")
+const Way := preload("res://scripts/zombie_way.gd")
 const Limbs := preload("res://scripts/zombie_limbs.gd")
+const Nature := preload("res://scripts/zombie_nature.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 # VEST and HELMET mean the shot met gear there. The numbers are sent, so add only at the end.
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
@@ -30,6 +32,8 @@ const GRAVITY := 9.8 * 1.85
 const ACCEL := 18.0
 const MAX_HEALTH := 3.0
 const HIT_RANGE := 1.55
+const BODY_GAP := 0.72  # Between its middle and that of a player, as their two bodies leave it.
+const OUT_SPEED := 2.5
 const HIT_REACH := 2.0
 const HIT_HEIGHT := 2.1
 # Each kind strikes in its own way. A runner springs from further out and covers the gap
@@ -73,6 +77,10 @@ const AMBUSH_SPEED := 5.4
 const AMBUSH_TIME := 1.6  # At least. From further off it runs for as long as it takes.
 const DOORS_EVERY := 12  # Physics steps between looks at which doors are near.
 const DOORS_WITHIN := 6.0  # Three metres, and what the quickest covers in that time.
+const STEP := 0.3  # Metres. A kerb or a doorstep this low is only a step up.
+const LEDGE := 0.65  # And this high it gets up onto, on its hands: a boardwalk, a loading dock's foot.
+const HOIST := 1.7  # Metres a second.
+const HOIST_AFTER := 0.3  # Seconds of leaning against it.
 const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
 const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
@@ -80,18 +88,41 @@ const LAMP_EVERY := 0.2  # Seconds between two looks for a light, and how long o
 const LAMP_WAKES := 0.4
 # Noises, flares and lights further off than anyone it has noticed. See world_stimuli.gd.
 const LISTEN_EVERY := 0.25
+const FROST_SLOWS := 0.3  # In the hardest frost.
 const LURE_PACE := 0.85  # Of its chasing speed.
 const LURE_NEAR := 1.7
 const LURE_KEEP := 8.0  # Seconds it still heads for where a noise was.
 const LURE_LOITER := 2.5  # And stays once it is there.
 const PREY_NEAR := 7.0  # Someone in plain sight and this close matters more than any lure.
+const RAMS := 2.6  # What a heavy one does to the wall of a base, against what it does to a person.
+const CLIMB_TIME := 2.6
+const CLIMB_GRIPS := 0.22  # Of that, reaching up,
+const CLIMB_UP := 0.70  # until its belly is on the edge,
+const CLIMB_OVER := 0.86  # and until it lets go on the other side.
+const CLIMB_HANGS := 0.95  # Its feet are this far under the edge then,
+const CLIMB_LIES := 0.10  # and its belly this far over it, once it lies there. See _scale_wall in zombie_human.gd.
 const BREAKS_FOR := 2.6  # Seconds after a blow at a base that it stays at it and does not step round.
+# It comes round step by step, and hardly gets ahead until it faces the way it goes.
+const TURNS_ON_PREY := 1.7
+const TURNS_WANDERING := 0.45
+const SIDEWAYS := Vector2(0.7, 1.9)  # Radians off its way at which it slows down, and by which it stands.
+const BLOW_WITHIN := 1.15  # It strikes at what is before it.
+const DOUBTS_FROM := Vector2(3.0, 12.0)  # Metres at which it needs no time to believe its eyes, and all of it.
+const WATCH_EVERY := 0.2
+const HUNGRY := 1.35  # Of its wandering pace, toward something to eat.
+const GETS_UP := 0.75
+const FED_STAYS := 0.9
+const DROPS_NEAR := 9.0  # Metres at which it turns its head to another one that falls.
+const STARES := 1.6
+const WATCHES_FROM := 40.0
+const TREADS := 0.45  # Metres from the middle of a body on the ground that it stumbles over.
 const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
 const BEAM_HOLD := 1.5
 const PROVOKED_FOR := 3.0
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
+const SAUNTER := 2.2  # Metres a second. One that comes faster takes every step.
 const REPLICA_JUMP := 6.0  # Metres between two updates. Nothing on foot is that fast.
 const CORPSE_TIME := 8.0
 const SINK_TIME := 1.2  # The last of that, spent going under.
@@ -125,9 +156,8 @@ const LIMB_STOPS := 0.40  # Seconds that losing an arm holds it up.
 const GUESS_COUNTS := 900  # Milliseconds a game that only shows a zombie waits to hear it was right.
 const UNARMED := {"add": 3.0, "most": INF, "stop": 0.0, "again": 0.0, "flinch": 1.0, "throw": 1.5, "fall": 1.0}
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
-# Each body is modelled at its real height and never scaled: the women are 1.68 m and
-# 1.70 m, the shambler 1.76 m, the runner 1.77 m, the office worker 1.80 m, the brute
-# 1.90 m and the boss 1.94 m with the helmet. These are the sizes of what can be hit and
+# Each body is modelled at its real height and never scaled: ordinary people are 1.68 m
+# to 1.85 m, the brute is 1.90 m and the boss 1.94 m with the helmet. These are the sizes of what can be hit and
 # bumped into, against a person of 1.8 m.
 const BUILD := {
 	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
@@ -136,11 +166,24 @@ const BUILD := {
 # Who may turn up as each kind. Anyone in the crowd can shamble or run. The two orders are
 # offset, so zombies that spawn one after another are never the same person.
 const LOOKS := {
-	Kind.WALKER: [Humanoid.Look.SHAMBLER, Humanoid.Look.WOMAN, Humanoid.Look.OFFICE, Humanoid.Look.JOGGER],
-	Kind.RUNNER: [Humanoid.Look.OFFICE, Humanoid.Look.JOGGER, Humanoid.Look.RUNNER, Humanoid.Look.WOMAN],
+	Kind.WALKER: [
+		Humanoid.Look.SHAMBLER, Humanoid.Look.WOMAN, Humanoid.Look.MECHANIC, Humanoid.Look.CLERK,
+		Humanoid.Look.OFFICE, Humanoid.Look.STUDENT, Humanoid.Look.MOTHER, Humanoid.Look.HUNTER,
+		Humanoid.Look.JOGGER, Humanoid.Look.PENSIONER, Humanoid.Look.CAMPER, Humanoid.Look.DRIFTER,
+	],
+	Kind.RUNNER: [
+		Humanoid.Look.OFFICE, Humanoid.Look.WOMAN, Humanoid.Look.CAMPER, Humanoid.Look.STUDENT,
+		Humanoid.Look.JOGGER, Humanoid.Look.DRIFTER, Humanoid.Look.RUNNER, Humanoid.Look.HUNTER,
+	],
 	Kind.BRUTE: [Humanoid.Look.BRUTE], Kind.BOSS: [Humanoid.Look.BOSS],
 }
 
+## Who is old enough to have been frail before all this.
+const AGED := [
+	Humanoid.Look.SHAMBLER, Humanoid.Look.CLERK, Humanoid.Look.PENSIONER, Humanoid.Look.CLERK,
+	Humanoid.Look.PENSIONER, Humanoid.Look.SHAMBLER, Humanoid.Look.CLERK, Humanoid.Look.SHAMBLER,
+	Humanoid.Look.CLERK, Humanoid.Look.PENSIONER, Humanoid.Look.CLERK, Humanoid.Look.PENSIONER,
+]
 const LEAN := [Humanoid.Look.JOGGER, Humanoid.Look.RUNNER]
 
 var _doors: Array[Node3D] = []
@@ -154,11 +197,19 @@ var notice_range := NOTICE_RANGE
 var lose_range := LOSE_RANGE
 ## What it has seen, heard and smelled of people. One without these always knows where they are.
 var wits: Wits
+## What sort of dead it is, see zombie_nature.gd.
+var nature := Nature.new(Nature.Sort.WORN)
+var born_as := -1  # For checks and pictures: this one, whatever its number says.
 ## The base that it came for, see base_attack.gd. It breaks whatever of that stands in its way.
 var siege: Node3D
 ## Where it has to pass first on its way to whoever it is after: a gap in a wall. INF for nothing.
 var way_by := Vector3.INF
 var breaking := 0.0
+var holds := false  # It stays where it is, whoever it looks at. See base_attack.gd.
+var _climb := -1.0  # Seconds into going over a wall,
+var _climb_from := Vector3.ZERO  # from here,
+var _climb_to := Vector3.ZERO  # to here,
+var _climb_top := 0.0  # and how high the edge is over where it set out.
 var home := Vector3.ZERO
 var home_range := 0.0
 var arena_id := -1
@@ -220,11 +271,17 @@ var _flank_side := 0.0  # Which way round it goes, 0 before it has picked one.
 var _flank_from := Vector3.ZERO  # Where it stood, as seen by its prey, when it set out.
 var _flank_flips := 0
 var _flank_slow := 0.0
+var _frost_wait := 0.0
+var _frost_pace := 1.0
 var _flank_done := false
 var _flank_rounds := 0
 var _reeling := false  # Winded by a sprint, not by a missed leap.
 var _ambush_left := 0.0
 var _stuck := 0.0
+var _stuck_at := Vector3.INF
+var _hoist := 0.0  # Seconds that it still pulls itself up.
+var way: Way  # Round what it got stuck at, once it has.
+var _way_goal := Vector3.INF
 var _sidestep_left := 0.0
 var _sidestep := 1.0
 var _sidesteps := 0.0  # How many of late.
@@ -269,6 +326,15 @@ var _was_chasing := false
 var _beat := 0  # Which half of a stride or a pull along the ground it is in.
 var _breath_wait := 0.0
 var _was_winded := false
+var _aback := 0.0  # Seconds until it believes what it sees.
+var _watch_wait := randf() * WATCH_EVERY
+var _watched: Node3D  # Whoever its eyes are on,
+var _watches := false  # as the game that runs it says.
+var _tripped_on := 0
+var feeding := false
+var _spilled := false
+var _stares := 0.0  # Seconds that it looks at where one beside it fell,
+var _stares_at := Vector3.INF  # and where that was.
 
 
 ## Which body a zombie wears. It follows from the shared number, and for the armored also
@@ -282,7 +348,7 @@ static func look_for(which: int, number: int, sort: int = Variants.PLAIN) -> int
 			return Humanoid.Look[Gear.clothed(number).to_upper()]
 		Variants.FLANKER:
 			return LEAN[posmod(number, LEAN.size())]
-	var crowd: Array = LOOKS[which]
+	var crowd: Array = AGED if which == Kind.WALKER and Nature.of(number, which, sort) == Nature.Sort.FRAIL else LOOKS[which]
 	return crowd[posmod(number, crowd.size())]
 
 
@@ -306,6 +372,8 @@ func _ready() -> void:
 	# The arena number is shared online, so everyone sees the same person in the same clothes.
 	var number := arena_id if arena_id >= 0 else int(get_instance_id() % 9973)
 	humanoid.setup(look_for(kind, number, variant), number, arena_id >= 0, Kind.RUNNER if variant == Variants.FLANKER else kind)
+	nature = Nature.new(Nature.of(number, kind, variant) if born_as < 0 else born_as)
+	humanoid.take_nature(nature)
 	humanoid.slammed.connect(_on_slam)
 	humanoid.stomped.connect(_on_stomp)
 
@@ -375,7 +443,8 @@ func pack_state() -> int:
 			| (armor_stage[0] << Variants.VEST_SHIFT | armor_stage[1] << Variants.HELMET_SHIFT if variant == Variants.ARMORED else 0) \
 			| int(asleep) * Variants.ASLEEP | int(_howl_left > 0.0) * Variants.HOWLS \
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
-			| lost << Variants.LIMB_SHIFT
+			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
+			| int(feeding) * Variants.FEEDS | int(humanoid.climbing) * Variants.CLIMBS
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -388,12 +457,17 @@ func death_word() -> int:
 func show_state(flags: int, quietly: bool = false) -> void:
 	if dead:
 		return
+	_watches = flags & Variants.WATCHES != 0
 	_told_lost = (flags >> Variants.LIMB_SHIFT) & Limbs.ALL
 	if _told_lost != lost:
 		var sure := Limbs.joined(lost, _told_lost)
 		if quietly or Time.get_ticks_msec() - _guess_ms > GUESS_COUNTS:
 			sure = _told_lost
 		show_lost(sure, quietly)
+	feeding = flags & Variants.FEEDS != 0
+	humanoid.feeding = feeding
+	# Only where it is a picture. Whoever takes it over halfway up lets it drop and try again.
+	humanoid.climbing = replica and flags & Variants.CLIMBS != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:
@@ -531,6 +605,11 @@ func _low() -> bool:
 	return crawling or asleep and not humanoid.huddled
 
 
+# On its knees over something it eats, or not all the way up from there.
+func _kneels() -> bool:
+	return humanoid != null and not dead and not crawling and humanoid.bent_low()
+
+
 # Zombie rounds send everyone straight at the players and keep their own rules.
 func _in_open_world() -> bool:
 	return arena_speed <= 0.0
@@ -549,6 +628,8 @@ func awareness() -> int:
 
 ## Middle of the body, used for aiming.
 func aim_center() -> Vector3:
+	if _kneels():
+		return humanoid.chest_position()
 	return global_position + _movement_up() * (0.28 if _low() else (0.5 if asleep else 1.0 * BUILD[kind].y))
 
 
@@ -566,6 +647,9 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var high := head
 	if _low():
 		low = global_position + global_basis.z * 1.0 + up * 0.2
+	elif _kneels():
+		# Bent over a meal, its back is where the legs of the others are.
+		return Zone.BODY if _off_line(humanoid.chest_position(), from, dir) <= radius or _off_line(global_position + up * 0.35, from, dir) <= radius else -1
 	else:
 		low += up * 0.12
 		if not asleep:
@@ -622,9 +706,59 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 				return true
 		elif zone == Zone.LEGS:
 			_cripple_leg()
+	if climbing() and _climb < CLIMB_TIME * CLIMB_UP and (amount >= 0.8 or crawling):
+		_lose_grip()
 	_flinch(zone)
 	hit_dir = Vector3.ZERO
 	return false
+
+
+# Over a wall
+
+## Haul itself over, from where it stands to `to`, over an edge this high above its feet.
+func climb(to: Vector3, top: float) -> void:
+	_climb = 0.0
+	_climb_from = global_position
+	_climb_to = to
+	_climb_top = top
+	_swing_in = -1.0
+	humanoid.climbing = true
+
+
+func climbing() -> bool:
+	return _climb >= 0.0
+
+
+## Shot off the wall, it drops back where it came from.
+func _lose_grip() -> void:
+	_climb = -1.0
+	humanoid.climbing = false
+	velocity = (_climb_from - _climb_to).slide(_movement_up()).normalized() * 1.2
+	_stunned = maxf(_stunned, 1.1)
+
+
+func _tick_climb(delta: float) -> void:
+	_climb += delta
+	var part := _climb / CLIMB_TIME
+	var up := _movement_up()
+	var across := (_climb_to - _climb_from).slide(up)
+	var over := smoothstep(CLIMB_UP - 0.06, CLIMB_OVER, part)
+	var high := (_climb_top - CLIMB_HANGS) * smoothstep(CLIMB_GRIPS, CLIMB_UP, part)
+	high = lerpf(high, _climb_top + CLIMB_LIES, smoothstep(CLIMB_UP - 0.08, CLIMB_UP + 0.06, part))
+	var end := (_climb_to - _climb_from).dot(up)
+	high = lerpf(high, end, pow(clampf((part - CLIMB_OVER) / (1.0 - CLIMB_OVER), 0.0, 1.0), 1.5))
+	# Right up to the wall first, and then across it.
+	global_position = _climb_from + across * (0.14 * smoothstep(0.0, CLIMB_GRIPS, part) + 0.86 * over) + up * high
+	velocity = Vector3.ZERO
+	Boot.face_direction(self, up, across)
+	humanoid.animate(delta, 0.0, false, false)
+	_tick_voice(delta, 0.0)
+	if part >= 1.0:
+		_climb = -1.0
+		humanoid.climbing = false
+		breaking = 0.0
+		_hit_cd = 0.6
+		WorldSfx.body_fall(global_position, 1.0, false)
 
 
 ## Another game runs this one, and will soon say what this hit did. Until then it is shown as it will
@@ -758,6 +892,17 @@ func _hands() -> int:
 
 func _harm() -> float:
 	return DAMAGE[kind] * [BITES, ONE_ARMED, 1.0][_hands()]
+
+
+## In hard frost they stiffen. Asked now and then, and never in a match.
+func _frosted(delta: float) -> float:
+	if arena_speed > 0.0:
+		return 1.0
+	_frost_wait -= delta
+	if _frost_wait <= 0.0:
+		_frost_wait = randf_range(3.0, 5.0)
+		_frost_pace = 1.0 - FROST_SLOWS * Climate.stiffness(global_position)
+	return _frost_pace
 
 
 func _crawl_speed() -> float:
@@ -1025,7 +1170,13 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	dead = true
 	died_hard = hard
 	_chasing = false
+	if wits:
+		wits.leave_meal()
 	remove_from_group("zombies")
+	if _in_open_world():
+		for other in get_tree().get_nodes_in_group(&"zombies"):
+			if other.has_method("_drops_near"):
+				other._drops_near(global_position)
 	# From here on nothing bumps into it, and shots pass over it.
 	collision_layer = 0
 	collision_mask = 0
@@ -1146,6 +1297,10 @@ func _launched(zone: int) -> Array:
 	return [BlastWave.throw_of(aim_center(), Ragdoll.BLAST_THROW), "blast"]
 
 
+func just_fell() -> bool:
+	return dead and _die_t > CORPSE_TIME - 0.4
+
+
 ## Dead long enough to be on its way under the ground.
 func sinking() -> bool:
 	return _die_t < SINK_TIME + 0.4
@@ -1232,10 +1387,39 @@ func _tick_corpse(delta: float) -> void:
 		queue_free()
 
 
+## The world says so of one that is so far off that nobody could tell. While it has nothing on its mind
+## it then takes one step for two, twice as long.
+var far_off := false
+var _owed := 0.0  # Seconds of the step that it let pass,
+var _strides := 1.0  # and how many steps its last one was.
+
+
+## How fast it really gets along, which is not what its body says after a double step.
+func truly() -> Vector3:
+	return get_real_velocity() / _strides
+
+
+func _saunters() -> bool:
+	if not far_off or siege != null or _lunging() or _howl_left > 0.0:
+		return false
+	if replica:
+		return target_speed < SAUNTER
+	if asleep:
+		return is_on_floor()
+	return velocity.length_squared() < SAUNTER * SAUNTER and not _chasing and _lure_left <= 0.0 and _swing_in < 0.0 and _burst_left <= 0.0 and _ambush_left <= 0.0 \
+			and _flinch_t <= 0.0 and _stunned <= 0.0 and _aback <= 0.0 and is_on_floor()
+
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		_tick_corpse(delta)
 		return
+	if _owed <= 0.0 and _saunters():
+		_owed = delta
+		return
+	_strides = 2.0 if _owed > 0.0 else 1.0
+	delta += _owed
+	_owed = 0.0
 	_tick_entrance(delta)
 	if replica:
 		if global_position.distance_squared_to(target_position) > REPLICA_JUMP * REPLICA_JUMP:
@@ -1245,6 +1429,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		_tick_howl(delta)
+		_watch(delta, target_speed)
 		humanoid.animate(delta, target_speed, _runs() or target_speed > 4.2, true)
 		_tick_voice(delta, target_speed)
 		return
@@ -1258,8 +1443,12 @@ func _physics_process(delta: float) -> void:
 	_stagger_wait = maxf(_stagger_wait - delta, 0.0)
 	_called_left = maxf(_called_left - delta, 0.0)
 	_rising = maxf(_rising - delta, 0.0)
+	_aback = maxf(_aback - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
 	breaking = maxf(breaking - delta, 0.0)
+	if climbing():
+		_tick_climb(delta)
+		return
 	_tick_howl(delta)
 	_tick_burst(delta)
 	var up := _movement_up()
@@ -1272,6 +1461,9 @@ func _physics_process(delta: float) -> void:
 		radial -= GRAVITY * delta
 	else:
 		radial = min(radial, 0.0)
+	if _hoist > 0.0:
+		_hoist -= delta
+		radial = HOIST
 
 	_update_mood()
 	_listen(delta)
@@ -1280,7 +1472,9 @@ func _physics_process(delta: float) -> void:
 		_pick_wander()
 
 	var wish := Vector3.ZERO
-	var speed := WANDER_SPEED
+	var speed := WANDER_SPEED * nature.pace
+	var feeds := false
+	var beside := false  # Near enough to stand still, but it may have to come round.
 	if _lure_left > 0.0:
 		speed = maxf(WANDER_SPEED, chase_speed * LURE_PACE)
 		if crawling:
@@ -1309,6 +1503,17 @@ func _physics_process(delta: float) -> void:
 		wish = _step_round(wish, delta)
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
+			beside = true
+		if holds:
+			speed = 0.0
+	elif _goes_by_wits() and wits.hungers():
+		if wits.at_table() or feeding and (wits.meal_place() - global_position).slide(up).length() < FED_STAYS:
+			feeds = true
+			speed = 0.0
+			wish = Vector3.ZERO
+		else:
+			speed = minf(speed * HUNGRY, _crawl_speed()) if crawling else speed * HUNGRY
+			wish = _step_round((_next_waypoint(delta, wits.meal_place()) - global_position).slide(up), delta)
 	elif _goes_by_wits() and wits.marches():
 		var off := (wits.march_to - global_position).slide(up).length()
 		speed = MARCH_SPEED * clampf(off / MARCH_NEAR, 0.0, 1.25)
@@ -1318,38 +1523,168 @@ func _physics_process(delta: float) -> void:
 			wish = _step_round((_next_waypoint(delta, wits.march_to) - global_position).slide(up), delta)
 	else:
 		wish = _wander_dir.slide(up)
+	_feed(feeds)
 	if _winded_left > 0.0:
 		speed = REEL_SPEED if _reeling else 0.0
 	if _cripple > 0.0 and not crawling:
 		# Recover toward a full stride as the limp wears off, so a charging runner is slowed.
 		speed *= lerpf(CRIPPLE_PACE, 1.0, 1.0 - _cripple / CRIPPLE_TIME)
-	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
+	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _aback > 0.0 and _ambush_left <= 0.0:
 		speed = 0.0
+	speed *= _frosted(delta)
+	var goes := speed > 0.0 or beside and _rising <= 0.0
+	speed *= _headway(wish, up)
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
 	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0 or wits != null and wits.marches()):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
-	velocity = tangent + up * radial
+	velocity = (_kept_off(tangent, up, delta) + up * radial) * _strides
 	move_and_slide()
+	velocity /= _strides
+	if is_on_wall() and speed > 0.0:
+		_step_up(wish, up)
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
-	if (_swing_in >= 0.0 or _howl_left > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
+	if (_swing_in >= 0.0 or _howl_left > 0.0 or _aback > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
 		# Also when a hit drives it back: it staggers, it does not turn round.
-		Boot.face_direction(self, up, _goal() - global_position)
-	elif planar.length() > 0.15:
-		Boot.face_direction(self, up, planar)
+		_come_round(_goal() - global_position, up, delta)
+	elif wish != Vector3.ZERO and goes or planar.length() > 0.15:
+		_come_round(wish if wish != Vector3.ZERO else planar, up, delta)
 		if wits:
 			wits.walks_on()
+	elif feeding:
+		_come_round(wits.meal_before() - global_position, up, delta)
 	elif _goes_by_wits() and wits.searching() and _lure_left > 0.0 and _stunned <= 0.0 and _rising <= 0.0:
 		Boot.face_direction(self, up, wits.peer_round(delta))
 	else:
 		Boot.align_to_up(self, up)
-	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
+	var pace := truly().slide(up).length() if arena_id >= 0 else planar.length()
+	_watch(delta, pace)
 	humanoid.animate(delta, pace, _runs() or pace > 4.2, is_on_floor())
 	_tick_voice(delta, pace)
 	_try_hit_player(delta)
+
+
+# Down on its knees, or up again. Getting up takes it a moment.
+func _feed(on: bool) -> void:
+	if on == feeding:
+		return
+	feeding = on
+	humanoid.feeding = on
+	if not on and not dead:
+		_rising = maxf(_rising, GETS_UP)
+
+
+# What it eats leaves blood on the ground in front of its knees, once, and drips after that.
+func _spills() -> void:
+	var up := _movement_up()
+	var over := global_position - global_basis.z.slide(up).normalized() * 0.55
+	if not _spilled:
+		_spilled = true
+		FX.puddle(self, over + up * 0.6, randf_range(0.26, 0.40), Wits.Meals.LEAVINGS)
+	FX.drip(self, over + up * 0.35)
+
+
+# Turn a little further that way. In rounds and at whoever is close it makes haste.
+func _come_round(way: Vector3, up: Vector3, delta: float) -> void:
+	way = way.slide(up)
+	if way.length() < 0.001:
+		Boot.align_to_up(self, up)
+		return
+	var ahead := -global_basis.z.slide(up)
+	var off := ahead.signed_angle_to(way, up)
+	var most := nature.turns * delta
+	if _lunging() or _ambush_left > 0.0 or _burst_left > 0.0 or siege != null:
+		most = PI
+	elif _aback > 0.0:
+		most *= TURNS_WANDERING  # The head goes first, the feet after it.
+	elif _chasing or _lure_left > 0.0:
+		most *= TURNS_ON_PREY
+	else:
+		most *= TURNS_WANDERING
+	# The further round it has to go, the sooner it gets moving.
+	most *= 1.0 + absf(off) * 0.35
+	Boot.face_direction(self, up, ahead.rotated(up, clampf(off, -most, most)))
+
+
+# The share of its pace that it has while it still turns toward where it is going.
+func _headway(wish: Vector3, up: Vector3) -> float:
+	if _ambush_left > 0.0 or _burst_left > 0.0 or _lunging() or siege != null or wish.length_squared() < 0.0001:
+		return 1.0
+	return 1.0 - smoothstep(SIDEWAYS.x, SIDEWAYS.y, (-global_basis.z).angle_to(wish))
+
+
+## Somebody has caught its eye. It stands and stares before it believes that. `at_once` for one
+## that was shot or screamed at, and has no doubts.
+func taken_aback(by: Node3D, at_once: bool) -> void:
+	humanoid.perk()
+	_watch_wait = 0.0
+	if at_once or _low() or variant == Variants.FLANKER:
+		return
+	var gap := global_position.distance_to(by.global_position)
+	_aback = nature.doubts * clampf((gap - DOUBTS_FROM.x) / (DOUBTS_FROM.y - DOUBTS_FROM.x), 0.0, 1.0)
+
+
+# Its eyes go to whoever or whatever has its attention, before the rest of it does.
+func _watch(delta: float, pace: float) -> void:
+	_watch_wait -= delta
+	_stares = maxf(_stares - delta, 0.0)
+	if _watch_wait <= 0.0:
+		_watch_wait = WATCH_EVERY
+		_watched = _nearest_in_view() if _watches else null
+		if not replica and player != null and (_chasing or not _goes_by_wits() or wits.suspects(player)):
+			_watched = player
+		if pace > 0.8 and not crawling:
+			_tread()
+	if is_instance_valid(_watched):
+		humanoid.watch = _watched.global_position + _movement_up() * (0.5 if Variants.creeping(_watched) else 1.45)
+	elif _stares > 0.0:
+		humanoid.watch = _stares_at
+	elif not replica and _lure_left > 0.0 and _lure.is_finite():
+		humanoid.watch = _lure + _movement_up() * 1.2
+	else:
+		humanoid.watch = Vector3.INF
+
+
+# Another game runs this one and only says that it looks at somebody.
+func _nearest_in_view() -> Node3D:
+	var host := get_parent()
+	if not replica or not host.has_method("_bodies"):
+		return null
+	var best: Node3D = null
+	var most := WATCHES_FROM * WATCHES_FROM
+	for body: Node3D in host._bodies():
+		var gap := global_position.distance_squared_to(body.global_position)
+		if gap < most:
+			best = body
+			most = gap
+	return best
+
+
+# One beside it went down. It hears that, and looks there, unless it is after somebody.
+func _drops_near(at: Vector3) -> void:
+	if dead or asleep or _chasing or variant == Variants.FLANKER or global_position.distance_to(at) > DROPS_NEAR * nature.ears:
+		return
+	_stares = STARES + nature.doubts * 2.0
+	_stares_at = at + _movement_up() * 0.3
+
+
+# It does not look where it puts its feet.
+func _tread() -> void:
+	for body: Node3D in get_tree().get_nodes_in_group(&"fallen_zombies"):
+		if global_position.distance_squared_to(body.global_position) > 9.0 or body.get_instance_id() == _tripped_on:
+			continue
+		var gap: Vector3 = body.lies_at() - global_position
+		if gap.length_squared() > 1.0 or gap.slide(_movement_up()).length() > TREADS:
+			continue
+		_tripped_on = body.get_instance_id()
+		humanoid.trip()
+		if not replica:
+			velocity *= 0.35
+			_stunned = maxf(_stunned, 0.22)
+		return
 
 
 func _runs() -> bool:
@@ -1517,7 +1852,7 @@ func _better_side(out: Vector3, gap: float, up: Vector3) -> float:
 
 # Something is in the way: try the other side once, then come straight on.
 func _watch_flank(delta: float) -> void:
-	_flank_slow = _flank_slow + delta if get_real_velocity().length() < 0.5 and _stunned <= 0.0 else 0.0
+	_flank_slow = _flank_slow + delta if truly().length() < 0.5 and _stunned <= 0.0 else 0.0
 	if _flank_slow > 0.9:
 		_flank_slow = 0.0
 		_flank_side = -_flank_side
@@ -1526,16 +1861,58 @@ func _watch_flank(delta: float) -> void:
 		_path_t = 0.0
 
 
+# Its round foot catches on the edge of a kerb, which nobody walking would even notice.
+func _step_up(wish: Vector3, up: Vector3) -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var high := (hit.get_position() - global_position).dot(up)
+		if high < 0.03 or high > STEP or hit.get_normal().dot(wish) > -0.2 or hit.get_collider() is CharacterBody3D:
+			continue
+		var raised := global_transform.translated(up * (high + 0.03))
+		if not test_move(global_transform, up * (high + 0.03)) and not test_move(raised, wish * 0.12):
+			global_position = raised.origin + wish * 0.02
+		return
+
+
+# What stops it may be low enough to get up onto, if there is somewhere to stand and room to do it.
+func _reach_up(ahead: Vector3) -> void:
+	var up := _movement_up()
+	for far: float in [0.5, 0.8]:
+		var over := global_position + ahead * far
+		var ray := PhysicsRayQueryParameters3D.create(over + up * (LEDGE + 0.05), over + up * 0.05, 1, [get_rid()])
+		var top := get_world_3d().direct_space_state.intersect_ray(ray)
+		if top.is_empty() or top["collider"] is CharacterBody3D or (top["normal"] as Vector3).dot(up) < 0.75:
+			continue
+		var high := ((top["position"] as Vector3) - global_position).dot(up)
+		var raised := up * (high + 0.06)
+		if high <= LEDGE and not test_move(global_transform, raised) and not test_move(global_transform.translated(raised), ahead * far):
+			_hoist = (high + 0.12) / HOIST
+			return
+
+
 # One that has walked into something and stands there goes round it, one way and then the other.
 func _step_round(wish: Vector3, delta: float) -> Vector3:
 	_sidestep_left = maxf(_sidestep_left - delta, 0.0)
 	_sidesteps = maxf(_sidesteps - delta * 0.2, 0.0)
-	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or breaking > 0.0 or player and _can_reach(HIT_REACH):
+	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or breaking > 0.0 or _aback > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
-	_stuck = _stuck + delta if get_real_velocity().length() < 0.35 else 0.0
+	# By where it gets to: wedged into a corner it trembles, and that looks like walking.
+	if global_position.distance_to(_stuck_at) > STUCK_AFTER * 0.35:
+		_stuck = 0.0
+		_stuck_at = global_position
+	elif _headway(wish, _movement_up()) > 0.5:  # It does not walk into anything while it comes round.
+		_stuck += delta
+		if _stuck > HOIST_AFTER and _stuck - delta <= HOIST_AFTER:
+			_reach_up(wish.slide(_movement_up()).normalized())
 	if _stuck > STUCK_AFTER:
 		_stuck = 0.0
+		if siege == null:
+			if _chasing and _blocking_barricade() != null:
+				return wish  # It is not stuck, it is breaking its way through.
+			if way == null:
+				way = Way.new(self)
+			way.seek(_way_goal)
 		_sidestep = -_sidestep
 		_sidesteps = ceilf(_sidesteps) + 1.0
 		_sidestep_left = minf(SIDESTEP * _sidesteps, SIDESTEP_MOST)
@@ -1549,7 +1926,17 @@ func _next_waypoint(delta: float, lure := Vector3.INF) -> Vector3:
 		if not _flank_done:
 			_watch_flank(delta)
 	if not nav_map.is_valid() or not (_on_nav(global_position) and _on_nav(goal)):
-		return goal
+		_way_goal = goal
+		if way == null or siege != null:
+			return goal
+		var led := way.leads()
+		var at := way.next(goal, delta)
+		if way.leads() and not led:
+			_sidestep_left = 0.0  # It has seen how.
+		return at
+	_way_goal = Vector3.INF
+	if way:
+		way.forget()
 	_path_t -= delta
 	if _path_t <= 0.0 or _path_at >= _path.size():
 		_path_t = PATH_EVERY + randf() * 0.1
@@ -1581,6 +1968,25 @@ func _spacing(up: Vector3) -> Vector3:
 	return push
 
 
+## Nobody online has a body here that would stop it, and a leap would end inside whoever it was at,
+## where no shot can find it. So it stays an arm's length off by itself, and is moved out when they
+## walk into it.
+func _kept_off(tangent: Vector3, up: Vector3, delta: float) -> Vector3:
+	if not is_instance_valid(player) or player is CollisionObject3D or not _chasing:
+		return tangent
+	var off := global_position - player.global_position
+	if absf(off.dot(up)) > 1.5:
+		return tangent
+	off = off.slide(up)
+	var gap := off.length()
+	var out := off / gap if gap > 0.05 else Vector3.FORWARD.rotated(up, float(arena_id) * 2.4).slide(up).normalized()
+	var comes := -tangent.dot(out)
+	var may := (gap - BODY_GAP) / maxf(delta, 0.001)  # Below zero when it is already too close.
+	if comes <= may:
+		return tangent
+	return tangent + out * (comes - maxf(may, -OUT_SPEED))
+
+
 ## Where it wants to be: at the noise or the light it goes to see, or else at whoever it is after.
 func _goal() -> Vector3:
 	if _lure_left > 0.0:
@@ -1595,6 +2001,10 @@ func _blocking_barricade() -> Node:
 		return null  # Nobody it knows of is behind that.
 	var up := _movement_up()
 	var goal := _goal()
+	if way != null and siege == null and way.leads():
+		# What is in the way it goes, not between it and whoever it is after.
+		var ahead: Vector3 = way.points[way.at()]
+		goal = ahead + (ahead - global_position).slide(up).normalized()
 	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, goal + up * 0.9, 1)
 	query.exclude = [get_rid()]
 	if player is CollisionObject3D:
@@ -1652,6 +2062,11 @@ func _can_reach(reach: float) -> bool:
 	return gap.slide(up).length() <= reach * (1.0 if kind < Kind.BRUTE else 1.25) * (1.0 if _hands() > 0 else BITE_REACH)
 
 
+# It has to have come round to somebody to strike at them.
+func _before_it(body: Node3D) -> bool:
+	return (-global_basis.z).angle_to((body.global_position - global_position).slide(_movement_up())) < BLOW_WITHIN
+
+
 func _grabs_ankles() -> bool:
 	return crawling and _in_open_world()
 
@@ -1691,7 +2106,7 @@ func _try_hit_player(delta: float) -> void:
 				wits.beats_at_it(HIT_COOLDOWN[kind])
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
-					wall.hurt(_harm(), _goal() - global_position)
+					wall.hurt(_harm() * (RAMS if kind == Kind.BRUTE and wall is BasePart else 1.0), _goal() - global_position)
 				else:
 					wall.hurt(_harm())
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
@@ -1710,7 +2125,7 @@ func _try_hit_player(delta: float) -> void:
 		return
 	# It does not strike at somebody it has not noticed.
 	var knows := _chasing or not _goes_by_wits()
-	if not (knows and _can_reach(_strike_range())) and _blocking_barricade() == null:
+	if not (knows and _can_reach(_strike_range()) and _before_it(player)) and _blocking_barricade() == null:
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
@@ -1803,7 +2218,7 @@ func _update_mood() -> void:
 
 ## How far off it notices someone in this weather. Fog and heavy rain take some of that.
 func sight_range() -> float:
-	return notice_range * WorldStimuli.sight
+	return notice_range * WorldStimuli.sight * nature.eyes
 
 
 # Noises and lights from further away than it notices anyone. Only the open world has these:
@@ -1830,7 +2245,7 @@ func _follow_lure() -> void:
 			_lure_left = 0.0
 		return
 	# After someone, it only turns aside for what is made to lure it.
-	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0)
+	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0, nature.ears * (Wits.FED_EARS if feeding else 1.0))
 	if found == null:
 		if _chasing:
 			_lure_left = 0.0
@@ -1906,6 +2321,13 @@ func _tick_voice(delta: float, pace: float) -> void:
 		_tick_moves(delta, pace)
 	if dead or _groan_wait > 0.0:
 		return
+	if feeding:
+		_groan_wait = randf_range(1.2, 2.6)
+		WorldSfx.zombie_cue("zombie_eat", global_position + _movement_up() * 0.45)
+		if humanoid.bent_low():
+			_spills()
+		return
+	_spilled = false
 	if asleep or pace < 0.2:
 		# Standing about or lying in wait, it still breathes. A flanker holds its breath.
 		_groan_wait = randf_range(2.6, 5.4)
@@ -1969,11 +2391,18 @@ func _pick_wander() -> void:
 			_wander_t = randf_range(0.8, 1.4)
 			wits.strolled(_wander_t)
 			return
+	if _goes_by_wits() and not wits.marches() and randf() < nature.rests:
+		# Nothing draws it anywhere, so it stands there.
+		_wander_dir = Vector3.ZERO
+		_wander_t = randf_range(2.5, 9.0)
+		return
 	var raw := Vector3(randf() * 2.0 - 1.0, randf() * 2.0 - 1.0, randf() * 2.0 - 1.0)
 	_wander_dir = raw - up * raw.dot(up)
 	if _wander_dir.length() < 0.001:
 		_wander_dir = up.cross(Vector3.RIGHT)
 	_wander_dir = _wander_dir.normalized()
+	if _goes_by_wits():
+		_wander_dir = (_wander_dir + wits.company().slide(up) * nature.follows * 1.6).normalized()
 	if home_range > 0.0 and global_position.distance_to(home) > home_range:
 		# Roughly homewards, so nobody walks into the same obstacle forever.
 		_wander_dir = (home - global_position).slide(up).normalized().rotated(up, randf_range(-1.4, 1.4))

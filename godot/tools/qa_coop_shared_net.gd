@@ -3,16 +3,23 @@ extends Node
 ## and a stranger. Who sees and may use the base, who gets a dropped kit, and one holdout for all.
 ## godot --headless --path godot res://tools/qa_coop_shared_net.tscn -- --insecure --port=7798
 
+const ServerDoors := preload("res://scripts/coop/server_doors.gd")
+const Guest := preload("res://tools/net_guest.gd")
 const Enet := preload("res://scripts/enet_link.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
+const Raids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
 var fails := 0
 var _server: Node
+var _only := ""  # One part of it, by its name.
 var _owner := Guest.new("a")
 var _friend := Guest.new("b")
 var _stranger := Guest.new("c")
@@ -50,6 +57,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
 			_server.port = int(arg.trim_prefix("--port="))
+		if arg.begins_with("--only="):
+			_only = arg.trim_prefix("--only=")
 	add_child(_server)
 	await ticks(8)
 	for guest: Guest in [_owner, _friend, _stranger]:
@@ -63,10 +72,10 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	await _bases()
-	await _pods()
-	await _kits()
-	await _holdout()
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea, "props": _props, "solids": _solids, "grid": _grid, "outposts": _outposts}
+	for part in parts:
+		if _only == "" or _only == part:
+			await parts[part].call()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)
@@ -108,11 +117,37 @@ func _bases() -> void:
 	var reply: Dictionary = _friend.heard("ow_base", "answer").back()
 	ok("and the friend gets the harvest", int(reply.get("got", 0)) == 4 and int(reply.get("crop", -1)) == 1, reply)
 	row["bays"]["12"] = {"kind": "garden", "tier": 1}
-	row["farm"] = {"12": {"at": 1000, "beds": [[0, 0.5, 300.0], [-1, 0.0, 0.0]]}}
+	row["farm"] = {"12": {"at": 1000, "beds": [[0, 0.5, 300.0], [-1, 0.0, 0.0]], "nip": [0.25, 0.0], "cover": 900}}
 	_owner.say("ow_base", {"do": "row", "row": row})
 	await ticks(12)
 	var grows := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])
 	ok("everybody sees what grows", grows["farm"] == Rules.clean(row)["farm"] and grows["farm"].has("12"), grows["farm"])
+	_friend.say("ow_base", {"do": "ask", "what": "path", "n": 4, "to": _owner.id, "k": _friend.secret, "path": ["scavenger", 2]})
+	_friend.say("ow_base", {"do": "ask", "what": "shelf", "n": 5, "to": _owner.id, "k": _friend.secret, "put": -1})
+	await ticks(12)
+	asked = _owner.heard("ow_base", "ask").slice(2)
+	ok("the owner hears which skill path the friend brings, and what they take off the shelf", asked.size() == 2 and asked[0].get("path") == ["scavenger", 2.0] and asked[1].get("put") == -1.0, asked)
+	_owner.say("ow_base", {"do": "answer", "n": 5, "ok": true, "to": _friend.id, "put": -1})
+	row["paths"] = {"who": {_friend.uid(): ["fighter", 3], _owner.uid(): ["scavenger", 2], _stranger.uid(): ["gunsmith", 3]}, "shelf": 9}
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	ok("the friend hears what they got", int(_friend.heard("ow_base", "answer").back().get("put", 0)) == -1)
+	var paths: Dictionary = Rules.clean(_stranger.heard("ow_base", "row").back()["row"])["paths"]
+	ok("everybody sees what the clan's paths bring, and nobody else's", paths == {"who": {_friend.uid(): ["fighter", 3], _owner.uid(): ["scavenger", 2]}, "shelf": 9}, paths)
+	for ask: Array in [["flood", 6], ["ditch", 7]]:
+		_friend.say("ow_base", {"do": "ask", "what": ask[0], "n": ask[1], "to": _owner.id, "k": _friend.secret, "bay": 1})
+	await ticks(12)
+	asked = _owner.heard("ow_base", "ask").slice(-2)
+	ok("the owner hears which floodlight and which trench a friend sees to", asked.map(func(one: Dictionary) -> Array: return [one["what"], int(one.get("bay", -1))]) == [["flood", 1], ["ditch", 1]], asked)
+	row["works"] = {"walk": 1, "floods": 1, "trench": 1}
+	row["flood"] = 1
+	row["ditch"] = 1
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	var lit := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])
+	ok("everybody sees the light and the fire", lit["flood"] == 1 and lit["ditch"] == 1 and lit["works"].has("trench"), lit)
+	var stands: Node3D = _server.shared.walls.standing.get(_owner.id)
+	ok("the server's walls are as strong as that", stands != null and is_equal_approx(stands.part_hp("w1"), 320.0 * 1.3) and stands._root.get_node_or_null(^"TrainingPost") != null, stands.part_hp("w1") if stands else null)
 	var bunk := Rules.bunk_of(Rules.clean(row))
 	await _wake(_friend, func(spot: Vector3) -> bool: return spot.distance_to(bunk) < 1.0, "the friend wakes up in the base")
 	await _wake(_stranger, func(spot: Vector3) -> bool: return spot.distance_to(bunk) > 20.0, "the stranger does not")
@@ -132,6 +167,93 @@ func _bases() -> void:
 	_friend.say("ow_base", {"do": "rest", "of": _owner.id})
 	await ticks(12)
 	ok("nor from across the yard", float(rec(_friend)["health"]) < 100.0, rec(_friend)["health"])
+
+## One carries another who is down. The server says where both are.
+func _lift() -> void:
+	var at := Places.stand([&"camp", 200.0, 60.0])
+	put(_owner, at)
+	put(_friend, at + Vector3(1.5, 0, 0))
+	put(_stranger, at + Vector3(20, 0, 0))
+	await ticks(6)
+	_owner.say("lift", {"id": _friend.id})
+	await ticks(8)
+	ok("nobody is picked up who stands", int(rec(_owner).get("lifting", 0)) == 0)
+	_server._put_down(rec(_friend))
+	_stranger.say("lift", {"id": _friend.id})
+	await ticks(8)
+	ok("nor from far away", int(rec(_stranger).get("lifting", 0)) == 0)
+	_owner.say("lift", {"id": _friend.id})
+	_stranger.say("lift", {"id": "x"})
+	await ticks(10)
+	ok("who is down can be, and everybody is told", int(_stranger.row_of(_owner.id).get("lf", 0)) == _friend.id and int(_owner.you.get("lf", 0)) == _friend.id, _stranger.row_of(_owner.id))
+	var left: float = rec(_friend)["down_left"]
+	for i in 60:
+		_owner.at = _owner.at + _server.zone.global_basis * Vector3(0.05, 0, 0)
+		await ticks(1)
+	ok("they come along, wherever they say they are", rec(_friend)["body"].global_position.distance_to(rec(_owner)["body"].global_position) < 0.3 and WorldNet.vec3(_stranger.row_of(_friend.id)["p"]).distance_to(_owner.at) < 0.8, _stranger.row_of(_friend.id).get("p"))
+	var bled: float = left - float(rec(_friend)["down_left"])
+	ok("and bleed half as fast", bled > 0.3 and bled < 0.7, bled)
+	_owner.say("lift", {"id": 0})
+	await ticks(8)
+	ok("set down, they lie there", int(rec(_friend).get("lifted_by", 0)) == 0 and rec(_friend)["body"].global_position.distance_to(_owner.at) < 0.3)
+	_friend.at = rec(_friend)["body"].global_position
+	_owner.say("reviving", {"id": _friend.id})
+	await ticks(60 * 5)
+	ok("and can be helped up", not rec(_friend)["downed"], rec(_friend)["health"])
+	_server._put_down(rec(_friend))
+	_owner.say("lift", {"id": _friend.id})
+	await ticks(8)
+	_server._put_down(rec(_owner))
+	await ticks(8)
+	ok("a carrier who goes down lets go", int(rec(_owner)["lifting"]) == 0 and int(rec(_friend)["lifted_by"]) == 0)
+	_stand(_owner)
+	_stand(_friend)
+
+
+## The seats of a pickup, asked for by number, and the gun in its bed.
+func _guns() -> void:
+	const ID := "town_hub"
+	var row: Dictionary = _server._buggies[ID]
+	var at := WorldNet.vec3(row["state"]["p"])
+	at = _server.zone.to_local(at)
+	put(_owner, at + Vector3(2, 0.3, 0))
+	put(_friend, at + Vector3(-2, 0.3, 0))
+	put(_stranger, at + Vector3(20, 0, 0))
+	await ticks(6)
+	var seats := func() -> Array: return (_server._buggies[ID]["state"]["o"] as Array).map(func(who: Variant) -> int: return int(who))
+	var ask := func(who: Guest, wish: String, words := {}) -> void: who.say("vehicle_ask", {"t": "vehicle_ask", "id": ID, "do": wish}.merged(words))
+	ask.call(_owner, "sit", {"seat": 1})
+	await ticks(8)
+	ok("alone, one can sit down beside the wheel", seats.call() == [0, _owner.id], seats.call())
+	ask.call(_stranger, "sit", {"seat": 0})
+	await ticks(8)
+	ok("nobody gets in from far away", seats.call() == [0, _owner.id], seats.call())
+	ask.call(_owner, "sit", {"seat": 0})
+	await ticks(8)
+	ok("and go across to it", seats.call() == [_owner.id, 0], seats.call())
+	ask.call(_friend, "sit", {"seat": 0})
+	await ticks(8)
+	ok("a taken seat stays theirs", seats.call() == [_owner.id, 0], seats.call())
+	ask.call(_friend, "sit")
+	await ticks(8)
+	ok("an older game still gets the free one", seats.call() == [_owner.id, _friend.id], seats.call())
+	ask.call(_friend, "sit", {"seat": "0"})
+	ask.call(_friend, "sit", {"seat": -1})
+	ask.call(_owner, "sit", {"seat": 1})
+	await ticks(8)
+	ok("nobody is pushed out", seats.call() == [_owner.id, _friend.id], seats.call())
+	_friend.state = {"mg": [1.2, 0.1, 0.0]}
+	await ticks(10)
+	ok("everybody hears where the gun points", _stranger.row_of(_friend.id).get("mg") == [1.2, 0.1, 0.0], _stranger.row_of(_friend.id))
+	ok("and its rounds count as a heavy gun's", _server._gun_of(rec(_friend)) == "cal50", _server._gun_of(rec(_friend)))
+	ask.call(_friend, "leave")
+	await ticks(8)
+	ok("on foot that is worth nothing", _server._gun_of(rec(_friend)) == "", _server._gun_of(rec(_friend)))
+	_friend.state = {}
+	ask.call(_owner, "leave")
+	await ticks(8)
+	ok("both are out again", seats.call() == [0, 0], seats.call())
+
 
 ## Two who take the same pod at once are given different places to step out to.
 func _pods() -> void:
@@ -197,6 +319,503 @@ func _kits() -> void:
 	ok("after ten minutes anybody may have it", _stranger.heard("ow_pack", "got").size() == 1)
 
 
+## A whole raid for two: everybody hears how it stands, and its infected are the world's own.
+## Thrown things, and boats. Neither is steered by the server, which passes them on.
+func _lure() -> void:
+	var at: Vector3 = Vector3(40, 0, 600)
+	at.y = _server.zone.height_at(at.x, at.z)
+	put(_owner, at)
+	put(_friend, at + Vector3(12, 0, 0))
+	put(_stranger, at + Vector3(500, 0, 0))
+	await ticks(40)
+	WorldStimuli._sounds.clear()
+	WorldStimuli._lures.clear()
+	var there: Vector3 = at + Vector3(20, 0, 0)
+	var place := [there.x, there.y, there.z]
+	var ear: Vector3 = _server.zone.to_global(there + Vector3(15, 0, 0))
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": place, "r": 40.0, "s": 5.0, "n": 0})
+	await ticks(12)
+	var heard := WorldStimuli.strongest(ear)
+	ok("the infected of the world hear a thrown decoy", heard != null and heard.kind == WorldStimuli.Kind.DECOY and _server.zone.to_local(heard.position).distance_to(there) < 0.5)
+	WorldStimuli._sounds.clear()
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 900.0, "s": 900.0, "n": 77})
+	await ticks(12)
+	heard = WorldStimuli.strongest(ear)
+	ok("and see a flare burn, no further than one shines", heard != null and heard.kind == WorldStimuli.Kind.FLARE and heard.radius <= 60.0 and heard.until - WorldStimuli.now() <= 45.0)
+	WorldStimuli._lures.clear()
+	_stranger.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": place, "r": 40.0, "s": 5.0, "n": 0})
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.GUNSHOT, "p": place, "r": 200.0, "s": 5.0, "n": 0})
+	_owner.say("ow_noise", {"k": "x", "p": [1], "r": {}, "s": null, "n": []})
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": [there.x, "y", there.z], "r": 40.0, "s": 5.0, "n": 0})
+	await ticks(12)
+	ok("nobody makes noise far away, or shots by word alone, or nonsense", WorldStimuli._sounds.is_empty() and WorldStimuli._lures.is_empty(), [WorldStimuli._sounds.size(), WorldStimuli._lures.size()])
+	for id in [6, 12, 6]:
+		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": id})
+	await ticks(12)
+	ok("two flares of one player are two", WorldStimuli._lures.size() == 2, WorldStimuli._lures.size())
+	for i in 30:
+		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": i + 1})
+	await ticks(20)
+	ok("and nobody lights more than a few at once", WorldStimuli._lures.size() <= 6, WorldStimuli._lures.size())
+	_server.noise.forget(_owner.id)
+	ok("with whoever leaves their lights go too", WorldStimuli._lures.is_empty(), WorldStimuli._lures.size())
+	WorldStimuli._lures.clear()
+	# One that has nobody about goes for a flare that another machine says is burning.
+	put(_friend, at + Vector3(500, 0, 60))
+	put(_owner, there + Vector3(-34, 0, 0))
+	await ticks(90)
+	var one: CharacterBody3D = _server.raise_held(there + Vector3(16, 0.3, 0), _server.Zombie.Kind.WALKER, 0)
+	await ticks(60)
+	var before: float = _server.zone.to_local(one.global_position).distance_to(there)
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 30.0, "n": 5})
+	await ticks(420)
+	var after: float = _server.zone.to_local(one.global_position).distance_to(there)
+	ok("and an infected walks up to it", after < before - 5.0, [snappedf(before, 0.1), snappedf(after, 0.1)])
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	WorldStimuli._lures.clear()
+	put(_owner, at)
+	put(_friend, at + Vector3(12, 0, 0))
+	await ticks(30)
+	var hand: Vector3 = _server.zone.to_global(at) + Vector3.UP * 1.5
+	_owner.say("ow_flare", {"p": WorldNet.pack_vec3(hand), "v": [0, 3, 400]})
+	_owner.say("ow_flare", {"p": WorldNet.pack_vec3(hand), "v": [0, 3, 9]})
+	await ticks(12)
+	var flares := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_flare")
+	ok("a friend sees one flare fly, at a speed an arm can throw", flares.size() == 1 and int(flares[0]["id"]) == _owner.id and WorldNet.vec3(flares[0]["v"]).length() < 25.1, flares)
+
+
+func _boats_of(guest: Guest) -> Array:
+	return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_boat")
+
+
+func _sea() -> void:
+	const Desk := preload("res://scripts/water/boat_desk.gd")
+	var berth: Array = Desk.Waters.BERTHS[0]
+	var id: String = berth[0]
+	var spot: Vector2 = _server.boats.home_of(id)
+	var at := Vector3(spot.x, 0.5, spot.y)
+	var state := {"p": [at.x, at.z], "y": 0.5, "l": [3.0, 0.0], "r": 0.0, "th": 1.0, "st": 0.0, "e": 1, "f": 80.0, "lit": 0}
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at)
+		guest.log.clear()
+	await ticks(30)
+	put(_stranger, at + Vector3(60, 0, 0))
+	_stranger.say("ow_boat", {"b": id, "s": 0, "at": state.merged({"p": [at.x + 60, at.z]}, true)})
+	await ticks(12)
+	ok("nobody gets into a boat that lies somewhere else", _server.boats.rows.is_empty())
+	put(_stranger, at)
+	_owner.say("ow_boat", {"b": id, "s": 0, "at": state})
+	await ticks(12)
+	ok("everybody sees who steers a boat, and where", _boats_of(_friend).size() == 1 and int(_boats_of(_friend)[0]["id"]) == _owner.id and is_equal_approx(_boats_of(_friend)[0]["at"]["p"][0], at.x), _boats_of(_friend))
+	ok("but not whoever steers it", _boats_of(_owner).is_empty())
+	_friend.say("ow_boat", {"b": id, "s": 1})
+	await ticks(12)
+	ok("a friend sits in front", _server.boats.carries(_friend.id) and _server.boats.rows[id]["seats"] == [_owner.id, _friend.id], _server.boats.rows[id]["seats"])
+	var later := maxi(_owner.id, _stranger.id)
+	if later == _stranger.id:
+		_stranger.say("ow_boat", {"b": id, "s": 0, "at": state})
+		await ticks(12)
+		ok("nobody takes the helm out of somebody's hand", _server.boats.rows[id]["seats"][0] == _owner.id)
+	_owner.log.clear()
+	for bad: Dictionary in [{"b": "no_such", "s": 0, "at": state}, {"b": id, "s": 7}, {"b": id, "s": 0, "at": state.merged({"p": [0, 0]}, true)}, {"b": id, "s": 0, "at": state.merged({"y": "north"}, true)}, {"b": 4, "s": []}]:
+		_friend.say("ow_boat", bad)
+		await ticks(6)
+	ok("nonsense about boats goes nowhere", _boats_of(_owner).is_empty() and _server.boats.rows.size() == 1, _boats_of(_owner))
+	_owner.say("ow_boat", {"b": id, "s": -2, "at": state})
+	_friend.say("ow_boat", {"b": id, "s": -2})
+	await ticks(12)
+	ok("and left behind it lies still", _server.boats.rows[id]["seats"] == [0, 0] and _server.boats.rows[id]["at"]["l"] == [0.0, 0.0], _server.boats.rows[id])
+	var told: Array = _server.boats.rows_for_newcomer()
+	ok("whoever comes later is told where it lies", told.size() == 1 and told[0]["b"] == id and told[0]["s"] == -1)
+	_server.boats.rows[id]["alone"] = 1e6
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(0, 0, -600))
+	await ticks(90)
+	ok("left for long, it is back at its mooring", _server.boats.rows.is_empty() and _boats_of(_friend).any(func(data: Dictionary) -> bool: return data["s"] == -3))
+
+
+## Doors and glass. Each game has its own, and the server passes on what became of them.
+func _props() -> void:
+	const Desk := preload("res://scripts/coop/prop_desk.gd")
+	var at := Vector3(60, _server.zone.height_at(60, 600), 600)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at)
+		guest.log.clear()
+	await ticks(20)
+	var spot := [at.x + 3.0, at.y, at.z]
+	var heard := func(guest: Guest) -> Array: return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == Desk.OP).map(func(data: Dictionary) -> int: return int(data["s"]))
+	_owner.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": spot, "s": Desk.State.OPEN_OUT})
+	_friend.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": spot, "s": Desk.State.OPEN_OUT})
+	await ticks(12)
+	ok("a door that one opens is open for the others, once", heard.call(_stranger) == [Desk.State.OPEN_OUT] and heard.call(_owner).size() + heard.call(_friend).size() == 1, [heard.call(_owner), heard.call(_friend), heard.call(_stranger)])
+	_friend.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": spot, "s": Desk.State.WHOLE})
+	_friend.say(Desk.OP, {"k": Desk.Kind.PANE, "p": spot, "s": Desk.State.BROKEN})
+	await ticks(12)
+	ok("shut again, and the window beside it broken", heard.call(_stranger) == [Desk.State.OPEN_OUT, Desk.State.WHOLE, Desk.State.BROKEN] and _server.props.rows.size() == 1, heard.call(_stranger))
+	var told: Array = _server.props.packets(Time.get_ticks_msec() * 0.001)
+	ok("whoever comes later hears of the window", told.size() == 1 and told[0]["rows"].size() == 1 and told[0]["rows"][0][0] == Desk.Kind.PANE, told)
+	_stranger.log.clear()
+	put(_owner, at + Vector3(300, 0, 0))
+	await ticks(6)
+	_owner.say(Desk.OP, {"k": Desk.Kind.WALL, "p": spot, "s": Desk.State.BROKEN})
+	for bad: Dictionary in [{"k": 99, "p": spot, "s": 3}, {"k": 2, "p": [1, 2], "s": 3}, {"k": 2, "p": spot, "s": 1}, {"k": "a", "p": spot, "s": []}, {"p": {}}]:
+		_friend.say(Desk.OP, bad)
+	await ticks(12)
+	ok("nobody breaks what is far away, or nonsense", heard.call(_stranger).is_empty() and _server.props.rows.size() == 1, heard.call(_stranger))
+	put(_stranger, at + Vector3(20, 0, 0))
+	_server.doors._mend(Time.get_ticks_msec() * 0.001 + 299.0)
+	ok("while somebody is near it stays broken", _server.props.rows.size() == 1)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(300, 0, 0))
+	_server.doors._mend(Time.get_ticks_msec() * 0.001 + 299.0)
+	ok("after five minutes, with nobody about, it is as good as new", _server.props.rows.is_empty())
+	await _door()
+
+
+## A shut door holds an infected up until it has beaten it down, and everybody sees that.
+func _door() -> void:
+	const Desk := preload("res://scripts/coop/prop_desk.gd")
+	var pad: Dictionary = _server.zone.field.poi(&"desert_rose_motel")
+	put(_friend, Vector3(pad["x"], pad["height"] + 0.2, pad["z"]))
+	put(_owner, Vector3(pad["x"], pad["height"] + 0.2, pad["z"]))
+	var hung: Array = []
+	for i in 40:
+		await ticks(15)
+		hung = _server.doors.things.values().filter(func(thing: Node3D) -> bool: return thing is ServerDoors.Door and thing.pad == &"desert_rose_motel")
+		if hung.size() > 1:
+			break
+	ok("the server hangs the doors of a place that somebody is in", hung.size() > 1, hung.size())
+	if hung.is_empty():
+		return
+	var door: Node3D = hung[0]
+	var inside: Vector3 = _server.zone.to_local(door.global_transform * Vector3(0, 0.1, -1.6))
+	var outside: Vector3 = _server.zone.to_local(door.global_transform * Vector3(0, 0.1, 2.2))
+	for guest: Guest in [_owner, _friend]:
+		put(guest, inside)
+		guest.log.clear()
+	await ticks(60)
+	var one: CharacterBody3D = _server.raise_held(outside, _server.Zombie.Kind.WALKER, 0)
+	one.wits = null
+	one.nav_map = RID()  # Straight on, not round by another way in.
+	var knocks := func() -> Array: return _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == Desk.OP).map(func(data: Dictionary) -> int: return int(data["s"]))
+	for i in 60:
+		await ticks(10)
+		_server._by_id[_friend.id]["health"] = 100.0
+		_server._by_id[_owner.id]["health"] = 100.0
+		if knocks.call().size() >= 2:
+			break
+	ok("an infected beats at it, and everybody hears", knocks.call().size() >= 2 and knocks.call()[0] == Desk.KNOCK, [knocks.call(), one.global_position.distance_to(door.global_position)])
+	ok("while it holds nobody comes through", door.to_local(one.global_position).z > 0.0 and door.state == ServerDoors.Door.State.SHUT, door.to_local(one.global_position))
+	door.health = 5.0
+	for i in 60:
+		await ticks(10)
+		if door.state == ServerDoors.Door.State.BROKEN:
+			break
+	await ticks(12)
+	ok("then it gives way, for everybody", knocks.call().has(Desk.State.BROKEN) and _server.props.rows.size() == 1, knocks.call())
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	if hung.size() > 1:
+		var other: Vector3 = _server.zone.to_local(hung[1].global_position)
+		put(_owner, other)
+		await ticks(30)
+		_owner.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": [other.x + 0.004, other.y, other.z - 0.004], "s": Desk.State.OPEN_IN})
+		await ticks(12)
+		ok("a door that a player opens stands open here too", hung[1].state == ServerDoors.Door.State.OPEN)
+		_owner.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": [other.x - 0.004, other.y, other.z + 0.004], "s": Desk.State.WHOLE})
+		await ticks(12)
+		ok("and shut", hung[1].state == ServerDoors.Door.State.SHUT and _server.props.rows.size() == 1, _server.props.rows.size())
+
+
+func _grid() -> void:
+	const Desk := preload("res://scripts/coop/grid_desk.gd")
+	const Grid := preload("res://scripts/fire_grid/substation_grid_manager.gd")
+	var desk: Desk = _server.grid
+	var id: String = desk.stations.keys()[0]
+	var at: Vector3 = desk.stations[id]["at"]
+	var rows := func(guest: Guest) -> Array: return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == Desk.OP).map(func(data: Dictionary) -> Dictionary: return data["row"])
+	ok("the server knows every substation", desk.stations.size() == Grid.sites_for(_server.zone.field).size() and desk.stations.size() > 2, desk.stations.keys())
+	ok("and has word of all of them for whoever comes", desk.packets().size() == desk.stations.size())
+	put(_owner, at + Vector3(4, 0.2, 0))
+	put(_friend, at + Vector3(90, 0.2, 0))
+	put(_stranger, at + Vector3(900, 0.2, 0))
+	await ticks(30)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.log.clear()
+	var worn := Desk._whole()
+	worn[0] = 20
+	_owner.say(Desk.OP, {"row": {"id": id, "on": false, "why": "breaker", "hp": Desk._whole()}})
+	await ticks(40)
+	ok("a lever that one throws is thrown for all", not desk.stations[id]["on"] and rows.call(_friend).size() == 1 and rows.call(_friend)[0]["on"] == false and rows.call(_stranger).size() == 1, rows.call(_friend))
+	ok("but not told back", rows.call(_owner).is_empty())
+	_friend.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
+	await ticks(40)
+	# Two shoot at it from there while it is off.
+	_friend.say(Desk.OP, {"row": {"id": id, "on": false, "why": "breaker", "hp": [70, 100, 100]}})
+	await ticks(10)
+	_owner.log.clear()
+	_owner.say(Desk.OP, {"row": {"id": id, "on": false, "why": "breaker", "hp": [100, 60, 100]}})
+	await ticks(10)
+	ok("what two do to its coils adds up, and both hear", desk.stations[id]["hp"] == [70, 60, 100] and rows.call(_owner).size() == 1 and int(rows.call(_owner)[0]["hp"][0]) == 70, desk.stations[id]["hp"])
+	ok("nobody throws it from ninety metres off, and hears how it is", not desk.stations[id]["on"] and rows.call(_friend).size() >= 2 and rows.call(_friend)[-1]["on"] == false, rows.call(_friend))
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
+	await ticks(40)
+	_friend.say(Desk.OP, {"row": {"id": id, "on": false, "why": "coils", "hp": worn}})
+	await ticks(40)
+	ok("coils are shot from there", not desk.stations[id]["on"] and int(desk.stations[id]["hp"][0]) == 20, desk.stations[id])
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": worn}})
+	await ticks(40)
+	ok("and that takes a repair", not desk.stations[id]["on"])
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
+	await ticks(40)
+	ok("which brings the light back", desk.stations[id]["on"])
+	_owner.log.clear()
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": [20, 100, 100]}})
+	await ticks(10)
+	var ran: bool = desk.stations[id]["on"]
+	_friend.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": [100, 20, 100]}})
+	await ticks(10)
+	ok("two who shoot at different coils bring it down together", ran and not desk.stations[id]["on"] and desk.stations[id]["why"] == "coils" and rows.call(_owner)[-1]["on"] == false and rows.call(_friend)[-1]["on"] == false, desk.stations[id])
+	await ticks(40)
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
+	await ticks(40)
+	var bolt := {"id": id, "on": false, "why": "lightning", "hp": worn}
+	_stranger.say(Desk.OP, {"row": bolt})
+	await ticks(40)
+	var struck: bool = not desk.stations[id]["on"]
+	_owner.say(Desk.OP, {"row": {"id": id, "on": true, "why": "", "hp": Desk._whole()}})
+	await ticks(40)
+	_owner.say(Desk.OP, {"row": bolt})
+	await ticks(40)
+	ok("lightning strikes one, but not again at once", struck and desk.stations[id]["on"])
+	_stranger.say(Desk.OP, {"row": {"id": "nowhere", "on": false, "hp": []}})
+	_owner.say(Desk.OP, {"row": {"id": id, "on": false, "hp": ["x"]}})
+	_owner.say(Desk.OP, {"row": 4})
+	await ticks(20)
+	ok("nonsense changes nothing", desk.stations[id]["on"])
+	_owner.say(Desk.OP, {"row": {"id": id, "on": false, "why": "breaker", "hp": Desk._whole()}})
+	await ticks(40)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(900, 0.2, 0))
+	desk.stations[id]["alone"] = Desk.DARK_FOR
+	_stranger.log.clear()
+	await ticks(40)
+	ok("long after everybody left it is on again, for all", desk.stations[id]["on"] and rows.call(_stranger).any(func(row: Dictionary) -> bool: return row["id"] == id and row["on"]), rows.call(_stranger))
+
+
+## The five clan outposts: their walls, their fences and who has the power on.
+func _outposts() -> void:
+	const Desk := preload("res://scripts/coop/outpost_desk.gd")
+	const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
+	const Props := preload("res://scripts/coop/prop_desk.gd")
+	var desk: Desk = _server.outposts
+	var i := 1
+	var frame: Transform3D = _server.solids.outposts[i]
+	var told := func(guest: Guest, op: String) -> Array: return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == op)
+	ok("every outpost stands on the server", _server.solids.outposts.size() == Sites.SITES.size() and desk.engines.size() == Sites.SITES.size())
+	for k in 400:
+		if _server.doors._grounding.is_empty() and _server.doors._wanted.is_empty():
+			break
+		await ticks(6)
+	var fences: Array = _server.doors._fences
+	ok("and every wooden fence", fences.size() > 100 and fences.all(func(fence: Node3D) -> bool: return fence.grounded), fences.size())
+	put(_owner, frame * Vector3(-3.7, 0.3, -5.6))
+	put(_friend, frame * Vector3(60, 0.3, 0))
+	put(_stranger, frame * Vector3(0, 0.3, 4))
+	await ticks(30)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.log.clear()
+	_owner.say(Desk.HELD, {"b": [[i, "WOLF", 2, 0, 0]]})
+	await ticks(12)
+	ok("everybody hears who holds one", told.call(_friend, Desk.HELD).size() == 1 and int(told.call(_friend, Desk.HELD)[0]["id"]) == _owner.id and told.call(_friend, Desk.HELD)[0]["b"][0][1] == "WOLF", told.call(_friend, Desk.HELD))
+	ok("it is dark as long as nobody throws the breaker", not desk.engines[i].running)
+	_friend.say(Desk.FLIP, {"i": i, "on": true})
+	await ticks(12)
+	ok("nobody throws it from sixty metres off", not desk.engines[i].running)
+	put(_friend, frame * Vector3(-3.7, 0.3, -5.2))
+	await ticks(20)
+	_friend.say(Desk.FLIP, {"i": i, "on": true})
+	await ticks(12)
+	var flips: Array = told.call(_owner, Desk.FLIP)
+	ok("a friend beside it does, and whoever holds it is told", desk.engines[i].running and flips.size() == 1 and flips[0]["on"] == true, flips)
+	ok("the others see the light", told.call(_stranger, Desk.HELD).back()["b"][0][3] == 1.0 or told.call(_stranger, Desk.HELD).back()["b"][0][3] == 1, told.call(_stranger, Desk.HELD))
+	await ticks(30)
+	var kinds := WorldStimuli._sounds.filter(func(noise: WorldStimuli.Stimulus) -> bool: return noise.until > WorldStimuli.now() and noise.position.distance_to(desk.engines[i].global_position) < 30.0).map(func(noise: WorldStimuli.Stimulus) -> int: return noise.kind)
+	ok("the infected hear the engine and see the lamps, each once", kinds.count(WorldStimuli.Kind.HUM) == 1 and kinds.count(WorldStimuli.Kind.GLOW) == 4, kinds)
+	_stranger.say(Desk.HELD, {"b": [[i, "OWL", 1, 1, 1], [9, "BAD", 0, 1], ["x"], [i, "TWO", 0, 1]]})
+	_owner.say(Desk.HELD, {"b": 7})
+	await ticks(12)
+	ok("two may hold one, and nonsense is dropped", desk._held[_stranger.id].size() == 1 and desk._held[_owner.id][0][1] == "WOLF", desk._held)
+	desk.engines[i].hurt(1e4)
+	await ticks(12)
+	ok("beaten down it is dark for both", not desk.powered(i) and told.call(_owner, Desk.FLIP).back()["why"] == "trip" and told.call(_stranger, Desk.FLIP).back()["on"] == false, [desk._held, told.call(_stranger, Desk.FLIP)])
+	_stranger.say(Desk.HELD, {"b": [[i, "OWL", 1, 1, 1]]})
+	await ticks(12)
+	ok("what runs off the sun makes no noise", desk.powered(i) and not desk.engines[i].running)
+	ok("and somebody new hears of all of it", desk.packets(_friend.id).size() == 2)
+	_stranger.say(Desk.HELD, {"b": []})
+	await ticks(12)
+	# At somebody inside, straight through a part of the wall that is not wood.
+	put(_owner, frame * Vector3(-8.0, 0.3, 0))
+	put(_friend, frame * Vector3(-8.0, 0.3, 0.6))
+	put(_stranger, frame * Vector3(-8.0, 0.3, -0.6))
+	await ticks(20)
+	var one: CharacterBody3D = _server.raise_held(frame * Vector3(-17.0, 0.3, 0.0), _server.Zombie.Kind.WALKER, 0)
+	one.wits = null
+	one.nav_map = RID()
+	var deepest := -INF
+	var fence: Node3D = null
+	for k in 80:
+		await ticks(6)
+		for guest: Guest in [_owner, _friend, _stranger]:
+			_server._by_id[guest.id]["health"] = 100.0
+		deepest = maxf(deepest, (frame.affine_inverse() * _server.zone.to_local(one.global_position)).x)
+	ok("an infected does not walk through the wall of a yard", deepest > -14.0 and deepest < -12.0, deepest)
+	one.global_position = _server.zone.to_global(frame * Vector3(-15.0, 0.3, 5.5))
+	put(_owner, frame * Vector3(-9.0, 0.3, 5.5))
+	for k in 200:
+		await ticks(6)
+		for guest: Guest in [_owner, _friend, _stranger]:
+			_server._by_id[guest.id]["health"] = 100.0
+		var down: Array = fences.filter(func(each: Node3D) -> bool: return each.broken)
+		if down:
+			fence = down[0]
+			break
+	ok("it beats down a wooden length instead, and everybody is told", fence != null and told.call(_friend, Props.OP).any(func(data: Dictionary) -> bool: return int(data["k"]) == Props.Kind.FENCE and int(data["s"]) == Props.State.BROKEN), fence)
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	var other: Node3D = fences.filter(func(each: Node3D) -> bool: return not each.broken and each.spot.distance_to(frame.origin) < 14.0)[0]
+	put(_owner, other.spot + Vector3(1, 0.3, 0))
+	await ticks(12)
+	_owner.say(Props.OP, {"k": Props.Kind.FENCE, "p": [other.spot.x + 0.1, other.spot.y + 0.4, other.spot.z], "s": Props.State.BROKEN})
+	await ticks(12)
+	ok("one that a player breaks is down here too, though theirs stands a little higher", other.broken)
+
+
+## The buildings outside the towns, which the server builds for itself.
+func _solids() -> void:
+	const Desk := preload("res://scripts/coop/prop_desk.gd")
+	var made: Node3D = _server.solids
+	ok("every stop along the roads stands on the server", made.stops.stops.size() == made.stops.plan.stops.size() and made.stops.stops.all(func(stop: Dictionary) -> bool: return not stop["bodies"].is_empty()), made.stops.stops.size())
+	ok("the town houses and the wrecks too", made.houses.size() == 6 and made.wrecks.get_child_count() > 40, [made.houses.size(), made.wrecks.get_child_count()])
+	ok("it draws nothing", made.stops.find_children("*", "MultiMeshInstance3D", true, false).is_empty())
+	var house: Node3D = made.houses[0]
+	var walls: Array = _server.doors.things.values().filter(func(thing: Node3D) -> bool: return thing.has_method(&"solid") and "breached" in thing)
+	ok("three walls of each can be blown open", walls.size() == 18, walls.size())
+	for guest: Guest in [_owner, _friend]:
+		put(guest, _server.zone.to_local(house.to_global(Vector3(-2.6, 0.3, 0.8))))
+		guest.log.clear()
+	await ticks(30)
+	# Straight on at somebody inside, from beyond a wall without a window that is low enough.
+	var one: CharacterBody3D = _server.raise_held(_server.zone.to_local(house.to_global(Vector3(-9.0, 0.3, 2.0))), _server.Zombie.Kind.WALKER, 0)
+	one.wits = null
+	one.nav_map = RID()
+	var deepest := -INF
+	var in_wall := false
+	for i in 80:
+		await ticks(6)
+		for guest: Guest in [_owner, _friend]:
+			_server._by_id[guest.id]["health"] = 100.0
+		var here := house.to_local(one.global_position)
+		deepest = maxf(deepest, here.x)
+		in_wall = in_wall or absf(here.x + house.WIDE * 0.5) < 0.2 and absf(here.z) < 3.0
+	# It may come round by the door.
+	ok("an infected does not walk through the wall of a house", deepest > -7.5 and not in_wall, [deepest, in_wall])
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	var panel: Node3D = walls.filter(func(each: Node3D) -> bool: return each.global_position.distance_to(house.global_position) < 12.0)[0]
+	var at: Vector3 = Desk.spot_of(panel, _server.zone)
+	_owner.say(Desk.OP, {"k": Desk.Kind.WALL, "p": [at.x, at.y, at.z], "s": Desk.State.BROKEN})
+	await ticks(12)
+	ok("a wall that a player blows open is open here too", panel.breached)
+	var rooms: Array = made.furnished
+	ok("every place has its furniture", rooms.size() == made.houses.size() + load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().size() and rooms.all(func(body: Node3D) -> bool: return body.is_inside_tree()), rooms.size())
+	ok("the crates of the towns too", made._heaped.size() == _server.zone.pois.live.size() and made.heaps.get_child_count() > 0, made.heaps.get_child_count())
+	ok("and what is boarded up inside gives way", _server.doors._fences.any(func(each: Node3D) -> bool: return each.name.begins_with("WoodBarrier") and each.is_in_group(&"breakable")))
+	# Across a family's house, with walls and furniture between them.
+	var homes: Array = load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().filter(func(row: Array) -> bool: return String(row[5]) == "maple_colonial_armed:8")
+	var home: Transform3D = load("res://scripts/world_gen/poi_interiors/poi_room.gd").stand_of(homes[0])
+	put(_owner, home * Vector3(5.4, 0.3, 5.7))
+	await ticks(150)
+	var hunter: CharacterBody3D = _server.raise_held(home * Vector3(-4.5, 0.4, -3.5), _server.Zombie.Kind.WALKER, 0)
+	hunter.wits = null
+	hunter.notice_range = 200.0
+	hunter.lose_range = 400.0
+	var there := false
+	for i in 220:
+		await ticks(6)
+		rec(_owner)["health"] = 100.0
+		there = there or hunter.global_position.distance_to(_server.zone.to_global(home * Vector3(5.4, 0.1, 5.7))) < 1.8
+	ok("one that is after somebody finds its way through a house", there, home.affine_inverse() * _server.zone.to_local(hunter.global_position))
+	_server._zombies.erase(hunter.arena_id)
+	hunter.queue_free()
+	# From the dirt of Silver Gulch onto the boardwalk, which is too high for a step.
+	var forge: Transform3D = load("res://scripts/world_gen/poi_interiors/poi_room.gd").stand_of(load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().filter(func(row: Array) -> bool: return row[5] == &"gulch_smithy")[0])
+	put(_owner, forge * Vector3(0.4, 0.3, 1.0))
+	await ticks(150)
+	hunter = _server.raise_held(forge * Vector3(0.6, 0.3, 11.5), _server.Zombie.Kind.WALKER, 0)
+	hunter.wits = null
+	hunter.notice_range = 200.0
+	hunter.lose_range = 400.0
+	there = false
+	for i in 150:
+		await ticks(6)
+		rec(_owner)["health"] = 100.0
+		there = there or hunter.global_position.distance_to(_server.zone.to_global(forge * Vector3(0.4, 0.1, 1.0))) < 1.8
+	ok("and gets up onto a boardwalk", there, forge.affine_inverse() * _server.zone.to_local(hunter.global_position))
+	_server._zombies.erase(hunter.arena_id)
+	hunter.queue_free()
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(300, 0, 0))
+	for row: Array in _server.props.rows.values():
+		row[3] = -1e5
+	await ticks(150)
+	ok("two hours later, with nobody about, it is walled up again", not panel.breached and panel.collision_layer == 1)
+
+
+func _raid() -> void:
+	var raids: Node = _server.raids
+	raids.hold_seconds = 3.0
+	for i in 3:
+		var at: Vector3 = raids.site_at(i)
+		var title: String = raids.rows[i]["name"]
+		put(_stranger, at + Vector3(500, 0, 0))
+		put(_owner, at + Vector3(40, 0, 0))
+		put(_friend, at + Vector3(0.4, 0.1, 1.2))
+		await ticks(40)
+		_owner.say("coop_raid", {"act": "breach", "i": i})
+		await ticks(12)
+		ok("%s: nobody starts a raid from afar" % title, raids.phase_of(i) == Raids.Phase.IDLE)
+		_friend.say("coop_raid", {"act": "breach", "i": i})
+		await ticks(160)
+		var up: Array = raids._up(i)
+		ok("%s: a guest starts it, and the pack is the world's" % title, raids.phase_of(i) == Raids.Phase.PERIMETER and up.size() == Raids.PACK and up.all(func(each: Node3D) -> bool: return _server._zombies.get(each.arena_id) == each), [raids.phase_of(i), up.size()])
+		ok("%s: they come from somewhere near" % title, up.all(func(each: Node3D) -> bool: return _server.zone.to_local(each.global_position).distance_to(at) < 45.0), up.map(func(each: Node3D) -> float: return snappedf(_server.zone.to_local(each.global_position).distance_to(at), 0.1)))
+		ok("%s: everybody hears of it" % title, _owner.log.any(func(data: Dictionary) -> bool: return data["op"] == "coop_raid_state" and int(data["raid"][i][0]) == Raids.Phase.PERIMETER))
+		put(_owner, at + Vector3(-0.4, 0.1, 1.4))
+		for each: Node3D in up:
+			_server._by_id[_owner.id]["health"] = 100.0
+			_server._by_id[_friend.id]["health"] = 100.0
+			each.take_hit(99.0, 0)
+		await ticks(12)
+		ok("%s: with the last of them down the lock is next" % title, raids.phase_of(i) == Raids.Phase.LOCK, [raids.phase_of(i), raids.remaining_of(i)])
+		put(_owner, raids.rows[i]["lock"] + Vector3(0.6, 0.1, 0.8))
+		await ticks(4)
+		_owner.say("coop_raid", {"act": "lock", "i": i})
+		for k in 30:
+			_server._by_id[_owner.id]["health"] = 100.0
+			_server._by_id[_friend.id]["health"] = 100.0
+			await ticks(10)
+			if raids.phase_of(i) == Raids.Phase.VAULT:
+				break
+		ok("%s: held, the vault opens for everybody" % title, raids.phase_of(i) == Raids.Phase.VAULT and _friend.log.any(func(data: Dictionary) -> bool: return data["op"] == "coop_raid_state" and int(data["raid"][i][0]) == Raids.Phase.VAULT), raids.phase_of(i))
+		for guest: Guest in [_owner, _friend]:
+			put(guest, at + Vector3(400, 0, 0))
+		await ticks(60 * 9)
+		ok("%s: once everybody has left it is off" % title, raids.phase_of(i) == Raids.Phase.IDLE and raids._up(i).is_empty(), raids.phase_of(i))
+
+
 func _holdout() -> void:
 	var rules: Holdouts = _server.shared.holdouts
 	rules.between = 0.5
@@ -238,10 +857,16 @@ func _holdout() -> void:
 			for id: int in rules.rows[site]["held"].keys():
 				_server._land_hit(rec(_owner if id % 2 == 0 else _friend), id, 99.0, 0)
 			await ticks(1)
+			if number in [2, 3] and rules.left_of(site) == 0 and _phase(_friend) == [Holdouts.Phase.LIVE, number]:
+				if number == 2:
+					await _cell(rules, site)
+				else:
+					await _breakers(rules, site)
 			if _phase(_friend) != [Holdouts.Phase.LIVE, number]:
 				break
 		ok("and is over for both at once", _phase(_owner) == _phase(_friend) and _phase(_friend)[0] == (Holdouts.Phase.DONE if number == Holdouts.WAVES else Holdouts.Phase.BREAK), _phase(_friend))
 		await ticks(40)
+	await _store(rules, site)
 	ok("never more zombies than an update can hold", most <= Holdouts.ROOM + 1, most)
 	await ticks(220)
 	ok("then the generator is quiet again", rules.rows.is_empty() and _friend.holdouts.is_empty(), _friend.holdouts)
@@ -259,55 +884,218 @@ func _holdout() -> void:
 	ok("it ends when everybody has left, and its zombies with it", rules.rows.is_empty() and not out.is_empty() and not out.any(func(id: int) -> bool: return _server._zombies.has(id)))
 
 
+## In the second wave: one of them carries, the other stays.
+func _cell(rules: Holdouts, site: int) -> void:
+	ok("the second wave is not over without a power cell", rules.rows[site]["job"].open() and int(_friend.jobs[0][1]) == TeamJob.Kind.CELL, _friend.jobs)
+	_stand(_owner)
+	_stand(_friend)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	for junk: Variant in [null, "x", 99, [1], {}]:
+		_stranger.say("ow_hold", {"do": "job", "i": junk, "what": junk})
+		_stranger.say("ow_hold", {"do": "pry", "i": junk, "on": junk})
+	await ticks(16)
+	ok("nobody takes it from the generator", int(_friend.jobs[0][3]) == TeamJob.Cell.RACKED, _friend.jobs)
+	put(_owner, Sites.rack_of(site) + Vector3(0, 0, 1))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(16)
+	ok("everybody sees who carries it", int(_friend.jobs[0][5]) == _owner.id and int(_stranger.jobs[0][5]) == _owner.id, _friend.jobs)
+	rec(_owner)["down_left"] = 20.0
+	rec(_owner)["downed"] = true
+	await ticks(20)
+	ok("it falls when they go down", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING, _friend.jobs)
+	_stand(_owner)
+	put(_owner, _server.zone.to_local(rec(_owner)["body"].global_position))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(12)
+	ok("they pick it up again", int(_friend.jobs[0][5]) == _owner.id, _friend.jobs)
+	put(_owner, Sites.stand_of(site) + Vector3(Holdouts.LEAVE_RANGE + 20.0, 0, 0))
+	await ticks(20)
+	ok("it stays behind when they leave", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING and int(_friend.jobs[0][5]) == 0, _friend.jobs)
+	put(_owner, Sites.stand_of(site) + Vector3(1.5, 0, 0))
+	put(_friend, Sites.rack_of(site) + Vector3(0, 0, 1))
+	await ticks(6)
+	_friend.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(12)
+	put(_friend, Sites.stand_of(site) + Vector3(0, 0, 2))
+	await ticks(6)
+	_friend.say("ow_hold", {"do": "job", "i": site, "what": "fit"})
+	await ticks(30)
+	ok("the other one brings it", _phase(_owner) == [Holdouts.Phase.BREAK, 2], [_phase(_owner), _owner.jobs])
+
+
+## In the third: one at each breaker.
+func _breakers(rules: Holdouts, site: int) -> void:
+	_stand(_owner)
+	_stand(_friend)
+	put(_owner, Sites.rack_of(site) + Vector3(0, 0, 1))
+	put(_friend, Sites.stand_of(site) + Vector3(0, 0, 2))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "far"})
+	await ticks(12)
+	var up: float = float(_friend.jobs[0][6])
+	ok("with two there, one breaker holds for a few seconds only", up > 0.0 and up <= TeamJob.STAYS_UP, _friend.jobs)
+	ok("and is not enough", rules.rows[site]["job"].open())
+	_friend.say("ow_hold", {"do": "job", "i": site, "what": "near"})
+	await ticks(30)
+	ok("both together are", _phase(_owner) == [Holdouts.Phase.BREAK, 3], [_phase(_owner), _owner.jobs])
+
+
+## After the last wave: two at the doors, and one heap of loot for them both.
+func _store(rules: Holdouts, site: int) -> void:
+	var lot: Dictionary = _server.shared.drops.loot.things
+	var before := lot.keys()
+	ok("the store's lock lets go for the two who held it", _friend.doors.size() == 1 and int(_friend.doors[0][1]) == 2 and _stranger.doors == _friend.doors, _friend.doors)
+	for guest: Guest in [_owner, _friend]:
+		_stand(guest)
+		put(guest, Sites.store_of(site) + Basis(Vector3.UP, Sites.store_yaw_of(site)) * Vector3(0.5 if guest == _owner else -0.5, 0, 1.4))
+	await ticks(6)
+	_stranger.say("ow_hold", {"do": "pry", "i": site, "on": true})
+	_owner.say("ow_hold", {"do": "pry", "i": site, "on": true})
+	_friend.say("ow_hold", {"do": "pry", "i": site, "on": true})
+	await ticks(12)
+	ok("everybody sees who is at it, and nobody pries from afar", _stranger.doors[0][3].size() == 2, _stranger.doors)
+	await ticks(100)
+	ok("it takes a moment", int(_friend.doors[0][5]) == 0)
+	await ticks(130)
+	ok("then it is open for all", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.doors.size() == 1 and int(guest.doors[0][5]) == 1), _friend.doors)
+	var fresh := lot.keys().filter(func(id: int) -> bool: return not id in before)
+	ok("one heap of loot comes out, the same for all three", fresh.size() >= 5 and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return fresh.all(func(id: int) -> bool: return guest.lying.has(id))), fresh.map(func(id: int) -> Array: return lot[id]["row"]))
+	# Nobody wants it here, and the next part counts what lies about.
+	lot.clear()
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.lying.clear()
+
+
+## Others of the town may have got them meanwhile.
+func _stand(guest: Guest) -> void:
+	rec(guest)["health"] = 100.0
+	rec(guest)["downed"] = false
+
+
+## One crate and one lot of guards for everybody.
+func _drops() -> void:
+	var rules: Drops = _server.shared.drops
+	for kind: int in rules.rows.keys():
+		rules.rows[kind]["ends"] = 0.0
+	await ticks(20)
+	var kind := Drops.Kind.DROP
+	rules.start(kind, 14)  # Over the lodge.
+	var at: Vector3 = rules.rows[kind]["at"]
+	put(_owner, at + Vector3(20, 0, 0))
+	put(_friend, at + Vector3(0, 0, 3))
+	put(_stranger, at + Vector3(600, 0, 0))
+	await ticks(30)
+	ok("everybody hears of the same drop", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return _row(guest, kind).slice(0, 2) == [kind, 14]), _owner.drops)
+	ok("nobody stands guard while it still falls", rules.rows[kind]["held"].is_empty())
+	_friend.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	await ticks(12)
+	ok("and nobody opens it in the air", rules.rows[kind]["open"] == 0)
+	rules.rows[kind]["age"] = 20.0
+	for i in 400:
+		await ticks(1)
+		rec(_owner)["health"] = 100.0
+		rec(_friend)["health"] = 100.0
+		if rules.rows[kind]["due"].is_empty():
+			break
+	await ticks(16)
+	var held: Array = rules.rows[kind]["held"].keys()
+	ok("its guards are zombies of the world", held.size() >= 4 and held.all(func(id: int) -> bool: return _server._zombies.has(id)), held)
+	ok("and everybody knows which they are", _row(_owner, kind)[5].size() == held.size() and _row(_stranger, kind)[5].size() == held.size(), _row(_owner, kind))
+	_server._send_to_sleep(int(_server._zombies[held[0]].get_meta("pack")))
+	await ticks(16)
+	ok("they stay when the pack they are counted in is put to sleep", rules.rows[kind]["held"].keys() == held, rules.pack())
+	_server._land_hit(rec(_owner), held[0], 99.0, 0)
+	await ticks(20)
+	ok("one that is shot is gone for all", not rules.rows[kind]["held"].has(held[0]) and rules.rows[kind]["due"].is_empty() and _row(_friend, kind)[5].size() == held.size() - 1, _row(_friend, kind))
+	_owner.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	_stranger.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	await ticks(12)
+	ok("nobody opens it from afar", rules.rows[kind]["open"] == 0)
+	put(_friend, at + Vector3(0, 0, 2))
+	rec(_friend)["health"] = 100.0
+	rec(_friend)["downed"] = false
+	_friend.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	await ticks(12)
+	ok("whoever stands at it opens it for all", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return _row(guest, kind)[3] == 1), _stranger.drops)
+	var lot: Dictionary = rules.loot.things
+	var cash := 0
+	for id: int in lot:
+		cash += lot[id]["row"][1] if lot[id]["row"][0] == "cash" else 0
+	ok("one lot of loot comes out, the same for all three", lot.size() >= 7 and cash in [180, 360] and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.lying.keys() == lot.keys()), [lot.size(), cash, _owner.lying.keys()])
+	var guns: Array = lot.keys().filter(func(id: int) -> bool: return lot[id]["row"][0] == "gun")
+	ok("with one gun for the three of them", guns.size() == 1, guns)
+	_owner.say("ow_air", {"do": "take", "id": guns[0]})
+	await ticks(12)
+	ok("nobody takes it from afar", lot.has(guns[0]) and _owner.mine.is_empty())
+	put(_stranger, at + Vector3(0, 0, 2.2))
+	rec(_stranger)["downed"] = false
+	await ticks(4)
+	_friend.say("ow_air", {"do": "take", "id": guns[0]})
+	_stranger.say("ow_air", {"do": "take", "id": guns[0]})
+	await ticks(12)
+	ok("when two reach for it, one has it", _friend.mine.size() + _stranger.mine.size() == 1 and not lot.has(guns[0]), [_friend.mine, _stranger.mine])
+	ok("and it is gone for everybody", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return not guest.lying.has(guns[0])))
+	for junk: Variant in [null, "x", 99999, -1, 2.5, [1], {}]:
+		_friend.say("ow_air", {"do": "take", "id": junk})
+	for junk: Variant in [null, "x", 99, -1, 2.5, [1], {}]:
+		_friend.say("ow_air", {"do": "open", "kind": junk, "part": junk})
+	_stranger.drops = []
+	_stranger.lying.clear()
+	_stranger.say("ow_air", {"do": "hello"})
+	await ticks(12)
+	ok("and of what still lies there", _stranger.lying.keys() == lot.keys() and not lot.is_empty(), [_stranger.lying.keys(), lot.keys()])
+	ok("who comes in later is told how it stands", _row(_stranger, kind)[3] == 1, _stranger.drops)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(500, 0, 0))
+	await ticks(30)
+	ok("with nobody near, its guards are put away but not forgotten", rules.rows[kind]["held"].is_empty() and rules.rows[kind]["due"].size() == held.size() - 1, rules.pack())
+	rules.rows[kind]["ends"] = 0.0
+	await ticks(24)
+	ok("and then it is gone for everybody", not rules.rows.has(kind) and _row(_owner, kind).is_empty(), _owner.drops)
+
+
+func _row(guest: Guest, kind: int) -> Array:
+	var found := guest.drops.filter(func(row: Array) -> bool: return row[0] == kind)
+	return found[0] if not found.is_empty() else []
+
+
 func _phase(guest: Guest) -> Array:
 	return [int(guest.holdouts[0][1]), int(guest.holdouts[0][2])] if not guest.holdouts.is_empty() else []
 
 
-class Guest:
-	var link := Enet.new()
-	var secret := ""
-	var id := 0
-	var at := Vector3.ZERO
-	var log: Array[Dictionary] = []
-	var holdouts: Array = []
-
-	func _init(letter: String) -> void:
-		secret = letter.repeat(48)
-
-	func uid() -> String:
-		return ClanPass.uid_of(secret)
-
-	func say(op: String, words: Dictionary) -> void:
-		words["op"] = op
-		link.send(words, true)
-
-	func heard(op: String, what: String) -> Array:
-		return log.filter(func(data: Dictionary) -> bool: return data["op"] == op and data.get("do") == what)
-
-	func open(port: int) -> void:
-		link.connected.connect(func(_who: ENetPacketPeer) -> void:
-			link.send({"op": "auth", "world": Net.SHARED_WORLD, "name": "QA", "ticket": "", "look": {}, "vaults": 1}, true))
-		link.received.connect(_on_packet)
-		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
-
-	func pose() -> void:
-		link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}, false)
-
-	func close() -> void:
-		if link.peer:
-			link.peer.peer_disconnect_now()
-		for i in 6:
-			link.poll()
-		link.close()
-
-	func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
-		match data.get("op"):
-			"welcome":
-				id = int(data["id"])
-				at = WorldNet.vec3(data["spawn"])
-			"respawn", "correct":
-				at = WorldNet.vec3(data["p"])
-			"ow_hold":
-				holdouts = data["rows"]
-			"ow_base", "ow_pack", "ow_transit", "hurt", "feed":
-				log.append(data)
+## Two who open the same container: one lot of loot, and all three know that it is empty.
+func _boxes() -> void:
+	var spot := Places.stand([&"camp", 20.0, 40.0])
+	var key := Stock.key_of(spot)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.say("ow_box", {"do": "hello"})
+		put(guest, spot + Vector3(1.5, 0, 0) if guest != _owner else spot + Vector3(40, 0, 0))
+		rec(guest)["downed"] = false
+	await ticks(12)
+	ok("everybody is told what is empty, even if that is nothing", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "empty").size() == 1))
+	var before: int = _server.shared.drops.loot.things.size()
+	var ask := {"do": "open", "key": key, "rows": [["cash", 40], ["ammo", 1]], "from": WorldNet.pack_vec3(spot)}
+	_owner.say("ow_box", ask.duplicate())
+	await ticks(12)
+	ok("nobody opens anything from afar", not _server.shared.stock.is_empty(key) and _owner.heard("ow_box", "no").size() == 1)
+	_friend.say("ow_box", ask.duplicate())
+	_stranger.say("ow_box", ask.duplicate())
+	await ticks(12)
+	ok("of two who open it at once, one is told that it was empty", _friend.heard("ow_box", "no").size() + _stranger.heard("ow_box", "no").size() == 1)
+	ok("and one lot comes out", _server.shared.drops.loot.things.size() == before + 2, _server.shared.drops.loot.things.size() - before)
+	ok("all three know that it is empty now", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "empty").any(func(data: Dictionary) -> bool: return data["keys"].map(func(told: Variant) -> int: return int(told)) == [key])))
+	for junk: Variant in [null, "x", -4, 1e300, [1], {}, key + 1]:
+		_friend.say("ow_box", {"do": "open", "key": junk, "rows": junk, "from": junk})
+	await ticks(12)
+	ok("nonsense opens nothing", _server.shared.stock.parts.size() == 1, _server.shared.stock.parts)
+	_server.shared.stock.advance(60.0, [])
+	for i in 24 * 60:
+		_server.shared.stock.advance(60.0, [spot])
+	await ticks(12)
+	ok("it stays empty while somebody is near", _server.shared.stock.is_empty(key))
+	for i in 48 * 60:
+		_server.shared.stock.advance(60.0, [])
+	await ticks(12)
+	ok("later all three hear that there is something in it again", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "full").size() == 1))

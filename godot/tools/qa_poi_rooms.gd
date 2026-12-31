@@ -5,6 +5,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_poi_rooms.tscn -- --no-signin
 ## Add --only=places, boxes, lights, wood or stairs for one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Loot := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
@@ -244,7 +245,7 @@ func _check_boxes() -> void:
 	var tried := {}
 	for room: Room in i.rooms:
 		for box in room.boxes:
-			if tried.has(box.style) or box.looted:
+			if tried.has(box.style) or box.looted or box.locked():
 				continue
 			# Not the rooms that are still shut in.
 			tried[box.style] = true
@@ -258,18 +259,20 @@ func _check_boxes() -> void:
 			await enter(room, front, box.position)
 			# Tills and lockers that others look after may be just as near.
 			for till in p.trading.registers:
-				till.looted = true
+				if not till.looted:
+					Ground.fill(p, till, 0.0)
 			await turn_to(box)
 			ok("%s: the key is for it" % box.title(), ("Search " + box.title()) in i.offered(), [i.offered(), p.no_fake.offered(), p._prompt.text])
 			var before := _stores()
+			Ground.clear(p)
 			await press()
-			await ticks(40)
+			await ticks(80)
 			ok("%s: it stands open" % box.title(), box.looted and box.swung() > 0.25, box.swung())
 			var after := _stores()
 			var gained := after.keys().filter(func(key: String) -> bool: return after[key] > before[key])
 			var expected: Array = {&"med_cabinet": ["bandage"], &"med_cart": ["medkit"], &"pantry": ["food"], &"cooler": ["food"], &"gear_locker": ["ammo"], &"armory_case": ["ammo"]}.get(box.style, ["scrap"])
-			ok("%s: its finds are really the player's" % box.title(), expected.all(func(key: String) -> bool: return key in gained), gained)
-			ok("%s: and it says so" % box.title(), p.trading.prompt.toasts().size() > 0, p.trading.prompt.toasts())
+			ok("%s: its finds fall out" % box.title(), expected.all(func(key: String) -> bool: return Ground.amount(p, key) > 0) and gained.is_empty(), [p.loot.loose.map(func(one: Node) -> String: return one.label()), gained])
+			ok("%s: and lie on the floor" % box.title(), Ground.badly_placed(p).is_empty(), Ground.badly_placed(p))
 			ok("%s: an empty one offers nothing" % box.title(), box.title() not in i.offered() and not i.search(box), i.offered())
 			await enter(room, front, box.position)
 	ok("all nine kinds were found", tried.size() == Room.Box.STYLES.size(), tried.keys())
@@ -313,7 +316,7 @@ func _check_lights() -> void:
 	WorldStimuli.reset()
 	_dark()
 	circuit._find_ways()
-	ok("it knows its own windows and door", circuit._ways.size() == 7, circuit._ways.size())
+	ok("it knows its own six windows and two doors", circuit._ways.size() == 8, circuit._ways.size())
 	await press()
 	await frames(20)
 	ok("the key lights it", circuit.on and circuit.is_lit() and circuit.fixtures.any(func(one: Room.Fixture) -> bool: return one.shining() > 0.5))
@@ -418,7 +421,7 @@ func _check_wood() -> void:
 	p._packs[0].left = 1
 	var zombie: CharacterBody3D = p._make_zombie(9301, store.global_transform * (boards.position + Vector3(0, 0.1, 1.2)), false, 0, false, 0)
 	p.player.global_position = store.global_transform * (boards.position + Vector3(0, 0.1, -1.6))
-	zombie._chasing = true
+	zombie.wits.told(p.player)  # It would not see anybody behind the boards.
 	var t := 0
 	while not boards.broken and t < 1500:
 		t += 1
@@ -506,3 +509,10 @@ func _check_stairs() -> void:
 	Input.action_release("move_forward")
 	var top := house.to_local(p.player.global_position)
 	ok("and it leads out onto the roof", p.player.traversal == null and top.y > 6.4, top)
+	await look_for("Climb Ladder")
+	await press()
+	Input.action_press("move_back")
+	await ticks(150)
+	Input.action_release("move_back")
+	var below := house.to_local(p.player.global_position)
+	ok("and back down again", p.player.traversal == null and absf(below.y - 3.36) < 0.2, below)

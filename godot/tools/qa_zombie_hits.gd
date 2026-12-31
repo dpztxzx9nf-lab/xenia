@@ -88,7 +88,7 @@ func _check_legs() -> void:
 	var z := dummy(7.0)
 	z._chasing = true
 	z.player = p.player
-	await ticks(20)
+	await ticks(40)  # It has to come round first.
 	var cruise := 0.0
 	for i in 18:
 		await get_tree().physics_frame

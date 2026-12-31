@@ -20,6 +20,8 @@ const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const BodyHeat := preload("res://scripts/survival/body_heat.gd")
+const COLD := Color("A9D3F5")
 const SAVE := "user://world_progress.cfg"
 ## How far down the screen this reaches at the normal size. The objective line starts under it.
 const BELOW := 90.0
@@ -71,7 +73,7 @@ var convoy_at := Vector2.INF
 var flare_at := Vector2.INF
 var boss_at := Vector2.INF
 var hotspots: Array[Vector2] = []
-var event_at := Vector2.INF
+var news: Array[Dictionary] = []  # What goes on in the world, as world_news.gd has it.
 var extracts: Array[Vector2] = []
 var raids: Array[Vector2] = []
 ## The clan bases that somebody holds, as clan_bases.gd describes them.
@@ -89,6 +91,7 @@ var _group: Control
 var _strip: Control
 var _place: Label
 var _time: Label
+var _air: Label
 var _heading := 0.0
 var _here := Vector3.ZERO
 var _look_wait := 0.0
@@ -139,7 +142,8 @@ func _ready() -> void:
 	_group.add_child(line)
 	_place = _words(line, 18, INK)
 	_time = _words(line, 18, Glass.SOFT)
-	for label: Label in [_place, _time]:
+	_air = _words(line, 18, Glass.SOFT)
+	for label: Label in [_place, _time, _air]:
 		Glass.soften(label)
 	var saved := ConfigFile.new()
 	if saved.load(SAVE) == OK:
@@ -232,6 +236,7 @@ func _read_place() -> void:
 	var hour := fposmod(_zone.atmosphere.time_of_day, 24.0)
 	_time.text = clock_text(hour).trim_prefix("0") if hour >= DUSK or hour < DAWN else ""
 	_time.visible = _time.text != ""
+	_read_air()
 	if riding_to != "":
 		_place.text = riding_to  # Nothing is found by passing far below it.
 		return
@@ -249,6 +254,18 @@ func _read_place() -> void:
 		_found_left = FOUND_FOR
 		_save()
 	_place.text = title if _found_left <= 0.0 else "Discovered  %s   ·   %s" % [title, Worth.words(Worth.level(_here))]
+
+
+## How warm it is outside. Blue once it is cold enough to matter and amber once it is hot enough.
+func _read_air() -> void:
+	_air.visible = riding_to == "" and _found_left <= 0.0 and not _zone.is_underground(_here)
+	if not _air.visible:
+		return
+	var degrees := Climate.temperature(_here.x, _here.z)
+	_air.text = Climate.words(degrees)
+	var tint: Color = COLD if degrees < BodyHeat.COLD_FROM else UiKit.AMBER if degrees > BodyHeat.HOT_FROM else Glass.SOFT
+	if _air.get_theme_color("font_color") != tint:
+		_air.add_theme_color_override("font_color", tint)
 
 
 func _save() -> void:
@@ -338,7 +355,8 @@ func _gather_marks() -> void:
 	_put(Sign.DOT, convoy_at, Color("E23A3A"))
 	_put(Sign.DOT, flare_at, Color("FF3A1A"))
 	_put(Sign.DOT, boss_at, Color("FF6A2A"))
-	_put(Sign.DOT, event_at, UiKit.AMBER)
+	for row in news:
+		_put(Sign.DOT, Vector2(row["at"].x, row["at"].z), row["tint"])
 	for row in bases:
 		if row["at"] != home_at:
 			_put(Sign.BASE, row["at"], row["tint"], 20.0, SIGHT, "", row)

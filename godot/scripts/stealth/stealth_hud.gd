@@ -8,6 +8,8 @@ const Stance := preload("res://scripts/stealth/stealth_stance.gd")
 
 const NEAR := 22.0
 const FADE := 5.5
+const FOOT := 78.0  # Its middle, over the bottom of the screen.
+const BESIDE := 34.0  # Left of hunger, thirst and what was eaten, where any of those shows.
 
 var player: CharacterBody3D
 var stance: Stance
@@ -19,6 +21,7 @@ var _noise := 0.0
 var _see := 1.0
 var _aware := 0
 var _drawn := Vector4.INF
+var _at := Vector2.INF
 
 
 func setup(body: CharacterBody3D, pose: Stance, feel: Senses) -> void:
@@ -46,9 +49,17 @@ func _process(delta: float) -> void:
 	if _draw:
 		_draw.visible = _shown > 0.02
 		var look := Vector4(_shown, _noise, _see, _aware)
-		if _draw.visible and not look.is_equal_approx(_drawn):
+		var at := _place()
+		if _draw.visible and (not look.is_equal_approx(_drawn) or at != _at):
 			_drawn = look
+			_at = at
 			_draw.queue_redraw()
+
+
+func _place() -> Vector2:
+	var pills := get_tree().get_first_node_in_group("survival_hud")
+	var row: Vector2 = pills.row_start() if pills else Vector2.INF
+	return row - Vector2(BESIDE, 0.0) if row.is_finite() else Vector2(_draw.size.x * 0.5, _draw.size.y - FOOT)
 
 
 func shown() -> float:
@@ -92,8 +103,7 @@ func _nearest_state() -> int:
 func _paint() -> void:
 	if _shown <= 0.02 or _draw == null:
 		return
-	var size := _draw.size
-	var at := Vector2(size.x * 0.5, size.y - 78.0)
+	var at := _at
 	var ink := Color(1.0, 0.95, 0.82, 0.18 + 0.72 * _shown)
 	var ring := Color(0.95, 0.72, 0.28, (0.2 + 0.7 * _noise) * _shown)
 	_draw.draw_arc(at, 22.0, 0.0, TAU, 28, ring, 2.2, true)

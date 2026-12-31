@@ -70,6 +70,7 @@ func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> vo
 	_land_paint.set_shader_parameter("snowline", WorldField.SNOWLINE)
 	_road_paint = ShaderMaterial.new()
 	_road_paint.shader = load("res://scripts/world_gen/world_road.gdshader")
+	_road_paint.set_shader_parameter("snowline", WorldField.SNOWLINE)
 	Surface.dress(_road_paint)
 	_water_paint = ShaderMaterial.new()
 	_water_paint.shader = load("res://scripts/world_gen/world_water.gdshader")
@@ -86,7 +87,7 @@ func road_paint() -> ShaderMaterial:
 func daylit_paints() -> Array[ShaderMaterial]:
 	var paints: Array[ShaderMaterial] = []
 	if not collision_only:
-		paints.assign([_land_paint, WorldShapes.foliage(), WorldShapes.close_foliage()])
+		paints.assign([_land_paint, _water_paint, WorldShapes.foliage(), WorldShapes.close_foliage()])
 	return paints
 
 

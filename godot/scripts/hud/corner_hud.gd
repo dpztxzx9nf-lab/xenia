@@ -154,7 +154,9 @@ func _put(shown: Texture2D, room: Rect2, tint: Color, align := 0.5) -> void:
 	if shown == null:
 		return
 	var spot := Glass.fitted(shown, room, align)
-	_pictures.draw_texture_rect(shown, Rect2(spot.position + Vector2(0, 1.5), spot.size), false, Color(0, 0, 0, 0.45 * tint.a))
+	# A soft edge all round, or it is lost against snow and bright walls.
+	for off: Vector2 in [Vector2(0, 2), Vector2(1.5, 0.5), Vector2(-1.5, 0.5), Vector2(0, -1)]:
+		_pictures.draw_texture_rect(shown, Rect2(spot.position + off, spot.size), false, Color(0, 0, 0, 0.24 * tint.a))
 	_pictures.draw_texture_rect(shown, spot, false, tint)
 
 

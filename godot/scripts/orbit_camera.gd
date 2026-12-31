@@ -3,29 +3,29 @@ extends Node3D
 # Shared gameplay camera. Both views stay upright relative to the planet surface.
 
 const GadgetWheel := preload("res://scripts/hud/gadget_wheel.gd")
-const DISTANCE := 2.70
-const AIM_DISTANCE := 1.98
-const HEIGHT := 1.63
-const SHOULDER := 0.88
-const AIM_SHOULDER := 0.97
+static var DISTANCE := 2.70
+static var AIM_DISTANCE := 1.98
+static var HEIGHT := 1.63
+static var SHOULDER := 0.88
+static var AIM_SHOULDER := 0.97
 const AIM_PIVOT_DROP := 0.02
 const TILT_MOST := 0.030  # radians
-const FOLLOW_FLAT := 34.0
-const FOLLOW_UP := 15.0
+static var FOLLOW_FLAT := 34.0
+static var FOLLOW_UP := 15.0
 const FOLLOW_SNAP := 2.6
-const AIM_LAG := 10.0
+static var AIM_LAG := 10.0
 const FRAMING_RESPONSE := 24.0
 const ZOOM_RESPONSE := Vector2(22.0, 42.0)  # slowest and quickest
 const ZOOM_PER_RAISE := 5.5  # the zoom has settled about when the sights are up
-const CROUCH_DROP := 0.30
+static var CROUCH_DROP := 0.30
 const DOWNED_DROP := 0.78
-const LANDING_SETTLE := 0.36
-const TECH_DROP_LAG := 26.0
+static var LANDING_SETTLE := 0.36
+const TECH_RESPONSE := 30.0
 const NORMAL_FOV := 80.0
 const AIM_FOV := 66.0
 const SCOPE_RAISE_ZOOM := 1.25  # how much a scoped weapon magnifies before the eye is behind the glass
-const SPRINT_FOV := 82.5
-const TAC_SPRINT_FOV := 86.0
+static var SPRINT_FOV := 82.5
+static var TAC_SPRINT_FOV := 86.0
 const MOUSE_SENSITIVITY := 0.0025
 const REMOTE_EDGE_MARGIN := 24.0
 const REMOTE_EDGE_LANDING := 48.0
@@ -46,6 +46,8 @@ const WORLD_COLLISION_MASK := 1 | CAMERA_ONLY_LAYER
 const PLAYER_ONLY_LAYER := 1 << 5  # keeps players off a ledge; shots pass, so aim does too
 const CAMERA_CLEARANCE_RADIUS := 0.30
 const CAMERA_RETURN_SPEED := 12.0
+static var CAMERA_AHEAD := 0.24  # Seconds of travel in which the view already makes room for what is coming.
+const CAMERA_PULL_SPEED := 24.0
 const AVATAR_HIDE_DISTANCE := 1.02
 const AVATAR_SHOW_DISTANCE := 1.20
 const AVATAR_HIDE_REACH := 0.54
@@ -59,6 +61,7 @@ const AVATAR_POSE_PADDING := 0.10
 const LOCAL_AVATAR_OCCLUDED_LAYER := 20
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
+const GunFeel := preload("res://scripts/gun_feel.gd")
 const ViewPunch := preload("res://scripts/view_punch.gd")
 const FIRST_PERSON_SPRINT_FOV_OFFSET := 2.0
 const FIRST_PERSON_TAC_FOV_OFFSET := 6.0
@@ -98,6 +101,7 @@ var _recoil_age := 0.0
 var _recoil_due := Vector2.ZERO  # pitch and yaw of the last shots not yet taken up
 var _recoil_attack := 100.0
 var _recoil_tail := 1.65
+var _recoil_cycle := 0.1  # seconds between shots of the gun that kicked last
 var _tilt := 0.0  # roll of the view from firing. It turns about the aim, so it never moves it.
 var _tilt_speed := 0.0
 var _tilt_spring := Vector2(TAU * 6.0, 0.58)  # radians per second, and damping
@@ -111,6 +115,9 @@ var _shoulder_side := 1.0
 var room: Node3D
 var room_box := AABB()
 var room_share := 0.0
+## The up of a floor that leans, such as a pod's in a bend, or zero for the land's. See turn_with().
+var floor_up := Vector3.ZERO
+var ride_sway := Vector3.ZERO  # Metres in the scene that the view gives way, as whatever carries it speeds up.
 var _aim_blend := 0.0
 var _framing := Vector2(0.0, NORMAL_FOV)
 var _framing_goal := Vector2(0.0, NORMAL_FOV)
@@ -138,6 +145,8 @@ var _bob := 0.0
 var aim_sway := 0.0
 var _aim_sway_age := 0.0
 var _camera_reach := 1.0
+var _reach_speed := 0.0
+var _tech_velocity := Vector3.ZERO
 var _avatar_occluded := false
 var _occluded_mesh_layers: Dictionary = {}
 var _occluded_weapon := ""
@@ -209,8 +218,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if target and target.has_method("is_aiming") and target.is_aiming():
 			sensitivity *= float(Settings.get_value("aim_sens")) * _zoom_look_scale()
 		var vertical := -1.0 if bool(Settings.get_value("invert_y")) else 1.0
-		yaw = wrapf(yaw - motion.x * sensitivity, -PI, PI)
-		pitch = clampf(pitch - motion.y * sensitivity * vertical, -LOOK_LIMIT, LOOK_LIMIT)
+		_turn_look(-motion.x * sensitivity, -motion.y * sensitivity * vertical)
 		if target:
 			target.look_yaw = yaw
 			_apply_look((Basis(_up, yaw) * _heading).normalized())
@@ -343,8 +351,7 @@ func _pad_look_step(delta: float) -> void:
 	var vertical := float(Settings.get_value("pad_vertical"))
 	if bool(Settings.get_value("pad_invert_y")):
 		vertical = -vertical
-	yaw = wrapf(yaw - direction.x * speed * horizontal, -PI, PI)
-	pitch = clampf(pitch - direction.y * speed * vertical, -LOOK_LIMIT, LOOK_LIMIT)
+	_turn_look(-direction.x * speed * horizontal, -direction.y * speed * vertical)
 	target.look_yaw = yaw
 	_apply_look((Basis(_up, yaw) * _heading).normalized())
 
@@ -362,6 +369,7 @@ func _zoom_look_scale() -> float:
 func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Dictionary = {}) -> void:
 	_recoil_due += Vector2(pitch_kick, yaw_kick)
 	_recoil_recover = recover
+	_recoil_cycle = Weapons.cycle_time(String(target.get("weapon"))) if target else 0.1
 	_recoil_age = 0.0
 	if own.is_empty():
 		return
@@ -375,6 +383,23 @@ func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Diction
 	# The push that makes the spring swing out exactly that far.
 	_tilt_speed += lean * _tilt_spring.x * exp(damp * acos(damp) / sqrt(1.0 - damp * damp))
 	_punch.strike(pitch_kick, held)
+
+
+## The player turns the view. Pulling against the kick uses it up, so that much of it does not come
+## back by itself afterwards and leave the aim below where it was held.
+func _turn_look(across: float, up: float) -> void:
+	var taken := Vector2(_used_up(_recoil_pitch, up), _used_up(_recoil_yaw, across)) * GunFeel.CONTROL
+	_recoil_pitch += taken.x
+	_recoil_yaw += taken.y
+	up -= taken.x
+	across -= taken.y
+	yaw = wrapf(yaw + across, -PI, PI)
+	pitch = clampf(pitch + up, -LOOK_LIMIT, LOOK_LIMIT)
+
+
+## The part of a turn that goes against this much kick.
+func _used_up(kick: float, turn: float) -> float:
+	return clampf(turn, -absf(kick), absf(kick)) if kick * turn < 0.0 else 0.0
 
 
 func clear_recoil() -> void:
@@ -393,7 +418,7 @@ func _advance_recoil(delta: float) -> void:
 	_recoil_due -= taken
 	_recoil_pitch += taken.x
 	_recoil_yaw += taken.y
-	var settle := 1.0 + (_recoil_tail - 1.0) * smoothstep(0.10, 0.20, _recoil_age)
+	var settle := GunFeel.comes_back(_recoil_age, _recoil_cycle, _recoil_tail)
 	var recover := 1.0 - exp(-_recoil_recover * settle * delta)
 	_recoil_pitch = lerpf(_recoil_pitch, 0.0, recover)
 	_recoil_yaw = lerpf(_recoil_yaw, 0.0, recover)
@@ -467,6 +492,7 @@ func set_first_person(enabled: bool) -> void:
 	# Preserve look input and use the next physics frame's obstruction sweep
 	# before restoring third-person distance.
 	_camera_reach = 0.0
+	_reach_speed = 0.0
 	_apply()
 	reset_physics_interpolation()
 	camera.reset_physics_interpolation()
@@ -612,10 +638,17 @@ func _physics_process(delta: float) -> void:
 	_shake_yaw = lerpf(_shake_yaw, 0.0, settle_shake)
 	var want := target.global_position
 	_follow_target(want, delta)
-	_tech_drop = lerpf(_tech_drop, _tech_drop_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
-	_tech_roll = lerpf(_tech_roll, _tech_roll_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
+	# Critically damped, so that a slide or a climb starts and ends without a tug.
 	# A sight sets its own zoom, so nothing narrows it further.
-	_tech_fov = lerpf(_tech_fov, 0.0 if _is_aiming else _tech_fov_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
+	var tech_goal := Vector3(_tech_drop_goal, _tech_roll_goal, 0.0 if _is_aiming else _tech_fov_goal)
+	var tech_off := Vector3(_tech_drop, _tech_roll, _tech_fov) - tech_goal
+	var tech_step := (_tech_velocity + tech_off * TECH_RESPONSE) * delta
+	var tech_left := exp(-TECH_RESPONSE * delta)
+	_tech_velocity = (_tech_velocity - tech_step * TECH_RESPONSE) * tech_left
+	tech_off = tech_goal + (tech_off + tech_step) * tech_left
+	_tech_drop = tech_off.x
+	_tech_roll = tech_off.y
+	_tech_fov = tech_off.z
 	var want_aim := 1.0 if _is_aiming and String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
@@ -623,7 +656,7 @@ func _physics_process(delta: float) -> void:
 	_aim_sway_age += delta
 	var side := -1.0 if Boot.camera_left_shoulder else 1.0
 	_shoulder_side = lerpf(_shoulder_side, side, 1.0 - exp(-FRAMING_RESPONSE * delta))
-	_transport_up(Boot.surface_up(_follow))
+	_transport_up(_upright(_follow))
 	_advance_to_eye(delta)
 	_apply(delta)
 
@@ -677,6 +710,7 @@ func _leave_eye() -> void:
 		_cut_zoom()
 	# The next frame sweeps for walls before the camera backs away.
 	_camera_reach = 0.0
+	_reach_speed = 0.0
 
 
 ## What the middle of the screen is resting on.
@@ -712,7 +746,7 @@ func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 
 func _eye_point() -> Vector3:
 	var lean: Vector3 = target.cam_forward * target.brawl.lunge() if target.get("brawl") else Vector3.ZERO
-	return target.global_position + lean + lean_offset + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
+	return target.global_position + lean + lean_offset + ride_sway + _upright(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
 
 
 func _downed_drop() -> float:
@@ -730,7 +764,7 @@ func _shoulder_point(heading: Vector3, look_pitch: float, blend: float) -> Vecto
 	var pivot := _follow + _up * (HEIGHT - _framing.x - _tech_drop - AIM_PIVOT_DROP * blend - _landing_drop - _downed_drop())
 	var right := heading.cross(_up).normalized()
 	var orbit := clampf(REST_ORBIT + (look_pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
-	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10 + lean_offset
+	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10 + lean_offset + ride_sway
 	# Do not let the armed/crouched orbit put the lens under the player's floor.
 	var clearance := (spot - (target.global_position if target else _follow)).dot(_up)
 	return spot + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
@@ -746,6 +780,35 @@ func _follow_target(want: Vector3, delta: float) -> void:
 	var flat := offset - rise
 	_follow += flat * (1.0 - exp(-FOLLOW_FLAT * delta))
 	_follow += rise * (1.0 - exp(-FOLLOW_UP * delta))
+
+
+func _upright(at: Vector3) -> Vector3:
+	return floor_up if floor_up != Vector3.ZERO else Boot.surface_up(at)
+
+
+## Whatever carries the player has turned by `turn` and its floor now faces `up`. The view turns with
+## it, as it does with a room, and still looks at the same thing in there.
+func turn_with(turn: Basis, up: Vector3) -> void:
+	var ahead := turn * (Basis(_up, yaw) * _heading)
+	_up = up
+	floor_up = up
+	_heading = _default_heading(up)
+	ahead = ahead.slide(up)
+	if ahead.length_squared() > 0.0001:
+		yaw = _heading.signed_angle_to(ahead.normalized(), up)
+	if target:
+		target.look_yaw = yaw
+		target.cam_forward = (Basis(_up, yaw) * _heading).normalized()
+
+
+## Back on the land.
+func stand_free() -> void:
+	if floor_up == Vector3.ZERO:
+		return
+	var up := Boot.surface_up(target.global_position if target else _follow)
+	turn_with(Basis(Quaternion(floor_up, up)), up)
+	floor_up = Vector3.ZERO
+	ride_sway = Vector3.ZERO
 
 
 func _transport_up(new_up: Vector3) -> void:
@@ -798,8 +861,16 @@ func _apply(delta: float = 0.0) -> void:
 			if not wall.is_empty():
 				var wall_position: Vector3 = wall["position"]
 				safe_reach = maxf(0.0, (anchor.distance_to(wall_position) - CAMERA_CLEARANCE_RADIUS) / _collision_query.motion.length())
-		# Pull in immediately; only the unobstructed return is damped.
-		_camera_reach = minf(safe_reach, lerpf(_camera_reach, safe_reach, 1.0 - exp(-CAMERA_RETURN_SPEED * delta)))
+		# Never behind a wall, but on the way there before it has to be, so it needn't jump.
+		var goal := minf(safe_reach, _reach_ahead(space, anchor, desired - anchor))
+		var pace := CAMERA_PULL_SPEED if goal < _camera_reach else CAMERA_RETURN_SPEED
+		var off := _camera_reach - goal
+		var step := (_reach_speed + pace * off) * delta
+		_reach_speed = (_reach_speed - pace * step) * exp(-pace * delta)
+		_camera_reach = clampf(goal + (off + step) * exp(-pace * delta), 0.0, 1.0)
+		if _camera_reach > safe_reach:
+			_camera_reach = safe_reach
+			_reach_speed = minf(_reach_speed, 0.0)
 		desired = anchor.lerp(desired, _camera_reach)
 	elif target and _camera_reach < 1.0:
 		desired = pivot.lerp(desired, _camera_reach)
@@ -814,6 +885,20 @@ func _apply(delta: float = 0.0) -> void:
 	if _camera_reach >= 0.99:
 		# Straight back along the line of sight, and never into a wall that is already close.
 		camera.global_position += camera.global_basis.z * _punch.back() * float(Settings.get_value("shake"))
+
+
+## How far back the camera will fit a moment from now, if the player keeps going.
+func _reach_ahead(space: PhysicsDirectSpaceState3D, anchor: Vector3, back: Vector3) -> float:
+	var way: Vector3 = ((target as CharacterBody3D).velocity * CAMERA_AHEAD).slide(_up)
+	if way.length_squared() < 0.04:
+		return 1.0
+	_collision_query.motion = way
+	var free := space.cast_motion(_collision_query)
+	var spot := anchor + way * (free[0] if not free.is_empty() else 1.0)
+	_collision_query.transform = Transform3D(Basis.IDENTITY, spot)
+	_collision_query.motion = back
+	var fits := space.cast_motion(_collision_query)
+	return fits[0] if not fits.is_empty() else 1.0
 
 
 func _refresh_avatar_framing() -> void:

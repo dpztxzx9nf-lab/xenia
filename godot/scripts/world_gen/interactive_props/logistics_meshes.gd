@@ -14,9 +14,11 @@ const TEAL := Color("1E6F78")
 const TEAL_DARK := Color("154E56")
 const YELLOW := Color("E2A91F")
 const RUST := Color("A9502C")
+const WOOD := Color("A87B48")
+const CANVAS := Color("7C7A52")
 const RUST_DARK := Color("6E3420")
 
-const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5)}
+const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5), "bundle": Vector3(0.39, 0.2, 0.24)}
 
 static var _meshes: Dictionary[String, Mesh] = {}
 static var _coat: ShaderMaterial
@@ -37,6 +39,16 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_can(kit)
 		elif item == "salvage":
 			_draw_salvage(kit)
+		elif item in ["barricade", "roadblock"]:
+			_draw_planks(kit, item == "roadblock")
+		elif item in ["steel", "ingot"]:
+			_draw_bars(kit, YELLOW if item == "ingot" else STEEL)
+		elif item == "bundle":
+			_draw_bundle(kit)
+		elif item == "marine_part":
+			_draw_propeller(kit)
+		elif item == "parcel":
+			_draw_parcel(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -81,6 +93,56 @@ static func _draw_can(kit: Kit) -> void:
 	kit.tube(neck + lean * 0.05 + Vector3(-0.045, 0, -0.03), neck + lean * 0.05 + Vector3(-0.045, 0, 0.03), 0.008, STEEL, 6)
 
 
+## Boards for a barricade, or rails for a roadblock, tied up in a bundle.
+static func _draw_planks(kit: Kit, metal: bool) -> void:
+	for i in 6:
+		var tint := (STEEL if metal else WOOD).darkened(0.09 * (i % 3))
+		var at := Vector3(0.012 * sin(i * 2.1), 0.028 + 0.05 * (i / 2), -0.075 + 0.15 * (i % 2))
+		kit.box(at, Vector3(0.92, 0.044, 0.138), tint, Basis(Vector3.UP, 0.02 * sin(i * 1.7)), 0.004)
+	for x: float in [-0.27, 0.27]:
+		kit.box(Vector3(x, 0.079, 0), Vector3(0.036, 0.164, 0.305), INK, Basis.IDENTITY, 0.0)
+	for x: float in [-0.4, 0.4]:
+		for z: float in [-0.075, 0.075]:
+			kit.tube(Vector3(x, 0.15, z), Vector3(x, 0.156, z), 0.01, INK, 6)
+
+
+## Three cast bars, two below and one across them.
+static func _draw_bars(kit: Kit, tint: Color) -> void:
+	for row: Array in [[Vector3(0, 0.032, -0.055), 0.0], [Vector3(0, 0.032, 0.055), 0.03], [Vector3(0, 0.092, 0), 0.35]]:
+		var turn := Basis(Vector3.UP, row[1])
+		kit.box(row[0], Vector3(0.3, 0.058, 0.092), tint, turn, 0.014)
+		kit.box((row[0] as Vector3) + Vector3.UP * 0.03, Vector3(0.12, 0.004, 0.04), tint.darkened(0.25), turn, 0.0)
+
+
+## A canvas roll strapped round two magazines, with a dressing tied on top.
+static func _draw_bundle(kit: Kit) -> void:
+	kit.box(Vector3(0, 0.075, 0), Vector3(0.36, 0.13, 0.22), CANVAS, Basis.IDENTITY, 0.045)
+	kit.box(Vector3(0, 0.142, 0), Vector3(0.30, 0.016, 0.18), CANVAS.lightened(0.1), Basis.IDENTITY, 0.006)
+	for side: float in [-1.0, 1.0]:
+		# The rolled ends, and a strap with its buckle.
+		kit.tube(Vector3(side * 0.165, 0.075, 0), Vector3(side * 0.19, 0.075, 0), 0.056, CANVAS.darkened(0.18), 14)
+		kit.tube(Vector3(side * 0.186, 0.075, 0), Vector3(side * 0.194, 0.075, 0), 0.03, CANVAS.darkened(0.35), 12)
+		kit.box(Vector3(side * 0.095, 0.075, 0), Vector3(0.032, 0.142, 0.232), INK, Basis.IDENTITY, 0.02)
+		kit.box(Vector3(side * 0.095, 0.1, 0.119), Vector3(0.046, 0.04, 0.012), STEEL, Basis.IDENTITY, 0.004)
+		# A magazine under each strap, its top round showing.
+		var lean := Basis(Vector3.UP, side * 0.09)
+		kit.box(Vector3(side * 0.045, 0.165, -0.045), Vector3(0.15, 0.03, 0.062), INK, lean, 0.006)
+		kit.tube(Vector3(side * 0.045, 0.168, -0.045) + lean * Vector3(side * 0.07, 0, 0), Vector3(side * 0.045, 0.168, -0.045) + lean * Vector3(side * 0.1, 0, 0), 0.009, YELLOW, 8, 0.004)
+	kit.box(Vector3(0, 0.172, 0.05), Vector3(0.12, 0.045, 0.085), CREAM, Basis.IDENTITY, 0.012)
+	kit.box(Vector3(0, 0.196, 0.05), Vector3(0.05, 0.004, 0.016), RED, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.196, 0.05), Vector3(0.016, 0.004, 0.05), RED, Basis.IDENTITY, 0.0)
+
+
+## A ship's propeller of bronze lying on its hub.
+static func _draw_propeller(kit: Kit) -> void:
+	const BRONZE := Color("B98A3E")
+	kit.tube(Vector3.ZERO, Vector3(0, 0.13, 0), 0.055, BRONZE, 16, 0.036)
+	kit.tube(Vector3(0, 0.13, 0), Vector3(0, 0.15, 0), 0.026, STEEL, 6)
+	for i in 3:
+		var turn := Basis(Vector3.UP, i * TAU / 3.0)
+		kit.pillow(turn * Vector3(0.135, 0.065, 0.02), Vector3(0.19, 0.022, 0.15), BRONZE.lightened(0.06 * i), turn * Basis(Vector3.RIGHT, 0.5))
+
+
 ## A steel toolbox with a wrench strapped across the lid.
 static func _draw_kit(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.105, 0), Vector3(0.48, 0.19, 0.235), TEAL, Basis.IDENTITY, 0.025)
@@ -120,3 +182,17 @@ static func _draw_salvage(kit: Kit) -> void:
 		kit.box(Vector3(0.08, 0.257, -0.055) + turn * Vector3(0.108, 0, 0), Vector3(0.035, 0.04, 0.035), STEEL, turn, 0.0)
 	for x: float in [-0.17, 0.2]:
 		kit.box(Vector3(x, 0.15, 0.0), Vector3(0.03, 0.28, 0.4), YELLOW, Basis.IDENTITY, 0.0)
+
+
+## A box in brown paper, tied with cord and closed with a dab of red wax.
+static func _draw_parcel(kit: Kit) -> void:
+	var paper := Color("8A5E38")
+	var cord := Color("EADDC0")
+	kit.box(Vector3(0, 0.11, 0), Vector3(0.38, 0.22, 0.26), paper, Basis.IDENTITY, 0.012)
+	for way: float in [-1.0, 1.0]:
+		# The folded ends.
+		kit.box(Vector3(way * 0.191, 0.11, 0), Vector3(0.004, 0.13, 0.15), paper.darkened(0.12), Basis(Vector3.RIGHT, PI * 0.25), 0.0)
+	kit.box(Vector3(0.04, 0.11, 0), Vector3(0.012, 0.23, 0.27), cord, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.11, 0.02), Vector3(0.39, 0.23, 0.012), cord, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(0.04, 0.224, 0.02), Vector3(0.04, 0.234, 0.02), 0.026, Color("A8322A"), 12)
+	kit.box(Vector3(-0.1, 0.222, -0.06), Vector3(0.11, 0.004, 0.07), Color("F0E6CC"), Basis(Vector3.UP, 0.15), 0.0)

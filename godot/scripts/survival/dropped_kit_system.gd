@@ -13,6 +13,7 @@ const Aim := preload("res://scripts/aim_use.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Pack := preload("res://scripts/survival/dropped_kit_pack.gd")
 const Save := preload("res://scripts/survival/dropped_kit_save.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
@@ -835,17 +836,7 @@ func _build_notice() -> void:
 	_notice.visible = false
 	add_child(_notice)
 	var pill := PanelContainer.new()
-	var paint := StyleBoxFlat.new()
-	paint.bg_color = Color(UiKit.PLATE, 0.88)
-	paint.corner_radius_top_left = 10
-	paint.corner_radius_top_right = 10
-	paint.corner_radius_bottom_left = 10
-	paint.corner_radius_bottom_right = 10
-	paint.content_margin_left = 14
-	paint.content_margin_right = 14
-	paint.content_margin_top = 6
-	paint.content_margin_bottom = 6
-	pill.add_theme_stylebox_override("panel", paint)
+	pill.add_theme_stylebox_override("panel", Glass.pane(Glass.PANE, 21, Vector2(22, 8)))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	pill.grow_horizontal = Control.GROW_DIRECTION_BOTH

@@ -5,8 +5,10 @@ const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Crew = preload("res://scripts/crew_skin.gd")
 const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
+const GunFeel := preload("res://scripts/gun_feel.gd")
 const Melee := preload("res://scripts/melee.gd")
 const KickBoot := preload("res://scripts/kick_boot.gd")
+const CarryPose := preload("res://scripts/coop/carry_pose.gd")
 const PISTOLS := ["glock", "deagle", "revolver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
@@ -37,7 +39,6 @@ const STRIDE := 1.17  # radians of stride for each metre run
 # The gun trails the view a little as it turns, leans into a strafe and lifts in a fall.
 const LAG := 0.20  # share of each turn it is left behind by
 const LAG_MOST := 0.055  # radians
-const LAG_BACK := 13.0  # how quickly it catches up
 const SHOTS_FELT := 6
 const SLEEVE := 0.70  # how much of a sleeve's own width it keeps in this view
 const LET_GO := 0.16  # seconds to put the hands back when a reload is cut short
@@ -49,6 +50,7 @@ const DRAW_TIME := 0.24
 const LOWER_LEAST := 0.13  # seconds to bring the sights down again, however light the gun
 const TURN_BACK := 0.06  # seconds to turn the gun round when aiming stops or starts half way
 const RAISE_LEAD := 0.72  # Below 1 the sights leave the hip faster than they arrive.
+const TOUCH_REACH := 0.86  # metres from the shoulder to the wrist of a hand that strokes a dog
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
 
@@ -78,11 +80,23 @@ var _letting_go := 0.0  # seconds left of putting the hands back after one cut s
 var _hands: Array[MeshInstance3D] = []
 var _hand_joints: Array[Array] = []
 var _fist := PackedFloat32Array()
+var _open_hand := PackedFloat32Array()
+## What is carried in both hands, held by its handles at its own middle, or null.
+var burden: Node3D
+var burden_apart := 0.2
+## Or held in some other way: gives where it is, and the right and the left fist.
+var burden_pose: Callable
+## Where the left hand strokes something, in the scene, or INF. See wildlife/dog_hands.gd.
+var touch := Vector3.INF
+var _touching := 0.0
+var _touch_at := Vector3.ZERO
+var _thrown: MeshInstance3D  # What the left hand is about to throw.
 var _kicks: Array[Vector2] = []  # age and side of each recent shot
 var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
 var _jolt_speed := Vector3.ZERO
 var _phase_seen := -1.0
 var _lag := Vector2.ZERO
+var _lag_speed := Vector2.ZERO
 var _drift := Vector2.ZERO  # strafe lean, and lift while falling
 var _eye := Basis.IDENTITY
 var _ready_tilt := 0.0
@@ -98,6 +112,7 @@ func _ready() -> void:
 	add_child(_model)
 	_model.hide()
 	_fist = HandPose.from_curls(Avatar.FIST_FINGERS)
+	_open_hand = HandPose.from_curls(Avatar.RELAXED_FINGERS)
 	for i in 2:
 		var hand: Mesh = load(HANDS + ["hand_r", "hand_l"][i] + ".res")
 		_arms.append(_new_piece(null))
@@ -348,13 +363,28 @@ func _tick_drift(player: CharacterBody3D, delta: float) -> void:
 	var ahead := (_eye.inverse() * eye) * Vector3.FORWARD
 	_eye = eye
 	var turned := Vector2(atan2(-ahead.x, -ahead.z), asin(clampf(ahead.y, -1.0, 1.0)))
-	if turned.length() < 0.5:  # anything more is a new view, not a turn
-		_lag = (_lag - turned * LAG).limit_length(LAG_MOST)
-	_lag *= exp(-LAG_BACK * delta)
+	_swing_behind(turned if turned.length() < 0.5 else Vector2.ZERO, delta)  # Anything more is a new view, not a turn.
 	var along := player.velocity.dot(eye.x)
 	var fall := player.velocity.dot(player.up_direction)
 	var goal := Vector2(clampf(-along * 0.007, -0.045, 0.045), clampf(-fall * 0.0045, -0.022, 0.030))
 	_drift = _drift.lerp(goal, 1.0 - exp(-11.0 * delta))
+
+
+## The gun hangs from the hands: a turn leaves it behind, and it swings after, a heavy one further and slower.
+func _swing_behind(turned: Vector2, delta: float) -> void:
+	var heft: Vector2 = GunFeel.HEFT[WeaponHandling.FEEL_OF.get(_kind, "special")]
+	var rate := TAU * heft.y
+	_lag -= turned * LAG * 0.8 * heft.x * GunFeel.WEIGHT
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var part := minf(left, 1.0 / 240.0)
+		_lag_speed -= (_lag * rate + _lag_speed * 2.0 * GunFeel.SWING) * rate * part
+		_lag += _lag_speed * part
+		left -= part
+	var most := LAG_MOST * maxf(1.0, heft.x) * maxf(GunFeel.WEIGHT, 0.2)
+	if _lag.length() > most:
+		_lag = _lag.limit_length(most)
+		_lag_speed *= 0.5
 
 
 func gun_point(point: Vector3) -> Vector3:
@@ -447,6 +477,26 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	_hold_exactly()
 
 
+## Something heavy in both hands, low in the view. See coop/burden.gd.
+func _present_burden(player: CharacterBody3D, delta: float) -> void:
+	if burden_pose.is_valid():
+		var at: Array[Transform3D] = burden_pose.call(self)
+		burden.transform = at[0]
+		for i in 2:
+			_arms[i].show()
+			_hands[i].show()
+			_place_arm(i, at[i + 1], _fist, SHOULDERS[i])
+		return
+	var movement := clampf(float(player.get("net_speed")) * 0.2, 0.0, 1.0)
+	_clock += delta * (2.0 + movement * 6.0)
+	var sway := Vector3(sin(_clock) * 0.012, absf(cos(_clock)) * 0.014, 0.0) * movement * float(Settings.get_value("bob"))
+	burden.transform = Transform3D(Basis(Vector3.RIGHT, 0.12), CarryPose.EYE_HOLD + sway)
+	for i in 2:
+		_arms[i].show()
+		_hands[i].show()
+		_place_arm(i, burden.transform * CarryPose.fist_at(Vector3(burden_apart * (1.0 if i == 0 else -1.0), 0.0, 0.0), i == 1), _fist, SHOULDERS[i])
+
+
 ## The boot comes up in front, and whatever is held dips out of its way.
 func _present_kick(player: CharacterBody3D) -> void:
 	var brawl: Node = player.get("brawl")
@@ -462,6 +512,83 @@ func _present_kick(player: CharacterBody3D) -> void:
 
 
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
+	_present(player, aim, tactical, delta)
+	_present_touch(delta)
+	_present_throw(player)
+
+
+## The left hand reaches out and strokes, and whatever is held sinks out of its way.
+func _present_touch(delta: float) -> void:
+	_touching = move_toward(_touching, 1.0 if touch.is_finite() else 0.0, delta / 0.28)
+	if _touching <= 0.0:
+		return
+	if touch.is_finite():
+		_touch_at = global_transform.affine_inverse() * touch
+	var w := smoothstep(0.0, 1.0, _touching)
+	if _model.visible:
+		_model.position += Vector3(0.05, -0.16, 0.04) * w
+		for piece: MeshInstance3D in [_arms[0], _hands[0]]:
+			piece.position += Vector3(0.05, -0.16, 0.04) * w
+			(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * piece.transform))
+	var up := (global_basis.inverse() * Vector3.UP).normalized()
+	var along := Vector3.FORWARD.slide(up).normalized()
+	# The palm down, and the fingers bent a little over what they lie on.
+	along = along.rotated(along.cross(up).normalized(), -0.35)
+	var turn := Basis(-up.slide(along).normalized(), along, (-up.slide(along).normalized()).cross(along))
+	var wrist := _touch_at - along * 0.09 + up * 0.035
+	var from := SHOULDERS[1] + Vector3(-0.06, -0.10, 0.0)
+	# No further than an arm goes.
+	wrist = from + (wrist - from).limit_length(TOUCH_REACH)
+	_arms[1].show()
+	_hands[1].show()
+	_place_arm(1, Transform3D(turn, (from + Vector3(0.0, -0.12, -0.2)).lerp(wrist, w)), HandPose.mix(_fist, _open_hand, 0.9), from)
+	_hold_exactly()
+
+
+## The left hand comes up beside the head with what is thrown, waits there while the key is held,
+## and whips forward and down. The gun sinks a little meanwhile.
+func _present_throw(player: CharacterBody3D) -> void:
+	var hold: Node3D = player.get("throw_hold")
+	var at: float = hold.age if hold else -1.0
+	if at < 0.0:
+		if _thrown:
+			_thrown.hide()
+		return
+	var low := Vector3(-0.30, -0.46, -0.30)
+	var back := Vector3(-0.31, -0.10, -0.42)
+	var ahead := Vector3(-0.10, -0.03, -0.66)
+	var past := Vector3(-0.02, -0.50, -0.58)
+	var up := smoothstep(0.0, hold.DRAWN, at)
+	var swing := smoothstep(hold.DRAWN, hold.GONE, at)
+	var after := smoothstep(hold.GONE, hold.FOLLOW, at)
+	var wrist := low.lerp(back, up).lerp(ahead, swing).lerp(past, after)
+	# An arm held back is never quite still.
+	wrist += Vector3(sin(float(hold.held) * 2.1), sin(float(hold.held) * 3.3), 0.0) * 0.003 * (1.0 - swing)
+	var tip := lerpf(lerpf(0.45, -0.75, swing), -1.9, after)
+	var turn := Basis(Vector3.RIGHT, tip) * Basis(Vector3.BACK, lerpf(0.75, 0.22, swing)) * Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT)
+	var w := up * (1.0 - after)
+	if _model.visible:
+		_model.position += Vector3(0.03, -0.07, 0.03) * w
+		for piece: MeshInstance3D in [_arms[0], _hands[0]]:
+			piece.position += Vector3(0.03, -0.07, 0.03) * w
+			(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * piece.transform))
+	_arms[1].show()
+	_hands[1].show()
+	var hand := Transform3D(turn, wrist)
+	_place_arm(1, hand, HandPose.mix(_fist, _open_hand, lerpf(0.2, 1.0, swing * swing * swing)), SHOULDERS[1] + Vector3(-0.18, -0.02, 0.06))
+	if hold.mesh:
+		if _thrown == null:
+			_thrown = MeshInstance3D.new()
+			_thrown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_thrown)
+		_thrown.mesh = hold.mesh
+		_thrown.material_override = hold.coat
+		_thrown.transform = hand * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(lerpf(0.04, 0.02, swing), 0.075, 0.0)) * Transform3D(Basis(), -hold.mesh.get_aabb().get_center())
+	if _thrown:
+		_thrown.visible = hold.mesh != null
+
+
+func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	_present_kick(player)
 	var equipped := String(player.get("weapon"))
 	if equipped != _kind or _build_rev != WeaponBuild.revision:
@@ -504,6 +631,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		view_roll = lerpf(view_roll, 0.0, 1.0 - exp(-14.0 * delta))  # left from a reload cut short
 	if not _model.visible:
 		_show_scope(false)
+		if burden and not bool(player.get("dying")):
+			_present_burden(player, delta)
 		return
 	if Melee.has(_kind):
 		_present_melee(player, tactical, delta)

@@ -3,20 +3,18 @@ extends CanvasLayer
 ## Compact handheld shortwave readout: frequency, channel, signal bars, static or live
 ## traffic, speaker or earpiece, and the last bulletin. Lower-right, out of the compass.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const LINE := 36  # Letters of news that fit on the plate, also in capitals.
 const PLATE := Vector2(292.0, 148.0)
 const PAGE := 3.2
-const INK := UiKit.INK
-const MUTED := UiKit.MUTED
-const GOLD := UiKit.AMBER
-const LIVE := UiKit.GOOD
-const AMBER := UiKit.AMBER
-const RED := UiKit.BAD
-const SLATE := Color(UiKit.PLATE, 0.82)
-const EDGE := Color(1.0, 0.95, 0.82, 0.16)
+const INK := Glass.INK
+const MUTED := Glass.SOFT
+const GOLD := Glass.GOLD
+const LIVE := Glass.GREEN
+const AMBER := Glass.GOLD
+const RED := Glass.RED
 
 var radio: Node
 var _root: Control
@@ -79,29 +77,24 @@ func _apply_settings() -> void:
 func _draw_plate() -> void:
 	if radio == null:
 		return
-	var font := _root.get_theme_default_font()
-	var back := StyleBoxFlat.new()
-	back.bg_color = SLATE
-	back.border_color = EDGE
-	back.set_border_width_all(1)
-	back.set_corner_radius_all(8)
-	_root.draw_style_box(back, Rect2(Vector2.ZERO, PLATE))
-	_root.draw_string(font, Vector2(12, 20), "RADIO" if radio.tuner.is_on() else "SHORTWAVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
-	_root.draw_string(font, Vector2(118, 20), radio.frequency_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
-	_root.draw_string(font, Vector2(12, 40), radio.channel_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
-	_draw_bars(Vector2(PLATE.x - 42.0, 7), int(radio.signal_bars()))
+	var font := Glass.font(600)
+	_root.draw_style_box(Glass.pane(Glass.PANE, 22), Rect2(Vector2.ZERO, PLATE))
+	_root.draw_string(font, Vector2(16, 22), "Radio" if radio.tuner.is_on() else "Shortwave", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
+	_root.draw_string(font, Vector2(122, 22), radio.frequency_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+	_root.draw_string(font, Vector2(16, 42), Glass.calm(radio.channel_label()), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+	_draw_bars(Vector2(PLATE.x - 46.0, 9), int(radio.signal_bars()))
 	var traffic: String = radio.traffic_label()
 	var live := traffic != "STATIC" and traffic != "OFF"
-	_root.draw_circle(Vector2(18, 54), 3.4, LIVE if live else MUTED)
-	_root.draw_string(font, Vector2(28, 58), traffic, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, LIVE if live else MUTED)
-	_root.draw_string(font, Vector2(118, 58), radio.mode_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER if radio.speaker else LIVE)
-	_root.draw_string(font, Vector2(196, 58), radio.volume_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
+	_root.draw_circle(Vector2(20, 56), 3.4, LIVE if live else MUTED)
+	_root.draw_string(font, Vector2(30, 60), Glass.calm(traffic), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, LIVE if live else MUTED)
+	_root.draw_string(font, Vector2(122, 60), Glass.calm(radio.mode_label()), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER if radio.speaker else LIVE)
+	_root.draw_string(font, Vector2(200, 60), Glass.calm(radio.volume_label()), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
 	var pages := bulletin_pages()
 	var start := 0 if pages.is_empty() else posmod(_page, pages.size())
 	for i in mini(2, pages.size()):
 		var line: String = pages[(start + i) % pages.size()]
-		_root.draw_string(font, Vector2(12, 80 + i * 16), line, HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 12, INK)
-	_root.draw_string(font, Vector2(12, 132), radio.hint_label(), HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 11, MUTED)
+		_root.draw_string(font, Vector2(16, 82 + i * 16), line, HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 28.0, 12, INK)
+	_root.draw_string(font, Vector2(16, 133), radio.hint_label(), HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 11, MUTED)
 
 
 ## Full bulletin, split so weather recon and later distress alerts stay readable.

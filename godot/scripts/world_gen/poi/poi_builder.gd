@@ -33,6 +33,7 @@ const LEAVES := 12
 const SQUARED_FROM := 6000
 const SQUARE := 64.0
 const GUESS := -1
+const GRAVEL := Color("a28663")  # The shoulders of the highways, as in world_road.gdshader.
 ## A triangle with no side longer than this throws no shadow: a tin, a bolt, the end of a letter.
 const FAINT := 0.09
 
@@ -188,6 +189,8 @@ var _pad_x := 0.0
 var _pad_y := 0.0
 var _pad_z := 0.0
 var _group := &"Grounds"
+## What a home is painted in: [walls, what is under the chair rail]. Empty for plain plaster.
+var home: Array = []
 var _clad := GUESS
 ## A wall is clad on the outside only: while this is set, just the +z side of a box is.
 var lined := false
@@ -269,6 +272,18 @@ func hold(next: Tier) -> void:
 
 func release() -> void:
 	use(_held.pop_back())
+
+
+## The kind of a floor that has only the sky over it.
+static func outdoors(kind: int) -> int:
+	return Surface.Kind.PAVED if kind == Surface.Kind.SLABS else Surface.Kind.STREET if kind == Surface.Kind.ASPHALT else kind
+
+
+## A plinth() that nothing is built on.
+func yard(area: Rect2, top: float, tint: Color, edge := Color.TRANSPARENT, drop := 0.5, flare := 0.8) -> void:
+	var was := clad(outdoors(Surface.of_landmark(tint)))
+	plinth(area, top, tint, edge, drop, flare)
+	clad(was)
 
 
 ## Say what the shapes that follow are made of, a Surface.Kind, or GUESS to go by their colours.
@@ -513,7 +528,7 @@ func add(arrays: Array, place: Transform3D, leaves := false) -> void:
 		if tint.a < 1.0:
 			kind = Surface.Kind.LEAVES
 		elif tint == WorldShapes.BARK:
-			kind = Surface.Kind.WOOD + 1
+			kind = Surface.Kind.BARK
 		bin.tints.append(Surface.marked(tint, kind))
 	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	for i in range(0, order.size(), 3):
@@ -749,10 +764,14 @@ func note(spots: Array[Vector2], top: float, foot: float, is_floor: bool) -> voi
 
 
 ## A strip of paving laid over the ground along a line of (x, z). It is only paint: the
-## ground under it is what carries.
+## ground under it is what carries. What is no known paving is bare earth.
 func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
 	if not _drawn():
 		return
+	var was := _clad
+	if _clad == GUESS:
+		var kind := Surface.of_landmark(tint)
+		clad(Surface.Kind.EARTH if kind == Surface.Kind.PLAIN else outdoors(kind))
 	var spots: Array[Vector2] = []
 	for i in line.size() - 1:
 		var steps := maxi(ceili(line[i].distance_to(line[i + 1]) / 2.0), 1)
@@ -773,3 +792,39 @@ func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
 		for k in lanes:
 			var a: Vector3 = rows[i][k]
 			face([a, rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]], a + Vector3.DOWN * 50.0, tint)
+	clad(was)
+
+
+## A paved road of a place's own, drawn as the highways are: worn shoulders, a white line
+## along each edge and yellow dashes down the middle.
+func road(line: Array[Vector2], wide: float, lift := 0.09) -> void:
+	path(line, wide + 2.4, GRAVEL, lift - 0.065)
+	path(line, wide, PoiMaterials.ASPHALT, lift)
+	var was := use(Tier.DETAIL)
+	var plain := clad(Surface.Kind.PLAIN)
+	for side: float in [-1.0, 1.0]:
+		var edge: Array[Vector2] = []
+		for i in line.size():
+			var way := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+			edge.append(line[i] + Vector2(-way.y, way.x) * side * (wide * 0.5 - 0.3))
+		path(edge, 0.16, PoiMaterials.WHITE, lift + 0.02)
+	var from := 0.0
+	var next := 3.0
+	for i in line.size() - 1:
+		var long := line[i].distance_to(line[i + 1])
+		while next < from + long:
+			var way := (line[i + 1] - line[i]).normalized()
+			var spot := line[i] + way * (next - from)
+			path([spot, spot + way * minf(2.6, from + long - next)] as Array[Vector2], 0.16, PoiMaterials.MUSTARD, lift + 0.02)
+			next += 8.0
+		from += long
+	clad(plain)
+	use(was)
+
+
+## Where roads come together: a round of asphalt just over the highways' own height.
+func crossing(radius: float) -> void:
+	var was := clad(outdoors(Surface.of_landmark(PoiMaterials.ASPHALT)))
+	turned([Vector2(radius + 1.4, -0.3), Vector2(radius - 0.1, -0.02)], 32, [GRAVEL])
+	drum(Vector3(0, -0.4, 0), radius, 0.45, PoiMaterials.ASPHALT, 32)
+	clad(was)

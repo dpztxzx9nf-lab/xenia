@@ -556,6 +556,23 @@ def dead():
         rattle = throat(0.8, [46, 50, 42], 1.0, ["uh", "er"], 0.6, 0.7) * swell(int(RATE * 0.8), 0.4, 0.5)
         put(out, rattle, 1.08, 0.55)
         save(title, eq(out, 60, 2400), -7.0, 0.8, 0.12, None, True)
+    # Feeding: wet, close to the ground, and nothing like a cartoon's crunch. Cloth and flesh give,
+    # it swallows, and a breath goes in through a full mouth.
+    for title in takes("zombie_eat", 5):
+        length = near(1.15, 0.1)
+        n = int(RATE * length)
+        out = np.zeros(n)
+        at = 0.04
+        while at < length - 0.32:
+            t = clock(near(0.17, 0.2))
+            pull = noise(len(t), 260, near(1500, 0.2), 1.2) * np.maximum(0, np.sin(np.pi * t / t[-1])) ** 1.5 * (0.5 + 0.5 * np.abs(wander(len(t), 75)))
+            pull += grains(len(t), 500, 2400, 26, 0.09) * 0.14
+            put(out, pull, at, near(0.8, 0.3))
+            put(out, drop(clock(0.07), near(240, 0.15), near(110, 0.1), 0.010, 0.016), at + near(0.13, 0.15), near(0.28, 0.3))
+            at += near(0.29, 0.25)
+        gasp = noise(int(RATE * 0.30), 380, near(1300, 0.15), 1.0) * swell(int(RATE * 0.30), 0.35, 0.5) * 0.35
+        put(out, gasp, length - 0.32, 0.8)
+        save(title, eq(out, 90, 2900), -7.0, 0.8, 0.06, None, True)
     # The effort of a swing: short, open and hard, so an arm on its way is heard from behind.
     swings = [([150, 205, 120], ["ah", "uh"]), ([128, 182, 108], ["er", "ah"]), ([164, 190, 112], ["ah", "oh"])]
     for title, (pitch, path) in zip(takes("zombie_lunge", 3), swings):

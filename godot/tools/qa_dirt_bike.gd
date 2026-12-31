@@ -5,12 +5,13 @@ extends Node3D
 ##
 ##   godot --headless --fixed-fps 60 --path godot res://tools/qa_dirt_bike.tscn -- --no-signin
 ##
-## With a display, --film=DIR saves the ride frame by frame instead. --side films it from beside the
+## --load checks only the supply crate on the rider's back. With a display, --film=DIR saves the ride frame by frame instead. --side films it from beside the
 ## bike, --first from the seat, and --stills=DIR shows every class of vehicle with all of its gear.
 
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Gear := preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd")
 const Garage := preload("res://scripts/world_gen/base_garage_mesh.gd")
+const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const DIRT := Color("A08257")
 const SIZE := Vector2i(960, 540)
@@ -21,6 +22,19 @@ const RIDE: Array = [
 	[0.5, [0.7, 0.0, 1.0, false, false]], [4.2, [1.0, 0.0, 0.0, false, false]], [0.9, [0.5, 0.0, 0.8, false, false]],
 	[0.9, [0.7, 0.0, -0.9, true, false]], [0.5, [0.8, 0.0, 0.0, false, false]], [0.9, [0.0, 1.0, 0.0, false, false]],
 ]
+
+
+## Looks once everything has been put where this frame draws it.
+class Late extends Node:
+	var look: Callable
+	var found: Array[float] = []
+
+	func _init() -> void:
+		process_priority = 200
+
+	func _process(_delta: float) -> void:
+		found.append(look.call())
+
 
 var fails := 0
 var bike: Buggy
@@ -60,13 +74,19 @@ func _ready() -> void:
 			await _film()
 		get_tree().quit()
 		return
+	if "--load" in OS.get_cmdline_user_args():
+		await _check_load()
+		get_tree().quit(mini(fails, 1))
+		return
 	await _check_gear()
 	await _check_steering()
 	await _check_keys()
+	await _check_slides()
 	await _check_reverse()
 	await _check_slopes()
 	await _check_jumps()
 	await _check_rider()
+	await _check_load()
 	await _check_wheels()
 	await _check_other_game()
 	print("%s  qa_dirt_bike fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
@@ -259,6 +279,43 @@ func _stick(value: float) -> void:
 	Input.flush_buffered_events()
 
 
+## Its slides come from the back tyre: the throttle starts one on loose ground and not on asphalt, the
+## rider catches it before it comes round, and it grips again once the throttle is let go.
+func _check_slides() -> void:
+	var under := [""]
+	var paved := bike.is_paved
+	var tyres := bike.tyre_ground
+	bike.is_paved = func(_at: Vector3) -> bool: return under[0] == "asphalt"
+	bike.tyre_ground = func(_at: Vector3, _steep: float, _hard: bool) -> String: return under[0]
+	for ground: String in ["asphalt", "dirt", "gravel", "snow"]:
+		under[0] = ground
+		for pace: float in [8.0, 14.0, 24.0]:
+			await _put(Vector3.ZERO, pace)
+			var seen := [0.0, 0.0]
+			await _hold([1.0, 0.0, 1.0, false], 2.5, func() -> void:
+				seen[0] = maxf(seen[0], absf(_tail()))
+				seen[1] = maxf(seen[1], absf(_roll())))
+			ok("full throttle in a bend on %s at %.0f m/s never spins it" % [ground, pace], seen[0] < 38.0 and seen[1] < 50.0 and bike.speed > 6.0, [seen, bike.speed])
+			if ground == "asphalt":
+				ok("and it hooks up", seen[0] < 6.0, seen[0])
+			elif pace == 8.0:
+				ok("and slides the tail", seen[0] > 15.0, seen[0])
+				await _hold([0.0, 0.0, 0.0, false], 0.8)
+				ok("which grips again when let go", absf(_tail()) < 4.0 and absf(_roll()) < 4.0, [_tail(), _roll()])
+		await _put(Vector3.ZERO, 14.0)
+		await _hold([0.0, 0.0, 1.0, true], 0.4)
+		ok("the handbrake brings the tail out on %s" % ground, absf(_tail()) > 9.0, _tail())
+		await _hold([0.4, 0.0, 0.0, false], 1.2)
+		ok("and it comes back into line", absf(_tail()) < 3.0 and bike.speed > 5.0, [_tail(), bike.speed])
+	bike.is_paved = paved
+	bike.tyre_ground = tyres
+
+
+## How far the tail is out, in degrees.
+func _tail() -> float:
+	return rad_to_deg(atan2(bike.slip, maxf(bike.speed, 0.1)))
+
+
 func _check_reverse() -> void:
 	for side: float in [1.0, -1.0]:
 		await _put(Vector3.ZERO, 0.0)
@@ -341,6 +398,48 @@ func _check_rider() -> void:
 	ok("and never let go of the bars or the pegs", most[1] < 0.03, most[1])
 	bike.exit_vehicle(rider)
 	bike.velocity = Vector3.ZERO
+	await _ticks(4)
+
+
+## The crate of a supply run is drawn on the back of whoever rides, not where they were a moment ago.
+func _check_load() -> void:
+	var plain := GDScript.new()
+	plain.source_code = "extends Node3D\nfunc height_at(_x: float, _z: float) -> float:\n\treturn 0.0\n"
+	plain.reload()
+	var zone := Node3D.new()
+	zone.set_script(plain)
+	add_child(zone)
+	var view := SupplyView.new()
+	view.zone = zone
+	view.player = rider
+	view.body_of = func(_id: int) -> Node3D: return null
+	view.name_of = func(_id: int) -> String: return ""
+	add_child(view)
+	view.state = {"phase": SupplyView.Run.Phase.CARRY, "carrier": Net.local_id, "crew": [Net.local_id], "site": 0, "number": 1, "at": Vector3.ZERO}
+	await _put(Vector3.ZERO, 14.0)
+	bike.autopilot = []
+	bike.enter_seat(rider, 0)
+	if bike.view.first_person:
+		bike.view.toggle_view()
+	await _hold([0.6, 0.0, 0.0, false], 0.5)
+	# Several frames are drawn for each step of the physics, as on a fast screen.
+	var steps := Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = 24
+	var watch := Late.new()
+	watch.look = func() -> float: return view._case.get_global_transform_interpolated().origin.distance_to(rider.humanoid._bone_pos("spine_01")) if view._case.visible else -1.0
+	await _ticks(4)
+	add_child(watch)
+	await _ticks(24)
+	var seen := watch.found.size()
+	var least: float = watch.found.min()
+	var most: float = watch.found.max()
+	watch.queue_free()
+	Engine.physics_ticks_per_second = steps
+	ok("a supply crate stays put on the rider's back", seen > 30 and least > 0.0 and most - least < 0.02, [seen, least, most])
+	bike.exit_vehicle(rider)
+	bike.velocity = Vector3.ZERO
+	view.queue_free()
+	zone.queue_free()
 	await _ticks(4)
 
 

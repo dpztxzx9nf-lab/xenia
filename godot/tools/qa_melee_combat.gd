@@ -588,7 +588,7 @@ func _check_places() -> void:
 	ok("each of the three lies in three places or more", THREE.all(func(kind: String) -> bool: return pads.get(kind, 0) >= 3), pads)
 	for i in finds.finds.size():
 		var find: Dictionary = finds.finds[i]
-		put(find["at"] + Vector3(3.0, 0.5, 0.0))
+		put(find["spot"] + Vector3(3.0, 0.5, 0.0))
 		await until(func() -> bool: return find["pickup"] != null, 8.0)
 		var found: Node3D = find["pickup"]
 		var clear := false
@@ -600,10 +600,10 @@ func _check_places() -> void:
 			ball.transform.origin = at
 			ball.exclude = [p.player.get_rid()]
 			clear = p.get_world_3d().direct_space_state.intersect_shape(ball, 4).all(func(hit: Dictionary) -> bool: return hit["collider"] is not StaticBody3D)
-		ok("a %s lies at %s, clear of everything" % [find["weapon"], finds.SPOTS[i][0]], found != null and found.weapon == find["weapon"] and clear and absf(found.position.y - Pickup.HOVER - float(find["at"].y)) < 0.6, [found.position - find["at"] if found else null, clear])
+		ok("a %s lies at %s, clear of everything" % [find["weapon"], finds.SPOTS[i][0]], found != null and found.weapon == find["weapon"] and clear and absf(found.position.y - Pickup.HOVER - float(find["spot"].y)) < 0.6, [found.position - find["spot"] if found else null, clear])
 	var last: Dictionary = finds.finds[-1]
 	p.player.equip_weapon("")
 	p.loot.take(last["pickup"])
 	ok("and can be taken", p.player.weapon == last["weapon"])
-	await until(func() -> bool: return last["left"] > 0.0, 1.5)
-	ok("to come back later", last["pickup"] == null and float(last["left"]) > 200.0, last["left"])
+	await until(func() -> bool: return last["taken"], 1.5)
+	ok("until somebody leaves another there", last["pickup"] == null and p.stock.is_empty(last), last)

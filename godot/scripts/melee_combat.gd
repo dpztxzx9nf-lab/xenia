@@ -114,6 +114,10 @@ func spend(amount: float) -> void:
 	_rest = REGEN_DELAY
 
 
+func recover(amount: float) -> void:
+	stamina = minf(stamina + amount, maxf(stamina, max_stamina()))
+
+
 func _afford(amount: float) -> bool:
 	if stamina >= amount:
 		return true

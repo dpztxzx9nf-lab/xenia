@@ -8,6 +8,7 @@ extends "res://tools/qa_open_world.gd"
 ## With --part=server --insecure --bind=127.0.0.1 --port=<free port> it is the dedicated server
 ## that is raided instead.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Sites := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Rules := preload("res://scripts/world_gen/bunker_vaults/bunker_rules.gd")
 const Vaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd")
@@ -418,13 +419,13 @@ func _check_breach() -> void:
 	await turn_to(guns[0].global_position)
 	await press()
 	ok("which can be taken", p.player.weapon == gun, [p.player.weapon, gun])
-	var scrap: int = p.trading.scrap
+	Ground.clear(p)
 	stand(i, b.armory.STRONGBOX + Vector3(-1.3, 0, 0), Vector3.RIGHT)
 	await ticks(5)
 	await look_for("strongbox")
 	ok("the strongbox offers the key", "strongbox" in b.hud.offered(), b.hud.offered())
 	await press()
-	ok("and pays in scrap, once", p.trading.scrap - scrap >= 60 and b.armory.boxes[0]["taken"], p.trading.scrap - scrap)
+	ok("and throws out scrap, once", Ground.amount(p, "scrap") >= 60 and b.armory.boxes[0]["taken"], Ground.amount(p, "scrap"))
 	stand(i, b.armory.LOCKER + Vector3(1.3, 0, 0), Vector3.LEFT)
 	await ticks(5)
 	await look_for("Open Stash Locker")

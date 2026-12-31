@@ -1,5 +1,5 @@
 extends "res://scripts/wildlife/wild_animal.gd"
-## A black bear. It forages alone and minds its own business until somebody comes too close. Then
+## A bear, black or brown; a grizzly is half as heavy again and lets nobody as close. It forages alone and minds its own business until somebody comes too close. Then
 ## it squares up and huffs, and whoever backs away is left alone. Whoever stays, comes nearer or
 ## hurts it gets the whole bear, until it has driven them off its ground.
 
@@ -20,6 +20,8 @@ const ZOMBIE_HURT := 1.6
 const ZOMBIE_NEAR := 9.0
 const THINK_EVERY := 0.25
 
+const EATS := 0.016
+
 var mood := Mood.FORAGE
 var home := Vector3.ZERO
 var prey: Node3D
@@ -31,11 +33,21 @@ var _left := 0.0
 var _swipe_wait := 0.0
 var _voice_wait := 0.0
 var _stroll_left := 0.0
+var _meal: Node3D
+var _smell_wait := randf_range(5.0, 25.0)
+
+
+func grizzly() -> bool:
+	return coat == "grizzly"
+
+
+func pitch() -> float:
+	return 0.82 if grizzly() else 1.0
 
 
 func _ready() -> void:
 	super()
-	full_health = 8.0
+	full_health = 12.5 if grizzly() else 8.0
 	health = full_health
 	home = position
 	agile = 3.4
@@ -44,7 +56,7 @@ func _ready() -> void:
 
 
 func called() -> String:
-	return "Black Bear"
+	return "Grizzly" if grizzly() else "Black Bear"
 
 
 func think(delta: float) -> void:
@@ -78,10 +90,29 @@ func _hold(neck: float, ears: float) -> void:
 	rig.head = 0.0
 	rig.ears = ears
 	rig.crouch = 0.0
+	wild.graze = 0.0
+	wild.bed = 0.0
+	wild.jaw = 0.35 if ears < -0.6 else 0.0
 
 
+## Roots, berries, and anything dead that the wind tells it of.
 func _forage(delta: float) -> void:
 	rig.look = 0.0
+	_smell_wait -= delta
+	if _smell_wait <= 0.0:
+		_smell_wait = life.dice.randf_range(12.0, 30.0)
+		if not is_instance_valid(_meal):
+			_meal = life.carcass_near(position, 110.0)
+	if is_instance_valid(_meal) and not _meal.dressed and _meal.eaten < 1.0:
+		var near: float = 1.3 + float(_meal.rig.plan["half"])
+		head_for(_meal.position)
+		wanted_speed = 2.6 if flat_gap(_meal.position) > near else 0.0
+		_hold(-0.2, 0.1)
+		if wanted_speed == 0.0:
+			wild.graze = 1.0
+			_meal.eaten += EATS * delta
+		return
+	_meal = null
 	_stroll_left -= delta
 	if _stroll_left <= 0.0:
 		_stroll_left = life.dice.randf_range(7.0, 14.0)
@@ -90,9 +121,8 @@ func _forage(delta: float) -> void:
 			head_for(home)
 	var walks := _stroll_left > 5.0
 	wanted_speed = AMBLE if walks else 0.0
-	_hold(-0.35 if walks else -0.95, 0.2)
-	if not walks:
-		rig.head = 0.12 * sin(_stroll_left * 3.4)
+	_hold(-0.35, 0.2)
+	wild.graze = 0.0 if walks else 1.0
 
 
 ## Head low, face on, and loud about it.
@@ -105,21 +135,21 @@ func _warn(delta: float) -> void:
 	_hold(-0.55 + 0.10 * sin(_warned * 4.0), -0.7)
 	if _voice_wait <= 0.0:
 		_voice_wait = life.dice.randf_range(1.6, 2.6)
-		Audio.play("huff", global_position + Vector3.UP)
+		cry("huff")
 	if gap > EASED:
 		_calm_down()
-	elif (gap < TOO_CLOSE or _warned > PATIENCE) and _dares():
+	elif (gap < TOO_CLOSE * (1.25 if grizzly() else 1.0) or _warned > PATIENCE) and _dares():
 		charge(prey)
 
 
 ## The shared server looks after health there, so there it only ever threatens.
 func _dares() -> bool:
-	return prey != life.player or life.own_health
+	return life.own_health or not life.is_person(prey)
 
 
 func charge(whom: Node3D) -> void:
 	if mood != Mood.CHARGE:
-		Audio.play("roar", global_position + Vector3.UP)
+		cry("roar")
 	prey = whom
 	mood = Mood.CHARGE
 	_left = CHASE
@@ -141,16 +171,11 @@ func _charge() -> void:
 func _swipe() -> void:
 	_swipe_wait = SWIPE_EVERY
 	swipes += 1
-	rig.lunge = 0.35
-	Audio.play("roar", global_position + Vector3.UP)
-	if prey == life.player:
-		life.player.note_attacker(global_position)
-		life.player.take_damage(PLAYER_HURT)
-	elif prey is Zombie:
-		life.maul_zombie(prey, ZOMBIE_HURT, global_position)
+	snap_at()
+	cry("roar")
+	life.hurt(prey, self, PLAYER_HURT * (1.35 if grizzly() else 1.0), ZOMBIE_HURT)
+	if prey is Zombie:
 		provoke(prey)
-	else:
-		prey.mauled(PLAYER_HURT, global_position)
 
 
 func _calm_down() -> void:
@@ -161,10 +186,8 @@ func _calm_down() -> void:
 	head_for(home)
 
 
-func _is_open(whom: Node3D) -> bool:
-	if not is_instance_valid(whom) or whom.get("dead") == true or whom.get("downed") == true:
-		return false
-	return whom != life.player or life._player_open()
+func _is_open(whom: Variant) -> bool:
+	return life.is_open(whom)
 
 
 func _weigh() -> void:
@@ -174,7 +197,7 @@ func _weigh() -> void:
 	var best_gap := INF
 	for body: Node3D in life.wolf_prey():
 		var gap := position.distance_to(life.to_local(body.global_position))
-		if gap < (GROUND if body == life.player else ZOMBIE_NEAR) and gap < best_gap:
+		if gap < (GROUND if life.is_person(body) else ZOMBIE_NEAR) and gap < best_gap:
 			best = body
 			best_gap = gap
 	if best == null:
@@ -192,13 +215,13 @@ func hurt_by(from: Vector3) -> void:
 	hit_from = from
 	if health < full_health * 0.18:
 		if mood != Mood.LEAVE:
-			Audio.play("huff", global_position + Vector3.UP)
+			cry("huff")
 		mood = Mood.LEAVE
 		_left = 9.0
 		prey = null
-	elif life._player_open() and from.distance_to(life.player.global_position) < 3.0:
+	elif life.person_at(from):
 		if life.own_health:
-			charge(life.player)
+			charge(life.person_at(from))
 		else:
 			mood = Mood.LEAVE
 			_left = 7.0
@@ -206,4 +229,6 @@ func hurt_by(from: Vector3) -> void:
 
 
 func yields() -> Dictionary:
+	if grizzly():
+		return {"venison": 9, "scrap": 40, "hide": "Grizzly Pelt", "pelt": "grizzly_pelt", "meat": "Bear Meat"}
 	return {"venison": 6, "scrap": 22, "hide": "Black Bear Pelt", "pelt": "bear_pelt", "meat": "Bear Meat"}

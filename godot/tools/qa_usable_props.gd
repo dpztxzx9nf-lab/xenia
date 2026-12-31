@@ -73,7 +73,7 @@ func _check_kits() -> void:
 
 func _check_use() -> void:
 	for till in p.trading.registers:
-		till.looted = true
+		Ground.fill(p, till, 0.0)
 	for row: Array in [[&"camp", &"tent", Vector3(2, 0, 54)], [&"main_street", &"ice_chest", Vector3(-8, 0, 52)], [&"airfield", &"crate", Vector3(-68, 0, -62)],
 			[&"airfield", &"shipping", Vector3(110, 0, -76)], [&"kelp_bay_port", &"shipping", Vector3(30, 0, 70)], [&"kelp_bay_port", &"shipping", Vector3(-55, 0, 262)]]:
 		var at := _pad(row[0], row[2])
@@ -89,12 +89,12 @@ func _check_use() -> void:
 	var top: Array = piled.filter(func(one: Searchable) -> bool: return piled.any(func(under: Searchable) -> bool: return one.position.y - under.position.y > 0.9 and one.position.distance_to(under.position) < 1.7))
 	ok("crates are piled up", not top.is_empty(), piled.size())
 	for one: Searchable in piled:
-		one.looted = one != top[0]
+		Ground.fill(p, one, float(one == top[0]))
 	await stand(top[0], 0.0, top[0].size_of().z * 0.5 + 0.9)
 	await turn_to(top[0])
 	ok("the one on top can be searched too", n._offered == top[0], n.offered())
 	for one: Searchable in piled:
-		one.looted = false
+		Ground.fill(p, one)
 	var stuck := []
 	for id: StringName in [&"airfield", &"kelp_bay_port"]:
 		await _go(id, _pad(id, Vector3(110, 0, -76) if id == &"airfield" else Vector3(-55, 0, 262)))
@@ -126,13 +126,13 @@ func _use(box: Searchable) -> void:
 	ok("%s: it is shut and in the way" % where, box.swung() < 0.01 and meets(box, Vector3(0, 0.6, 1.6), Vector3(0, 0.6, -0.1)) == box, meets(box, Vector3(0, 0.6, 1.6), Vector3(0, 0.6, -0.1)))
 	var before: int = p.loot.loose.size()
 	await press()
-	ok("%s: something drops out" % where, box.looted and p.loot.loose.size() - before in [1, 2, 3], p.loot.loose.size() - before)
+	ok("%s: something drops out" % where, box.looted and p.loot.loose.size() - before in range(1, 6), p.loot.loose.size() - before)
 	await ticks(45)
 	ok("%s: it stands open" % where, box.swung() > 1.2, box.swung())
 	if box is KitBox and box._plan["gives_way"]:
 		ok("%s: and the way is clear" % where, meets(box, Vector3(0, 0.6, 1.0), Vector3(0, 0.6, -0.05)) != box)
 	ok("%s: an empty one offers nothing" % where, n._offered != box and not n._in_reach() == box, n.offered())
-	box.looted = false
+	Ground.fill(p, box)
 	box.spare = 0.0
 	before = p.loot.loose.size()
 	ok("%s: some have nothing in them" % where, n.search(box) and p.loot.loose.size() == before)
@@ -187,16 +187,15 @@ func _check_roadside() -> void:
 		var key := await _near_road(kind)
 		await _use(beside.up[key][0])
 		for one: Searchable in beside.up[key]:
-			one.looted = false
-		beside.up[key][0].looted = true
+			Ground.fill(p, one)
+		Ground.fill(p, beside.up[key][0], 0.0)
 		var home := n.to_local(p.player.global_position)
 		var other: Array = await _near_road(&"split_fence", 0)
 		await ticks(20)
-		ok("%s: what was emptied stays as it is" % kind, beside.up.has(key))
-		beside.up[key][0].looted = false
-		await ticks(20)
-		ok("%s: a full one is put away behind the player" % kind, not beside.up.has(key) and beside.up.has(other))
+		ok("%s: is put away behind the player" % kind, not beside.up.has(key) and beside.up.has(other))
 		put(home)
+		await ticks(60)
+		ok("%s: what was emptied is empty when it is back" % kind, beside.up.has(key) and beside.up[key][0].looted and beside.up[key].slice(1).all(func(one: Searchable) -> bool: return not one.looted))
 	var drums: Array = beside.up[await _near_road(&"drums")]
 	put(n.to_local(drums[0].global_position + Vector3(0, 1.0, 13)))
 	await ticks(3)

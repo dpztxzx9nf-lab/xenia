@@ -4,6 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_weapon_blueprints_mods.tscn -- --no-signin
 ## Add --part=finds, bench, melee, guns, models or save to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const System := preload("res://scripts/weapon_mods/weapon_mod_system.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Save := preload("res://scripts/weapon_mods/weapon_mod_save.gd")
@@ -160,7 +161,7 @@ func _check_finds() -> void:
 		var trim: ShaderMaterial = lying.find_child("Trim", true, false).material_override
 		ok("  a %s with a glowing band" % ("rolled tube" if Registry.SPECS[id]["melee"] else "folder"),
 			lying.find_child("Tube" if Registry.SPECS[id]["melee"] else "Folder", true, false) != null and trim.get_shader_parameter("emission_energy_multiplier") > GLOW)
-		await until(lying.is_ready, 2.0)
+		await until(func() -> bool: return lying.met, 3.0)  # Seen from further off first.
 		put(m.to_global(lying._to) - Vector3.UP * 0.5)
 		p.player.global_position = m.to_global(lying._to) - Vector3.UP * 0.55
 		ok("  walking up to it unlocks it", await until(func() -> bool: return m.knows(id), 2.0), m.unlocked)
@@ -185,7 +186,10 @@ func _check_finds() -> void:
 			m.dice.seed = number
 			found = "seed %d" % number
 			break
-	box.searched.emit(box)
+	put(p.zone.to_global(box.spot) + Vector3(0, 0.3, 1.8))
+	await until(func() -> bool: return box.grounded, 4.0)
+	m.dice.seed = int(found.trim_prefix("seed "))
+	p.no_fake.search(box)
 	ok("and it comes out of the door", box.kind == 0 and m.pickups.any(func(one: Variant) -> bool: return is_instance_valid(one) and one.age < 0.1), [found, before])
 	for one in m.pickups:
 		if is_instance_valid(one):
@@ -217,7 +221,7 @@ func _check_bench() -> void:
 	ui._refresh()
 	ui._buttons[Registry.COIL].pressed.emit()
 	ok("Cash and Scrap together buy it", m.knows(Registry.COIL) and p.trading.cash == craft[0] and p.trading.scrap == craft[1], [p.trading.cash, p.trading.scrap])
-	ok("then it can be built", "BUILD" in ui._buttons[Registry.COIL].text and not ui._buttons[Registry.COIL].disabled, ui._buttons[Registry.COIL].text)
+	ok("then it can be built", "Build" in ui._buttons[Registry.COIL].text and not ui._buttons[Registry.COIL].disabled, ui._buttons[Registry.COIL].text)
 	ui._buttons[Registry.COIL].pressed.emit()
 	ok("which costs both again and bolts it on", m.is_fitted("crowbar", Registry.COIL) and p.trading.cash == 0 and p.trading.scrap == 0, [p.trading.cash, p.trading.scrap])
 	ui.press(Registry.COIL)

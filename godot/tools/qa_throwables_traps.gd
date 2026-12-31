@@ -5,6 +5,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_throwables_traps.tscn -- --no-signin
 ## Add --part=pouch, molotov, frag, c4, tripwire, loot or net to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Manager := preload("res://scripts/throwables/throwables_manager.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Save := preload("res://scripts/throwables/throwables_save.gd")
@@ -40,7 +41,7 @@ func _ready() -> void:
 	clear_all()
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(20)
-	for part: Array in [["pouch", _check_pouch], ["molotov", _check_molotov], ["frag", _check_frag], ["c4", _check_c4], ["tripwire", _check_tripwire], ["loot", _check_loot], ["net", _check_net]]:
+	for part: Array in [["pouch", _check_pouch], ["molotov", _check_molotov], ["frag", _check_frag], ["c4", _check_c4], ["tripwire", _check_tripwire], ["loot", _check_loot], ["net", _check_net], ["hold", _check_hold]]:
 		if _part(part[0]):
 			await part[1].call()
 			tidy()
@@ -85,6 +86,10 @@ func key(code: Key) -> void:
 		event.pressed = down
 		Input.parse_input_event(event)
 		await frames(2)
+	for i in 60:  # The arm has to come forward first.
+		if not t.hold.busy():
+			break
+		await frames(1)
 	Engine.max_physics_steps_per_frame = 8 * FAST
 
 
@@ -218,6 +223,7 @@ func _check_pouch() -> void:
 	t.select("frag")
 	await pad(JOY_BUTTON_DPAD_RIGHT, true)
 	await pad(JOY_BUTTON_DPAD_RIGHT, false)
+	await until(func() -> bool: return not t.hold.busy(), 0.5)
 	Input.action_release("weapon_aim")
 	ok("and right throws", t.counts["frag"] == 2, t.counts)
 	find("FragGrenade").queue_free()
@@ -246,6 +252,98 @@ func find(what: String) -> Node3D:
 		if String(child.name).begins_with(what) and not child.is_queued_for_deletion():
 			return child
 	return null
+
+
+# The key held down
+
+func _hold_key(down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = KEY_G
+	event.pressed = down
+	Input.parse_input_event(event)
+	await frames(2)
+
+
+func _check_hold() -> void:
+	var actions: Variant = p.player.humanoid.actions
+	await ticks(90)  # Hands free of the part before.
+	for eyes: bool in [false, true]:
+		p.player.camera_rig.set_first_person(eyes)
+		for pitch: float in [-0.35, -0.1, 0.12]:
+			var tag := " (%s, %.2f)" % ["first person" if eyes else "third person", pitch]
+			await stand(town(OPEN.x, OPEN.y), Vector3.FORWARD, pitch)
+			fill("molotov", 2)
+			p.player.health = 100.0
+			await _hold_key(true)
+			ok("the arm goes back" + tag, t.hold.is_held() and actions.kind == "throw", actions.kind)
+			ok("nothing has left the hand yet" + tag, t.counts["molotov"] == 2 and find("MolotovCocktail") == null)
+			ok("others are not told yet" + tag, actions.net().is_empty(), actions.net())
+			await ticks(60)
+			ok("it waits, and the arc shows" + tag, t.hold.is_held() and t.hold.shows_arc() and t.hold.landing.is_finite() and actions._age <= t.hold.DRAWN + 0.001, [t.hold.landing, actions._age])
+			var told: Vector3 = t.hold.landing
+			await _hold_key(false)
+			ok("letting go throws it" + tag, await until(func() -> bool: return find("MolotovCocktail") != null, 0.3) and t.counts["molotov"] == 1, t.counts)
+			ok("the arc is gone, others see the throw" + tag, not t.hold.shows_arc() and not actions.net().is_empty())
+			var bottle := find("MolotovCocktail")
+			var spot := [Vector3.INF]
+			if bottle:
+				bottle.shattered.connect(func(at: Vector3, _a = null, _b = null, _c = null) -> void: spot[0] = at)
+				await until(func() -> bool: return (spot[0] as Vector3).is_finite(), 5.0)
+			ok("it lands where the arc said" + tag, (spot[0] as Vector3).distance_to(told) < 0.5, [(spot[0] as Vector3).distance_to(told), told, spot[0]])
+			tidy()
+			clear_all()
+	p.player.camera_rig.set_first_person(false)
+	await stand(town(OPEN.x, OPEN.y), Vector3.FORWARD, -0.1)
+	fill("frag", 2)
+	for how: String in ["5", "a menu", "a shot", "something else for the hands"]:
+		p.player.health = p.player.max_health if "max_health" in p.player else 100.0
+		clear_all()
+		t.wait = 0.0
+		await ticks(40)
+		await _hold_key(true)
+		await ticks(20)
+		var was: bool = t.hold.is_held()
+		if how == "5":
+			await key(KEY_5)
+		elif how == "a menu":
+			p.player.overlay_locked = true
+			await ticks(3)
+			p.player.overlay_locked = false
+		elif how == "a shot":
+			Input.action_press("attack")
+			await ticks(6)
+			Input.action_release("attack")
+		else:
+			p.player.humanoid.actions.cancel()
+		await ticks(3)
+		ok("%s puts it back in the pouch" % how, was and not t.hold.busy() and t.counts["frag"] == 2 and find("FragGrenade") == null, [was, t.hold.age, t.counts])
+		await _hold_key(false)
+		await ticks(20)
+		ok("and it stays there", t.counts["frag"] == 2 and find("FragGrenade") == null, t.counts)
+	t.wait = 0.0
+	await ticks(40)
+	await pad(JOY_BUTTON_DPAD_RIGHT, true)
+	await ticks(30)
+	ok("a controller does not throw without aiming", not t.hold.busy() and t.counts["frag"] == 2)
+	await pad(JOY_BUTTON_DPAD_RIGHT, false)
+	Input.action_press("weapon_aim")
+	await pad(JOY_BUTTON_DPAD_RIGHT, true)
+	await ticks(40)
+	ok("aiming, the D-pad held draws the arc", t.hold.is_held() and t.hold.shows_arc())
+	await pad(JOY_BUTTON_DPAD_RIGHT, false)
+	ok("and lets go", await until(func() -> bool: return t.counts["frag"] == 1, 0.4), t.counts)
+	Input.action_release("weapon_aim")
+	await ticks(60)
+	p.field_kit.flare_wait = 0.0
+	p.field_kit.start_flare()
+	ok("a flare waits for the arm too", t.hold.busy() and not t.hold.is_held() and p.field_kit.flare_wait == 0.0)
+	p.player.overlay_locked = true
+	await ticks(20)
+	p.player.overlay_locked = false
+	ok("a menu keeps it back", not t.hold.busy() and p.field_kit.flare_wait == 0.0)
+	await ticks(30)
+	p.field_kit.start_flare()
+	ok("and otherwise it leaves with the arm", await until(func() -> bool: return p.field_kit.flare_wait > 0.0, 0.4))
 
 
 # Molotov
@@ -661,7 +759,7 @@ func _check_loot() -> void:
 	await until(func() -> bool: return box.grounded, 4.0)
 	var usual: int = p.loot.loose.size()
 	for attempt in 30:
-		box.looted = false
+		Ground.fill(p, box)
 		p.no_fake.search(box)
 		if not t.pickups.is_empty():
 			break
@@ -681,7 +779,10 @@ func _check_loot() -> void:
 		t.counts[id] = Gadgets.most_of(id)
 		t.drop(id, p.player.global_position + Vector3.UP, p.player.global_position + Vector3.UP * 0.3)
 		await ticks(90)
-		ok("a full pouch leaves the next one lying", t.pickups.size() == 1 and t.pickups[0].refused and t.counts[id] == Gadgets.most_of(id))
+		ok("what comes down at their feet waits for a step", t.pickups.size() == 1 and not t.pickups[0].met)
+		p.player.global_position += (p.player.global_position - box.global_position).slide(Vector3.UP).normalized() * 0.6
+		await until(func() -> bool: return t.pickups.size() != 1 or t.pickups[0].refused, 2.0)
+		ok("a full pouch leaves the next one lying", t.pickups.size() == 1 and t.pickups[0].refused and t.counts[id] == Gadgets.most_of(id), t.pickups.map(func(o: Node3D) -> Array: return [o.id, o.met, o.refused, o.waits_for, p.player.global_position - o.global_position]))
 	var crate: Node3D = null
 	for one: Node3D in p.loot.crates:
 		if one.kind == CrateMeshes.Kind.AMMO and one.pad == &"main_street" or crate == null and one.kind != CrateMeshes.Kind.MED:
@@ -689,13 +790,11 @@ func _check_loot() -> void:
 	put(crate.spot + Vector3(1.6, 0.4, 1.6))
 	await until(func() -> bool: return crate.grounded, 4.0)
 	tidy()
-	for attempt in 20:
+	for attempt in 40:
+		Ground.fill(p, crate)
 		p.loot.open(crate)
-		await until(func() -> bool: return t._open_crates.has(crate), 1.0)
 		if not t.pickups.is_empty():
 			break
-		crate.shut()
-		await until(func() -> bool: return not t._open_crates.has(crate), 1.0)
 	ok("so does opening a loot crate", t.pickups.size() == 1, t.pickups.size())
 
 

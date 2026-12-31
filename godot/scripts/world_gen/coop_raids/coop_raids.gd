@@ -4,7 +4,9 @@ extends Node3D
 ## [E] at the Raid Breach Terminal starts Stage 1: clear the courtyard pack.
 ## Stage 2: power the lock, which hums and strobes while a timed hold runs.
 ## Stage 3: the vault opens a physical cache. Each survivor claims their own payout.
-## Shared stage progress travels on the relay; rewards stay with the player who takes them.
+## In a shared world whoever runs its zombies also runs the raids: the world server, or on the relay
+## the one player who does. The infected are then ordinary zombies of that world, see `host`, and
+## every other game only follows the stages. Rewards stay with the player who takes them.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -13,11 +15,22 @@ const Hud := preload("res://scripts/world_gen/coop_raids/raid_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
+const Held := preload("res://scripts/coop/held_infected.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const REACH := 3.2
 const ZONE := 16.0
 const PACK := 6
+const AFAR: Array[float] = [22.0, 18.0, 14.0]  # From where they come. The lock is only held for so long.
+const LOST := 50.0  # Metres from the terminal. One that got there is of no use to anybody.
+const LEFT := 90.0  # With nobody this near for so long the raid is off.
+const LEFT_FOR := 8.0
+const HEARD := 60.0
+const TELL_EVERY := 1.0
+const NOTICE := 34.0
+const LOSE := 44.0
 const FAR := 200.0  # Further off than this they are brought up to date in turns.
 const HOLD := 28.0
 const LINGER := 12.0
@@ -45,6 +58,9 @@ var linger_seconds := LINGER
 var cooldown := COOLDOWN
 var pack_size := PACK
 var world: Node
+var host: Node  # Has _zombies and _packs, raise_held() and hold_ready(). See held_infected.gd.
+var spots_of: Callable  # Where everybody is, for a server that has no player of its own.
+var tell: Callable  # How a server says pack() to everybody.
 var zone: Node3D
 var player: CharacterBody3D
 var hud: Hud
@@ -63,6 +79,8 @@ var _wave_wait := 0.0
 var _dice := RandomNumberGenerator.new()
 var _bound := false
 var _next_zombie := 7000
+var _tell_in := 0.0
+var _raise_in := 0.0
 var asks: Aim.Asker  # For the key.
 
 
@@ -103,6 +121,22 @@ func _ready() -> void:
 				views.append(_raise(i))
 	_bind_net()
 	present(0.0)
+
+
+## For whoever runs the zombies of a shared world from now on, and has only followed until now.
+## The pack is among the world's zombies already. Only those that had yet to come are raised.
+func take_over() -> void:
+	for i in rows.size():
+		rows[i]["pack"] = []
+		rows[i]["due"] = []
+		if phase_of(i) != Phase.PERIMETER:
+			continue
+		for id: int in rows[i].get("ids", []):
+			var zombie: Node3D = _host()._zombies.get(id) if _host() else null
+			if zombie:
+				_brief(zombie, i)
+				rows[i]["pack"].append(zombie)
+		_spawn_pack(i, remaining_of(i) - rows[i]["pack"].size())
 
 
 func _exit_tree() -> void:
@@ -237,7 +271,6 @@ func note_kill(i: int, n := 1) -> void:
 		rows[i]["left"] = maxi(0, remaining_of(i) - n)
 		if remaining_of(i) <= 0:
 			rows[i]["phase"] = Phase.LOCK
-			_clear_pack(i)
 			_announce(i, "PERIMETER CLEAR", "Power the lock terminal", "ok")
 	_sync()
 
@@ -258,8 +291,20 @@ func power_lock(i: int, spot: Vector3, reach := REACH) -> bool:
 
 func tick(delta: float, bodies: Array) -> void:
 	_clock += delta
+	_tell_in -= delta
+	if _tell_in <= 0.0:
+		_tell_in = TELL_EVERY
+		if rows.any(func(row: Dictionary) -> bool: return row["phase"] != Phase.IDLE):
+			_sync()  # Also for somebody who has only just come.
+	_raise_due(delta, bodies)
 	for i in rows.size():
 		var row: Dictionary = rows[i]
+		if zone and live(i):
+			var near := bodies.any(func(body: Variant) -> bool: return body is Vector3 and _flat(body, row["at"]) < LEFT)
+			row["quiet"] = 0.0 if near else float(row.get("quiet", 0.0)) + delta
+			if row["quiet"] > LEFT_FOR:
+				_call_off(i)
+				continue
 		match int(row["phase"]):
 			Phase.COOL:
 				row["cool"] = maxf(0.0, float(row["cool"]) - delta)
@@ -267,7 +312,9 @@ func tick(delta: float, bodies: Array) -> void:
 					row["phase"] = Phase.IDLE
 					row["cool"] = 0.0
 					row["left"] = 0
+					_clear_pack(i)
 					claimed.erase(i)
+					_sync()  # Nobody else sees it ready again without that.
 			Phase.PERIMETER:
 				_watch_pack(i)
 			Phase.HOLD:
@@ -278,7 +325,6 @@ func tick(delta: float, bodies: Array) -> void:
 					if float(row["hold"]) <= 0.0:
 						row["phase"] = Phase.COOL
 						row["cool"] = cooldown
-						_clear_pack(i)
 						_sync()
 	_trim_dead()
 
@@ -287,6 +333,16 @@ func present(delta: float) -> void:
 	if not _shown or zone == null:
 		_refresh_hud()
 		return
+	if not _owns_sim():
+		# Until the next word from whoever runs it.
+		for row in rows:
+			if row["phase"] == Phase.HOLD:
+				row["hold"] = maxf(0.0, float(row["hold"]) - delta)
+			elif row["phase"] == Phase.COOL:
+				row["cool"] = maxf(0.0, float(row["cool"]) - delta)
+	for i in rows.size():
+		if not rows[i]["pack"].is_empty():
+			rows[i]["ways"].lead(delta, _up(i), _bodies(), zone)
 	_look_at = (_look_at + 1) % maxi(rows.size(), 1)
 	for i in rows.size():
 		if i >= views.size():
@@ -310,7 +366,8 @@ func present(delta: float) -> void:
 		MeshKit.strobe(view.get_node(^"Lock") as Node3D, phase_of(i) == Phase.HOLD, _clock)
 		MeshKit.open_vault(view.get_node(^"Vault") as Node3D, phase_of(i) == Phase.VAULT or phase_of(i) == Phase.COOL and claimed.get(i, false))
 		var cache := view.get_node(^"Cache") as Node3D
-		cache.visible = phase_of(i) == Phase.VAULT and not claimed.get(i, false)
+		cache.visible = phase_of(i) == Phase.VAULT  # Open and empty once it is claimed.
+		MeshKit.open_cache(cache, claimed.get(i, false))
 		if phase_of(i) == Phase.HOLD:
 			_pulse(i)
 	_refresh_hud()
@@ -329,7 +386,7 @@ func claim(i: int, spot: Vector3) -> bool:
 	if float(rows[i]["hold"]) <= 0.0:
 		rows[i]["hold"] = linger_seconds
 	WorldStimuli.silence(self)
-	_announce(i, "RAID CACHE CLAIMED", "+$%d   +%d Scrap" % [int(last_reward.get("cash", CASH_PAY)), SCRAP_PAY], "ok")
+	_announce(i, "RAID CACHE OPEN", "%s %s, cash and supplies" % [Rarity.tier_name(last_reward["tier"]).capitalize(), String(Weapons.spec(last_reward["weapon"])["label"])], "ok")
 	_sync()
 	return true
 
@@ -354,8 +411,15 @@ func live_spots() -> Array[Vector2]:
 func pack() -> Array:
 	var packed: Array = []
 	for row in rows:
-		packed.append([int(row["phase"]), int(row["left"]), snappedf(float(row["hold"]), 0.1), snappedf(float(row["cool"]), 0.1)])
+		packed.append([int(row["phase"]), int(row["left"]), snappedf(float(row["hold"]), 0.1), snappedf(float(row["cool"]), 0.1), ids_of(row)])
 	return packed
+
+
+# Which of the world's zombies they are, for whoever has to carry on.
+func ids_of(row: Dictionary) -> Array:
+	if _host() == null:
+		return []
+	return row["pack"].filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and zombie.get("dead") != true).map(func(zombie: Node3D) -> int: return zombie.arena_id)
 
 
 static func unpack(payload: Variant) -> Array[Dictionary]:
@@ -371,6 +435,7 @@ static func unpack(payload: Variant) -> Array[Dictionary]:
 			"left": maxi(0, int(row[1])),
 			"hold": maxf(0.0, float(row[2])),
 			"cool": maxf(0.0, float(row[3]) if row.size() > 3 else 0.0),
+			"ids": (row[4] as Array).slice(0, PACK * 2).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id)) if row.size() > 4 and row[4] is Array else [],
 		})
 	return found
 
@@ -383,12 +448,21 @@ func follow(payload: Variant) -> void:
 		rows[i]["left"] = next[i]["left"]
 		rows[i]["hold"] = next[i]["hold"]
 		rows[i]["cool"] = next[i]["cool"]
-		if was == Phase.IDLE and phase_of(i) == Phase.PERIMETER:
-			_spawn_pack(i, remaining_of(i))
-		if was != Phase.VAULT and phase_of(i) == Phase.VAULT:
-			_announce(i, "VAULT OPEN", "Claim the raid cache", "ok")
-		if phase_of(i) == Phase.IDLE or phase_of(i) == Phase.COOL:
-			_clear_pack(i)
+		rows[i]["ids"] = next[i]["ids"]
+		if was == phase_of(i):
+			continue
+		match phase_of(i):
+			Phase.IDLE:
+				_clear_pack(i)
+				claimed.erase(i)
+			Phase.PERIMETER:
+				_announce(i, "RAID STARTED", "Clear the perimeter", "gold")
+			Phase.LOCK:
+				_announce(i, "PERIMETER CLEAR", "Power the lock terminal", "ok")
+			Phase.HOLD:
+				_announce(i, "LOCK POWERED", "Hold the vault until it opens", "gold")
+			Phase.VAULT:
+				_announce(i, "VAULT OPEN", "Claim the raid cache", "ok")
 
 
 func stimuli_live() -> bool:
@@ -416,6 +490,7 @@ func _fill_sites() -> void:
 			"hold": 0.0,
 			"cool": 0.0,
 			"pack": [],
+			"ways": Ways.new(),  # Its own, since one looks after a single pack at a time.
 		})
 
 
@@ -452,8 +527,8 @@ func _tick_hold(i: int, delta: float, bodies: Array) -> void:
 		_wave_wait = WAVE_GAP
 		_spawn_pack(i, 2)
 	if hold_left(i) <= 0.0:
-		rows[i]["phase"] = Phase.VAULT
-		_clear_pack(i)
+		rows[i]["phase"] = Phase.VAULT  # Whoever is still up fights on.
+		rows[i]["due"] = []
 		_announce(i, "VAULT OPEN", "Claim the raid cache", "ok")
 		_sync()
 
@@ -469,25 +544,47 @@ func _anyone_in(i: int, bodies: Array) -> bool:
 
 func _watch_pack(i: int) -> void:
 	var pack_nodes: Array = rows[i]["pack"]
-	if pack_nodes.is_empty():
+	var due: Array = rows[i].get("due", [])
+	if pack_nodes.is_empty() and (_host() == null or not due.is_empty()):
 		return
-	var alive := 0
+	var alive := due.size()
 	for zombie: Variant in pack_nodes:
 		if is_instance_valid(zombie) and zombie.get("dead") != true:
 			alive += 1
 			if player and zombie.get("player") == null:
 				zombie.player = player
+	if _host() == null and zone and player and in_zone(i, zone.to_local(player.global_position)):
+		for zombie: Node3D in _up(i):
+			# The ground goes when everybody leaves, and it fell through.
+			if zone.to_local(zombie.global_position).distance_to(rows[i]["at"]) > LOST:
+				pack_nodes.erase(zombie)
+				zombie.queue_free()
+				_spawn_pack(i, 1)
 	if alive < remaining_of(i):
 		note_kill(i, remaining_of(i) - alive)
 
 
 func _spawn_pack(i: int, count: int) -> void:
-	if not _shown or zone == null or count <= 0:
+	if _host() == null and not _shown or zone == null or count <= 0:
+		return
+	if _host():
+		# One at a time, so that nobody sees a slow frame.
+		for n in count:
+			var kind: int = Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
+			rows[i].get_or_add("due", []).append([kind, TAU * n / count + _dice.randf()])
 		return
 	var pack_nodes: Array = rows[i]["pack"]
+	var stand: Vector3 = rows[i]["at"]
+	var routes := Ways.lay_routes(stand, zone, AFAR)
+	var people := _bodies().filter(func(body: Variant) -> bool: return body is Vector3)
+	var from := _dice.randf() * TAU
 	for n in count:
-		var out := Vector2.from_angle(_dice.randf() * TAU) * (4.0 + _dice.randf() * 7.0)
-		var local: Vector3 = rows[i]["at"] + Vector3(out.x, 0.05, out.y)
+		var taken := _up(i).map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
+		var way := Ways.pick(routes, stand, from + n * TAU / count, zone, taken, people)
+		if way.is_empty():
+			var out := Vector2.from_angle(_dice.randf() * TAU) * (4.0 + _dice.randf() * 7.0)
+			way = [stand + Vector3(out.x, 0.05, out.y), Vector3.INF]
+		var local: Vector3 = way[0]
 		var zombie := CharacterBody3D.new()
 		zombie.name = "RaidZombie%d" % _next_zombie
 		zombie.set_script(Zombie)
@@ -496,24 +593,90 @@ func _spawn_pack(i: int, count: int) -> void:
 		zombie.kind = Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
 		zombie.health = 3.0 if zombie.kind == Zombie.Kind.WALKER else 2.4
 		zombie.full_health = zombie.health
-		zombie.position = zone.to_global(local)
-		zombie.home = zombie.position
+		zombie.home = zone.to_global(local)
 		zombie.home_range = ZONE
+		zombie.notice_range = NOTICE
+		zombie.lose_range = LOSE
 		if zone.get("nav_map") != null:
 			zombie.nav_map = zone.nav_map
 		if player:
 			zombie.player = player
 		add_child(zombie)
+		# The world is moved to wherever the player is, and this with it.
+		zombie.global_position = zone.to_global(local)
+		Ways.set_out(zombie, way[1], zone)
 		pack_nodes.append(zombie)
 	rows[i]["pack"] = pack_nodes
 
 
+func _raise_due(delta: float, bodies: Array) -> void:
+	_raise_in -= delta
+	var runs := _host()
+	if runs == null or zone == null or _raise_in > 0.0:
+		return
+	_raise_in = 0.2
+	for i in rows.size():
+		var pack: Array = rows[i]["pack"]
+		if not pack.is_empty():
+			rows[i]["ways"].lead(0.2, _up(i), bodies, zone)
+		var due: Array = rows[i].get("due", [])
+		var stand: Vector3 = rows[i]["at"]
+		if due.is_empty() or not Held.has_room(runs, stand):
+			continue
+		if not rows[i].has("routes"):
+			rows[i]["routes"] = Ways.lay_routes(stand, zone, AFAR)
+		var taken := _up(i).map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
+		var next: Array = due.pop_front()
+		var way := Ways.pick(rows[i]["routes"], stand, next[1], zone, taken, bodies)
+		if way.is_empty() or not runs.hold_ready(way[0]):
+			way = [stand + Vector3(cos(next[1]), 0.0, sin(next[1])) * 9.0 + Vector3.UP * 0.05, Vector3.INF]
+		var zombie: CharacterBody3D = Held.raise(runs, way[0], next[0], stand)
+		_brief(zombie, i)
+		Ways.set_out(zombie, way[1], zone)
+		pack.append(zombie)
+		_sync()
+		return
+
+
+# It comes for whoever is at the raid, seen or not.
+func _brief(zombie: Node3D, i: int) -> void:
+	zombie.wits = null
+	zombie.home = zone.to_global(rows[i]["at"])
+	zombie.home_range = LOSE
+	zombie.notice_range = NOTICE
+	zombie.lose_range = LOSE
+
+
+# Everybody has left. Whoever comes back may start it again.
+func _call_off(i: int) -> void:
+	_clear_pack(i)
+	rows[i]["phase"] = Phase.IDLE
+	rows[i]["left"] = 0
+	rows[i]["hold"] = 0.0
+	rows[i]["quiet"] = 0.0
+	claimed.erase(i)
+	_sync()
+
+
+## Whoever runs the zombies that this has to share, or null for a game that plays by itself.
+func _host() -> Node:
+	if host:
+		return host
+	return world if world and Net.is_online() and _owns_sim() else null
+
+
+func _up(i: int) -> Array:
+	return rows[i]["pack"].filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and zombie.get("dead") != true)
+
+
 func _clear_pack(i: int) -> void:
-	var pack_nodes: Array = rows[i]["pack"]
-	for zombie: Variant in pack_nodes:
-		if is_instance_valid(zombie):
+	if _host():
+		Held.put_away(_host(), _up(i).map(func(zombie: Node3D) -> int: return zombie.arena_id))
+	else:
+		for zombie: Node3D in _up(i):
 			zombie.queue_free()
 	rows[i]["pack"] = []
+	rows[i]["due"] = []
 
 
 func _trim_dead() -> void:
@@ -548,21 +711,11 @@ func _pay(i: int) -> void:
 		"tier": tier,
 		"site": rows[i]["name"],
 	}
-	if world and world.get("trading"):
-		world.trading.add_cash(cash, "Raid")
-		world.trading.add_scrap(SCRAP_PAY, "Raid")
-	if world and world.get("logistics") and world.logistics.get("pack"):
-		world.logistics.pack.add("medkit", MEDKIT_PAY)
-		world.logistics.pack.put({"id": "ammo", "n": 30 * AMMO_PAY, "weapon": gun})
-	if player:
-		if player.has_method("add_ammo"):
-			player.add_ammo()
-		if player.has_method("take_weapon"):
-			player.take_weapon(gun, tier)
-		if player.has_method("heal"):
-			player.heal(20.0)
-	if prompt:
-		prompt.toast("+$%d   +%d SCRAP   %s" % [cash, SCRAP_PAY, Rarity.tier_name(tier)], Color("3DDC97"))
+	if zone == null:
+		return
+	var cache: Vector3 = (views[i].get_node(^"Cache") as Node3D).global_position if i < views.size() else zone.to_global(rows[i]["vault"])
+	Spill.burst(world, cache + Vector3.UP * 0.6,
+		[["cash", cash], ["scrap", SCRAP_PAY], ["ammo", 1 + AMMO_PAY], ["medkit", MEDKIT_PAY], ["gun", 1, gun, tier]], "Raid")
 
 
 func _refresh_hud() -> void:
@@ -579,25 +732,26 @@ func _refresh_hud() -> void:
 	if shown < 0:
 		hud.hide_run()
 		return
-	var stage := "STAGE 1 / 3    CLEAR THE PERIMETER"
-	var note := "%d defenders left" % remaining_of(shown)
+	var stage := "Clear the perimeter"
+	var note := "%d left" % remaining_of(shown)
 	var alert := false
 	match phase_of(shown):
 		Phase.LOCK:
-			stage = "STAGE 2 / 3    POWER THE LOCK"
-			note = "Activate the security terminal"
+			stage = "Power the lock"
+			note = "stage 2 of 3"
 		Phase.HOLD:
-			stage = "STAGE 2 / 3    HOLD THE LOCK"
-			note = "Vault opens in %d" % ceili(hold_left(shown))
+			stage = "Hold the lock"
+			note = "vault opens in %d" % ceili(hold_left(shown))
 			alert = true
 		Phase.VAULT:
-			stage = "STAGE 3 / 3    CLAIM AND EXTRACT"
-			note = "Take the raid cache" if not claimed.get(shown, false) else "Cache claimed  ·  vault closing"
-	hud.show_run(String(rows[shown]["name"]).to_upper(), stage, note, alert)
+			var done: bool = claimed.get(shown, false)
+			stage = "Cache claimed" if done else "Claim the cache"
+			note = "vault closing" if done else "vault open"
+	hud.show_run("Raid  ·  %s" % rows[shown]["name"], stage, note, alert)
 
 
 func _announce(i: int, big: String, small: String, kind: String) -> void:
-	if hud:
+	if hud and (player == null or zone == null or _flat(zone.to_local(player.global_position), rows[i]["at"]) < HEARD):
 		hud.announce(big, "%s  ·  %s" % [rows[i]["name"], small], kind)
 
 
@@ -616,7 +770,7 @@ func _tick_key(free: bool, key: String, pressed: bool) -> void:
 		look.area("lock", (view.get_node(^"Lock") as Node3D).global_transform, AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 1.6, 0.6)), Aim.REACH, view)
 		look.area("vault", (view.get_node(^"Vault") as Node3D).global_transform, AABB(Vector3(-1.2, 0.0, -0.8), Vector3(2.4, 2.3, 1.8)), Aim.REACH, view)
 		var cache: Node3D = view.get_node(^"Cache")
-		if cache.visible:
+		if cache.visible and not claimed.get(i, false):
 			look.area("vault", cache.global_transform, AABB(Vector3(-0.6, 0.0, -0.42), Vector3(1.2, 0.65, 0.86)), Aim.REACH, view)
 	var row := offer(rows[i][look.best] if look.best else rows[i]["at"], key)
 	var act := String(row.get("act", ""))
@@ -626,13 +780,19 @@ func _tick_key(free: bool, key: String, pressed: bool) -> void:
 		act = ""
 	if act != "":
 		look.take()
-	prompt.offer(key if act != "" else "·", String(row.get("text", "")))
+	var words := String(row.get("text", ""))
+	if act != "":
+		prompt.offer(key, words.trim_prefix(key).strip_edges())
+	else:
+		prompt.say(words)
 	if pressed and act != "":
 		_act(act, i, here)
 
 
 func _act(act: String, i: int, spot: Vector3) -> void:
 	if not _owns_sim() and Net.is_online():
+		if act == "claim" and not claim(i, spot):
+			return
 		Net.send({"t": "coop_raid", "act": act, "i": i})
 		return
 	match act:
@@ -658,6 +818,8 @@ func _maps() -> void:
 
 
 func _bodies() -> Array:
+	if spots_of.is_valid():
+		return spots_of.call()
 	var spots: Array = []
 	if player and zone:
 		spots.append(zone.to_local(player.global_position))
@@ -691,7 +853,7 @@ func _bind_net() -> void:
 
 func _hear(from: int, data: Dictionary) -> void:
 	var t := String(data.get("t", ""))
-	if t == "coop_raid_state":
+	if t == "coop_raid_state" and not _owns_sim():
 		follow(data.get("raid"))
 	elif t == "coop_raid" and _owns_sim():
 		var i := int(data.get("i", -1))
@@ -699,8 +861,13 @@ func _hear(from: int, data: Dictionary) -> void:
 		if world and world.get("remotes") is Dictionary and world.remotes.has(from) and zone:
 			spot = zone.to_local(world.remotes[from].global_position)
 		_act_remote(String(data.get("act", "")), i, spot)
-	elif t == "coop_raid_kill" and _owns_sim():
-		note_kill(int(data.get("i", -1)), int(data.get("n", 1)))
+
+
+## Somebody at `spot` wants something of a raid.
+func handle(data: Dictionary, spot: Vector3) -> void:
+	var i := int(data["i"]) if data.get("i") is float or data.get("i") is int else -1
+	if i >= 0 and i < rows.size():
+		_act_remote(str(data.get("act", "")), i, spot)
 
 
 func _act_remote(act: String, i: int, spot: Vector3) -> void:
@@ -717,7 +884,9 @@ func _act_remote(act: String, i: int, spot: Vector3) -> void:
 
 
 func _sync() -> void:
-	if Net.is_online():
+	if tell.is_valid():
+		tell.call(pack())
+	elif Net.is_online() and _owns_sim():
 		Net.send({"t": "coop_raid_state", "raid": pack()})
 
 

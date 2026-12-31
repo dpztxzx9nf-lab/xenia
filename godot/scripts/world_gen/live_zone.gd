@@ -63,6 +63,7 @@ func build(solids_only := false) -> void:
 	atmosphere.name = "Atmosphere"
 	stage.add_child(atmosphere)
 	atmosphere.setup(field, solids_only)
+	Climate.stand_in(self)
 	atmosphere.sync_clock(Places.FIRST_CLOCK)
 	if not terrain.collision_only:
 		for paint in terrain.daylit_paints():
@@ -217,6 +218,28 @@ func is_paved(at: Vector3) -> bool:
 	return over > 0.045 and over < 0.25
 
 
+## What a tyre stands on, as in vehicle_profiles.gd. `steep` is 0 on the level, `hard` what is_paved says.
+func tyre_ground(at: Vector3, steep: float, hard: bool) -> String:
+	var spot := to_local(at)
+	if is_underground(spot):
+		return "asphalt"
+	var land := height_at(spot.x, spot.z)
+	var road := field.roads.kind_at(spot.x, spot.z)
+	if not hard and road < 0 and spot.y > land + BUILT_UP:
+		return "asphalt"
+	var shares := field.biome_weights(spot.x, spot.z)
+	var snowy := maxf(Climate.snow_from(shares, land, Climate.shares()), smoothstep(SNOW_FROM, SNOW_FROM + 20.0, land) * shares.y) > 0.5
+	if hard or road >= 0:
+		return "packed" if snowy else "asphalt" if hard else "gravel"
+	if steep > 0.17:
+		return "rock"
+	if snowy:
+		return "snow"
+	if shares.z > 0.5 or shares.w > 0.15 and spot.y < BEACH:
+		return "sand"
+	return "grass"
+
+
 func on_deck(spot: Vector2) -> bool:
 	return field.roads.kind_at(spot.x, spot.y) == WorldRoadSplines.Kind.HIGHWAY
 
@@ -242,6 +265,8 @@ func ground_kind(at: Vector3) -> String:
 	var slope := 1.0 - field.normal_at(spot.x, spot.z).y
 	# The same lines that world_ground.gdshader draws, without its wobble.
 	if shares.y > 0.45 and slope < 0.3 and spot.y > SNOW_FROM + slope * 130.0:
+		return "snow"
+	if slope < 0.3 and Climate.snow_from(shares, spot.y, Climate.shares()) > 0.6:
 		return "snow"
 	if shares.z > 0.5:
 		return "concrete" if slope > 0.17 else "sand"

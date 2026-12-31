@@ -26,9 +26,10 @@ func _ready() -> void:
 	get_tree().quit(mini(fails, 1))
 
 
-func wake_one(at: Vector3, turn := 0.0) -> CharacterBody3D:
+func wake_one(at: Vector3, turn := 0.0, sort := 0) -> CharacterBody3D:
 	var made := _zombie(stage, at)
 	made.wits = Wits.new(made)
+	made.nature = Zombie.Nature.new(sort)
 	made.rotation.y = turn
 	made._wander_t = 1e9  # It stands where it is until something moves it.
 	made._wander_dir = Vector3.ZERO

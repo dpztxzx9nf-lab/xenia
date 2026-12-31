@@ -185,6 +185,16 @@ func _duel() -> void:
 	var before := gear()
 	await aim_at(friend.at + Vector3.UP * 1.1)
 	ok("looking at a friend offers a duel", offers().size() == 1 and "Challenge" in offers()[0], offers())
+	var id: int = p._next_id
+	p._next_id += 1
+	var zombie: CharacterBody3D = p._make_zombie(id, p.zone.to_global(spot + Vector3(6, 0.1, 6)), false, 0, false, 0)
+	p._packs[0]["left"] += 1
+	await ticks(4)
+	ok("but not with infected at their throats", offers().is_empty(), offers())
+	p._zombies.erase(id)
+	p._retire(zombie)
+	await ticks(4)
+	ok("and again once those are gone", offers().size() == 1, offers())
 	face(Vector3.BACK)
 	await ticks(10)
 	ok("looking away does not", offers().is_empty(), offers())
@@ -568,7 +578,7 @@ class Friend:
 		link.received.connect(func(_from: ENetPacketPeer, data: Dictionary, _sure: bool) -> void:
 			if data.get("op") == "welcome":
 				id = int(data["id"])
-			elif data.get("op") == "ow_duel":
+			elif data.get("op") in ["ow_duel", "ow_wild", "ow_wild_do"]:
 				log.append(data))
 		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
 
@@ -584,7 +594,7 @@ class Friend:
 	func sees_ask() -> bool:
 		if not server:
 			return not play.matches._asked_me().is_empty()
-		return log.any(func(data: Dictionary) -> bool: return data.has("rows") and not data["rows"][0].is_empty())
+		return log.any(func(data: Dictionary) -> bool: return data["op"] == "ow_duel" and data.has("rows") and not data["rows"][0].is_empty())
 
 	func tick(i: int) -> void:
 		if server:

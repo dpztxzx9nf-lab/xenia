@@ -5,6 +5,7 @@ extends "res://scripts/player_bases/player_base_compound.gd"
 ## This is the player's own base, and the way to everybody else's: `guests` has the ones that
 ## stand in the same shared world. shared_base_rules.gd says who may do what in them.
 
+const News := preload("res://scripts/world_gen/world_news.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
@@ -28,7 +29,9 @@ const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
 const ARMOR := 25  # And for armor.
 const TENDS := 20.0  # Seconds between two looks at the weather over the beds.
+const RESTAMPS := 600
 const TENDED_NEAR := 400.0  # Metres from the core in which the weather here is the weather there.
+const BRACE := 1.1  # Seconds of the key to shore up a wall.
 const HOLD := 0.8  # Seconds of the key to plant a core.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
@@ -37,6 +40,10 @@ const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls
 const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
 const TELL_EVERY := 0.25
 const STRIKES_EVERY := 0.1
+const PATHS_EVERY := 0.5  # Seconds between two looks at who brings which skill path.
+const PATH_AGAIN := 6.0  # Before an owner who has not answered is told again.
+const WORK := 2.4  # Seconds of the key for a workout.
+const KICK_EVERY := 0.8
 const AWAY_LINES := 3  # Of what happened while the owner was away.
 const PARKED_CLEAR := 2.5  # Metres outside the walls that vehicles must keep from a new place.
 const STEP_BACK := 3.4  # From the core to where its owner stands once the base has come to them.
@@ -62,6 +69,7 @@ var rig_scrap := 0.0
 var rig_minutes := 0.0
 var _rig_save := RIG_SAVE
 var _rig_told := false
+var _ditch_left := 0.0  # Seconds until the trench is burnt out, or full again.
 var _turret_wait := 0.0
 var _money_key := MoneyKey.new()
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
@@ -84,8 +92,13 @@ var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
+var _frost_told := false
+var _was_warm := false  # Whether the power was on when somebody last looked.
 var _seed := 0  # What is planted next, as in Farm.CROPS.
 var _tends := 0.0
+var _paths_wait := 0.0
+var _path_told: Dictionary[int, float] = {}  # peer -> seconds until they are told of this player's path again
+var _worked := -1.0  # How long the training post has been worked, or -1.
 var bowls_open := false  # For checks. In play the bowls open once kept dogs eat, with `pack` in the wildlife.
 var _tended := 0  # When the weather was last looked at, for all that fell while nobody was here.
 
@@ -123,6 +136,7 @@ func _ready() -> void:
 	add_child(watch)
 	_who = _account()
 	owner_id = _who
+	owner_uid = ClanPass.uid()
 	load_state()
 	if _planted:
 		if _map_known < NewGround.NOW:
@@ -142,6 +156,7 @@ func _off_new_ground() -> void:
 
 
 func _exit_tree() -> void:
+	SkillTrees.bench_scale = 1.0
 	save_state()
 	super()
 	Look.clear()
@@ -160,8 +175,10 @@ func _process(delta: float) -> void:
 	_aim(delta, _world.get("_zombies") if _world else null)
 	_smoke(delta)
 	_hold_bunk()
+	_mind_ditch(delta)
 	_show_preview()
 	_mind_farm(delta)
+	_mind_paths(delta)
 	_tick_shared(delta)
 	watch.tick(delta)
 
@@ -192,7 +209,7 @@ func place_words() -> String:
 func _move_trouble() -> String:
 	if is_instance_valid(_player.ride_vehicle):
 		return "Get out of the vehicle first"
-	return "You cannot move your base while infected are coming for it" if watch.under_attack() else ""
+	return "You cannot move your base while infected are coming for it" if watch.under_attack() or watch.night.expects() else ""
 
 
 func stop_placing() -> void:
@@ -383,6 +400,8 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 		return false
 	wear = {}
 	shut_down = false
+	flood = -1
+	ditch = Works.READY
 	_at = check["at"]
 	_yaw = _facing()
 	_planted = true
@@ -436,6 +455,9 @@ func _hits_solid(off: Vector3) -> bool:
 		return true
 	if flat.length() < 1.8 or Catalog.home_of(_bays) < 0 and flat.distance_to(Catalog.BUNK) < 1.8:
 		return true
+	for path in Talents.PATHS:
+		if talent(path) > 0 and flat.distance_to(Talents.SPOTS[path][0]) < 1.4:
+			return true
 	for i in Catalog.BAYS:
 		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < (3.0 if i < Catalog.RING else 3.9 if Catalog.is_lot(i) else 2.2):
 			return true
@@ -517,12 +539,14 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 func _set_station(kind: String, bay: int, tier: int) -> void:
 	if kind == "walls":
 		walls_tier = tier
+	elif Catalog.WORKS.has(kind):
+		fitted[kind] = tier
 	else:
 		var key := str(bay)
 		var fresh := {"kind": kind, "tier": tier}
 		if kind in Farm.KINDS:
 			# How it stands until now, by what was there, so the new parts begin to work from here on.
-			_farm[key] = Farm.stand(_farm.get(key, {}), bay_of(bay) if bay_of(bay).get("kind") == kind else fresh, Farm.now())
+			_farm[key] = Farm.stand(_farm.get(key, {}), bay_of(bay) if bay_of(bay).get("kind") == kind else fresh, Farm.now(), farm_sky())
 		_bays[key] = fresh
 	# New plates and new parts, whatever the old ones looked like.
 	for part: String in wear.keys():
@@ -546,6 +570,46 @@ func mend(part := "") -> bool:
 		return false
 	_mended(part)
 	return true
+
+
+## Shores up a section in the middle of an attack.
+func brace(part: String) -> bool:
+	last_error = ""
+	if not wear.has(part) or stage_of(part) == 2 or not _pay(0, brace_price()):
+		return false
+	_braced(part)
+	save_state()
+	return true
+
+
+## Which side the floodlight shines on. -1 for none.
+func turn_flood(side: int) -> void:
+	flood = side if tier_of("floods") > 0 else -1
+	save_state()
+
+
+func light_ditch(side: int) -> bool:
+	last_error = ""
+	if tier_of("trench") <= 0 or ditch != Works.READY or not _pay(0, Works.LIGHT_UP):
+		return false
+	_light(side)
+	return true
+
+
+func _light(side: int) -> void:
+	ditch = side
+	_ditch_left = Works.BURNS
+
+
+## It burns out, and then the fuel has to soak in again.
+func _mind_ditch(delta: float) -> void:
+	if ditch == Works.READY:
+		return
+	_ditch_left -= delta
+	if _ditch_left > 0.0:
+		return
+	_ditch_left = Works.SOAKS if ditch >= 0 else 0.0
+	ditch = Works.SOAKING if ditch >= 0 else Works.READY
 
 
 func _mended(part: String) -> void:
@@ -635,7 +699,10 @@ func toggle_banner() -> void:
 
 
 func toggle_share() -> void:
+	var stood := Talents.PATHS.map(talent)
 	shared = not shared
+	if stood != Talents.PATHS.map(talent):
+		_raise()
 	save_state()
 
 
@@ -657,6 +724,7 @@ func accept_wish(uid: String) -> void:
 
 
 func drop_mate(uid: String) -> void:
+	bring(uid, [])
 	crew.erase(uid)
 	wishes.erase(uid)
 	save_state()
@@ -702,6 +770,9 @@ func save_state() -> void:
 		"accent": accent_i,
 		"gate_locked": gate_locked,
 		"walls": walls_tier,
+		"held": nights_held,
+		"works": fitted,
+		"flood": flood,
 		"planted": _planted,
 		"at": Save.pack_vec(_at),
 		"yaw": _yaw,
@@ -719,6 +790,7 @@ func save_state() -> void:
 		"shut_down": shut_down,
 		"loose": [loose.x, loose.y],
 		"away": _heard_away,
+		"paths": paths,
 	})
 
 
@@ -735,6 +807,8 @@ func load_state() -> void:
 	accent_i = clampi(int(data.get("accent", 0)), 0, Catalog.ACCENT.size() - 1)
 	gate_locked = bool(data.get("gate_locked", true))
 	walls_tier = clampi(int(data.get("walls", 0)), 0, 3)
+	nights_held = maxi(0, int(data.get("held", 0)))
+	fitted = Rules.clean_works(data.get("works"))
 	_planted = bool(data.get("planted", false))
 	_at = Save.unpack_vec(data.get("at", []))
 	_yaw = float(data.get("yaw", 0.0))
@@ -745,6 +819,8 @@ func load_state() -> void:
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	shut_down = data.get("shut_down") == true
+	flood = Rules._side(data.get("flood"), -1)
+	ditch = Works.READY
 	_heard_away = [0, 0, 0, 0]
 	if data.get("away") is Array and (data["away"] as Array).size() == 4 and (data["away"] as Array).all(ClanPass.number):
 		_heard_away.assign((data["away"] as Array).map(func(each: Variant) -> int: return int(each)))
@@ -761,6 +837,7 @@ func load_state() -> void:
 		for uid: Variant in data["crew"]:
 			if ClanPass.is_uid(uid):
 				crew[uid] = ClanPass.clean_name(data["crew"][uid])
+	paths = Talents.clean(data.get("paths"), owner_uid, crew)
 	_bays.clear()
 	var raw: Variant = data.get("bays", {})
 	if raw is Dictionary:
@@ -769,6 +846,7 @@ func load_state() -> void:
 			if row is Dictionary and Catalog.KINDS.has(String(row.get("kind", ""))):
 				_bays[str(key)] = {"kind": String(row["kind"]), "tier": clampi(int(row.get("tier", 1)), 1, 3)}
 	_farm = Farm.clean(data.get("farm"), _bays)
+	_was_warm = powered()
 	_tended = int(data["tended"]) if ClanPass.number(data.get("tended")) else 0
 
 
@@ -787,6 +865,8 @@ func wipe() -> void:
 	_farm = {}
 	_bays.clear()
 	walls_tier = 0
+	nights_held = 0
+	fitted = {}
 	stash_cash = 0
 	stash_scrap = 0
 	rig_cash = 0.0
@@ -796,6 +876,7 @@ func wipe() -> void:
 	shared = false
 	banner = false
 	crew = {}
+	paths = {"who": {}, "shelf": 0}
 	Save.wipe()
 
 
@@ -823,10 +904,13 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
 	var look := Aim.new(_player)
+	watch.night.weigh(look)
+	embattled = watch.fighting(self)
 	if _planted:
 		weigh(look, can_build())
 	for guest: Guest in guests.values():
 		if guest._planted and here.distance_to(guest._at) < Rules.REACH:
+			guest.embattled = watch.fighting(guest)
 			guest.weigh(look, guest.can_build())
 	if look.best != null:
 		var found: Array = look.take()
@@ -859,6 +943,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 	match what:
 		"core":
 			_offer_core(base, key, pressed)
+		"relief":
+			watch.night.offer(which, key, pressed)
 		"repair":
 			_offer_repair(base, which, key, pressed)
 		"home":
@@ -879,11 +965,19 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
 			if pressed:
 				base.toggle_gate()
+		"flood":
+			_offer_flood(base, which, key, pressed)
+		"ditch":
+			_offer_ditch(base, which, key, pressed)
+		"gun":
+			_offer_gun(base, which, key, pressed)
+		"talent":
+			_offer_talent(base, which, key, pressed)
 
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
 	if base.can_build():
-		prompt.offer(key, "Open Base Builder")
+		prompt.offer(key, "Open Base Builder", LootHud.GOLD, watch.night.when_words(base))
 		if pressed:
 			builder.show_builder(base)
 			prompt.offer("", "")
@@ -910,6 +1004,16 @@ func _offer_loot(base: Node3D, key: String, pressed: bool) -> void:
 func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> void:
 	var title: String = base.part_title(part)
 	if watch.crowded(base.part_spot(part)):
+		if base.can_brace(part, _zone.to_local(_player.global_position)):
+			prompt.offer(key, "Hold to Shore Up %s" % title, LootHud.GOLD, "%d scrap  ·  %d%% left" % [base.brace_price(), 100 - roundi(float(base.wear.get(part, 0.0)))])
+			if _hold(pressed, BRACE) == &"held":
+				if base.brace(part):
+					_player.act("loot")
+					Sounds.play("hammer", _zone.to_global(base.part_spot(part)) + Vector3.UP)
+					Sounds.play("plank", _zone.to_global(base.part_spot(part)) + Vector3.UP)
+				else:
+					prompt.toast(base.last_error, BAD)
+			return
 		_held = -1.0
 		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
 		return
@@ -923,8 +1027,45 @@ func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> vo
 			prompt.toast(base.last_error, BAD)
 
 
+func _offer_gun(base: Node3D, gun: Node3D, key: String, pressed: bool) -> void:
+	if gun.taken():
+		prompt.say("Wall Gun", LootHud.GOLD, "Somebody is at it")
+		return
+	if _zone.to_local(_player.global_position).y < _zone.to_local(gun.global_position).y - 0.6:
+		prompt.say("Wall Gun", LootHud.GOLD, "Climb up to the walkway")
+		return
+	prompt.offer(key, "Work the Wall Gun", LootHud.GOLD, gun.rounds_words(_player))
+	if pressed and gun.attach(_player):
+		prompt.offer("", "")
+
+
+func _offer_flood(base: Node3D, side: int, key: String, pressed: bool) -> void:
+	if not base.powered():
+		prompt.say("Floodlight", BAD, "No power. The generator has to run")
+		return
+	var shines: bool = base.flood == side
+	prompt.offer(key, "Switch Off Floodlight" if shines else "Switch On Floodlight", LootHud.GOLD, "The next infected of a horde come to this side" if shines else "Draws the next infected of a horde to this side")
+	if pressed:
+		base.turn_flood(-1 if shines else side)
+		Sounds.play("switch", _zone.to_global(base.core_at() + Works.pole_spot(base._ground, side).rotated(Vector3.UP, base._yaw)) + Vector3.UP * 1.3)
+
+
+func _offer_ditch(base: Node3D, side: int, key: String, pressed: bool) -> void:
+	if base.ditch != Works.READY:
+		_held = -1.0
+		prompt.say("Fire Trench", LootHud.GOLD if base.ditch >= 0 else BAD, "It burns" if base.ditch >= 0 else "The fuel has to soak in again")
+		return
+	prompt.offer(key, "Hold to Light the Trench", LootHud.GOLD, "%d scrap  ·  Burns on this side for %d s" % [Works.LIGHT_UP, roundi(Works.BURNS)])
+	if _hold(pressed) == &"held":
+		if base.light_ditch(side):
+			_player.act("loot")
+			Sounds.play("switch", _zone.to_global(base.core_at() + Works.lever_spot(base._ground, side).rotated(Vector3.UP, base._yaw)) + Vector3.UP)
+		else:
+			prompt.toast(base.last_error, BAD)
+
+
 ## &"held" once the key has been down for long enough, &"tap" when it is let go before that.
-func _hold(pressed: bool) -> StringName:
+func _hold(pressed: bool, long := HOLD) -> StringName:
 	if pressed:
 		_held = 0.0
 	elif _held >= 0.0:
@@ -933,11 +1074,11 @@ func _hold(pressed: bool) -> StringName:
 			prompt.progress(-1.0)
 			return &"tap"
 		_held += get_process_delta_time()
-		if _held >= HOLD:
+		if _held >= long:
 			_held = -1.0
 			prompt.progress(-1.0)
 			return &"held"
-	prompt.progress(_held / HOLD if _held > 0.15 else -1.0)
+	prompt.progress(_held / long if _held > 0.15 else -1.0)
 	return &""
 
 
@@ -950,7 +1091,7 @@ func turret_damage() -> float:
 	var tier := tier_of("turret")
 	if tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult")
+	return Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale()
 
 
 func turret_range() -> float:
@@ -963,7 +1104,7 @@ func turret_range() -> float:
 func wall_hp() -> float:
 	if walls_tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("walls", "hp", walls_tier) * SkillTrees.modifier("wall_hp_mult")
+	return Catalog.tier_stat("walls", "hp", walls_tier) * SkillTrees.modifier("wall_hp_mult") * wall_scale()
 
 
 ## What a home is good for. All of it is for whoever may build here.
@@ -1017,7 +1158,7 @@ func _stove_words() -> Array:
 		return ["Cook %s" % kit.Catalog.label(dish), _with_words(kit.Catalog.RECIPES[dish])]
 	if kit and kit.satchel.count(kit.Catalog.RAW) > 0:
 		return ["Cook the Meat", "With potatoes it makes a full meal"]
-	return ["Stove", "Bring meat, or something from the garden"]
+	return ["Stove", "Bring meat, fish, or something from the garden"]
 
 
 func _with_words(parts: Dictionary) -> String:
@@ -1094,9 +1235,10 @@ func _offer_bowl(base: Node3D, bay: int, kit: Node, key: String, pressed: bool) 
 
 func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed: bool) -> void:
 	var kind := String(base.bay_of(bay)["kind"])
-	var bed: Array = base.growth(bay)["beds"][i]
+	var row: Dictionary = base.growth(bay)
+	var bed: Array = row["beds"][i]
 	if bed[0] < 0:
-		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "Ready in %d minutes. Hold to choose another" % ceili(Farm.seconds_of(kind, _seed) / 60.0))
+		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "%s. Hold to choose another" % _seed_words(kind, row, base.farm_sky()))
 		match _hold(pressed):
 			&"tap":
 				_till(base, {"do": "plant", "bay": bay, "bed": i, "crop": _seed})
@@ -1106,13 +1248,27 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 	_held = -1.0
 	var title: String = Farm.NAMES[Farm.CROPS[bed[0]]]
 	if bed[1] >= 1.0:
-		prompt.offer(key, "Pick %s" % title, LootHud.GOLD, "%d of them, ripe" % int(Farm.GIVES[Farm.CROPS[bed[0]]]))
+		prompt.offer(key, "Pick %s" % title, LootHud.GOLD, ("%d of them, ripe" if Farm.gives(bed, 0.0) == Farm.gives(bed, row["nip"][i]) else "Only %d. The frost took the rest") % Farm.gives(bed, row["nip"][i]))
 		if pressed:
 			_till(base, {"do": "pick", "bay": bay, "bed": i})
 		return
-	var left := ceili((1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) / 60.0)
+	var sky: Dictionary = base.farm_sky()
+	var air := Farm.air_in(kind, row, sky)
+	var pace := Farm.suits(bed[0], air)
+	# Dry soil comes first, unless there is frost to beat and scrap for the cloth.
+	var thirsty: bool = bed[2] <= 0.0 and pace > 0.0
+	if kind == "garden" and Farm.wants_cloth(row, sky) and not (thirsty and (Farm.frost_in(kind, row, sky) == INF or trade == null or trade.within_reach().y < Farm.CLOTH_SCRAP)):
+		_offer_cloth(base, bay, title, row, sky, key, pressed)
+		return
+	if pace <= 0.0:
+		var cold := air < 15.0
+		prompt.say("%s, %s" % [title, "Too Cold" if cold else "Too Hot"], BAD, "%d%% grown. Waits for %s" % [int(bed[1] * 100.0), ("warmer weather" if kind == "garden" else "warmth, or power for the heater") if cold else "cooler weather"])
+		return
 	if bed[2] > 0.0:
-		prompt.say(title, LootHud.GOLD, "Ready in %d min" % left if bed[2] >= (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) else "Growing. Needs water again in %d min" % ceili(bed[2] / 60.0))
+		var needs: float = (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) / pace
+		var wet: float = bed[2] / Farm.drying(air)
+		var slow := "" if pace >= 0.5 else "Slow in this cold. " if air < 15.0 else "Slow in this heat. "
+		prompt.say(title, LootHud.GOLD, slow + ("Ready in %d min" % ceili(needs / 60.0) if wet >= needs else "%s water again in %d min" % ["Growing. Needs" if slow == "" else "Needs", ceili(wet / 60.0)]))
 		return
 	var barrels: bool = base.water_left() > 0
 	if not barrels and kit.satchel.count("canteen") < 1:
@@ -1125,15 +1281,42 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 		_till(base, {"do": "water", "bay": bay, "bed": i, "own": not barrels}, "" if barrels else "canteen")
 
 
-## Do it here, or ask the game it belongs to. `spent` is what came out of the pack for it.
-func _till(base: Node3D, deed: Dictionary, spent := "") -> void:
-	if base != self:
-		ask(base.peer, "farm", {"farm": deed}, 0, 0, spent)
+## What becomes of the chosen seed in the weather there is.
+func _seed_words(kind: String, row: Dictionary, sky: Dictionary) -> String:
+	var air := Farm.air_in(kind, row, sky)
+	var pace := Farm.suits(_seed, air)
+	if pace <= 0.0:
+		return "Too cold for it now" if air < 15.0 else "Too hot for it now"
+	if Farm.CROPS[_seed] not in Farm.HARDY and Farm.frost_in(kind, row, sky) < INF:
+		return "Frost is coming, it needs a cloth"
+	var words := "Ready in %d min" % ceili(Farm.seconds_of(kind, _seed) / pace / 60.0)
+	return words if pace >= 0.5 else words + (", slow in this cold" if air < 15.0 else ", slow in this heat")
+
+
+func _offer_cloth(base: Node3D, bay: int, title: String, row: Dictionary, sky: Dictionary, key: String, pressed: bool) -> void:
+	var frost := Farm.frost_in("garden", row, sky)
+	var why := "%s would grow better" % title if frost == INF else "Frost is on the beds" if frost <= 0.0 else "Frost in about %d min" % ceili(frost / 60.0)
+	var sunny := frost == INF and Farm.air_in("garden", row, sky) > Farm.CLOTH_HOT
+	prompt.offer(key, "Cover the Beds %s" % ("from the Sun" if sunny else "from the Cold"), LootHud.GOLD, "%s  ·  %d scrap" % [why, Farm.CLOTH_SCRAP])
+	if not pressed:
 		return
-	var done := Farm.act(_farm, _bays, deed, Farm.now())
+	if _pay(0, Farm.CLOTH_SCRAP):
+		_till(base, {"do": "cover", "bay": bay}, "", Farm.CLOTH_SCRAP)
+	else:
+		prompt.toast(last_error, BAD)
+
+
+## Do it here, or ask the game it belongs to. `spent` is what came out of the pack for it.
+func _till(base: Node3D, deed: Dictionary, spent := "", scrap := 0) -> void:
+	if base != self:
+		ask(base.peer, "farm", {"farm": deed}, 0, scrap, spent)
+		return
+	var done := Farm.act(_farm, _bays, deed, Farm.now(), farm_sky())
 	if done["ok"]:
 		save_state()
 		_tend_wait = 0.0
+	else:
+		_refund(0, scrap)
 	_reap(done, spent, String(deed["do"]))
 
 
@@ -1159,6 +1342,10 @@ func _reap(done: Dictionary, spent: String, what: String) -> void:
 				WorldSfx.play_pickup(_player.global_position)
 		"water":
 			kit.pour()
+		"cover":
+			_player.act("loot")
+			WorldSfx.play_pickup(_player.global_position)
+			prompt.toast("The beds are covered", GOOD)
 		"plant", "feed":
 			WorldSfx.play_pickup(_player.global_position)
 
@@ -1166,12 +1353,22 @@ func _reap(done: Dictionary, spent: String, what: String) -> void:
 ## Rain on the beds and in the barrels, and the drip lines. Only while the player is somewhere near
 ## does this game know the weather there. For the rest the barrels get a little of everything.
 func _mind_farm(delta: float) -> void:
+	if _planted and powered() != _was_warm:
+		# Until now the greenhouse was as warm as it was. From here on it is not.
+		var sky := farm_sky()
+		if sky:
+			sky["warm"] = _was_warm
+			for key: String in _farm:
+				if _bays.has(key):
+					_farm[key] = Farm.stand(_farm[key], _bays[key], Farm.now(), sky)
+			save_state()
+		_was_warm = not _was_warm
 	_tends -= delta
 	if _tends > 0.0 or not _planted or _player == null:
 		return
 	_tends = TENDS
 	var clock := Farm.now()
-	var changed := Farm.drip(_farm, _bays, clock)
+	var changed := Farm.drip(_farm, _bays, clock, farm_sky())
 	if _zone.to_local(_player.global_position).distance_to(_at) < TENDED_NEAR:
 		var away := maxf(clock - _tended, 0.0) if _tended > 0 else 0.0
 		var pours: bool = _kit() != null and _kit()._rain() >= 0.3
@@ -1180,15 +1377,212 @@ func _mind_farm(delta: float) -> void:
 			var held: Dictionary = _bays[key]
 			if held["kind"] not in Farm.KINDS or not pours and (away < TENDS * 3.0 or held["kind"] != "water"):
 				continue
-			var row := Farm.stand(_farm.get(key, {}), held, clock)
+			var row := Farm.stand(_farm.get(key, {}), held, clock, farm_sky())
 			if pours:
 				Farm.rain(row, held, TENDS)
 			if held["kind"] == "water" and away >= TENDS * 3.0:
 				row["water"] = minf(row["water"] + away * Farm.holds(int(held["tier"])) / Farm.WEATHER_FILLS, Farm.holds(int(held["tier"])))
 			_farm[key] = row
 			changed = true
+	for key: String in _farm:
+		# So that nobody has to look back over many seasons, and an old base learns that there are any.
+		if _bays.has(key) and (clock - int(_farm[key]["at"]) > RESTAMPS or _farm[key].has("beds") and not _farm[key].has("nip")):
+			_farm[key] = Farm.stand(_farm[key], _bays[key], clock, farm_sky())
+			changed = true
+	_foretell_frost()
 	if changed:
 		save_state()
+
+
+## Once for every frost: before it comes, if there is anything in the open that it would hurt.
+func _foretell_frost() -> void:
+	var soon := INF
+	var sky := farm_sky()
+	for key: String in _farm:
+		if _bays.has(key) and _bays[key]["kind"] == "garden":
+			var row := growth(int(key))
+			if (row["beds"] as Array).any(Farm.tender):
+				soon = minf(soon, Farm.frost_in("garden", row, sky))
+	if soon == INF:
+		_frost_told = false
+	elif not _frost_told:
+		_frost_told = true
+		News.over(&"frost", "Frost on your garden" if soon <= 0.0 else "Frost is coming to your garden", "Cover the beds or pick what is ripe" if soon <= 0.0 else "In about %d minutes. Cover the beds or pick what is ripe" % ceili(soon / 60.0))
+
+
+# What everybody's skill path brings
+
+## Who brings what, and whether a tool wall is near. A mate tells the owner's game when they get to
+## the base, so a path comes to it with the one who has it.
+func _mind_paths(delta: float) -> void:
+	_paths_wait -= delta
+	if _paths_wait > 0.0 or _player == null:
+		return
+	_paths_wait = PATHS_EVERY
+	for peer: int in _path_told.keys():
+		_path_told[peer] -= PATHS_EVERY
+		if _path_told[peer] <= 0.0:
+			_path_told.erase(peer)
+	var here := _zone.to_local(_player.global_position)
+	var now := Talents.mine()
+	var bench := 0
+	if _planted:
+		bring(owner_uid, now)
+		if at_home(here):
+			bench = talent("gunsmith")
+	for guest: Guest in guests.values():
+		if not guest._planted or not guest.lets_me_in() or here.distance_to(guest._at) > Rules.REACH - 3.0:
+			continue
+		if guest.at_home(here):
+			bench = maxi(bench, guest.talent("gunsmith"))
+		if not guest.is_absent() and not _path_told.has(guest.peer) and (guest.paths["who"] as Dictionary).get(ClanPass.uid(), []) != now:
+			_path_told[guest.peer] = PATH_AGAIN
+			ask(guest.peer, "path", {"path": now})
+	SkillTrees.bench_scale = Talents.BENCH[bench]
+
+
+## Somebody who lives here brings a path, or none any more.
+func bring(uid: String, told: Array, title := "") -> void:
+	var who: Dictionary = paths.get_or_add("who", {})
+	if who.get(uid, []) == told:
+		return
+	var stood := Talents.PATHS.map(talent)
+	if told.is_empty():
+		who.erase(uid)
+	else:
+		who[uid] = told
+	var stands := Talents.PATHS.map(talent)
+	if stands != stood and _planted:
+		_raise()
+		for i in stands.size():
+			if stands[i] > stood[i]:
+				prompt.toast("%s %d stands in your base%s" % [Talents.TITLES[Talents.PATHS[i]], stands[i], ", thanks to %s" % title if title != "" else ""], GOOD)
+	save_state()
+
+
+## Bundles onto the shelf, or off it for less than nothing. Says how many that really were.
+func _stock(n: int) -> int:
+	var had := on_shelf()
+	n = clampi(n, -mini(had, 1), maxi(0, shelf_room() - had))
+	if n != 0:
+		paths["shelf"] = int(paths.get("shelf", 0)) + n  # There can be more than a smaller shelf shows.
+		_show_shelf()
+		save_state()
+	return n
+
+
+## Whoever breaks in takes some of what is on the shelf. Says how many were lost.
+func lose_shelf(n: int) -> int:
+	var lost := clampi(n, 0, int(paths.get("shelf", 0)))
+	if lost > 0:
+		paths["shelf"] -= lost
+		_show_shelf()
+		save_state()
+	return lost
+
+
+func fill_shelf(n: int) -> void:
+	_keep_bundles(n - _stock(n))
+
+
+func take_bundle() -> void:
+	if _stock(-1) < 0:
+		_open_bundle()
+
+
+func _pack() -> RefCounted:
+	return _world.logistics.pack if _world and is_instance_valid(_world.get("logistics")) else null
+
+
+## Back into the backpack, or in front of the player's feet if it is full by now.
+func _keep_bundles(n: int) -> void:
+	if n <= 0 or _pack() == null:
+		return
+	n -= _pack().add("bundle", n)
+	if n > 0:
+		_world.logistics.supplies.leave("bundle", n, _player.global_position)
+
+
+## What nobody has room for stays closed, in the backpack.
+func _open_bundle() -> void:
+	if _pack() and not _world.logistics.open_bundle():
+		_keep_bundles(1)
+		prompt.toast("Ammo and bandages are full. You keep the bundle", GOOD)
+
+
+func _offer_talent(base: Node3D, path: String, key: String, pressed: bool) -> void:
+	var rank: int = base.talent(path)
+	var title := "%s %d" % [Talents.TITLES[path], rank]
+	match path:
+		"gunsmith":
+			if base.wear.is_empty() or watch.fighting(base):
+				_held = -1.0
+				prompt.say(title, LootHud.GOLD, Talents.words(path, rank))
+				return
+			var price: Vector2i = base.mend_price()
+			prompt.offer(key, "Hold to Repair the Whole Base", LootHud.GOLD, "$%d and %d scrap. %s" % [price.x, price.y, title])
+			if _hold(pressed) == &"held":
+				if base.mend():
+					prompt.toast("Everything is repaired", GOOD)
+					Sounds.play("hammer", _player.global_position + Vector3.UP)
+				else:
+					prompt.toast(base.last_error, BAD)
+		"scavenger":
+			_offer_shelf(base, title, key, pressed)
+		"fighter":
+			_offer_workout(title, rank, key, pressed)
+
+
+func _offer_shelf(base: Node3D, title: String, key: String, pressed: bool) -> void:
+	var there: int = base.on_shelf()
+	var room: int = base.shelf_room() - there
+	var carried: int = _pack().count("bundle") if _pack() else 0
+	var about := "%s. %d of %d bundles" % [title, there, base.shelf_room()]
+	if base.is_absent():
+		prompt.say(title, LootHud.GOLD, "Only while %s is here" % base.owner_id)
+		return
+	if there == 0 and carried == 0:
+		prompt.say(title, LootHud.GOLD, "Empty. Bring Supply Bundles from padlocked lockers")
+		return
+	var stocks := carried > 0 and room > 0
+	if there > 0:
+		prompt.offer(key, "Take a Magazine and a Bandage", LootHud.GOLD, about + (". Hold to add your %d" % mini(carried, room) if stocks else ""))
+	elif stocks:
+		prompt.offer(key, "Put %d Bundle%s on the Shelf" % [mini(carried, room), "" if mini(carried, room) == 1 else "s"], LootHud.GOLD, about)
+	var done := _hold(pressed)
+	if done == &"held" and stocks or done == &"tap" and there == 0:
+		var n := mini(carried, room)
+		for i in n:
+			_pack().spend("bundle")
+		WorldSfx.play_pickup(_player.global_position)
+		base.fill_shelf(n)
+	elif done == &"tap" and there > 0:
+		base.take_bundle()
+
+
+## Three kicks at the post.
+func _offer_workout(title: String, rank: int, key: String, pressed: bool) -> void:
+	var left := SkillTrees.workout_left()
+	prompt.offer(key, "Hold to Work Out", LootHud.GOLD, "Warmed up for %d more min. %s" % [ceili(left / 60.0), title] if left > 0.0 else "+20%% stamina and +10%% melee damage for %d min. %s" % [int(Talents.WORKOUT[rank] / 60.0), title])
+	if pressed:
+		_worked = 0.0
+	elif not Input.is_action_pressed("interact"):
+		_worked = -1.0
+	if _worked < 0.0:
+		prompt.progress(-1.0)
+		return
+	var was := _worked
+	_worked += get_process_delta_time()
+	if was == 0.0 or floori(was / KICK_EVERY) != floori(_worked / KICK_EVERY) and _worked < WORK:
+		_player.brawl.kick()
+	prompt.progress(_worked / WORK)
+	if _worked >= WORK:
+		_worked = -1.0
+		prompt.progress(-1.0)
+		SkillTrees.work_out(Talents.WORKOUT[rank])
+		_player.brawl.refresh_pool()
+		_player.catch_breath(200.0)
+		prompt.toast("Warmed up: +20%% stamina and +10%% melee damage for %d min" % int(Talents.WORKOUT[rank] / 60.0), GOOD)
 
 
 func _rest(base: Node3D) -> void:
@@ -1445,7 +1839,7 @@ func _tick_turrets() -> void:
 
 func _fire_turret(bay: int, zombies: Dictionary) -> void:
 	var tier := int(bay_of(bay)["tier"])
-	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult")
+	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale()
 	var best := _nearest(zombies, bay_spot(bay), Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
 	if best == null or not best.has_method("take_hit"):
 		return
@@ -1508,8 +1902,8 @@ func pack() -> Dictionary:
 		return {}
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y],
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
 	})
 
 
@@ -1551,7 +1945,7 @@ func is_mate(id: int) -> bool:
 func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0, spent := "") -> void:
 	var number := _next_ask
 	_next_ask += 1
-	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
+	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
 	var words := about.duplicate()
 	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
 	_send_to(peer, words)
@@ -1566,6 +1960,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"hello":
 			if _planted:
 				_send_to(from, {"do": "row", "row": pack()})
+			watch.night.greet(from)
 		"ask":
 			# The server has turned their secret into a uid. On the relay it comes straight to us.
 			var uid: String = str(data.get("uid", "")) if Net.using_dedicated else ClanPass.uid_of(data.get("k"))
@@ -1584,7 +1979,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"away":
 			if Net.using_dedicated:
 				_hear_away(data)
-		"attacks", "bites", "due":
+		"attacks", "bites", "due", "siege", "relief":
 			watch.accept(from, data)
 
 
@@ -1716,6 +2111,7 @@ func _tick_shared(delta: float) -> void:
 			_refund(_asked[number]["cash"], _asked[number]["scrap"])
 			if _asked[number]["spent"] != "" and _kit():
 				_kit().give_back(_asked[number]["spent"])
+			_keep_bundles(_asked[number]["put"])
 			_asked.erase(number)
 	for uid: String in wishes.keys():
 		if not Net.peers.has(wishes[uid]["peer"]):
@@ -1854,9 +2250,16 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 			reply["ok"] = true
 		"farm":
 			if data.get("farm") is Dictionary:
-				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now()), true)
+				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now(), farm_sky()), true)
 				if reply["ok"]:
 					save_state()
+		"path":
+			bring(uid, Talents.brought(data.get("path")), title)
+			reply["ok"] = true
+		"shelf":
+			reply["put"] = _stock(int(data["put"]) if ClanPass.number(data.get("put")) else 0)
+			reply["ok"] = reply["put"] != 0
+			reply["why"] = "" if reply["ok"] else "The shelf is empty" if on_shelf() == 0 else "The shelf is full"
 		"mend":
 			var part: String = data["part"] if data.get("part") is String else "?"
 			if part == "" and not wear.is_empty() or wear.has(part):
@@ -1865,6 +2268,23 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["ok"] = true
 			else:
 				reply["why"] = "Already repaired"
+		"brace":
+			if data.get("part") is String and Catalog.is_part(data["part"]) and String(data["part"]).begins_with("w") and wear.has(data["part"]) and stage_of(data["part"]) < 2:
+				_braced(data["part"])
+				save_state()
+				reply["ok"] = true
+			else:
+				reply["why"] = "It is broken" if wear.has(data.get("part")) else "Nothing left to do there"
+		"flood":
+			turn_flood(Rules._side(data.get("bay"), -1))
+			reply["ok"] = true
+		"ditch":
+			var side := Rules._side(data.get("bay"), -1)
+			if side >= 0 and tier_of("trench") > 0 and ditch == Works.READY:
+				_light(side)
+				reply["ok"] = true
+			else:
+				reply["why"] = "It burns already" if ditch >= 0 else "The fuel has to soak in again"
 		"put":
 			if tier_of("vault") > 0:
 				reply["cash"] = mini(cash, maxi(0, vault_room() - stash_cash))
@@ -1903,15 +2323,23 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	match asked["what"]:
 		"farm":
 			_reap(data, asked["spent"], asked["do"])
+			if not ok:
+				_refund(0, asked["scrap"])
 			return
 		"take", "loot":
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
 			_refund(cash, scrap, "Raided" if asked["what"] == "loot" else "Stored")
 			if asked["what"] == "loot" and ok:
 				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
+		"shelf":
+			var moved := clampi(int(data["put"]), -1, Talents.SHELF[-1]) if ClanPass.number(data.get("put")) else 0
+			if asked["put"] > 0:
+				_keep_bundles(asked["put"] - clampi(moved, 0, asked["put"]))
+			elif ok and moved < 0:
+				_open_bundle()
 		"put":
 			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
-		"mend":
+		"mend", "brace", "ditch":
 			if not ok:
 				_refund(asked["cash"], asked["scrap"])
 		"build":

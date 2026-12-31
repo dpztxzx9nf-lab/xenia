@@ -32,6 +32,9 @@ const LOOKS := {
 const WHEEL_RADIUS := 0.34
 
 
+const ROOF_LEFT := Transform3D(Basis.IDENTITY, Vector3(-0.385, 0, 0))  # The middle of the roof over the driver.
+
+
 func looks() -> Dictionary:
 	return LOOKS
 
@@ -127,8 +130,9 @@ func _cage(kit: Shapes) -> void:
 	kit.tube(Vector3(0.55, 1.86, 0.725), Vector3(-0.55, 1.28, 0.775), 0.022, _look["cage"])
 	if variant == "desert_baja":
 		return  # Open to the sky.
-	# Sun roof.
-	kit.shell(Transform3D.IDENTITY, [[-0.47, 0.50, 0.012, 1.925], [-0.44, 0.60, 0.024, 1.945], [-0.20, 0.635, 0.030, 1.965], [0.25, 0.64, 0.030, 1.975], [0.72, 0.635, 0.030, 1.965], [0.90, 0.60, 0.024, 1.945], [0.93, 0.50, 0.012, 1.93]], _look["roof"], 7.0, 28)
+	# Sun roof, over the driver and along the front. The gunner stands through the rest.
+	kit.shell(ROOF_LEFT, [[-0.26, 0.255, 0.024, 1.965], [0.25, 0.260, 0.024, 1.975], [0.72, 0.255, 0.024, 1.965], [0.90, 0.235, 0.020, 1.945], [0.93, 0.19, 0.012, 1.93]], _look["roof"], 7.0, 28)
+	kit.shell(Transform3D.IDENTITY, [[-0.53, 0.50, 0.012, 1.925], [-0.50, 0.60, 0.024, 1.945], [-0.24, 0.62, 0.028, 1.962], [-0.21, 0.58, 0.014, 1.962]], _look["roof"], 7.0, 28)
 
 
 func _tail_end(kit: Shapes) -> void:
@@ -164,9 +168,9 @@ func _town_patrol(kit: Shapes) -> void:
 		kit.tube(Vector3(-0.21, y, -1.71), Vector3(0.21, y, -1.71), 0.030, FRAME, 12)
 	# Lightbar: feet, a slim base and a centre block. The lenses are in _draw_markers().
 	for side: float in [-1.0, 1.0]:
-		kit.box(Vector3(side * 0.40, 2.010, 0.10), Vector3(0.07, 0.06, 0.16), FRAME, Basis.IDENTITY, 0.01)
-	kit.box(Vector3(0, 2.050, 0.10), Vector3(1.10, 0.040, 0.26), FRAME, Basis.IDENTITY, 0.012)
-	kit.box(Vector3(0, 2.115, 0.10), Vector3(0.18, 0.105, 0.24), _look["stripe"], Basis.IDENTITY, 0.02)
+		kit.box(Vector3(side * 0.40, 1.990, -0.36), Vector3(0.07, 0.04, 0.12), FRAME, Basis.IDENTITY, 0.01)
+	kit.box(Vector3(0, 2.015, -0.36), Vector3(1.10, 0.030, 0.18), FRAME, Basis.IDENTITY, 0.012)
+	kit.box(Vector3(0, 2.060, -0.36), Vector3(0.18, 0.070, 0.16), _look["stripe"], Basis.IDENTITY, 0.02)
 	# The locker, on the tray.
 	_tray_rail(kit)
 	kit.box(Vector3(0, 1.06, 1.08), Vector3(0.76, 0.24, 0.42), _look["body"], Basis.IDENTITY, 0.03)
@@ -185,28 +189,21 @@ func _mountain_trail(kit: Shapes) -> void:
 	for side: float in [-1.0, 1.0]:
 		kit.box(Vector3(side * 0.43, 0.56, -1.66), Vector3(0.05, 0.06, 0.06), FRAME, Basis.IDENTITY, 0.0)
 		kit.shell(Transform3D(Basis.IDENTITY, Vector3(side * 0.43, 0.645, -1.66)), [[0.07, 0.03, 0.03], [0.05, 0.065, 0.065], [-0.035, 0.080, 0.080], [-0.045, 0.080, 0.080]], FRAME, 2.0)
-	# The rack: a rim on posts with slats under the load.
-	for y: float in [2.045, 2.165]:
-		kit.pipe([Vector3(-0.56, y, -0.38), Vector3(0.56, y, -0.38), Vector3(0.56, y, 0.86), Vector3(-0.56, y, 0.86)], 0.020, FRAME, true, 8)
-	for x: float in [-0.56, 0.0, 0.56]:
-		for z: float in [-0.38, 0.86]:
-			kit.tube(Vector3(x, 1.95, z), Vector3(x, 2.165, z), 0.018, FRAME)
-	for side: float in [-1.0, 1.0]:
-		kit.tube(Vector3(side * 0.56, 1.95, 0.24), Vector3(side * 0.56, 2.165, 0.24), 0.018, FRAME)
-	for i in 6:
-		kit.box(Vector3(0, 2.035, -0.22 + i * 0.19), Vector3(1.10, 0.018, 0.055), FRAME, Basis.IDENTITY, 0.0)
-	# On it: a red canister standing at the front, a hard case beside it and a bedroll behind.
-	var red := Color("CF3527")
-	kit.shell(Transform3D(Basis.IDENTITY, Vector3(-0.29, 2.245, -0.12)), [[-0.115, 0.17, 0.175], [-0.095, 0.20, 0.200], [0.095, 0.20, 0.200], [0.115, 0.17, 0.175]], red, 6.0)
-	for turn: float in [-0.76, 0.76]:
-		kit.box(Vector3(-0.29, 2.235, -0.238), Vector3(0.38, 0.030, 0.014), Color("9A2219"), Basis(Vector3.BACK, turn), 0.0)
-	kit.pipe([Vector3(-0.42, 2.43, -0.12), Vector3(-0.42, 2.505, -0.12), Vector3(-0.25, 2.505, -0.12), Vector3(-0.25, 2.43, -0.12)], 0.018, red, false, 8)
-	kit.tube(Vector3(-0.16, 2.43, -0.12), Vector3(-0.14, 2.495, -0.12), 0.028, FRAME, 12)
-	kit.box(Vector3(0.24, 2.140, 0.02), Vector3(0.50, 0.19, 0.56), _look["deep"], Basis.IDENTITY, 0.03)
-	kit.box(Vector3(0.24, 2.245, 0.02), Vector3(0.52, 0.035, 0.58), _look["body"], Basis.IDENTITY, 0.012)
-	kit.turned(Vector3(0, 2.150, 0.62), [[-0.46, 0.060], [-0.44, 0.115], [0.44, 0.115], [0.46, 0.060]], ochre, 18)
+	# The rack over the driver: a rim on posts, slats, and a bedroll strapped along it.
+	for y: float in [2.045, 2.125]:
+		kit.pipe([Vector3(-0.60, y, -0.18), Vector3(-0.17, y, -0.18), Vector3(-0.17, y, 0.86), Vector3(-0.60, y, 0.86)], 0.018, FRAME, true, 8)
+	for x: float in [-0.60, -0.17]:
+		for z: float in [-0.18, 0.34, 0.86]:
+			kit.tube(Vector3(x, 1.95, z), Vector3(x, 2.125, z), 0.016, FRAME)
+	for i in 5:
+		kit.box(Vector3(-0.385, 2.035, -0.06 + i * 0.20), Vector3(0.42, 0.018, 0.055), FRAME, Basis.IDENTITY, 0.0)
+	var roll := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-0.385, 2.125, 0.36))
+	var before := kit.frame
+	kit.frame = roll
+	kit.turned(Vector3.ZERO, [[-0.44, 0.045], [-0.42, 0.080], [0.42, 0.080], [0.44, 0.045]], ochre, 18)
 	for x: float in [-0.24, 0.24]:
-		kit.turned(Vector3(x, 2.150, 0.62), [[-0.025, 0.119], [0.025, 0.119]], FRAME, 18)
+		kit.turned(Vector3(x, 0, 0), [[-0.022, 0.084], [0.022, 0.084]], FRAME, 18)
+	kit.frame = before
 	_tray_rail(kit)
 	kit.box(Vector3(0, 1.04, 1.10), Vector3(0.62, 0.20, 0.36), Color("8A5A32"), Basis.IDENTITY, 0.025)
 	kit.box(Vector3(0, 1.15, 1.10), Vector3(0.65, 0.04, 0.39), Color("6E4526"), Basis.IDENTITY, 0.012)
@@ -216,8 +213,8 @@ func _mountain_trail(kit: Shapes) -> void:
 func _desert_baja(kit: Shapes) -> void:
 	var pipe: Color = _look["cage"]
 	# Over the roof, and from the roof down to the nose and the tail.
-	kit.tube(Vector3(-0.54, 1.90, -0.24), Vector3(0.54, 1.92, 0.70), 0.030, pipe, 12)
-	kit.tube(Vector3(0.54, 1.90, -0.24), Vector3(-0.54, 1.92, 0.70), 0.030, pipe, 12)
+	kit.tube(Vector3(-0.54, 1.90, -0.24), Vector3(-0.12, 1.92, 0.70), 0.030, pipe, 12)
+	kit.tube(Vector3(-0.12, 1.90, -0.24), Vector3(-0.54, 1.92, 0.70), 0.030, pipe, 12)
 	for side: float in [-1.0, 1.0]:
 		kit.tube(Vector3(side * 0.565, 1.46, -0.43), Vector3(side * 0.55, 1.90, 0.12), 0.026, pipe, 12)
 		kit.tube(Vector3(side * 0.565, 1.40, 0.745), Vector3(side * 0.55, 1.90, 0.28), 0.026, pipe, 12)
@@ -279,8 +276,8 @@ func _harbor_utility(kit: Shapes) -> void:
 		var strap: Array[Vector3] = [Vector3(-0.575, 1.10, z), Vector3(-0.545, 1.385, z), Vector3(-0.42, 1.685, z), Vector3(0.02, 1.685, z), Vector3(0.53, 1.335, z), Vector3(0.575, 1.10, z)]
 		kit.pipe(strap, 0.014, Color("F4F1E6"), false, 8)
 	# Lifting rails on the roof.
-	for side: float in [-1.0, 1.0]:
-		kit.pipe([Vector3(side * 0.44, 1.97, -0.26), Vector3(side * 0.44, 2.05, -0.22), Vector3(side * 0.44, 2.05, 0.70), Vector3(side * 0.44, 1.97, 0.74)], 0.022, FRAME)
+	for x: float in [-0.54, -0.22]:
+		kit.pipe([Vector3(x, 1.97, -0.16), Vector3(x, 2.05, -0.12), Vector3(x, 2.05, 0.70), Vector3(x, 1.97, 0.74)], 0.020, FRAME)
 
 
 ## A box with a frame round its edges.
@@ -302,7 +299,7 @@ func _has_markers() -> bool:
 func _draw_markers(kit: Shapes) -> void:
 	if variant == "town_patrol":
 		for side: float in [-1.0, 1.0]:
-			kit.box(Vector3(side * 0.315, 2.112, 0.10), Vector3(0.44, 0.095, 0.22), Color("2E8BFF") if side < 0.0 else Color("FF3B3B"), Basis.IDENTITY, 0.03)
+			kit.box(Vector3(side * 0.315, 2.060, -0.36), Vector3(0.44, 0.066, 0.15), Color("2E8BFF") if side < 0.0 else Color("FF3B3B"), Basis.IDENTITY, 0.03)
 	else:
 		for side: float in [-1.0, 1.0]:
 			kit.shell(Transform3D(Basis.IDENTITY, Vector3(side * 0.43, 0.645, -1.66)), [[-0.044, 0.066, 0.066], [-0.056, 0.058, 0.058], [-0.064, 0.02, 0.02]], AMBER, 2.0)

@@ -149,7 +149,13 @@ func _check_getting_in() -> void:
 	_player.global_position = Vector3(-1.4, GROUND, 0.2)
 	await _steps(4)
 	_check("standing at the left offers the driver's seat", _buggy.seat_in_reach(_player) == 0)
+	var stood: Vector3 = _player.humanoid._bone_pos("hand_r")
+	var looked: Vector3 = get_viewport().get_camera_3d().global_position
 	await _tap(KEY_E)
+	_check("the body starts from where it stood", (_player.humanoid._bone_pos("hand_r") as Vector3).distance_to(stood) < 0.45, (_player.humanoid._bone_pos("hand_r") as Vector3).distance_to(stood))
+	_check("and so does the view", _buggy.view.camera.global_position.distance_to(looked) < 0.9, _buggy.view.camera.global_position.distance_to(looked))
+	await _steps(24)
+	_check("the body is in the seat", (_player.humanoid as Node3D).transform.is_equal_approx(Transform3D.IDENTITY))
 	_check("the use key sits the player down to drive", _buggy.local_seat() == 0 and _buggy.occupant(0) == _player)
 	_check("walking, shooting and bumping are off", not _player.is_physics_processing() and _player.weapon == "" and _player.collision_layer == 0)
 	_check("the view is from the seat", _buggy.view.camera.current and _buggy.view.first_person)
@@ -798,18 +804,18 @@ func _check_classes() -> void:
 		await _seconds(1.7)
 		_check("%s surges on the boost" % kind, _mph() > top[kind] + 8.0 and _buggy.velocity.length() < Profiles.limit_of(kind) + Highway.SPEED_ROOM, "%.0f to %.0f mph" % [top[kind], _mph()])
 
-		# A handbrake turn, then hands off: it must come back by itself.
+		# A short pull at the handbrake, then hands off: it must come back by itself. A long one spins a car.
 		await _put(Vector3(0, 0, 0))
 		for tick in 900:
 			_buggy.autopilot = [1.0, 0.0, 0.0, false]
 			await get_tree().physics_frame
 			if _buggy.speed > 21.0:
 				break
-		await _hold([0.8, 0.0, 1.0, true], 0.9)
+		await _hold([0.8, 0.0, 1.0, true], 0.9 if body.two_wheeled else 0.3)
 		var out := absf(atan2(_buggy.slip, _buggy.speed))
 		await _hold([0.8, 0.0, 0.0, false], 1.6)
 		slides[kind] = out
-		_check("%s slides on the handbrake and recovers" % kind, out > 0.12 and out < 1.1 and absf(_buggy.slip) < 1.0 and _buggy.speed > 8.0, "%.0f degrees, then %.1f m/s sideways" % [rad_to_deg(out), _buggy.slip])
+		_check("%s slides on the handbrake and recovers" % kind, out > 0.08 and out < 1.1 and absf(_buggy.slip) < 1.0 and _buggy.speed > 8.0, "%.0f degrees, then %.1f m/s sideways" % [rad_to_deg(out), _buggy.slip])
 
 		await _put(Vector3(0, 0, 0))
 		for tick in 600:

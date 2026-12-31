@@ -7,11 +7,15 @@ const Fire := preload("res://scripts/fire_glow.gd")
 const Paint := preload("res://shaders/zombie_eye_glint.gdshader")
 
 ## The middle of the left eyeball in the space of the head bone, by zombie_human.gd's Look:
-## shambler, runner, brute, boss, woman, office and jogger. The right one mirrors it.
+## shambler, runner, brute, boss, woman, office, jogger, pensioner, mechanic, student, hunter,
+## mother, clerk, camper and drifter. The right one mirrors it.
 const EYES: Array[Vector3] = [
 	Vector3(0.0294, 0.0389, 0.0873), Vector3(0.0301, 0.0402, 0.0869), Vector3(0.0321, 0.0425, 0.0960),
 	Vector3(0.0327, 0.0423, 0.1020), Vector3(0.0298, 0.0384, 0.0769), Vector3(0.0293, 0.0408, 0.0894),
 	Vector3(0.0300, 0.0387, 0.0772),
+	Vector3(0.0293, 0.0401, 0.0832), Vector3(0.0293, 0.0427, 0.0831), Vector3(0.0304, 0.0480, 0.0738),
+	Vector3(0.0303, 0.0411, 0.0883), Vector3(0.0290, 0.0529, 0.0656), Vector3(0.0302, 0.0480, 0.0709),
+	Vector3(0.0299, 0.0339, 0.0719), Vector3(0.0296, 0.0404, 0.0865),
 ]
 const SEEN_FROM := 45.0
 const DARK_FROM := 0.15

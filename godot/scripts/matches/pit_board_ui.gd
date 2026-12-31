@@ -1,13 +1,12 @@
 extends CanvasLayer
 ## The ringside board up close: who is in, and what is played. Whoever was there first picks.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
-const Look := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
 const Games := preload("res://scripts/matches/match_games.gd")
 const Boards := preload("res://scripts/matches/pit_boards.gd")
 
-const GOLD := UiKit.AMBER
 const SIZE := Vector2(860.0, 560.0)
 
 var buttons: Dictionary[String, Button] = {}
@@ -70,7 +69,7 @@ func _input(event: InputEvent) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.55)
+	dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -80,16 +79,16 @@ func _build() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
+	Sheet.frost(_panel)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
 	_panel.add_child(stack)
-	stack.add_child(Look._label("THE PIT", 27, GOLD))
+	stack.add_child(Sheet.words("The Pit", 26, Glass.INK, 700))
 	var games := _row(stack)
 	for i in Games.NAMES.size():
 		_add(games, "game%d" % i, Games.NAMES[i], func() -> void: _desk.ask_board("set", {"game": i}), true)
-	_about = Look._label("", 16, Look.INK)
+	_about = Sheet.words("", 16, Glass.SOFT, 500)
 	stack.add_child(_about)
 	var goals := _row(stack)
 	for i in 4:
@@ -105,15 +104,15 @@ func _build() -> void:
 	_people.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_people.add_theme_constant_override("separation", 3)
 	stack.add_child(_people)
-	_note = Look._label("", 14, Look.MUTED)
+	_note = Sheet.words("", 14, Glass.SOFT, 500)
 	stack.add_child(_note)
 	var foot := _row(stack)
-	_add(foot, "side", "SWITCH SIDES", func() -> void: _desk.ask_board("side"))
-	_add(foot, "leave", "STEP BACK", func() -> void:
+	_add(foot, "side", "Switch sides", func() -> void: _desk.ask_board("side"))
+	_add(foot, "leave", "Step back", func() -> void:
 		_desk.ask_board("off")
 		close())
-	_add(foot, "start", "START", func() -> void: _desk.ask_board("start"))
-	UiKit.main_action(buttons["start"])
+	_add(foot, "start", "Start", func() -> void: _desk.ask_board("start"))
+	Sheet.main(buttons["start"])
 
 
 func _row(into: Control) -> HBoxContainer:
@@ -124,9 +123,10 @@ func _row(into: Control) -> HBoxContainer:
 
 
 func _add(into: Control, id: String, words: String, press: Callable, stays := false) -> void:
-	var button := Look._button(words, func() -> void:
+	var button := Sheet.button(Glass.calm(words), func() -> void:
 		press.call()
 		_painted = "")
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.toggle_mode = stays
 	into.add_child(button)
 	buttons[id] = button
@@ -158,7 +158,7 @@ func refresh() -> void:
 		var button := buttons["goal%d" % i]
 		button.visible = i < goals.size() and goals[i] > 0
 		if button.visible:
-			button.text = Games.goal_words(game, goals[i])
+			button.text = Glass.calm(Games.goal_words(game, goals[i]))
 			_mark("goal%d" % i, goals[i] == lobby["goal"], mine)
 	for i in Games.SETS.size():
 		buttons["guns%d" % i].visible = Games.picks_guns(game)
@@ -168,13 +168,13 @@ func refresh() -> void:
 		old.queue_free()
 	for id: int in ids:
 		var side: int = lobby["who"][id]
-		var words: String = _desk.title_of(id).to_upper()
+		var words: String = _desk.title_of(id)
 		var score: String = "" if id == me else _desk.book.line(_desk.uid_of(id))
 		var line := HBoxContainer.new()
-		var who := Look._label(words, 18, Boards.SIDES[side] if Games.has_sides(game) else Look.INK)
+		var who := Sheet.words(words, 18, Boards.SIDES[side] if Games.has_sides(game) else Glass.INK)
 		who.custom_minimum_size.x = 300.0
 		line.add_child(who)
-		line.add_child(Look._label(score, 15, Look.MUTED))
+		line.add_child(Sheet.words(score, 15, Glass.SOFT, 500))
 		_people.add_child(line)
 	_note.text = _words(ids, mine, game, lobby)
 	buttons["side"].visible = Games.has_sides(game)
@@ -198,6 +198,7 @@ func _words(ids: Array, mine: bool, game: int, lobby: Dictionary) -> String:
 
 func _mark(id: String, on: bool, can: bool) -> void:
 	buttons[id].set_pressed_no_signal(on)
+	Sheet.dress(buttons[id], on)
 	buttons[id].disabled = not can and not on
 	buttons[id].focus_mode = Control.FOCUS_ALL if can else Control.FOCUS_NONE
 	buttons[id].mouse_filter = Control.MOUSE_FILTER_STOP if can else Control.MOUSE_FILTER_IGNORE

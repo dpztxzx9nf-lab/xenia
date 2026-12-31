@@ -1,7 +1,7 @@
 extends Node
 ## Stills of a night when people come for a base: the truck, those who get out of it, the charge on the
 ## wall, whoever carries the bag, and the truck that stays when none of them gets back to it.
-## godot --path godot --resolution 1600x900 --fixed-fps 60 res://tools/capture_base_crew.tscn -- --no-signin --out=<folder> [--only=night|truck]
+## godot --path godot --resolution 1600x900 --fixed-fps 60 res://tools/capture_base_crew.tscn -- --no-signin --out=<folder> [--only=night|bag|truck]
 
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
@@ -47,9 +47,11 @@ func _ready() -> void:
 	cam.fov = 60.0
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(cam)
-	if only != "truck":
+	if only in ["", "night"]:
 		await _night()
-	if only != "night":
+	if only in ["", "bag"]:
+		await _bag()
+	if only in ["", "truck"]:
 		await _truck()
 	Save.wipe()
 	get_tree().quit()
@@ -126,7 +128,7 @@ func _night() -> void:
 	await shoot("night_2_out_of_the_truck")
 	bases.turn_flood(crew().section / 7)
 	await until(func() -> bool: return members().any(func(one: Node3D) -> bool: return one.busy_hands), 60.0)
-	await ticks(60)
+	await ticks(20)
 	for one: Node3D in members():
 		if one.busy_hands:
 			_by(one, 0.4, 3.2)
@@ -142,8 +144,13 @@ func _night() -> void:
 	p.player.camera_rig.pitch = -0.15
 	await ticks(30)
 	await shoot_own("night_5_pull_it")
+
+
+func _bag() -> void:
+	_at_hour(22.0)
 	stand(at(-30, 0, -40), bases._yaw)
-	await until(func() -> bool: return crew().blasts > 0, 20.0)
+	_send(1.0)
+	await until(func() -> bool: return crew().blasts > 0, 120.0)
 	await until(func() -> bool: return crew().carrier > 0, 90.0)
 	await ticks(150)
 	for one: Node3D in members():

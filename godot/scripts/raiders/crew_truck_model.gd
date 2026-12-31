@@ -18,6 +18,8 @@ func _init() -> void:
 ## the lamps of the base.
 func _ready() -> void:
 	super()
+	mount.queue_free()  # They fire none, so none is up there.
+	mount = null
 	for beam in _beams:
 		beam.set_meta(&"unshared", true)
 

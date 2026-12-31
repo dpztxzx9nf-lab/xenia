@@ -84,10 +84,10 @@ const DEFAULTS := {
 	"magazine": "standard", "stock": "standard", "finish": "standard",
 }
 const EXTENDED := {
-	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50,
+	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42,
 	"glock": 33, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
 }
-const WINDOWED := ["m4", "ak", "scar", "rattler", "mpx", "svch"]
+const WINDOWED := ["m4", "ak", "scar", "rattler", "mpx", "svch", "mp5", "aug"]
 const BIPODS := ["svch", "bolt"]
 
 # How far a fitted sight is above its rail, where the eye looks in and out along the rail,

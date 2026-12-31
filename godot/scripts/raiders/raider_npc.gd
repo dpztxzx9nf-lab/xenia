@@ -47,7 +47,7 @@ const SPARE_FOR := 25.0  # Seconds that one who went down can still be talked to
 ## what one round takes from someone with 100 health, `infected` from a walker with 3.
 ## `spread` is in radians once it is settled. `react` is the seconds before the first burst.
 const TRAITS := {
-	Role.SCOUT: {"title": "Scout", "health": 5.0, "guns": ["mpx", "rattler"], "person": 3.6, "infected": 0.42, "spread": 0.034,
+	Role.SCOUT: {"title": "Scout", "health": 5.0, "guns": ["mpx", "mp5", "rattler"], "person": 3.6, "infected": 0.42, "spread": 0.034,
 		"burst": [3, 5], "gap": [0.75, 1.25], "react": [0.55, 0.85], "near": 11.0, "far": 21.0, "walk": 2.7, "run": 5.1, "reach": 42.0},
 	Role.RIFLEMAN: {"title": "Rifleman", "health": 6.5, "guns": ["ak", "m4"], "person": 5.6, "infected": 0.85, "spread": 0.024,
 		"burst": [2, 4], "gap": [0.95, 1.6], "react": [0.65, 0.95], "near": 16.0, "far": 32.0, "walk": 2.3, "run": 4.6, "reach": 64.0},

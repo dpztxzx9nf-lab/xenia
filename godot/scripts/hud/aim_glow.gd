@@ -67,7 +67,7 @@ func _init() -> void:
 
 
 func _process(delta: float) -> void:
-	var now := Aim.winner
+	var now := Aim.winner if Aim.winner and Aim.winner.lit else null
 	if now != _look:
 		_look = now
 		if now:

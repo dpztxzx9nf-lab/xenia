@@ -100,6 +100,7 @@ func _found() -> bool:
 	if river.is_finite():
 		look.place(self, river, 0.3)
 	_best = look.take()
+	look.lit = not is_same(_best, self)  # The river, or a square of it would shine.
 	return _best != null
 
 

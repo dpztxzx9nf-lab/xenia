@@ -13,6 +13,7 @@ var chosen := ""
 ## Whether the player chose it. If not, [F] is for whatever is needed most.
 var picked := false
 var larder: Node  # Has raw_meat and cooked_meat, or null.
+var creel: RefCounted  # Has the fish, or null.
 
 
 func _init() -> void:
@@ -34,6 +35,8 @@ func count(id: String) -> int:
 		return count(Catalog.RAW) + count(Catalog.MEAT)
 	if id == Catalog.MEAT or id == Catalog.RAW:
 		return int(larder.get(id)) if is_instance_valid(larder) else 0
+	if id == Catalog.FISH:
+		return creel.meals() if creel else 0
 	return food.get(id, 0)
 
 
@@ -41,6 +44,7 @@ func count(id: String) -> int:
 func stock() -> Dictionary:
 	var all: Dictionary = food.duplicate()
 	all[Catalog.ANY_MEAT] = count(Catalog.ANY_MEAT)
+	all[Catalog.FISH] = count(Catalog.FISH)
 	return all
 
 
@@ -67,6 +71,8 @@ func take(id: String) -> bool:
 		id = Catalog.RAW if count(Catalog.RAW) > 0 else Catalog.MEAT
 	if id == Catalog.MEAT or id == Catalog.RAW:
 		larder.hand_over("cooked" if id == Catalog.MEAT else "raw", 1)
+	elif id == Catalog.FISH:
+		creel.take_meal()
 	else:
 		food[id] -= 1
 	picked = picked and count(chosen) > 0

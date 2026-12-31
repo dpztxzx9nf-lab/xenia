@@ -198,7 +198,7 @@ func hint(tab: String) -> String:
 		Catalog.SUPPLIES:
 			var pack: Trunk = world.logistics.pack
 			return "Goes straight into your field pack: %d of %d slots used" % [pack.used(), pack.capacity]
-	return "Pelts, hides and meat from the hunt"
+	return "Pelts, hides, meat and fish"
 
 
 func _weapon_label() -> String:
@@ -247,8 +247,8 @@ func goods(tab: String) -> Array[Dictionary]:
 		Catalog.SELL:
 			for id in _for_sale():
 				var count := stock(id)
-				made.append({"id": "sell:" + id, "label": "%s  x%d" % [_goods_label(id), count], "detail": "$%d each" % Catalog.worth(id), "tint": SELL_TINT,
-					"price": Catalog.worth(id) * count, "button": "SELL   $%d" % (Catalog.worth(id) * count), "can": count > 0})
+				made.append({"id": "sell:" + id, "label": _goods_label(id) if id.begins_with("fish:") else "%s  x%d" % [_goods_label(id), count], "detail": "Fresh from the water" if id.begins_with("fish:") else "$%d each" % _worth(id), "tint": SELL_TINT,
+					"price": _worth(id) * count, "button": "SELL   $%d" % (_worth(id) * count), "can": count > 0})
 	return made
 
 
@@ -356,6 +356,8 @@ func _grant(id: String) -> bool:
 
 
 func stock(id: String) -> int:
+	if id.begins_with("fish:"):
+		return 1 if int(id.trim_prefix("fish:")) < _creel().fish.size() else 0
 	var life := _life()
 	if life == null:
 		return 0
@@ -370,10 +372,24 @@ func stock(id: String) -> int:
 func _for_sale() -> Array[String]:
 	var made: Array[String] = ["raw", "cooked"]
 	made.append_array(Goods.PELTS.keys())
+	# Every fish has its own price.
+	for i in _creel().fish.size() if _creel() else 0:
+		made.append("fish:%d" % i)
 	return made
 
 
+## What the player has caught, or null.
+func _creel() -> RefCounted:
+	return world.fishing.creel if world.get("fishing") else null
+
+
+func _worth(id: String) -> int:
+	return _creel().worth(int(id.trim_prefix("fish:"))) if id.begins_with("fish:") else Catalog.worth(id)
+
+
 func _goods_label(id: String) -> String:
+	if id.begins_with("fish:"):
+		return _creel().label(int(id.trim_prefix("fish:")))
 	if Goods.PELTS.has(id):
 		return Goods.PELTS[id]["label"]
 	return "%s %s" % [id.capitalize(), _life().meat_words() if _life() else "Meat"]
@@ -383,7 +399,11 @@ func _goods_label(id: String) -> String:
 func sell(id: String) -> int:
 	if id not in _for_sale() or stock(id) <= 0:
 		return 0
-	var paid: int = _life().hand_over(id, stock(id)) * Catalog.worth(id)
+	var paid := _worth(id)
+	if id.begins_with("fish:"):
+		_creel().give(int(id.trim_prefix("fish:")))
+	else:
+		paid *= _life().hand_over(id, stock(id))
 	world.trading.add_cash(paid, "Black Market")
 	traded.emit("sell:" + id, paid)
 	return paid

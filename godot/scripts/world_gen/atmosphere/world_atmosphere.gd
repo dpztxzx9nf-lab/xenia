@@ -144,6 +144,7 @@ func setup(field: WorldField, state_only := false) -> void:
 	climate.name = "WorldWeather"
 	add_child(climate)
 	weather.climate = climate
+	Climate.host(self, field)
 	if draws:
 		add_child(StormAudio.new(climate, weather))
 		_make_light()
@@ -152,6 +153,7 @@ func setup(field: WorldField, state_only := false) -> void:
 
 
 func _exit_tree() -> void:
+	Climate.leave(self)
 	if key_light:
 		RenderingServer.global_shader_parameter_set(&"style_lift", 0.0)
 

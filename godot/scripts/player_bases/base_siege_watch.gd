@@ -197,7 +197,7 @@ func _follow(row: Array) -> void:
 			if mine:
 				_host.nights_held += 1
 				_host.save_state()
-			News.over(_id(whose), "%s held" % place.capitalize() if not mine else "Your base held", _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
+			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
 			if home and _near(base):
 				_learn()
 		Siege.Phase.LOST:

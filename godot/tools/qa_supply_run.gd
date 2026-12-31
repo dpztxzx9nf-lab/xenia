@@ -66,6 +66,11 @@ func _alone() -> void:
 	put(Run.camp() + Vector3(0.0, 0.2, 0.0))
 	await ticks(12)
 	ok("up in the open there is a waypoint", view._goal.visible and view._panel.visible, view._goal._label.text)
+	var held: Vector3 = view.state["at"]
+	view.state["at"] = held + Vector3(Run.FAR * 2.0, 0.0, 0.0)
+	ok("one that is kilometres off is no goal, also for whoever plays alone", view._out_of_the_way())
+	view.state["at"] = held
+	ok("a near one is", not view._out_of_the_way())
 	var site: Vector3 = Run.drop_spot(p._run.site)
 	ok("the crate is well away from camp", Vector2(site.x - Run.camp().x, site.z - Run.camp().z).length() > 100.0, site)
 	await tap("interact")

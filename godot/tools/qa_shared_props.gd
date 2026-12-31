@@ -122,5 +122,9 @@ func _ready() -> void:
 	shared._wait = 0.0
 	await ticks(3)
 	ok("one that was not on the ground yet breaks as soon as it is", whole and late.broken, [whole, late.broken])
+	var fine: Array[Node3D] = [kit.panes.filter(func(each: Node3D) -> bool: return not each.broken)[0], walls.panels[1]]
+	shared._do(Desk.Kind.PANE, shared.spot_of(fine[0]), Desk.State.WHOLE, 0.0, false)
+	shared._do(Desk.Kind.WALL, shared.spot_of(fine[1]), Desk.State.WHOLE, 0.0, false)
+	ok("what is whole stays whole when the server says so", not fine[0].broken and not fine[1].breached)
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))

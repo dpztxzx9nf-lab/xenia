@@ -190,7 +190,9 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 	var thing := _find(kind, at)
 	if thing == null:
 		return
-	if state == Desk.State.WHOLE and _is_broken(thing):
+	if state == Desk.State.WHOLE and (kind != Desk.Kind.DOOR or _is_broken(thing)):
+		if not _is_broken(thing):
+			return
 		if "left" in thing:
 			thing.left = 0.0  # no_fake_props.gd mends it as soon as nobody here can see that.
 		else:

@@ -5,6 +5,15 @@ extends RefCounted
 
 const ALL: Array[Dictionary] = [
 	{"name": "Legacy until Dec 31, 2026", "feel": {
+		"gun_feel.gd CHANCE": 0.25,
+		"gun_feel.gd CLICK_EARLY": 0.12,
+		"gun_feel.gd CLIMB": 1.0,
+		"gun_feel.gd CONTROL": 1.0,
+		"gun_feel.gd HOLD_BACK": 0.8,
+		"gun_feel.gd PATH": 1.0,
+		"gun_feel.gd START_OVER": 0.35,
+		"gun_feel.gd SWING": 0.85,
+		"gun_feel.gd WEIGHT": 1.0,
 		"mockup_human.gd BLEND_TIME": 0.16,
 		"mockup_human.gd CARRY_TIME": 0.22,
 		"mockup_human.gd CROUCH_TIME": 0.26,
@@ -70,6 +79,7 @@ const ALL: Array[Dictionary] = [
 		"vehicle_physics.gd STEER_BITE": 1.0,
 		"vehicle_physics.gd SWING_CALM": 0.9,
 		"vehicle_physics.gd WET_GRIP": 0.84,
+		"view_punch.gd PER_KICK": 24.0,
 		"weapon_handling.gd ak RECOIL[0]": 0.03,
 		"weapon_handling.gd ak RECOIL[1]": 0.034,
 		"weapon_handling.gd ak RECOIL[2]": 0.03,

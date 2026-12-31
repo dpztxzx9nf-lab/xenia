@@ -326,6 +326,8 @@ static func everything() -> Dictionary:
 	for group: String in GROUPS:
 		for row: Array in GROUPS[group]:
 			found[id_of(row)] = real(id_of(row))
+	for row: Array in ALL_GUNS:
+		found[id_of(row)] = real(id_of(row))
 	for kind: String in Weapons.DEFS:
 		for row: Array in gun_rows(kind):
 			found[row[1]] = real(row[1])

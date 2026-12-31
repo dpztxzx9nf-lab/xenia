@@ -298,6 +298,7 @@ func _legacy(before: Variant) -> void:
 	ok("the last live feel is a preset", Presets.all.has(last["name"]) and Presets.all.size() == Legacy.ALL.size(), Presets.all.keys())
 	Presets.load_up(last["name"])
 	var now := Feel.everything()
+	ok("nothing with a slider is left out", Feel.ALL_GUNS.all(func(row: Array) -> bool: return last["feel"].has(Feel.id_of(row))))
 	ok("and it is all there", now.keys().all(func(id: String) -> bool: return is_equal_approx(Feel.read(id), last["feel"].get(id, now[id]))))
 	gym.set_panel(true)
 	gym.panel.show_tab("Presets")

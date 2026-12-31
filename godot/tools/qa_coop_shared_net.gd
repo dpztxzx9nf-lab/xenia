@@ -71,7 +71,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -319,6 +319,121 @@ func _kits() -> void:
 
 
 ## A whole raid for two: everybody hears how it stands, and its infected are the world's own.
+## Thrown things, and boats. Neither is steered by the server, which passes them on.
+func _lure() -> void:
+	var at: Vector3 = Vector3(40, 0, 600)
+	at.y = _server.zone.height_at(at.x, at.z)
+	put(_owner, at)
+	put(_friend, at + Vector3(12, 0, 0))
+	put(_stranger, at + Vector3(500, 0, 0))
+	await ticks(40)
+	WorldStimuli._sounds.clear()
+	WorldStimuli._lures.clear()
+	var there: Vector3 = at + Vector3(20, 0, 0)
+	var place := [there.x, there.y, there.z]
+	var ear: Vector3 = _server.zone.to_global(there + Vector3(15, 0, 0))
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": place, "r": 40.0, "s": 5.0, "n": 0})
+	await ticks(12)
+	var heard := WorldStimuli.strongest(ear)
+	ok("the infected of the world hear a thrown decoy", heard != null and heard.kind == WorldStimuli.Kind.DECOY and _server.zone.to_local(heard.position).distance_to(there) < 0.5)
+	WorldStimuli._sounds.clear()
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 900.0, "s": 900.0, "n": 77})
+	await ticks(12)
+	heard = WorldStimuli.strongest(ear)
+	ok("and see a flare burn, no further than one shines", heard != null and heard.kind == WorldStimuli.Kind.FLARE and heard.radius <= 60.0 and heard.until - WorldStimuli.now() <= 45.0)
+	WorldStimuli._lures.clear()
+	_stranger.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": place, "r": 40.0, "s": 5.0, "n": 0})
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.GUNSHOT, "p": place, "r": 200.0, "s": 5.0, "n": 0})
+	_owner.say("ow_noise", {"k": "x", "p": [1], "r": {}, "s": null, "n": []})
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.DECOY, "p": [there.x, "y", there.z], "r": 40.0, "s": 5.0, "n": 0})
+	await ticks(12)
+	ok("nobody makes noise far away, or shots by word alone, or nonsense", WorldStimuli._sounds.is_empty() and WorldStimuli._lures.is_empty(), [WorldStimuli._sounds.size(), WorldStimuli._lures.size()])
+	for id in [6, 12, 6]:
+		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": id})
+	await ticks(12)
+	ok("two flares of one player are two", WorldStimuli._lures.size() == 2, WorldStimuli._lures.size())
+	for i in 30:
+		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": i + 1})
+	await ticks(20)
+	ok("and nobody lights more than a few at once", WorldStimuli._lures.size() <= 6, WorldStimuli._lures.size())
+	_server.noise.forget(_owner.id)
+	ok("with whoever leaves their lights go too", WorldStimuli._lures.is_empty(), WorldStimuli._lures.size())
+	WorldStimuli._lures.clear()
+	# One that has nobody about goes for a flare that another machine says is burning.
+	put(_friend, at + Vector3(500, 0, 60))
+	put(_owner, there + Vector3(-34, 0, 0))
+	await ticks(90)
+	var one: CharacterBody3D = _server.raise_held(there + Vector3(16, 0.3, 0), _server.Zombie.Kind.WALKER, 0)
+	await ticks(60)
+	var before: float = _server.zone.to_local(one.global_position).distance_to(there)
+	_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 30.0, "n": 5})
+	await ticks(420)
+	var after: float = _server.zone.to_local(one.global_position).distance_to(there)
+	ok("and an infected walks up to it", after < before - 5.0, [snappedf(before, 0.1), snappedf(after, 0.1)])
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	WorldStimuli._lures.clear()
+	put(_owner, at)
+	put(_friend, at + Vector3(12, 0, 0))
+	await ticks(30)
+	var hand: Vector3 = _server.zone.to_global(at) + Vector3.UP * 1.5
+	_owner.say("ow_flare", {"p": WorldNet.pack_vec3(hand), "v": [0, 3, 400]})
+	_owner.say("ow_flare", {"p": WorldNet.pack_vec3(hand), "v": [0, 3, 9]})
+	await ticks(12)
+	var flares := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_flare")
+	ok("a friend sees one flare fly, at a speed an arm can throw", flares.size() == 1 and int(flares[0]["id"]) == _owner.id and WorldNet.vec3(flares[0]["v"]).length() < 25.1, flares)
+
+
+func _boats_of(guest: Guest) -> Array:
+	return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_boat")
+
+
+func _sea() -> void:
+	const Desk := preload("res://scripts/water/boat_desk.gd")
+	var berth: Array = Desk.Waters.BERTHS[0]
+	var id: String = berth[0]
+	var spot: Vector2 = _server.boats.home_of(id)
+	var at := Vector3(spot.x, 0.5, spot.y)
+	var state := {"p": [at.x, at.z], "y": 0.5, "l": [3.0, 0.0], "r": 0.0, "th": 1.0, "st": 0.0, "e": 1, "f": 80.0, "lit": 0}
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at)
+		guest.log.clear()
+	await ticks(30)
+	put(_stranger, at + Vector3(60, 0, 0))
+	_stranger.say("ow_boat", {"b": id, "s": 0, "at": state.merged({"p": [at.x + 60, at.z]}, true)})
+	await ticks(12)
+	ok("nobody gets into a boat that lies somewhere else", _server.boats.rows.is_empty())
+	put(_stranger, at)
+	_owner.say("ow_boat", {"b": id, "s": 0, "at": state})
+	await ticks(12)
+	ok("everybody sees who steers a boat, and where", _boats_of(_friend).size() == 1 and int(_boats_of(_friend)[0]["id"]) == _owner.id and is_equal_approx(_boats_of(_friend)[0]["at"]["p"][0], at.x), _boats_of(_friend))
+	ok("but not whoever steers it", _boats_of(_owner).is_empty())
+	_friend.say("ow_boat", {"b": id, "s": 1})
+	await ticks(12)
+	ok("a friend sits in front", _server.boats.carries(_friend.id) and _server.boats.rows[id]["seats"] == [_owner.id, _friend.id], _server.boats.rows[id]["seats"])
+	var later := maxi(_owner.id, _stranger.id)
+	if later == _stranger.id:
+		_stranger.say("ow_boat", {"b": id, "s": 0, "at": state})
+		await ticks(12)
+		ok("nobody takes the helm out of somebody's hand", _server.boats.rows[id]["seats"][0] == _owner.id)
+	_owner.log.clear()
+	for bad: Dictionary in [{"b": "no_such", "s": 0, "at": state}, {"b": id, "s": 7}, {"b": id, "s": 0, "at": state.merged({"p": [0, 0]}, true)}, {"b": id, "s": 0, "at": state.merged({"y": "north"}, true)}, {"b": 4, "s": []}]:
+		_friend.say("ow_boat", bad)
+		await ticks(6)
+	ok("nonsense about boats goes nowhere", _boats_of(_owner).is_empty() and _server.boats.rows.size() == 1, _boats_of(_owner))
+	_owner.say("ow_boat", {"b": id, "s": -2, "at": state})
+	_friend.say("ow_boat", {"b": id, "s": -2})
+	await ticks(12)
+	ok("and left behind it lies still", _server.boats.rows[id]["seats"] == [0, 0] and _server.boats.rows[id]["at"]["l"] == [0.0, 0.0], _server.boats.rows[id])
+	var told: Array = _server.boats.rows_for_newcomer()
+	ok("whoever comes later is told where it lies", told.size() == 1 and told[0]["b"] == id and told[0]["s"] == -1)
+	_server.boats.rows[id]["alone"] = 1e6
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(0, 0, -600))
+	await ticks(90)
+	ok("left for long, it is back at its mooring", _server.boats.rows.is_empty() and _boats_of(_friend).any(func(data: Dictionary) -> bool: return data["s"] == -3))
+
+
 func _raid() -> void:
 	var raids: Node = _server.raids
 	raids.hold_seconds = 3.0

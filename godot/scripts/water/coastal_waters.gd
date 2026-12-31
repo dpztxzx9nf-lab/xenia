@@ -234,8 +234,8 @@ func _tick_lamps() -> void:
 
 ## A boat left out at sea finds its way home once nobody could see it go.
 func _tick_alone(delta: float, here: Vector3) -> void:
-	if Net.is_online() and not Net.using_dedicated and not world.is_keeper:
-		return
+	if Net.is_online() and not world.is_keeper:
+		return  # The world server does that, or whoever runs the zombies.
 	for id: String in boats:
 		var boat: Skiff = boats[id]
 		var home: Vector2 = _homes[id][0]
@@ -421,11 +421,11 @@ static func _key_name() -> String:
 # Other players
 #
 # The one at the helm says where the boat is, and everybody aboard says which seat is theirs. The
-# keeper repeats where the empty boats lie, for those who come later. The dedicated server does not
-# carry these messages, so there every player has boats of their own.
+# keeper repeats where the empty boats lie, for those who come later. On a world
+# server boat_desk.gd does that.
 
 func _shares() -> bool:
-	return Net.is_online() and not Net.using_dedicated
+	return Net.is_online()
 
 
 static func _my_id() -> int:
@@ -463,13 +463,18 @@ func _hear(from: int, data: Dictionary) -> void:
 	accept(from, data["b"], int(data["s"]), data.get("at"))
 
 
-## `seat` is -1 for the keeper's word on an empty boat, and -2 when `from` has just got out.
+## `seat` is -1 for the keeper's word on an empty boat, -2 when `from` has just got out, and -3 for a
+## world server that takes one home. That server is nobody, so its `from` is 0.
 func accept(from: int, id: String, seat: int, state: Variant) -> void:
 	var boat: Skiff = boats[id]
 	if seat == -1:
-		if from == world._keeper and boat.seat_free(Skiff.HELM) and state is Dictionary:
+		if from == (0 if Net.using_dedicated else world._keeper) and boat.seat_free(Skiff.HELM) and state is Dictionary:
 			if boat.accept(state):
 				boat.engine_on = false
+		return
+	if seat == -3:
+		if from == 0 and not boat.occupied():
+			take_home(id)
 		return
 	if seat < 0:
 		var was_driving: bool = boat.seat_ids[Skiff.HELM] == from

@@ -36,6 +36,8 @@ const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaul
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
+const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
+const BoatDesk := preload("res://scripts/water/boat_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
@@ -99,6 +101,8 @@ var drains: Node3D  # The tunnels under the street grates.
 var vaults: Node3D  # The hub that people arrive in.
 var tunnel_transit: Node3D
 var raids: CoopRaids
+var noise: SharedNoise
+var boats: BoatDesk
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -233,6 +237,8 @@ func _build_world() -> void:
 	add_child(tunnel_transit)
 	shared = SharedDesk.serve(self, zone)
 	add_child(shared)
+	noise = SharedNoise.new(zone)
+	boats = BoatDesk.new(zone)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self
@@ -356,6 +362,8 @@ func _simulate(delta: float) -> void:
 		forts.server_tick(delta, _by_id.values())
 	_tick_gens(delta)
 	_tick_extract(delta)
+	for row: Dictionary in boats.tick(delta, _standing_spots()):
+		_pass_boat(row)
 	shared.tick(delta)
 	tunnel_transit.serve_tick(delta)
 	_pack_clock -= delta
@@ -473,6 +481,25 @@ func _tick_gens(delta: float) -> void:
 		return
 	for i in _gens.tick_fuel(delta):
 		_link.broadcast({"op": "poi_gen", "i": i, "on": false, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
+
+
+## Where a boat is may get lost on the way, since more follows. That somebody got out may not.
+func _pass_boat(packet: Dictionary, skip: ENetPacketPeer = null) -> void:
+	if not packet.is_empty():
+		_link.broadcast(packet, packet["s"] < 0, skip)
+
+
+## Everybody's own game throws it. What draws the infected to it comes as a noise.
+func _accept_flare(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var now := Time.get_ticks_msec()
+	if rec.get("downed", false) or rec.get("body") == null or now < int(rec.get("flare_ok", 0)):
+		return
+	var spot := WorldNet.vec3(data.get("p"))
+	var velocity := WorldNet.vec3(data.get("v"))
+	if not spot.is_finite() or not velocity.is_finite() or spot.distance_to(rec["body"].global_position) > 8.0:
+		return
+	rec["flare_ok"] = now + 2500
+	_link.broadcast({"op": "ow_flare", "id": rec["id"], "p": WorldNet.pack_vec3(spot), "v": WorldNet.pack_vec3(velocity.limit_length(25.0))}, true, from)
 
 
 func _standing_spots() -> Array:
@@ -913,6 +940,14 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_handle_gen(rec, data)
 		"poi_lift":
 			_handle_extract(rec, data)
+		SharedNoise.OP:
+			if rec.get("body") and not rec.get("downed", false):
+				noise.take(int(rec["id"]), rec["body"], data)
+		"ow_flare":
+			_accept_flare(from, rec, data)
+		"ow_boat":
+			if rec.get("body") and not rec.get("downed", false):
+				_pass_boat(boats.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001), from)
 		"coop_raid":
 			if rec.get("body") and not rec.get("downed", false):
 				raids.handle(data, zone.to_local(rec["body"].global_position))
@@ -971,6 +1006,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 					if other != rec:
 						_link.send_to(from, {"op": "look", "id": other["id"], "look": other.get("look", {}), "name": other["name"]}, true)
 				_send_buggies(from)
+				for row: Dictionary in boats.rows_for_newcomer():
+					_link.send_to(from, row, true)
 				if forts:
 					_link.send_to(from, {"op": "fort_all", "rows": forts.pack_all()}, true)
 			var look = data.get("look", {})
@@ -1156,7 +1193,8 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 		return
 	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
 	var jumped := now < int(rec.get("travel_grace", 0))
-	if not jumped and pos.distance_to(last) > Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"]))):
+	var reach := BoatDesk.pose_limit(elapsed) if boats.carries(int(rec["id"])) else Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"])))
+	if not jumped and pos.distance_to(last) > reach:
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos
@@ -1404,6 +1442,8 @@ func _forget_player(rec: Dictionary) -> void:
 		_players.erase(peer)
 	if id > 0:
 		_leave_buggy(id)
+		boats.leave(id)
+		noise.forget(id)
 		_by_id.erase(id)
 		shared.matches.gone(id)
 		tunnel_transit.gone(id)

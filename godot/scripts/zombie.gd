@@ -454,7 +454,8 @@ func show_state(flags: int, quietly: bool = false) -> void:
 		show_lost(sure, quietly)
 	feeding = flags & Variants.FEEDS != 0
 	humanoid.feeding = feeding
-	humanoid.climbing = flags & Variants.CLIMBS != 0
+	# Only where it is a picture. Whoever takes it over halfway up lets it drop and try again.
+	humanoid.climbing = replica and flags & Variants.CLIMBS != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:

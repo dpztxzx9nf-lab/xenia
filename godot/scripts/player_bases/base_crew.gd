@@ -319,9 +319,7 @@ func _work(base: Node3D, step: float, people: Array) -> void:
 			bag = Vector3.INF
 			fuse = 0.0
 			section = -1
-			_turn(Stage.STAYS)  # The truck stands there with nobody to drive it.
-			squad.leave()
-			squad = null
+			_leave_truck()
 		return
 	_dust = maxf(0.0, _dust - step)
 	_burn(base, step, people)
@@ -387,7 +385,7 @@ func _go_unseen(base: Node3D, step: float) -> void:
 	else:
 		_up = _due.size()
 	if _up <= 0:
-		_turn(Stage.STAYS)
+		_leave_truck()
 		return
 	_alone += step
 	var guns := 0
@@ -415,6 +413,13 @@ func _put_away() -> void:
 	squad.members.clear()
 	squad.roles.clear()
 	squad.numbers.clear()
+
+
+## It stands there with nobody to drive it, and others may be sent out in their place.
+func _leave_truck() -> void:
+	_turn(Stage.STAYS)
+	squad.leave()
+	squad = null
 
 
 func _drive_off() -> void:
@@ -768,22 +773,23 @@ func stash() -> Array:
 ## [id, whose, stage, seconds in it, x and z of where the truck stands, from which side in thousandths,
 ## to which side it stands, section, seconds left on the charge, blasts, who has the bag, x, y and z of
 ## where it lies, night, how many came, searched, how many are up, which squad, whether
-## the loot is in the truck, how many sit in it, whether they are making off]
+## the loot is in the truck, how many sit in it, whether they are making off,
+## how many have yet to get out]
 func pack() -> Array:
 	var lies := bag if bag.is_finite() else Vector3.ZERO
 	var at := stop if stop.is_finite() else Vector3.ZERO
 	return [id, whose, stage, snappedf(age, 0.1), snappedf(at.x, 0.01), snappedf(at.z, 0.01), roundi(side * 1000.0), int(hand), section if fuse > 0.0 else -1, snappedf(maxf(fuse, 0.0), 0.1), blasts,
-		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1, int(loot), _aboard, int(_flees)]
+		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1, int(loot), _aboard, int(_flees), _due.size()]
 
 
-const PARTS := 23
+const PARTS := 24
 
 
 static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return []
 	return (told as Array).slice(0, 8).filter(func(row: Variant) -> bool:
-		return row is Array and row.size() == PARTS and row.all(ClanPass.number) and int(row[2]) in Stage.values() and absf(row[4]) < 20000.0 and absf(row[5]) < 20000.0 and int(row[7]) in [-1, 1] and int(row[8]) in range(-1, Catalog.SECTIONS) and absf(row[12]) < 20000.0 and absf(row[13]) < 5000.0 and absf(row[14]) < 20000.0 and int(row[16]) in range(MOST + 1) and int(row[21]) in range(MOST + 1))
+		return row is Array and row.size() == PARTS and row.all(ClanPass.number) and int(row[2]) in Stage.values() and absf(row[4]) < 20000.0 and absf(row[5]) < 20000.0 and int(row[7]) in [-1, 1] and int(row[8]) in range(-1, Catalog.SECTIONS) and absf(row[12]) < 20000.0 and absf(row[13]) < 5000.0 and absf(row[14]) < 20000.0 and int(row[16]) in range(MOST + 1) and int(row[21]) in range(MOST + 1) and int(row[23]) in range(MOST + 1))
 
 
 ## One whose night is over, with only the truck still there, as the last game told of it.
@@ -840,5 +846,5 @@ func adopt(row: Array, gone: float) -> void:
 		squad.numbers.append(one.number)
 	if squad.members.any(func(one: Node3D) -> bool: return one.raider_id == int(row[11])):
 		carrier = int(row[11])
-	if squad.members.is_empty():
-		_due.assign(range(_up).map(func(i: int) -> int: return ROLES[i % ROLES.size()]))
+	var out: int = squad.members.size()
+	_due.assign(range(out, out + (int(row[23]) if out > 0 else _up)).map(func(i: int) -> int: return ROLES[i % ROLES.size()]))

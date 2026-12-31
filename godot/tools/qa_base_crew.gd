@@ -257,6 +257,14 @@ func _check_unseen() -> void:
 	crew._away = Crew.AWAY_FOR + 1.0
 	await stand(bases.core_at() + Vector3(0, 0, -900.0))
 	ok("whoever sat in the truck already gets away with it", await follow(func() -> bool: return crew.stage == Crew.Stage.OFF and crew.loot, 10.0), crew.stage)
+	await _tidy()
+	await stand(bases.core_at() + Vector3(-300, 0, -260))
+	crew = send()
+	await follow(func() -> bool: return crew._alone > 1.0, 60.0)
+	var used: RefCounted = crew.squad
+	crew._due.clear()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.STAYS, 5.0)
+	ok("once the guns got them all, others can be sent out", crew.stage == Crew.Stage.STAYS and crew.squad == null and not used.busy)
 
 
 func _check_guns() -> void:
@@ -293,6 +301,18 @@ func _check_handover() -> void:
 	siege.adopt(told["rows"], [], 0.0, told["crews"])
 	var now: Crew = siege.crews[0] if not siege.crews.is_empty() else null
 	ok("they carry on for whoever runs them next", now != null and now.stage == Crew.Stage.WORK and now.squad.members.size() == ours.size() and ours.all(func(one: Node3D) -> bool: return one in now.squad.members and one.squad == now.squad), [told["crews"]])
+	var last: Node3D = now.squad.members[-1]
+	now.squad.members.erase(last)
+	m.raiders.erase(last)
+	last.queue_free()
+	now._due.assign([last.role])  # As if one still sat in the truck.
+	told = siege.pack()
+	now.squad.leave()
+	siege.crews.clear()
+	siege.rows.clear()
+	siege.adopt(told["rows"], [], 0.0, told["crews"])
+	now = siege.crews[0]
+	ok("whoever had yet to get out still does", await follow(func() -> bool: return now.squad.members.size() == ours.size() and now._due.is_empty(), 5.0), told["crews"])
 	ok("and those at another base stay there", stranger.squad == other and other.members == [stranger])
 	down(stranger)
 	var first: Node3D = now.squad.members[0]

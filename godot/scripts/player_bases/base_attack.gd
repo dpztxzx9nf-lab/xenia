@@ -243,7 +243,7 @@ func _on_the_way(base: Node3D, from: float) -> Array[String]:
 		var nearest: int = range(Catalog.SECTIONS).reduce(func(a: int, b: int) -> int:
 			return a if Catalog.section_offset(a).rotated(Vector3.UP, base._yaw).dot(side) >= Catalog.section_offset(b).rotated(Vector3.UP, base._yaw).dot(side) else b)
 		order.append("w%d" % nearest)
-	for kind: String in ["generator", "turret", "vault", "garage", "gunsmith", "armory", "home", "tower", "greenhouse", "water", "garden"]:
+	for kind: String in ["generator", "turret", "vault", "garage", "gunsmith", "armory", "home", "bunkhouse", "tower", "greenhouse", "water", "garden"]:
 		for bay in Catalog.BAYS:
 			if String(base.bay_of(bay).get("kind", "")) == kind and base.stage_of("b%d" % bay) < 2:
 				order.append("b%d" % bay)

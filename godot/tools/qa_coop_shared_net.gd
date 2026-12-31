@@ -148,12 +148,17 @@ func _bases() -> void:
 	await ticks(12)
 	asked = _owner.heard("ow_base", "ask").slice(-2)
 	ok("the owner hears which floodlight and which trench a friend sees to", asked.map(func(one: Dictionary) -> Array: return [one["what"], int(one.get("bay", -1))]) == [["flood", 1], ["ditch", 1]], asked)
+	_friend.say("ow_base", {"do": "ask", "what": "aid", "n": 8, "to": _owner.id, "k": _friend.secret, "bay": 4711})
+	await ticks(12)
+	ok("and who a friend helps back up", _owner.heard("ow_base", "ask").back().get("bay") == 4711.0, _owner.heard("ow_base", "ask").back())
+	row["folk"] = [[4711, 1000, 55.0, 0.0], [4712, 1000, 60.0]]
 	row["works"] = {"walk": 1, "floods": 1, "trench": 1}
 	row["flood"] = 1
 	row["ditch"] = 1
 	_owner.say("ow_base", {"do": "row", "row": row})
 	await ticks(12)
 	var lit := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])
+	ok("everybody sees who lives there and how they are", lit["folk"].size() == 2 and lit["folk"][0][3] == 0.0 and lit["folk"][1][3] == 100.0, lit["folk"])
 	ok("everybody sees the light and the fire", lit["flood"] == 1 and lit["ditch"] == 1 and lit["works"].has("trench"), lit)
 	var stands: Node3D = _server.shared.walls.standing.get(_owner.id)
 	ok("the server's walls are as strong as that", stands != null and is_equal_approx(stands.part_hp("w1"), 320.0 * 1.3) and stands._root.get_node_or_null(^"TrainingPost") != null, stands.part_hp("w1") if stands else null)

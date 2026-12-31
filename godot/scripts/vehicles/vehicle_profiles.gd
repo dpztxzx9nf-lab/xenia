@@ -40,10 +40,11 @@ extends RefCounted
 const DEFAULT := "dune_buggy"
 ## States carry the place in this list, so only add to the end.
 const CLASSES: Array[String] = ["dune_buggy", "pickup_truck", "muscle_car", "dirt_bike"]
-const SURFACES: Array[String] = ["asphalt", "dirt", "sand", "grass", "rock"]
-## How much each surface holds a vehicle back, and how rough it is in metres.
-const DRAG_OF := {"asphalt": 0.0, "dirt": 0.9, "sand": 1.35, "grass": 1.0, "rock": 0.85}
-const ROUGH_OF := {"asphalt": 0.0, "dirt": 0.014, "sand": 0.011, "grass": 0.012, "rock": 0.024}
+const SURFACES: Array[String] = ["asphalt", "dirt", "sand", "grass", "rock", "gravel", "packed", "snow"]
+## How much each surface holds a vehicle back, and how rough it is in metres. Gravel is a dirt road
+## that wheels have pressed hard, packed is snow on a road, and snow is deep and off it.
+const DRAG_OF := {"asphalt": 0.0, "dirt": 0.9, "sand": 1.35, "grass": 1.0, "rock": 0.85, "gravel": 0.30, "packed": 0.12, "snow": 0.95}
+const ROUGH_OF := {"asphalt": 0.0, "dirt": 0.014, "sand": 0.011, "grass": 0.012, "rock": 0.024, "gravel": 0.007, "packed": 0.003, "snow": 0.009}
 
 const PROFILES := {
 	"dune_buggy": {
@@ -59,7 +60,7 @@ const PROFILES := {
 		"gears": [3.0, 2.05, 1.55, 1.22, 1.0], "final": 5.6, "drive_rear": 0.7,
 		"top_speed": 39.6, "drag": 0.00186, "rolling": 0.25, "soft_drag": 0.115,
 		"brake": 8500.0, "brake_front": 0.58, "reverse_speed": 8.0,
-		"grip": {"asphalt": 0.99, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64},
+		"grip": {"asphalt": 0.99, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64, "gravel": 0.70, "packed": 0.60, "snow": 0.54},
 		"slip_peak": 0.092, "power_slide": 0.5, "slip_drive": 0.13,
 		"lock": 0.60, "air_gravity": 1.0, "air_level": 3.0,
 		"boost_pull": 7.0, "boost_top": 47.0,
@@ -85,7 +86,7 @@ const PROFILES := {
 		"gears": [3.6, 2.3, 1.66, 1.26, 1.0], "final": 5.9, "drive_rear": 0.5,
 		"top_speed": 34.5, "drag": 0.00125, "rolling": 0.28, "soft_drag": 0.030,
 		"brake": 25500.0, "brake_front": 0.60, "reverse_speed": 7.0,
-		"grip": {"asphalt": 0.84, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82},
+		"grip": {"asphalt": 0.84, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82, "gravel": 0.79, "packed": 0.66, "snow": 0.62},
 		"slip_peak": 0.12, "power_slide": 0.4, "slip_drive": 0.15,
 		"lock": 0.56, "air_gravity": 1.0, "air_level": 2.4,
 		"boost_pull": 5.4, "boost_top": 41.0,
@@ -111,7 +112,7 @@ const PROFILES := {
 		"gears": [2.75, 1.95, 1.50, 1.24, 1.08, 0.96], "final": 4.4, "drive_rear": 1.0,
 		"top_speed": 54.0, "drag": 0.00150, "rolling": 0.22, "soft_drag": 0.21,
 		"brake": 23500.0, "brake_front": 0.62, "reverse_speed": 9.0,
-		"grip": {"asphalt": 1.12, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46},
+		"grip": {"asphalt": 1.12, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46, "gravel": 0.62, "packed": 0.52, "snow": 0.42},
 		"slip_peak": 0.075, "power_slide": 1.0, "slip_drive": 0.115,
 		"lock": 0.56, "air_gravity": 1.0, "air_level": 2.4,
 		"boost_pull": 7.8, "boost_top": 60.0,
@@ -137,7 +138,7 @@ const PROFILES := {
 		"gears": [2.9, 2.08, 1.62, 1.34, 1.15, 1.0], "final": 8.1, "drive_rear": 1.0,
 		"top_speed": 37.0, "drag": 0.0024, "rolling": 0.22, "soft_drag": 0.045,
 		"brake": 3300.0, "brake_front": 0.55, "reverse_speed": 2.5,
-		"grip": {"asphalt": 1.16, "dirt": 1.06, "sand": 0.90, "grass": 1.00, "rock": 1.00},
+		"grip": {"asphalt": 1.16, "dirt": 1.06, "sand": 0.90, "grass": 1.00, "rock": 1.00, "gravel": 1.08, "packed": 0.86, "snow": 0.80},
 		"slip_peak": 0.075, "drift_grip": 0.42, "power_slide": 0.0,
 		"lock": 0.72, "turn": 15.4, "yaw_aid": 9.0, "air_gravity": 0.80, "air_drop": 1.05, "air_level": 5.0, "pitch_calm": 4.0,
 		"boost_pull": 7.4, "boost_top": 45.0, "lean": 0.88,

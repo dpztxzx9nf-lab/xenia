@@ -16,7 +16,7 @@ const ENERGY := 6.5
 const DAY_HAZE := 0.035
 const HAZE := 0.40
 ## The bright middle of the beam. The wide lamp round it is its soft edge.
-const SPOT_CONE := 12.0
+const SPOT_CONE := 10.4
 const SPOT_ENERGY := 5.5
 const HAZE_LONG := 7.0
 const INDOORS := 0.7  # How dark a room counts by day.
@@ -107,7 +107,7 @@ func _ready() -> void:
 	hotspot.spot_range = REACH
 	hotspot.spot_angle = SPOT_CONE
 	hotspot.spot_attenuation = 0.22
-	hotspot.spot_angle_attenuation = 0.9  # Soft, or it is a disc on the ground.
+	hotspot.spot_angle_attenuation = 0.8  # Soft, or it is a disc on the ground.
 	hotspot.shadow_enabled = false
 	spot.add_child(hotspot)
 	_haze = make_haze(0.03, 2.1, HAZE_LONG, HAZE)

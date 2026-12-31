@@ -143,6 +143,14 @@ func _news() -> void:
 	teller._busy = 0.0
 	teller._process(0.0)
 	ok("and word of the own base does not", "Your base" in teller.spoken, teller.spoken)
+	News.over(&"near", "Your base stands", "They have gone")
+	News.tell(&"relief", {"title": "Relief", "at": at, "waits": false})
+	for i in 2:
+		TopBanners._up = 1 << TopBanners.Row.HOLDOUT
+		teller._busy = 0.0
+		teller._process(0.0)
+	ok("nor how it ended or what comes after, though others wait in front", "Your base stands" in teller.spoken and "Relief" in teller.spoken and "Far away" not in teller.spoken, teller.spoken)
+	News.forget(&"relief")
 	TopBanners._up = up & ~(1 << TopBanners.Row.HOLDOUT)
 	teller._busy = 0.0
 	teller._process(0.0)

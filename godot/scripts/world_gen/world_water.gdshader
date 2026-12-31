@@ -49,9 +49,16 @@ void fragment() {
 	}
 	float flat_on = clamp(dot(normalize(VIEW), normalize(NORMAL)), 0.0, 1.0);
 	c = mix(c, sky, pow(1.0 - flat_on, 4.0) * (0.42 + 0.22 * swell));
-	c = mix(foam, c, smoothstep(lap - soft * 0.5, lap + soft * 0.5, depth));
+	// Foam: a solid lip at the sand that frays and thins out towards the water, and no lamp by night.
+	float up = smoothstep(0.0, 0.25, day);
+	float fray = patches(place * 2.0 + vec2(TIME * 0.12, -TIME * 0.09), 1024.0) * 0.6 + patches(place * 5.0 - vec2(TIME * 0.2), 1024.0) * 0.4;
+	fray = mix(fray, 0.5, smoothstep(25.0, 80.0, far));
+	float edge = lap * (0.35 + 1.1 * fray);
+	float blur = max(soft * 0.5, 0.05);
+	float lace = 1.0 - smoothstep(edge - blur, edge + blur, depth);
 	// By night it is the dark of the sky that lies on it, not the blue of the day.
 	vec3 dark = mix(vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.62, 0.86, 1.20), c, 0.30) * 0.78;
-	ALBEDO = mix(dark, c, smoothstep(0.0, 0.25, day));
+	c = mix(dark, c, up);
+	ALBEDO = mix(c, foam * mix(0.5, 1.0, up), lace * mix(0.92, 0.7, clamp(depth / max(lap, 0.01), 0.0, 1.0)));
 	ROUGHNESS = 1.0;
 }

@@ -333,7 +333,7 @@ func _show_crates(delta: float) -> void:
 			made.skip_to(age)
 			_shown[id] = made
 			if age < Schedule.FLY and _is_home(int(crate[1])):
-				News.tell(StringName("relief:%d" % id), {"title": "Relief crate for your base", "line": "Coming down by the wall", "at": made.site, "ends": Siege.DOWN + 40.0, "voice": "raid_relief", "tint": UiKit.GOOD, "say": true})
+				News.tell(StringName("relief:%d" % id), {"title": "Relief crate for your base", "line": "Coming down by the wall", "at": made.site, "ends": Siege.DOWN + 40.0, "voice": "raid_relief", "tint": UiKit.GOOD, "say": true, "waits": false})
 		if crate[6] != 0 and not _shown[id].opened:
 			if _shown[id].phase < Drop.Phase.LANDED:
 				_shown[id].skip_to_landed()

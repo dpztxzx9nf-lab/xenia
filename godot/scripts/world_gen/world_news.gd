@@ -50,16 +50,17 @@ static func tell(id: StringName, what: Dictionary) -> void:
 			row[part] = what[part]
 	if what.has("ends"):
 		row["until"] = _now() + float(what["ends"])
+	row["waits"] = what.get("waits", row.get("waits", true) and not row["urgent"])
 	_known[id] = row
 	if what.get("say", fresh):
-		_say(row["title"], row["line"], what.get("voice", ""), row["tint"], row["urgent"], not row["urgent"], id)
+		_say(row["title"], row["line"], what.get("voice", ""), row["tint"], row["urgent"], row["waits"], id)
 
 
 ## It has ended, and that is news too.
 static func over(id: StringName, title: String, line: String, voice := "") -> void:
 	var row: Dictionary = _known.get(id, {})
 	forget(id)
-	_say(title, line, voice, row.get("tint", UiKit.AMBER), false, not row.get("urgent", false))
+	_say(title, line, voice, row.get("tint", UiKit.AMBER), false, row.get("waits", true))
 
 
 ## It has ended and nobody needs to be told.
@@ -98,7 +99,8 @@ static func _say(title: String, line: String, voice: String, tint: Color, urgent
 	else:
 		_queue.append(said)
 	while _queue.size() > MOST:
-		_queue.pop_back()
+		var least := _queue.rfind_custom(func(each: Dictionary) -> bool: return each["waits"])
+		_queue.remove_at(least if least >= 0 else _queue.size() - 1)
 
 
 func _ready() -> void:
@@ -125,11 +127,19 @@ func _process(delta: float) -> void:
 		if _then[0] <= 0.0:
 			_speak(_then[1])
 			_then = []
-	# What is not about their own base waits until the player is through with what they are in the middle of.
-	if _busy <= 0.0 and not _queue.is_empty() and (not _queue[0]["waits"] or not TopBanners.pressing(TopBanners.Row.BASE_NEWS)):
-		_put_out(_queue.pop_front())
+	if _busy <= 0.0 and not _queue.is_empty():
+		_put_out_next()
 	_banner.modulate.a = clampf(_left / FADES, 0.0, 1.0)
 	_layer.visible = not Boot.map_open
+
+
+## What may wait does so until the player is through with what they are in the middle of. The rest goes past it.
+func _put_out_next() -> void:
+	var held := TopBanners.pressing(TopBanners.Row.BASE_NEWS)
+	for i in _queue.size():
+		if not held or not _queue[i]["waits"]:
+			_put_out(_queue.pop_at(i))
+			return
 
 
 func _put_out(what: Dictionary) -> void:

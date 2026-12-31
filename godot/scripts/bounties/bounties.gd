@@ -402,7 +402,7 @@ static func _news_id(id: int) -> StringName:
 ## On the map, and whatever has to be there.
 func _mark(id: int) -> void:
 	var job := Plan.of(id)
-	News.tell(_news_id(id), {"title": job["title"], "line": job["line"], "at": job["at"], "tint": TINT, "say": false})
+	News.tell(_news_id(id), {"title": job["title"], "line": job["line"], "at": job["at"], "tint": TINT, "say": false, "waits": false})
 	if job["kind"] == Kind.CRATE and not _crates.has(id):
 		var crate := Lost.new()
 		add_child(crate)

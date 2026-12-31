@@ -84,6 +84,8 @@ const LIMB_SHIFT := 14
 const WATCHES := 1 << 22
 ## It is down on its knees over something that it eats.
 const FEEDS := 1 << 23
+## It hauls itself over the wall of a base.
+const CLIMBS := 1 << 24
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

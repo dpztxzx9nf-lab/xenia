@@ -54,6 +54,7 @@ var stash_path := STASH_PATH
 var owner_name := ""
 ## What the prompt and the panel call it.
 var title := "Stash Locker"
+var room := SLOTS  # Guns that one can put in.
 ## Optional POI generators. Hubs with a generator only open while that set is running.
 var generators = null
 
@@ -62,6 +63,7 @@ var _player: CharacterBody3D
 var _open_i := -1
 var _ui: CanvasLayer
 var _panel: PanelContainer
+var _heading: Label
 var _list: VBoxContainer
 var _held: Label
 var _note: Label
@@ -177,7 +179,7 @@ func bank_held() -> bool:
 	if _player == null or _player.weapon == "" or Weapons.is_melee(_player.weapon):
 		_say("No firearm to bank")
 		return false
-	if stash.size() >= SLOTS:
+	if stash.size() >= room:
 		_say("Stash is full")
 		return false
 	var kind: String = _player.weapon
@@ -270,7 +272,7 @@ func secure_extract() -> int:
 		return 0
 	var moved := 0
 	for kind: String in _player.owned_weapons:
-		if Weapons.is_melee(kind) or stash.size() >= SLOTS:
+		if Weapons.is_melee(kind) or stash.size() >= room:
 			continue
 		var already := false
 		for row: Dictionary in stash:
@@ -492,11 +494,10 @@ func _build_ui() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_panel.add_child(col)
-	var heading := Label.new()
-	heading.text = title.to_upper()
-	heading.add_theme_font_size_override("font_size", 26)
-	heading.add_theme_color_override("font_color", AMBER)
-	col.add_child(heading)
+	_heading = Label.new()
+	_heading.add_theme_font_size_override("font_size", 26)
+	_heading.add_theme_color_override("font_color", AMBER)
+	col.add_child(_heading)
 	_held = Label.new()
 	_held.add_theme_font_size_override("font_size", 16)
 	_held.add_theme_color_override("font_color", INK)
@@ -536,8 +537,17 @@ func _button(into: Control, words: String, call: Callable) -> void:
 	into.add_child(button)
 
 
+## Open one that somebody else has built, with what lies in the file at `path`.
+func open_kept(called: String, path: String) -> void:
+	title = called
+	stash_path = path
+	load_stash()
+	_show_ui()
+
+
 func _show_ui() -> void:
 	_ui_open = true
+	_heading.text = title.to_upper()
 	_was_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _player:

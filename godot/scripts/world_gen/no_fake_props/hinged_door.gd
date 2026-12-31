@@ -31,6 +31,7 @@ var tint := Color.WHITE
 var steel := false
 var state := State.SHUT
 var health := HEALTH
+var most := HEALTH  # A stout one takes more.
 var went := 0.0  # Which way it swung open last: 1 for out, -1 for in.
 ## Seconds until a broken one may be hung again.
 var left := 0.0
@@ -49,6 +50,8 @@ func setup(place: StringName, row: Dictionary, of_steel: bool) -> void:
 	size = row["size"]
 	tint = row["tint"]
 	steel = of_steel
+	most = HEALTH * float(row.get("stout", 1.0))
+	health = most
 	set_meta(&"surface", "metal" if steel else "wood")
 	_shape = CollisionShape3D.new()
 	var block := BoxShape3D.new()
@@ -202,7 +205,7 @@ func _break(way: Vector3) -> void:
 
 func mend() -> void:
 	state = State.SHUT
-	health = HEALTH
+	health = most
 	left = 0.0
 	for i in _leaves.size():
 		_hinges[i].rotation.y = 0.0

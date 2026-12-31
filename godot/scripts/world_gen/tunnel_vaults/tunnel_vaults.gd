@@ -6,6 +6,7 @@ extends Node3D
 ## far they can have walked. A server from before the hub never says that it has one, and then the
 ## plaza and the map work as they always did. This node lies over the zone.
 
+const Hideouts := preload("res://scripts/hideouts/hideout_sites.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const View := preload("res://scripts/world_gen/tunnel_vaults/vault_view.gd")
@@ -281,6 +282,9 @@ func choices() -> Array[Dictionary]:
 		found.append_array(own.bunks())
 	if camp.is_finite():
 		found.append({"kind": "camp", "i": 0, "name": "Your Camp"})
+	var safe: Variant = _host.get("hideouts")
+	if is_instance_valid(safe):
+		found.append_array(safe.beds())
 	found.append({"kind": "hub", "i": 0, "name": "Vault Hub"})
 	return found
 
@@ -353,6 +357,8 @@ static func _spot_for(kind: String, i: int, at: Vector3, slot: int) -> Vector3:
 			return Vector3(beside.x, land if at.y - land < 1.0 else beside.y, beside.z)
 		"bunk":
 			return at + Vector3.UP * 0.05
+		"hideout":
+			return Hideouts.wake_of(i, slot)
 	return Sites.arrival(slot)
 
 
@@ -368,7 +374,7 @@ static func spawn_for(rec: Dictionary) -> Vector3:
 	return _spot_for(String(wish.get("kind", "hub")), int(wish.get("i", 0)), wish.get("at", Vector3.ZERO), slot)
 
 
-## Where somebody wants to wake up. The bases and the camps are kept by each player's own game,
+## Where somebody wants to wake up. The bases, the camps and the hideouts are kept by each player's own game,
 ## so all there is to check is that it is a place to stand.
 func handle_home(rec: Dictionary, data: Dictionary) -> void:
 	var choosing := _whole(data.get("of"), 16) > 1
@@ -385,6 +391,10 @@ func handle_home(rec: Dictionary, data: Dictionary) -> void:
 			var at: Vector3 = _host.shared.bunk_for(rec, int(data["i"]) if ClanPass.number(data.get("i")) else 0)
 			if at.is_finite():
 				rec["home"] = {"kind": "bunk", "at": at}
+		"hideout":
+			var i := _whole(data.get("i"), Hideouts.count())
+			if i >= 0:
+				rec["home"] = {"kind": "hideout", "i": i}
 		"camp":
 			var sent: Variant = data.get("p")
 			if not sent is Array or sent.size() != 3 or not sent.all(func(part: Variant) -> bool: return typeof(part) in [TYPE_INT, TYPE_FLOAT] and is_finite(part)):

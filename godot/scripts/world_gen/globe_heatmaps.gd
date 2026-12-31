@@ -205,7 +205,7 @@ func _harvest_bases() -> void:
 	if host == null or host.get("hideouts") == null:
 		return
 	for row: Dictionary in host.hideouts.markers():
-		if row.get("claimed", false) and row.get("power", false):
+		if row.get("claimed", false) and row.get("wired", false):
 			keep_power(row["at"], 1.4)
 
 

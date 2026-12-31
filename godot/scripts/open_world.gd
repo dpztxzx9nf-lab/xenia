@@ -43,6 +43,7 @@ const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
 const OldCamps := preload("res://scripts/world_gen/old_camps.gd")
 const VehicleFittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
+const Hideouts := preload("res://scripts/hideouts/hideouts.gd")
 const MilestoneWatch := preload("res://scripts/milestone_watch.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -218,6 +219,7 @@ var poi_gens
 var extract_beacons
 var benches
 var fittings: VehicleFittings
+var hideouts: Hideouts
 var trading: Wallet  # Cash and Scrap, for every reward and price.
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
@@ -503,6 +505,10 @@ func _furnish() -> void:
 	fittings = VehicleFittings.new()
 	fittings.setup(self, stash._slot_key())
 	add_child(fittings)
+	hideouts = Hideouts.new()
+	hideouts.setup(self, zone, player, stash._slot_key())
+	hideouts.changed.connect(func() -> void: field_hud.bases = hideouts.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
+	add_child(hideouts)
 	var milestones := MilestoneWatch.new()
 	milestones.setup(self, player)
 	add_child(milestones)
@@ -2336,7 +2342,7 @@ func _refill() -> void:
 func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
-	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, trading, no_fake]
+	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, hideouts, benches, landmarks, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
 	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])

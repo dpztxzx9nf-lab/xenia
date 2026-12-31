@@ -236,6 +236,8 @@ func short_name(item: Dictionary) -> String:
 		"weapon":
 			return String(Weapons.spec(String(item.get("weapon", ""))).get("label", item.get("weapon", "")))
 		"ammo":
+			if Weapons.spec(String(item.get("weapon", ""))).get("caliber", "") == "40mm":
+				return "40mm Grenades"
 			return "%s Ammo" % Weapons.spec(String(item.get("weapon", ""))).get("label", "")
 		_:
 			if Trunk.ITEMS.has(String(item.get("id", ""))):
@@ -263,7 +265,7 @@ func tooltip(item: Dictionary) -> Dictionary:
 			]
 			value = Rarity.tier_name(int(item.get("rarity", 0)))
 		"ammo":
-			line = "Spare rounds for %s" % Weapons.spec(String(item.get("weapon", ""))).get("label", "")
+			line = "Spare rounds for %s" % ("the M79 and the MGL-6" if Weapons.spec(String(item.get("weapon", ""))).get("caliber", "") == "40mm" else String(Weapons.spec(String(item.get("weapon", ""))).get("label", "")))
 			value = "×%d" % int(item.get("n", 0))
 		"medkit":
 			line = "Restores health"
@@ -426,6 +428,11 @@ func _take_ammo(index: int) -> bool:
 	var kind := String(item.get("weapon", ""))
 	if player == null or kind == "":
 		return false
+	var caliber := String(Weapons.spec(kind).get("caliber", ""))
+	if caliber != "" and player.has_method("gun_for"):
+		kind = player.gun_for(caliber)
+		if kind == "":
+			return false  # Nothing carried fires them yet, so they stay in the pack.
 	if player.has_method("_ensure_ammo"):
 		player._ensure_ammo(kind)
 		var bags: Variant = player.get("_ammo")

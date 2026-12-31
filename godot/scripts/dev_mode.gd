@@ -9,9 +9,9 @@ const STARTER := "glock"
 const SAVE_PATH := "user://world_loadout.cfg"
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const DROP_ORDER: Array[String] = [
-	"combat_knife", "mpx", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
+	"combat_knife", "mpx", "mp5", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
 	"mac1014", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
-	"crossbow", "cal50", "rpg", "chainsaw", "camp_hatchet", "crowbar",
+	"crossbow", "cal50", "aug", "m79", "rpg", "mgl", "chainsaw", "camp_hatchet", "crowbar",
 	"baseball_bat", "iron_club", "machete", "fire_axe",
 ]
 

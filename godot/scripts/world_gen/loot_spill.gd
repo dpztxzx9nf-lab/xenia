@@ -4,7 +4,7 @@ extends RefCounted
 ## that was opened puts anything into a player's pockets by itself.
 ##
 ## A find is [what, how many, which, how rare]; the last two can be left out. `what` is one of the
-## keys of KINDS, an item for the field pack, "rounds", "blueprint" or something to throw.
+## keys of KINDS, an item for the field pack, "rounds", "40mm", "blueprint" or something to throw.
 
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
@@ -12,7 +12,7 @@ const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 
 const KINDS := {
-	"gun": Pickup.Kind.WEAPON, "ammo": Pickup.Kind.AMMO, "rounds": Pickup.Kind.AMMO, "armor": Pickup.Kind.ARMOR, "medkit": Pickup.Kind.MEDKIT,
+	"gun": Pickup.Kind.WEAPON, "ammo": Pickup.Kind.AMMO, "rounds": Pickup.Kind.AMMO, "40mm": Pickup.Kind.AMMO, "armor": Pickup.Kind.ARMOR, "medkit": Pickup.Kind.MEDKIT,
 	"cash": Pickup.Kind.CASH, "scrap": Pickup.Kind.SCRAP, "bandage": Pickup.Kind.BANDAGE, "food": Pickup.Kind.FOOD, "skin": Pickup.Kind.SKIN,
 	"antibiotics": Pickup.Kind.ANTIBIOTICS,
 }
@@ -143,7 +143,7 @@ static func put(world: Node, row: Array, from: Vector3, at: Vector3, why := "Loo
 	if KINDS.has(what):
 		var pickup := Pickup.new()
 		pickup.count = 0 if what in ["gun", "ammo", "medkit"] else count
-		pickup.which = which if what in ["food", "rounds"] else ""
+		pickup.which = "m79" if what == "40mm" else which if what in ["food", "rounds"] else ""
 		pickup.why = why
 		pickup.passing = true
 		loot.add_child(pickup)

@@ -483,7 +483,7 @@ func _tick_gens(delta: float) -> void:
 		_link.broadcast({"op": "poi_gen", "i": i, "on": false, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
 
 
-## Whoever is far off hears of it a little later.
+## Where a boat is may get lost on the way, since more follows. That somebody got out may not.
 func _pass_boat(packet: Dictionary, skip: ENetPacketPeer = null) -> void:
 	if not packet.is_empty():
 		_link.broadcast(packet, packet["s"] < 0, skip)
@@ -1191,9 +1191,10 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 		rec["pose_at"] = now
 		body.set_meta("downed", true)
 		return
-	var seated := _rider_seat(int(rec["id"])) >= 0 or boats.carries(int(rec["id"])) or now < int(rec.get("seat_grace", 0))
+	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
 	var jumped := now < int(rec.get("travel_grace", 0))
-	if not jumped and pos.distance_to(last) > Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"]))):
+	var reach := BoatDesk.pose_limit(elapsed) if boats.carries(int(rec["id"])) else Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"])))
+	if not jumped and pos.distance_to(last) > reach:
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos

@@ -10,6 +10,7 @@ const Skiff := preload("res://scripts/water/skiff.gd")
 const OP := "ow_boat"
 const EVERY := 0.05  # Seconds. More often than that nobody needs to hear from one player.
 const NEAR := 14.0  # Metres that somebody can be from the boat they say they are in.
+const PACE := 20.0  # Metres a second that somebody aboard may move at most.
 const LEFT := -2
 const AT_REST := -1
 const HOME := -3
@@ -23,6 +24,18 @@ var _wait := 0.0
 
 func _init(ground: Node3D) -> void:
 	zone = ground
+
+
+## Where it is moored.
+func home_of(id: String) -> Vector2:
+	var pad: Dictionary = zone.field.poi(&"kelp_bay_port") as Dictionary
+	for row in Waters.BERTHS:
+		if row[0] == id:
+			return Vector2(pad["x"] + row[1], pad["z"] + row[2])
+	for row in Waters.COVES:
+		if row[0] == id:
+			return Vector2(row[1], row[2])
+	return Vector2.INF
 
 
 static func known(id: Variant) -> bool:
@@ -40,11 +53,13 @@ func hear(who: int, here: Vector3, data: Dictionary, now: float) -> Dictionary:
 		return {}
 	if state != null and not _is_state(state, here):
 		return {}
+	if not rows.has(id) or not rows[id]["seats"].has(who):
+		var lies: Vector2 = Vector2(rows[id]["at"]["p"][0], rows[id]["at"]["p"][1]) if rows.has(id) and not rows[id]["at"].is_empty() else home_of(id)
+		if seat == LEFT or lies.distance_to(Vector2(here.x, here.z)) > NEAR:
+			return {}  # Nobody gets into a boat that is somewhere else.
 	var row: Dictionary = rows.get_or_add(id, {"seats": [0, 0], "heard": [0.0, 0.0], "at": {}, "alone": 0.0})
 	if seat == LEFT:
 		var had: int = row["seats"].find(who)
-		if had < 0:
-			return {}
 		row["seats"][had] = 0
 		if had == Skiff.HELM and state is Dictionary:
 			row["at"] = _still(state)
@@ -67,6 +82,11 @@ func hear(who: int, here: Vector3, data: Dictionary, now: float) -> Dictionary:
 
 func carries(who: int) -> bool:
 	return rows.values().any(func(row: Dictionary) -> bool: return row["seats"].has(who))
+
+
+## How far somebody aboard can have come in `elapsed` seconds.
+static func pose_limit(elapsed: float) -> float:
+	return maxf(WorldNet.MAX_POSE_STEP, PACE * clampf(elapsed, 0.0, 0.45) + 1.4)
 
 
 ## Somebody is not in any boat any more, but perhaps in `but`.

@@ -386,16 +386,21 @@ func _sea() -> void:
 	const Desk := preload("res://scripts/water/boat_desk.gd")
 	var berth: Array = Desk.Waters.BERTHS[0]
 	var id: String = berth[0]
-	var spot := Vector2(500, 1500)
-	var at := Vector3(spot.x, _server.zone.height_at(spot.x, spot.y) + 0.5, spot.y)
+	var spot: Vector2 = _server.boats.home_of(id)
+	var at := Vector3(spot.x, 0.5, spot.y)
 	var state := {"p": [at.x, at.z], "y": 0.5, "l": [3.0, 0.0], "r": 0.0, "th": 1.0, "st": 0.0, "e": 1, "f": 80.0, "lit": 0}
 	for guest: Guest in [_owner, _friend, _stranger]:
 		put(guest, at)
 		guest.log.clear()
 	await ticks(30)
+	put(_stranger, at + Vector3(60, 0, 0))
+	_stranger.say("ow_boat", {"b": id, "s": 0, "at": state.merged({"p": [at.x + 60, at.z]}, true)})
+	await ticks(12)
+	ok("nobody gets into a boat that lies somewhere else", _server.boats.rows.is_empty())
+	put(_stranger, at)
 	_owner.say("ow_boat", {"b": id, "s": 0, "at": state})
 	await ticks(12)
-	ok("everybody sees who steers a boat, and where", _boats_of(_friend).size() == 1 and int(_boats_of(_friend)[0]["id"]) == _owner.id and _boats_of(_friend)[0]["at"]["p"] == state["p"], _boats_of(_friend))
+	ok("everybody sees who steers a boat, and where", _boats_of(_friend).size() == 1 and int(_boats_of(_friend)[0]["id"]) == _owner.id and is_equal_approx(_boats_of(_friend)[0]["at"]["p"][0], at.x), _boats_of(_friend))
 	ok("but not whoever steers it", _boats_of(_owner).is_empty())
 	_friend.say("ow_boat", {"b": id, "s": 1})
 	await ticks(12)

@@ -169,6 +169,18 @@ func brace(part: String) -> bool:
 	return true
 
 
+func turn_flood(side: int) -> void:
+	host.ask(peer, "flood", {"bay": side})
+
+
+func light_ditch(side: int) -> bool:
+	last_error = ""
+	if not _pay(0, Works.LIGHT_UP):
+		return false
+	host.ask(peer, "ditch", {"bay": side}, 0, Works.LIGHT_UP)
+	return true
+
+
 func toggle_gate() -> void:
 	last_error = _gate_trouble()
 	if last_error == "":

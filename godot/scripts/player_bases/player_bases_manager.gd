@@ -67,6 +67,7 @@ var rig_scrap := 0.0
 var rig_minutes := 0.0
 var _rig_save := RIG_SAVE
 var _rig_told := false
+var _ditch_left := 0.0  # Seconds until the trench is burnt out, or full again.
 var _turret_wait := 0.0
 var _money_key := MoneyKey.new()
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
@@ -170,6 +171,7 @@ func _process(delta: float) -> void:
 	_aim(delta, _world.get("_zombies") if _world else null)
 	_smoke(delta)
 	_hold_bunk()
+	_mind_ditch(delta)
 	_show_preview()
 	_mind_farm(delta)
 	_mind_paths(delta)
@@ -394,6 +396,8 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 		return false
 	wear = {}
 	shut_down = false
+	flood = -1
+	ditch = Works.READY
 	_at = check["at"]
 	_yaw = _facing()
 	_planted = true
@@ -574,6 +578,36 @@ func brace(part: String) -> bool:
 	return true
 
 
+## Which side the floodlight shines on. -1 for none.
+func turn_flood(side: int) -> void:
+	flood = side if tier_of("floods") > 0 else -1
+	save_state()
+
+
+func light_ditch(side: int) -> bool:
+	last_error = ""
+	if tier_of("trench") <= 0 or ditch != Works.READY or not _pay(0, Works.LIGHT_UP):
+		return false
+	_light(side)
+	return true
+
+
+func _light(side: int) -> void:
+	ditch = side
+	_ditch_left = Works.BURNS
+
+
+## It burns out, and then the fuel has to soak in again.
+func _mind_ditch(delta: float) -> void:
+	if ditch == Works.READY:
+		return
+	_ditch_left -= delta
+	if _ditch_left > 0.0:
+		return
+	_ditch_left = Works.SOAKS if ditch >= 0 else 0.0
+	ditch = Works.SOAKING if ditch >= 0 else Works.READY
+
+
 func _mended(part: String) -> void:
 	if part == "":
 		wear = {}
@@ -734,6 +768,7 @@ func save_state() -> void:
 		"walls": walls_tier,
 		"held": nights_held,
 		"works": fitted,
+		"flood": flood,
 		"planted": _planted,
 		"at": Save.pack_vec(_at),
 		"yaw": _yaw,
@@ -780,6 +815,8 @@ func load_state() -> void:
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	shut_down = data.get("shut_down") == true
+	flood = Rules._side(data.get("flood"), -1)
+	ditch = Works.READY
 	_heard_away = [0, 0, 0, 0]
 	if data.get("away") is Array and (data["away"] as Array).size() == 4 and (data["away"] as Array).all(ClanPass.number):
 		_heard_away.assign((data["away"] as Array).map(func(each: Variant) -> int: return int(each)))
@@ -923,6 +960,12 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
 			if pressed:
 				base.toggle_gate()
+		"flood":
+			_offer_flood(base, which, key, pressed)
+		"ditch":
+			_offer_ditch(base, which, key, pressed)
+		"gun":
+			_offer_gun(base, which, key, pressed)
 		"talent":
 			_offer_talent(base, which, key, pressed)
 
@@ -975,6 +1018,43 @@ func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> vo
 		if base.mend(part):
 			prompt.toast("%s repaired" % title, GOOD)
 			Sounds.play("hammer", _zone.to_global(base.part_spot(part)) + Vector3.UP)
+		else:
+			prompt.toast(base.last_error, BAD)
+
+
+func _offer_gun(base: Node3D, gun: Node3D, key: String, pressed: bool) -> void:
+	if gun.taken():
+		prompt.say("Wall Gun", LootHud.GOLD, "Somebody is at it")
+		return
+	if _zone.to_local(_player.global_position).y < _zone.to_local(gun.global_position).y - 0.6:
+		prompt.say("Wall Gun", LootHud.GOLD, "Climb up to the walkway")
+		return
+	prompt.offer(key, "Work the Wall Gun", LootHud.GOLD, gun.rounds_words(_player))
+	if pressed and gun.attach(_player):
+		prompt.offer("", "")
+
+
+func _offer_flood(base: Node3D, side: int, key: String, pressed: bool) -> void:
+	if not base.powered():
+		prompt.say("Floodlight", BAD, "No power. The generator has to run")
+		return
+	var shines: bool = base.flood == side
+	prompt.offer(key, "Switch Off Floodlight" if shines else "Switch On Floodlight", LootHud.GOLD, "The next infected of a horde come to this side" if shines else "Draws the next infected of a horde to this side")
+	if pressed:
+		base.turn_flood(-1 if shines else side)
+		Sounds.play("switch", _zone.to_global(base.core_at() + Works.pole_spot(base._ground, side).rotated(Vector3.UP, base._yaw)) + Vector3.UP * 1.3)
+
+
+func _offer_ditch(base: Node3D, side: int, key: String, pressed: bool) -> void:
+	if base.ditch != Works.READY:
+		_held = -1.0
+		prompt.say("Fire Trench", LootHud.GOLD if base.ditch >= 0 else BAD, "It burns" if base.ditch >= 0 else "The fuel has to soak in again")
+		return
+	prompt.offer(key, "Hold to Light the Trench", LootHud.GOLD, "%d scrap  ·  Burns on this side for %d s" % [Works.LIGHT_UP, roundi(Works.BURNS)])
+	if _hold(pressed) == &"held":
+		if base.light_ditch(side):
+			_player.act("loot")
+			Sounds.play("switch", _zone.to_global(base.core_at() + Works.lever_spot(base._ground, side).rotated(Vector3.UP, base._yaw)) + Vector3.UP)
 		else:
 			prompt.toast(base.last_error, BAD)
 
@@ -1739,7 +1819,7 @@ func pack() -> Dictionary:
 		return {}
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
 		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
 	})
 
@@ -2112,6 +2192,16 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["ok"] = true
 			else:
 				reply["why"] = "It is broken" if wear.has(data.get("part")) else "Nothing left to do there"
+		"flood":
+			turn_flood(Rules._side(data.get("bay"), -1))
+			reply["ok"] = true
+		"ditch":
+			var side := Rules._side(data.get("bay"), -1)
+			if side >= 0 and tier_of("trench") > 0 and ditch == Works.READY:
+				_light(side)
+				reply["ok"] = true
+			else:
+				reply["why"] = "It burns already" if ditch >= 0 else "The fuel has to soak in again"
 		"put":
 			if tier_of("vault") > 0:
 				reply["cash"] = mini(cash, maxi(0, vault_room() - stash_cash))
@@ -2164,7 +2254,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 				_open_bundle()
 		"put":
 			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
-		"mend", "brace":
+		"mend", "brace", "ditch":
 			if not ok:
 				_refund(asked["cash"], asked["scrap"])
 		"build":

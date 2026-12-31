@@ -17,6 +17,7 @@ const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Vehicles := preload("res://scripts/vehicles/vehicle_profiles.gd")
+const GunMount := preload("res://scripts/vehicles/gun_mount.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
@@ -1398,6 +1399,10 @@ func _gun_of(rec: Dictionary) -> String:
 		var on_board := String(Vehicles.of(Highway.class_of(id)).get("gun_like", "")) if id != "" else ""
 		if on_board != "":
 			return on_board
+		var spot: Vector3 = zone.to_local(rec["body"].global_position)
+		for base: Node3D in shared.walls.standing.values():
+			if base.at_gun(spot):
+				return String(GunMount.GUNS["wall_gun"]["like"])
 	return String(pose.get("w", ""))
 
 

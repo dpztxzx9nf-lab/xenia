@@ -22,6 +22,7 @@ const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Draw := preload("res://scripts/player_bases/base_draw.gd")
 const Siege := preload("res://scripts/player_bases/base_siege.gd")
 const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
+const Works := preload("res://scripts/player_bases/base_works.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 
 const HOME := 45.0  # Metres from the core that count as being at home.
@@ -456,6 +457,20 @@ func _wire(base: Node3D, zombie: CharacterBody3D, step: float) -> void:
 	zombie.set_meta(&"wire", wait)
 
 
+## Whoever goes through the fire in the trench burns, and for a while after.
+func _sear(whose: int, base: Node3D, zombie: CharacterBody3D, step: float) -> void:
+	var side: int = base.burning_side() if not absent.call(whose) else -1
+	if side >= 0 and Works.in_ditch((zone.to_local(zombie.global_position) - (base.core_at() as Vector3)).rotated(Vector3.UP, -base._yaw), side):
+		zombie.set_meta(&"sears", Works.AFTER)
+	var left := float(zombie.get_meta(&"sears", 0.0))
+	if left <= 0.0:
+		return
+	zombie.set_meta(&"sears", left - step)
+	# Whole beats of it, whatever a step is.
+	if floori(left / Works.SEAR_EVERY) != floori((left - step) / Works.SEAR_EVERY):
+		wound.call(zombie, Works.SEARS)
+
+
 ## For everyone: [whose, phase, what drew them, which way they come from in eighths of a turn from the
 ## east, how many are left, how near they are or in the end how many came, who they are].
 func pack() -> Array:
@@ -640,7 +655,8 @@ func _send_over(base: Node3D, zombie: CharacterBody3D, section: int) -> void:
 	var from := zone.to_local(zombie.global_position)
 	var wall: Vector3 = base.part_spot("w%d" % section)
 	var to := from - out * ((from - wall).dot(out) + Tactics.LANDS)
-	to.y = Places.height_at(to.x, to.z) + 0.05
+	var planks: float = base.deck_top(section)
+	to.y = (planks if is_finite(planks) else Places.height_at(to.x, to.z)) + 0.05
 	zombie.climb(zone.to_global(to), base.wall_top(section) - from.y)
 
 
@@ -719,6 +735,7 @@ func _tend(whose: int, base: Node3D, step: float) -> void:
 	_rally(whose, row, step)
 	for zombie: CharacterBody3D in row["held"].values():
 		_wire(base, zombie, step)
+		_sear(whose, base, zombie, step)
 	_scale(base, row, step)
 	var near := INF
 	for zombie: CharacterBody3D in row["held"].values():

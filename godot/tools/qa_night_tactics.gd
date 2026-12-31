@@ -2,9 +2,10 @@ extends "res://tools/qa_base_siege.gd"
 ## How the horde of the night goes about it: that it comes in pushes and from other sides, climbs where
 ## enough of them lean on one section, can be shot off the wall, that the heavy ones go for the gate,
 ## that one screams from far off and brings more, and that a wall can be shored up in the middle of it.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_night_tactics.tscn -- --no-signin [--only=climb,spikes,brute,brace,pushes]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_night_tactics.tscn -- --no-signin [--only=climb,spikes,brute,brace,pushes,works,gun]
 
 const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
+const Works := preload("res://scripts/player_bases/base_works.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 
 
@@ -31,7 +32,7 @@ func _ready() -> void:
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:
 		ok("up goes %s" % each[0], bases.place_or_upgrade(each[0], each[1]), bases.last_error)
 	bases.nights_held = 4
-	for part: Array in [["climb", _check_climb], ["spikes", _check_spikes], ["brute", _check_brute], ["brace", _check_brace], ["pushes", _check_pushes]]:
+	for part: Array in [["climb", _check_climb], ["spikes", _check_spikes], ["brute", _check_brute], ["brace", _check_brace], ["pushes", _check_pushes], ["works", _check_works], ["gun", _check_gun]]:
 		if only == "" or part[0] in only.split(","):
 			await part[1].call()
 	p.queue_free()
@@ -240,3 +241,183 @@ func _check_pushes() -> void:
 		await ticks(1)
 	ok("the night is held once the last push is down", won, row)
 	ok("never too many at once", most <= Attacks.MOST_COMING and pushes >= 2, [most, pushes, size])
+
+
+## The machine gun on the wall.
+func _check_gun() -> void:
+	await stand(bases._at + Vector3(2, 0, 5))
+	bases.nights_held = 8
+	if bases.tier_of("walk") == 0:
+		ok("there is no gun without a walkway", not bases.place_or_upgrade("gun", -1), bases.last_error)
+		bases.place_or_upgrade("walk", -1)
+	ok("up goes a gun", bases.place_or_upgrade("gun", -1), bases.last_error)
+	var gun: Node3D = bases._guns_up.values()[0]
+	var player: CharacterBody3D = p.player
+	var own: String = player.weapon
+	var section: int = bases._guns_up.keys()[0]
+	ok("not from the yard", not gun.attach(player))
+	player.global_position = gun.stand().origin + Vector3.UP * 0.1
+	player.velocity = Vector3.ZERO
+	await ticks(20)
+	ok("from the walkway one takes it", gun.attach(player) and player.gun_post == gun.mount and player.weapon == "", player.weapon)
+	await ticks(30)
+	ok("and stands behind it", player.global_position.distance_to(gun.stand().origin) < 0.05 and gun.taken())
+	var rig: Node3D = player.camera_rig
+	rig.yaw += 2.5
+	await ticks(4)
+	ok("it covers one side and no more", absf(gun.mount.yaw) <= gun.ASIDE + 0.01 and absf(gun._turned(rig)) <= gun.ASIDE + 0.05, [gun.mount.yaw, gun._turned(rig)])
+	var foe := put(section, 9.0, 0.0, Zombie.Kind.BRUTE)
+	foe.set_physics_process(false)
+	var whole: float = foe.health
+	for eyes: bool in [true, false]:
+		rig.set_first_person(eyes)
+		await ticks(50)
+		var view := get_viewport().get_camera_3d()
+		for i in 12:
+			# As somebody would, by what is under the middle of the view.
+			view = get_viewport().get_camera_3d()
+			var to: Vector3 = view.global_basis.inverse() * (foe.aim_center() - view.global_position)
+			rig.yaw += atan2(-to.x, -to.z)
+			rig.pitch += atan2(to.y, Vector2(to.x, to.z).length())
+			await ticks(3)
+		ok("the view is along the sights" if eyes else "or over the shoulder", (view == gun._eye) == eyes)
+		whole = foe.health
+		Input.action_press("attack")
+		await ticks(50)
+		Input.action_release("attack")
+		await ticks(4)
+		ok("and it hits what is in the middle of it", foe.health < whole - 3.0 or foe.dead, [whole, foe.health])
+		foe.health = maxf(foe.health, 20.0)
+	var bag: Dictionary = gun.mount.bag()
+	bag["mag"] = 3
+	bag["reserve"] = 0
+	var scrap := int(p.trading.scrap)
+	Input.action_press("reload")
+	await ticks(2)
+	Input.action_release("reload")
+	ok("out of belts, it takes scrap for one", int(p.trading.scrap) == scrap - gun.BELT_SCRAP and gun.mount.reloading > 0.0, [scrap, p.trading.scrap])
+	await ticks(roundi(float(gun.mount.gun["reload"]) * 60.0) + 10)
+	ok("and is full again", int(bag["mag"]) == 100, bag)
+	bases._raise()
+	await ticks(3)
+	ok("building something does not take it away", is_instance_valid(gun) and player.gun_post == gun.mount)
+	Input.action_press("interact")
+	await ticks(2)
+	Input.action_release("interact")
+	await ticks(10)
+	ok("one steps away with their own gun in hand", player.gun_post == null and player.traversal == null and player.weapon == own and own != "" and not gun.taken() and get_viewport().get_camera_3d() == rig.camera, player.weapon)
+	gun.attach(player)
+	await ticks(30)
+	gun.leave()
+	# A second player at it, by where they stand and what their own game says.
+	var friend: Node3D = p._remote_for(7)
+	var words := {"w": "", "fl": true, "mg": [0.5, -0.2, 0.0]}
+	var follow := func(count: int) -> void:
+		for i in count:
+			var on: Vector3 = gun.stand().origin + p._frame
+			var way: Quaternion = gun.stand().basis.get_rotation_quaternion()
+			friend.push_state({"p": [on.x, on.y, on.z], "q": [way.x, way.y, way.z, way.w]}.merged(words))
+			await ticks(1)
+	await follow.call(90)
+	ok("a second player is seen at it", gun.mount.user == friend and absf(gun.mount.yaw - 0.5) < 0.05 and friend._post() == gun.mount, gun.mount.yaw)
+	ok("and nobody else can take it", not gun.attach(player))
+	words.erase("mg")
+	await follow.call(60)
+	ok("until they step away", not gun.taken() and friend._post() == null and gun.attach(player))
+	p.remotes.erase(7)
+	friend.queue_free()
+	await ticks(30)
+	bases.wear = {"w%d" % section: 100.0}
+	bases._show_wear()
+	await ticks(5)
+	ok("it goes down with the wall, and lets go", bases._guns_up.is_empty() and player.gun_post == null and player.weapon == own and own != "", player.weapon)
+	bases.wear = {}
+	bases._show_wear()
+	ok("a second one stands at the back", bases.place_or_upgrade("gun", -1) and bases._guns_up.size() == 2, bases.last_error)
+	gun = bases._guns_up.values()[1]
+	var core: Vector3 = bases.core_at()
+	ok("both look outwards", bases._guns_up.values().all(func(each: Node3D) -> bool: return (-each.basis.z).dot((each.position - core).slide(Vector3.UP).normalized()) > 0.6))
+	await clear_all()
+
+
+## The walkway, the floodlights and the trench.
+func _check_works() -> void:
+	await stand(bases._at + Vector3(2, 0, 5))
+	bases.nights_held = 0
+	ok("nobody builds them before a night was held", not bases.place_or_upgrade("walk", -1) and not bases.place_or_upgrade("floods", -1) and not bases.place_or_upgrade("trench", -1), bases.last_error)
+	bases.nights_held = 5
+	for kind: String in ["walk", "floods", "trench"]:
+		ok("then up goes %s" % kind, bases.place_or_upgrade(kind, -1), bases.last_error)
+	await ticks(90)
+	# On the planks, all the way along each side that has them.
+	var held := 0
+	var asked := 0
+	for section in Catalog.SECTIONS:
+		if not Works.has_deck(section):
+			continue
+		asked += 1
+		var out := Catalog.section_out(section).rotated(Vector3.UP, bases._yaw)
+		var at: Vector3 = bases.part_spot("w%d" % section) - out * 0.7
+		at.y = bases.deck_top(section) + 0.3
+		p.player.global_position = p.zone.to_global(at)
+		p.player.velocity = Vector3.ZERO
+		await ticks(25)
+		var now: Vector3 = p.zone.to_local(p.player.global_position)
+		held += int(absf(now.y - bases.deck_top(section)) < 0.2 and Attacks._flat(now, at) < 0.3)
+	ok("one can stand on the walkway behind every section", held == asked, [held, asked])
+	var eye: float = p.zone.to_local(p.player.camera_rig.global_position).y - bases.wall_top(27)
+	ok("and sees over the edge", bases.wall_top(27) - bases.deck_top(27) < 1.2, eye)
+	ok("ladders lead up to it", bases._ladders.keys().filter(func(key: String) -> bool: return key.begins_with("walk")).size() == 5, bases._ladders.keys())
+	bases.wear = {"w10": 100.0}
+	bases._show_wear()
+	ok("where the wall is down the planks are too", bases.deck_top(10) == INF and is_finite(bases.deck_top(9)))
+	bases.wear = {}
+	bases._show_wear()
+	# One that comes over the wall stands on it.
+	await stand(bases._at + Vector3(2, 0, 5))
+	var one := put(11, 1.2)
+	bases.watch.attacks._send_over(bases, one, 11)
+	await ticks(170)
+	var stands: float = p.zone.to_local(one.global_position).y - bases.deck_top(11)
+	ok("one that climbs the wall comes down on the planks", inside(one) and (absf(stands) < 0.4 or one.velocity.length() > 0.5), stands)
+	await clear_all()
+	# The light.
+	bases.turn_flood(1)
+	ok("a floodlight shines", bases.lit_side() == 1)
+	await ticks(3)
+	ok("on that side only", bases._root.get_node(^"Floods/Pole1/Shine").visible and not bases._root.get_node(^"Floods/Pole2/Shine").visible)
+	ok("which a second player's game is told", bases.pack()["flood"] == 1 and bases.pack()["ditch"] == -1)
+	await _begin_night()
+	var row: Dictionary = siege.rows[0]
+	bring(118.0)
+	await until(func() -> bool: return attackers().size() >= 5, 4000)
+	await until(func() -> bool: kill_all(); return row["push"] >= 1, 3000)
+	var out := Catalog.section_out(7).rotated(Vector3.UP, bases._yaw)
+	var groups: Array = bases.watch.attacks.draw.groups
+	ok("those who hung back come to the light", groups.size() == 1 and absf(angle_difference(groups[0]["side"], atan2(out.z, out.x))) < 0.01, groups)
+	# The trench.
+	var scrap := int(p.trading.scrap)
+	ok("the trench is lit for scrap", bases.light_ditch(1) and bases.burning_side() == 1 and int(p.trading.scrap) == scrap - Works.LIGHT_UP and not bases.light_ditch(2))
+	await ticks(3)
+	ok("and burns where everybody sees it", bases._root.get_node_or_null(^"Blaze") != null and bases.pack()["ditch"] == 1)
+	var core: Vector3 = bases.core_at()
+	var spot := core + out * (Works.DITCH + 2.5)
+	var beside := core + Catalog.section_out(14).rotated(Vector3.UP, bases._yaw) * (Works.DITCH + 2.5)
+	var burnt := put(10, Works.DITCH - Catalog.COMPOUND + 2.5)
+	var other := put(17, Works.DITCH - Catalog.COMPOUND + 2.5)
+	var whole: float = burnt.health
+	await until(func() -> bool: return not is_instance_valid(burnt) or burnt.dead or burnt.health < whole - 1.5, 60 * 9)
+	ok("whoever goes through it burns", not is_instance_valid(burnt) or burnt.dead or burnt.health < whole - 1.5, burnt.health if is_instance_valid(burnt) else "dead")
+	ok("and nobody on the other sides", is_instance_valid(other) and other.health > whole - 1.0 and other.get_meta(&"sears", 0.0) <= 0.0)
+	await until(func() -> bool: return bases.ditch == Works.SOAKING, 60 * 20)
+	ok("it burns out", bases.ditch == Works.SOAKING and bases.burning_side() < 0 and not bases.light_ditch(1))
+	bases._ditch_left = 0.1
+	await ticks(20)
+	ok("and can be lit again", bases.ditch == Works.READY)
+	siege.call_off(0)
+	await clear_all()
+	bases.save_state()
+	bases.fitted = {}
+	bases.flood = -1
+	bases.load_state()
+	ok("it is all kept on disk", bases.fitted == {"walk": 1, "floods": 1, "trench": 1} and bases.flood == 1, [bases.fitted, bases.flood])

@@ -28,6 +28,7 @@ func _ready() -> void:
 	for guest: Guest in [_owner, _friend, _stranger]:
 		await _join(guest)
 	_site = Places.stand([&"camp", 160.0, 120.0])
+	await _burns()
 	await _sets_out()
 	await _held()
 	await _crate()
@@ -42,8 +43,50 @@ func siege() -> Siege:
 	return _server.shared.attacks.siege
 
 
-func say_base() -> void:
-	_owner.say("ow_base", {"do": "row", "row": {"uid": _owner.uid(), "owner": "Ann", "walls": 1, "gate_locked": true, "at": WorldNet.pack_vec3(_site), "yaw": 0.0, "bays": BAYS, "wear": _wear, "held": 2, "works": {"wire": 1}}})
+## The server has the same planks on the wall as everybody's game, and its own zombies burn in the trench.
+func _burns() -> void:
+	await say_base({"works": {"walk": 1, "floods": 1, "trench": 1}, "ditch": 1})
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, _site + Vector3(2.5, 0.1, 5))
+	await settle(30)
+	var base: Node3D = walls()[_owner.id]
+	ok("the server knows which side burns", base.burning_side() == 1)
+	var core: Vector3 = base.core_at()
+	var plank := core + Catalog.section_offset(10) * (13.3 / Catalog.COMPOUND)
+	var deck: float = base.deck_top(10)
+	var down := PhysicsRayQueryParameters3D.create(_server.zone.to_global(Vector3(plank.x, deck + 0.6, plank.z)), _server.zone.to_global(Vector3(plank.x, deck - 1.0, plank.z)))
+	var met: Dictionary = base.get_world_3d().direct_space_state.intersect_ray(down)
+	ok("and has the planks", not met.is_empty() and absf(_server.zone.to_local(met["position"]).y - deck) < 0.06, [met, deck])
+	var attacks: RefCounted = _server.shared.attacks
+	attacks.rows[_owner.id] = attacks._row(0, 0.0, 20.0)
+	var health: Array[float] = []
+	var here: Array = []
+	for side in [1, 2]:
+		var one := zombie(_site + Catalog.section_out(side * 7) * 19.0, Zombie.Kind.WALKER)
+		one.set_physics_process(false)
+		attacks.rows[_owner.id]["held"][one.arena_id] = one
+		attacks._brief(base, one)
+		here.append(one)
+		health.append(one.health)
+	await hunt(120)
+	ok("a zombie in the fire is hurt, and one on another side is not", (not is_instance_valid(here[0]) or here[0].health < health[0] - 0.5) and here[1].health == health[1], here.map(func(one: Variant) -> Variant: return one.health if is_instance_valid(one) else null))
+	attacks.rows.erase(_owner.id)
+	clear()
+	# Whoever stands at the gun on the wall fires that gun.
+	await say_base({"works": {"walk": 1, "gun": 1}})
+	base = walls()[_owner.id]
+	var at: Array = preload("res://scripts/player_bases/base_works.gd").guns(base._ground, base.walls_tier, 1, {})[0]
+	var spot: Vector3 = (Transform3D(Basis(Vector3.UP, base._yaw), base._at) * (at[1] as Transform3D)).origin
+	var who := rec(_friend)
+	who["pose"] = {"w": "", "mg": [0.0, 0.0, 0.0]}
+	who["body"].global_position = _server.zone.to_global(spot)
+	ok("the server knows the gun on the wall", _server._gun_of(who) == "cal50", _server._gun_of(who))
+	who["body"].global_position = _server.zone.to_global(core)
+	ok("and that nobody has it in the yard", _server._gun_of(who) == "", _server._gun_of(who))
+
+
+func say_base(more := {}) -> void:
+	_owner.say("ow_base", {"do": "row", "row": {"uid": _owner.uid(), "owner": "Ann", "walls": 1, "gate_locked": true, "at": WorldNet.pack_vec3(_site), "yaw": 0.0, "bays": BAYS, "wear": _wear, "held": 2, "works": {"wire": 1}}.merged(more, true)})
 	await settle()
 
 

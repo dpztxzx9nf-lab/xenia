@@ -251,10 +251,11 @@ func _pay_up() -> String:
 
 
 func _held_words(base: Node3D) -> String:
+	var taught := PackedStringArray()
 	for kind: String in Catalog.WORKS:
 		if base.nights_held in Catalog.WORKS[kind]["nights"]:
-			return "A relief crate is coming. You can build %s now" % String(Catalog.WORKS[kind]["title"]).to_lower()
-	return "A relief crate is on its way"
+			taught.append(String(Catalog.WORKS[kind]["title"]).to_lower())
+	return "A relief crate is on its way" if taught.is_empty() else "A relief crate is coming. You can build %s now" % " and ".join(taught)
 
 
 ## How it stands, for whoever lives there.

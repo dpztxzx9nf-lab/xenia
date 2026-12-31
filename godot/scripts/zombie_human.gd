@@ -862,11 +862,10 @@ func _process(delta: float) -> void:
 	if pose_every > 1 or pose_rate > 0.0:
 		_unposed += delta
 		_frame += 1
-		if pose_every > 1:
-			if _frame % pose_every != 0:
-				return
-		elif not dead:
-			_pose_wait -= delta
+		_pose_wait -= delta
+		if pose_every > 1 and _frame % pose_every != 0:
+			return
+		if pose_rate > 0.0 and not dead:
 			if _pose_wait > 0.0:
 				return
 			_pose_wait = maxf(_pose_wait + 1.0 / pose_rate, 0.0)

@@ -20,6 +20,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 
 const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
+const LAMP_TRIED_FROM := 40.0
 const GATE_SLIDE := 0.7  # Seconds.
 const FOE_FOR := 45.0  # Seconds after the last blow that a raid is over, as raid_desk.gd counts it.
 const AIM_EVERY := 0.2
@@ -103,6 +104,7 @@ var _foe_for := 0.0
 var _lit_up := {}  # What each searchlight follows, by bay.
 var _lamps: Array[OmniLight3D] = []  # In the workshops, only in the dark.
 var _alarm_on := false
+var _lamp_tried := false
 var _alarm_clock := 0.0
 var _shown_wear: Dictionary = {}  # Part -> 1 or 2, as it was last drawn.
 var _marks: Dictionary[int, Mark] = {}  # bay -> what infected go for there
@@ -755,7 +757,33 @@ func show_alarm(on: bool) -> void:
 	_alarm_clock = 0.0
 
 
+func _alarm_lamp() -> OmniLight3D:
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("FF3B2A")
+	lamp.omni_range = 18.0
+	lamp.shadow_enabled = false
+	lamp.position = Vector3(-0.32, 2.3, -0.28)
+	return lamp
+
+
+## The first time this light falls on the ground and the walls, the graphics driver builds shaders for
+## it, and that stopped the game just when the siren went off. So it hangs there without any light for
+## a second when somebody first comes near.
+func _try_alarm_lamp() -> void:
+	if _lamp_tried or solids_only or _player == null or not is_instance_valid(_core) \
+			or _core.global_position.distance_to(_player.global_position) > LAMP_TRIED_FROM:
+		return
+	_lamp_tried = true
+	var lamp := _alarm_lamp()
+	lamp.name = "AlarmTrial"
+	lamp.light_energy = 0.0
+	lamp.set_meta(&"unshared", true)
+	_core.add_child(lamp)
+	get_tree().create_timer(1.0).timeout.connect(lamp.queue_free)
+
+
 func _sound_alarm(delta: float) -> void:
+	_try_alarm_lamp()
 	if _foe_for > 0.0:
 		_foe_for -= delta
 		if _foe_for <= 0.0:
@@ -767,12 +795,8 @@ func _sound_alarm(delta: float) -> void:
 			lamp.queue_free()
 		return
 	if lamp == null:
-		lamp = OmniLight3D.new()
+		lamp = _alarm_lamp()
 		lamp.name = "AlarmLamp"
-		lamp.light_color = Color("FF3B2A")
-		lamp.omni_range = 18.0
-		lamp.shadow_enabled = false
-		lamp.position = Vector3(-0.32, 2.3, -0.28)
 		_core.add_child(lamp)
 	var before := _alarm_clock
 	_alarm_clock += delta

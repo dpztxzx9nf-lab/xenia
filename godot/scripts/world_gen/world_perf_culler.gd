@@ -161,7 +161,7 @@ func _take_fresh() -> void:
 func _take(node: Node) -> void:
 	if node is OmniLight3D or node is SpotLight3D:
 		# The player's own flashlight and muzzle flash are not the world's.
-		if not _known.has(node.get_instance_id()) and not _player.is_ancestor_of(node) and node.get_viewport() == _world.get_viewport():
+		if not node.has_meta(&"unshared") and not _known.has(node.get_instance_id()) and not _player.is_ancestor_of(node) and node.get_viewport() == _world.get_viewport():
 			_known[node.get_instance_id()] = true
 			node.shadow_enabled = false
 			_lights.append(node)

@@ -72,7 +72,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea, "props": _props, "solids": _solids, "grid": _grid, "outposts": _outposts}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "outposts": _outposts}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -1099,3 +1099,71 @@ func _boxes() -> void:
 		_server.shared.stock.advance(60.0, [])
 	await ticks(12)
 	ok("later all three hear that there is something in it again", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "full").size() == 1))
+
+
+## The fences and crates beside the open road, which are only put up where somebody is.
+func _roadside() -> void:
+	const Desk := preload("res://scripts/coop/prop_desk.gd")
+	var made: Node3D = _server.roadside
+	for i in 600:
+		if not made._cells.is_empty():
+			break
+		await ticks(6)
+	var rows := {}
+	for cell: Array in made._cells.values():
+		for row: Array in cell:
+			rows.get_or_add(row[0], []).append(row[2])
+	ok("the server knows where they are", rows.has(&"field_fence") and rows.has(&"split_fence") and rows.has(&"crates"), rows.keys().map(func(kind: StringName) -> Array: return [kind, rows[kind].size()]))
+	var fences: Array = rows[&"field_fence"]
+	var place: Transform3D = fences[fences.size() / 2]
+	var across := place.basis.x.normalized()
+	for guest: Guest in [_friend, _stranger]:
+		put(guest, place.origin + Vector3(700, 40, 0))
+	put(_owner, place.origin + across * 3.0 + Vector3.UP * 0.3)
+	_stranger.log.clear()
+	await ticks(150)
+	var near := func(thing: Node3D) -> bool: return is_instance_valid(thing) and thing.position.distance_to(place.origin) < place.basis.z.length() * 0.4
+	var standing: Array = _server.doors._fences.filter(near)
+	ok("a fence stands where somebody is", standing.size() == 2 and standing.all(func(thing: Node3D) -> bool: return thing.collision_layer == 1), standing.size())
+	ok("and none that nobody is near", made.up.values().all(func(things: Array) -> bool: return things.all(func(thing: Node3D) -> bool: return thing.position.distance_to(_server.zone.to_local(_owner.at)) < made.FAR + 2.0)), made.up.size())
+	# Straight at the player from the other side.
+	var one: CharacterBody3D = _server.raise_held(place.origin - across * 3.0 + Vector3.UP * 0.4, _server.Zombie.Kind.WALKER, 0)
+	one.wits = null
+	one.nav_map = RID()
+	one.notice_range = 200.0
+	one.lose_range = 400.0
+	var held := false
+	var over := false
+	for i in 300:
+		await ticks(6)
+		rec(_owner)["health"] = 100.0
+		var side: float = (_server.zone.to_local(one.global_position) - place.origin).dot(across)
+		var whole: bool = _server.doors._fences.all(func(thing: Node3D) -> bool: return not thing.broken)
+		held = held or whole and side < -0.2 and side > -1.0
+		over = over or whole and side > 0.3
+		if side > 1.0:
+			break
+	ok("an infected is held up by it", held and not over, [held, over])
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	var broken: Array = _server.props.rows.values().filter(func(row: Array) -> bool: return row[0] == Desk.Kind.FENCE)
+	ok("and beats it down, which everybody hears of", broken.size() > 0 and _stranger.log.any(func(data: Dictionary) -> bool: return data["op"] == Desk.OP and int(data["k"]) == Desk.Kind.FENCE and int(data["s"]) == Desk.State.BROKEN), broken.size())
+	if broken.is_empty():
+		return
+	var gap: Vector3 = broken[0][1]
+	put(_owner, place.origin + Vector3(700, 40, 0))
+	await ticks(120)
+	ok("with nobody there it is put away", made.up.is_empty() or not _server.doors._fences.any(near), made.up.size())
+	put(_owner, place.origin + across * 3.0 + Vector3.UP * 0.3)
+	await ticks(150)
+	var again: Node3D = _server.doors._thing_of(Desk.Kind.FENCE, gap)
+	ok("and is still broken when somebody comes back", again != null and again.broken)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, place.origin + Vector3(700, 40, 0))
+	_server.doors._mend(Time.get_ticks_msec() * 0.001 + 299.0)
+	ok("until it has been left alone for five minutes", not _server.props.rows.values().any(func(row: Array) -> bool: return row[0] == Desk.Kind.FENCE))
+	var crates: Transform3D = rows[&"crates"][0]
+	put(_owner, crates.origin + Vector3(3.0, 0.4, 0.0))
+	await ticks(150)
+	var heaps: Array = made.up.keys().filter(func(key: Array) -> bool: return key[0] == &"crates")
+	ok("crates stand there as well", heaps.any(func(key: Array) -> bool: return made.up[key][0].position.distance_to(crates.origin) < 0.1), heaps.size())

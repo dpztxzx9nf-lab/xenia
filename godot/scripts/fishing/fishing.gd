@@ -97,6 +97,7 @@ var _ring := MeshInstance3D.new()
 var _reel_voice: AudioStreamPlayer3D
 var _drag_voice: AudioStreamPlayer3D
 var _anglers: Dictionary[int, Angler] = {}
+var _greeted: Dictionary[int, bool] = {}  # Who was told which fish are gone, by the game that keeps the world.
 var _stand := 0.0
 var _noise_wait := 0.0
 var _seen_wait := 0.0
@@ -1071,8 +1072,15 @@ func _tick_anglers(delta: float) -> void:
 		if not is_instance_valid(others.get(id)):
 			_anglers[id].free_all()
 			_anglers.erase(id)
+	for id: int in _greeted.keys():
+		if not others.has(id):
+			_greeted.erase(id)
 	for id: int in others:
 		var body: Node3D = others[id]
+		if not _greeted.has(id):
+			_greeted[id] = true
+			if world.is_keeper and not Net.using_dedicated and Net.connected:
+				Net.send_to(id, {"t": "ow_fish", "gone": waters.told_gone()})
 		var said: Variant = body.rod_state() if is_instance_valid(body) and body.has_method("rod_state") else []
 		if said is Array and not said.is_empty() and not _anglers.has(id):
 			_anglers[id] = Angler.new(self, id, body)

@@ -1478,6 +1478,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_dogs":
 			if wildlife and not Net.using_dedicated:
 				wildlife.guests.accept(from, data)
+		"ow_fish":
+			if fishing and from == _keeper and not Net.using_dedicated:
+				fishing.waters.hear_gone(data.get("gone"))
 		"ow_pod":
 			if tunnel_transit:
 				tunnel_transit.hear(from, data)
@@ -2846,6 +2849,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_dogs":
 			if wildlife:
 				wildlife.guests.accept(int(data.get("id", 0)), data)
+		"ow_fish":
+			if fishing:
+				fishing.waters.hear_gone(data.get("gone"))
 		"ow_radio":
 			if radio:
 				radio.accept(data)

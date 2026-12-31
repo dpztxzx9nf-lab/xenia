@@ -137,6 +137,7 @@ func _together(port: int) -> void:
 	friend.state = {}
 	ok("nonsense breaks nothing, and the rod goes away", await until(func() -> bool: return angler.call() == null and not body.humanoid.burden.is_valid(), 4.0))
 	await _ours()
+	await _late(fish["key"], port)
 	friend.close()
 	await _gone()
 
@@ -173,6 +174,31 @@ func _ours() -> void:
 	friend.state = {}
 	f.stow()
 	ok("and that the rod is put away", await until(func() -> bool: return heard.call(0) == null, 4.0))
+
+
+## Who joins after a catch is told of it, and nobody can make up a catch far away.
+func _late(caught: String, port: int) -> void:
+	friend.state = {"rod": [5, 0, 0, 0, 0, 0, 0, 1, "the_deacon", 0, 0]}
+	await ticks(20)
+	friend.state = {"rod": [5, 0, 0, 0, 0, 0, 0, 1, "900.900.1.0", 0, 0]}
+	await ticks(20)
+	friend.state = {}
+	var third := Friend.new("g")
+	third.open(port)
+	await until(func() -> bool:
+		third.link.poll()
+		return third.id > 0, 15.0)
+	third.pose()
+	var told := func() -> Array:
+		third.link.poll()
+		var all: Array = []
+		for data in third.log:
+			if data["op"] == "ow_fish":
+				all.append_array(data["gone"].map(func(row: Array) -> String: return row[0]))
+		return all
+	ok("who joins later is told which fish are gone", await until(func() -> bool: return caught in told.call(), 5.0), told.call())
+	ok("but not of made up ones", not "the_deacon" in told.call() and not "900.900.1.0" in told.call())
+	third.close()
 
 
 ## Somebody who leaves the game in the middle of a fight leaves no rod behind.

@@ -126,6 +126,21 @@ func take(key: String) -> void:
 		gone[key] = clock()
 
 
+## Takes over which ones are gone from the server or the keeper of a shared world: pairs of a key and
+## how many seconds ago.
+func hear_gone(rows: Variant) -> void:
+	if rows is not Array:
+		return
+	for row: Variant in (rows as Array).slice(0, 800):
+		if row is Array and row.size() == 2 and row[0] is String and row[0].length() < 40 and ClanPass.number(row[1]):
+			gone[row[0]] = clock() - maxf(row[1], 0.0)
+
+
+## The same for somebody who arrives in a world that this game keeps.
+func told_gone() -> Array:
+	return gone.keys().map(func(key: String) -> Array: return [key, snappedf(clock() - gone[key], 0.1)])
+
+
 ## Whether somebody has it. A legend comes back after its rest.
 func is_gone(key: String) -> bool:
 	return gone.has(key) and (not Catalog.LEGENDS.has(key) or clock() - gone[key] < Catalog.REST_LEGEND and clock() >= gone[key])

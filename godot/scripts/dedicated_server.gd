@@ -37,6 +37,7 @@ const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
+const FishLedger := preload("res://scripts/fishing/fish_ledger.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -85,6 +86,7 @@ var _buggies: Dictionary = {}  # id -> {claim, n, runner, state, heard, home}
 var _road_hit: Dictionary = {}  # zombie id -> msec when it may be struck again
 var _lamps_lit := false
 var _events := WorldEvents.new()
+var _fish := FishLedger.new()
 var public_events: PublicWorldEvents
 var forts: Fortifications
 var _gens
@@ -1138,9 +1140,14 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	body.global_position = pos
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
+		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data
 	rec["pose_at"] = now
+	if data.has("rod"):
+		var caught := _fish.hear(data["rod"], zone.to_local(pos), world_clock())
+		if caught != "":
+			_link.broadcast({"op": "ow_fish", "gone": [[caught, 0.0]]}, true)
 	body.set_meta("downed", rec.get("downed", false))
 	body.set_meta("crouching", data.get("cr", false) == true)
 	body.set_meta("prone", data.get("pr", false) == true)

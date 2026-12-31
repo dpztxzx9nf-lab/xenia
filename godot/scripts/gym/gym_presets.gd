@@ -41,7 +41,13 @@ static func fetch() -> void:
 		all[name] = Feel.since(tuned, base)
 	# What the real game was like before is a preset too, from the first time the gym opens after the change.
 	for i in range(base, Legacy.ALL.size()):
-		all[tidy(Legacy.ALL[i]["name"])] = Feel.since({}, i)
+		var plain := tidy(Legacy.ALL[i]["name"])
+		var name := plain
+		var which := 2
+		while all.has(name):  # Somebody's own preset is called that.
+			name = "%s %d" % [plain.left(LONGEST - 3), which]
+			which += 1
+		all[name] = Feel.since({}, i)
 	var last := String(said.get("active", ""))
 	active = last if all.has(last) else ""
 	only_ticked = said.get("only_ticked") == true

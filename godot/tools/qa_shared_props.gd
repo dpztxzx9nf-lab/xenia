@@ -66,6 +66,33 @@ func _ready() -> void:
 	shared._wait = 0.0
 	await ticks(3)
 	ok("what broke before anybody came is broken, without a sound", pane.broken and absf(pane.left - 240.0) < 2.0 and kit.debris.get_child_count() == pieces, pane.left)
+	shared._count = -1
+	shared._wait = 0.0
+	await ticks(3)
+	ok("more places being built takes no more of its time", pane.left > 237.0, pane.left)
+	# With a world server, that says when something is whole again.
+	Net.using_dedicated = true
+	var old: Node3D = kit.panes[1]
+	var spot := shared.spot_of(old)
+	shared._hear(0, {"t": Desk.ALL, "rows": [[Desk.Kind.PANE, spot.x, spot.y, spot.z, Desk.State.BROKEN, 900]]})
+	shared._wait = 0.0
+	await ticks(3)
+	ok("what broke long ago and is still broken for others, is for a newcomer", old.broken, shared.desk.rows.size())
+	var home: Vector3 = p.player.global_position
+	p.player.global_position += Vector3(0, 400, 0)
+	old.left = 0.0
+	for i in 12:
+		p.player.global_position = home + Vector3(0, 400, 0)
+		await ticks(10)
+	ok("and stays so while the server says it", old.broken)
+	shared._hear(0, {"t": Desk.OP, "id": 0, "k": Desk.Kind.PANE, "p": [spot.x, spot.y, spot.z], "s": Desk.State.WHOLE})
+	for i in 12:
+		p.player.global_position = home + Vector3(0, 400, 0)
+		await ticks(10)
+	ok("until the server says that it is whole", not old.broken, old.left)
+	p.player.global_position = home
+	Net.using_dedicated = false
+	ok("a player cannot say that of glass", Desk.checked({"k": Desk.Kind.PANE, "p": [0, 0, 0], "s": Desk.State.WHOLE}).is_empty())
 	var walls: Node = p.get_node(^"WorldDestruction").walls
 	var wall: Node3D = walls.panels[0]
 	shared._do(Desk.Kind.WALL, shared.spot_of(wall), Desk.State.BROKEN, 0.0, false)

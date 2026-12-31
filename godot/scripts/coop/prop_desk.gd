@@ -58,14 +58,15 @@ static func spot_of(thing: Node3D, zone: Node3D) -> Vector3:
 	return zone.to_local(at)
 
 
-## [kind, place, state] out of a message, or nothing.
-static func checked(data: Dictionary) -> Array:
+## [kind, place, state] out of a message, or nothing. Only a world server says that something broken
+## is whole again, and only then is `mended` set.
+static func checked(data: Dictionary, mended := false) -> Array:
 	var at: Variant = data.get("p")
 	if at is not Array or at.size() != 3 or not at.all(_is_number) or not _is_number(data.get("k")) or not _is_number(data.get("s")):
 		return []
 	var kind := int(data["k"])
 	var state := int(data["s"])
-	if not LASTS.has(kind) or state < State.WHOLE or state > State.BROKEN or kind != Kind.DOOR and state != State.BROKEN:
+	if not LASTS.has(kind) or state < State.WHOLE or state > State.BROKEN or kind != Kind.DOOR and state != State.BROKEN and not (mended and state == State.WHOLE):
 		return []
 	return [kind, Vector3(at[0], at[1], at[2]), state]
 

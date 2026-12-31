@@ -152,8 +152,7 @@ func _mend(now: float) -> void:
 			continue
 		desk.rows.erase(key)
 		var thing: Node3D = things.get(Desk.key_in(things, row[0], row[1]))
-		if row[2] != Desk.State.BROKEN:
-			tell.call({"op": Desk.OP, "id": 0, "k": row[0], "p": [row[1].x, row[1].y, row[1].z], "s": Desk.State.WHOLE})
+		tell.call({"op": Desk.OP, "id": 0, "k": row[0], "p": [row[1].x, row[1].y, row[1].z], "s": Desk.State.WHOLE})
 		if thing:
 			if row[2] == Desk.State.BROKEN:
 				thing.mend()

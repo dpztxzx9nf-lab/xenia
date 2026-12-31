@@ -96,6 +96,8 @@ var dice := RandomNumberGenerator.new()
 ## Optional. Called with every door that opens or shuts and everything that breaks, what kind of
 ## thing it is and how it is now, both as in coop/prop_desk.gd.
 var told: Callable
+## Optional. Called with something broken whose time is up. True if it has to stay broken.
+var held: Callable
 var quiet := false  # It was so before anybody came: no sound, no splinters.
 
 var _zone: Node3D
@@ -185,7 +187,7 @@ func _process(delta: float) -> void:
 	for thing: Node3D in broken():
 		thing.left -= delta
 		if thing.left <= 0.0:
-			if _nobody_near(thing.global_position):
+			if _nobody_near(thing.global_position) and not (held.is_valid() and held.call(thing)):
 				thing.mend()
 			else:
 				thing.left = 5.0

@@ -30,13 +30,16 @@ func setup(host: Node3D, ground: Node3D) -> void:
 
 func _ready() -> void:
 	world.no_fake.told = say
+	world.no_fake.held = is_held
 	Net.message.connect(_hear)
 	Net.peer_joined.connect(_on_peer_joined)
+	Net.entered.connect(_on_entered)
 
 
 func _exit_tree() -> void:
 	Net.message.disconnect(_hear)
 	Net.peer_joined.disconnect(_on_peer_joined)
+	Net.entered.disconnect(_on_entered)
 
 
 static func _now() -> float:
@@ -52,6 +55,25 @@ func say(thing: Node3D, kind: int, state: int) -> void:
 		Net.send({"t": Desk.OP, "k": kind, "p": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)], "s": state})
 
 
+## A world server says when something is whole again. Until then it stays broken here too, for others
+## may stand beside it, however long ago it broke.
+func is_held(thing: Node3D) -> bool:
+	if not Net.using_dedicated:
+		return false
+	var spot := spot_of(thing)
+	for kind: int in Desk.LASTS:
+		var key := Desk.key_in(desk.rows, kind, spot)
+		if desk.rows.has(key) and desk.rows[key][2] == Desk.State.BROKEN:
+			return true
+	return false
+
+
+# After a lost connection the server tells all of it again, and what it leaves out is over.
+func _on_entered(_online: bool) -> void:
+	desk.rows.clear()
+	_count = -1
+
+
 func spot_of(thing: Node3D) -> Vector3:
 	return Desk.spot_of(thing, zone)
 
@@ -62,7 +84,7 @@ func _hear(from: int, data: Dictionary) -> void:
 			if from == 0 and Net.using_dedicated and data.get("s") == Desk.KNOCK:
 				_knock(data)
 				return
-			var row := Desk.checked(data)
+			var row := Desk.checked(data, from == 0 and Net.using_dedicated)
 			if row and (Net.using_dedicated or world.remotes.has(from)):
 				desk.note(row[0], row[1], row[2], _now())
 				_do(row[0], row[1], row[2], 0.0, false)
@@ -90,7 +112,8 @@ func _process(delta: float) -> void:
 	_wait = LOOK_EVERY
 	if desk.rows.is_empty():
 		return
-	desk.tidy(_now())
+	if not Net.using_dedicated:
+		desk.tidy(_now())
 	var count := 0
 	for list: Array in _lists():
 		count += list.size()
@@ -165,6 +188,11 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 	var thing := _find(kind, at)
 	if thing == null:
 		return
+	if state == Desk.State.WHOLE and _is_broken(thing):
+		if "left" in thing:
+			thing.left = 0.0  # no_fake_props.gd mends it as soon as nobody here can see that.
+		return
+	var fresh := not _is_broken(thing)
 	_hearing = true
 	world.no_fake.quiet = quiet or thing.global_position.distance_to(world.player.global_position) > SHOWN
 	if kind == Desk.Kind.DOOR and state != Desk.State.BROKEN:
@@ -178,10 +206,20 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 	else:
 		var middle: Vector3 = thing.aim_center()
 		thing.strike(middle, Vector3.ZERO, ENOUGH, &"shot")
-	if ago > 0.0 and "left" in thing and thing.left > 0.0:
+	# Only once: this comes again whenever more places are built.
+	if fresh and ago > 0.0 and "left" in thing and thing.left > 0.0:
 		thing.left = maxf(thing.left - ago, 1.0)
 	world.no_fake.quiet = false
 	_hearing = false
+
+
+static func _is_broken(thing: Node3D) -> bool:
+	if thing is Door:
+		return thing.state == Door.State.BROKEN
+	for word: StringName in [&"broken", &"breached"]:
+		if word in thing:
+			return thing.get(word)
+	return "sealed" in thing and not thing.sealed
 
 
 func _set_door(door: Door, state: int) -> void:

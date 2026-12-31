@@ -277,6 +277,26 @@ func _check_guns() -> void:
 	ok("they shoot at the gun on its mast", await follow(func() -> bool: return float(bases.wear.get("b2", 0.0)) > 0.0, 60.0), [bases.wear, living().map(func(one: Node3D) -> Array: return [one.role, at(one) - bases.core_at(), one.mark - one.global_position, one._stuck, one._go.is_finite(), one.shots, one.has_target()])])
 	var hurt := await follow(func() -> bool: return living().any(func(one: Node3D) -> bool: return one.health < one.max_health) or crew.left() < crew.size, 90.0)
 	ok("and it at them", hurt)
+	for one: Node3D in living().slice(1):
+		down(one)
+	var one: Node3D = living()[0] if not living().is_empty() else null
+	if one:
+		# Right behind the wall, and then a few steps out in the open.
+		var gun: Vector3 = bases.bay_spot(2)
+		var wall := Vector3.INF
+		for i in Crew.Catalog.SECTIONS:
+			var section: Vector3 = bases.part_spot("w%d" % i)
+			if section.distance_to(gun) < wall.distance_to(gun):
+				wall = section
+		var out := (wall - bases.core_at()).slide(Vector3.UP).normalized()
+		var seen := []
+		for far: float in [0.9, 11.0]:
+			var spot := Crew._on_ground(wall + out * far)
+			one.global_position = p.zone.to_global(spot + Vector3.UP * 0.05)
+			one.force_update_transform()
+			PhysicsServer3D.body_set_state(one.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, one.global_transform)
+			seen.append(bases._raider_near(2, 60.0) == one)
+		ok("but not through the wall", seen == [false, true], seen)
 	await stand(bases.core_at() + Vector3(3, 0, 6))
 	bases._bays.erase("2")
 

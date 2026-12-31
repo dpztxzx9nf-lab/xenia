@@ -1843,7 +1843,7 @@ func _tick_turrets() -> void:
 ## Raiders who come within its reach go first: they shoot back.
 func _fire_at_raider(bay: int) -> bool:
 	var tier := int(bay_of(bay)["tier"])
-	var best := _raider_near(bay_spot(bay), Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
+	var best := _raider_near(bay, Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
 	if best == null:
 		return false
 	best.manager.gun_hit(best, Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale() * Watch.VEST)

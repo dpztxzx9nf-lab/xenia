@@ -39,7 +39,7 @@ const ABOUT := {
 	"tripwire": "Lights up when something walks into it",
 }
 const PATCHES := "Three of them patch your armor"
-const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up"}
+const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up"}
 
 var world: Node
 var player: Node
@@ -281,7 +281,7 @@ func _use_tile(index: int) -> void:
 	var id := String(bag.tile(index).get("id", ""))
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
-	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage"]:
+	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage", "steel"]:
 		bag.use(index)
 	else:
 		bag.equip(index)

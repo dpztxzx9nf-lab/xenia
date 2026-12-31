@@ -4,6 +4,8 @@ extends "res://tools/qa_open_world.gd"
 ## All of it in a folder of its own, which is removed again.
 
 const Old := preload("res://scripts/world_gen/old_camps.gd")
+const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
+const Tactical := preload("res://scripts/hud/tactical_hud.gd")
 const Fittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
 
 
@@ -38,6 +40,12 @@ func _ready() -> void:
 	ok("the truck keeps its armor and its rack", truck.damage_scale < 1.0 and truck.trunk.capacity == int(truck.profile["trunk"]) + 4 and p.fittings.next_for(truck)[0] == "fuel", [truck.damage_scale, truck.trunk.capacity])
 	var had: int = p.trading.scrap
 	ok("the tank it lacks can be bought", p.fittings.fit_next(truck) and truck.fuel_max > 100.0 and p.trading.scrap < had and p.fittings.next_for(truck).is_empty())
+	await _check_scrap()
+	var bird: Node3D = p.aircraft.helicopters.values()[0]
+	var stood := bird.global_transform
+	var pad: Vector3 = p.zone.to_local(bird.global_position) + Vector3(8, 0, 0)
+	ok("a helicopter beside the garage pad is served there", bird.grounded and p.player_bases._vehicle_on_pad(pad) == bird and not p.fittings.next_for(bird).is_empty())
+	ok("but not one farther off", p.player_bases._vehicle_on_pad(pad + Vector3(8, 0, 0)) == null and bird.global_transform.is_equal_approx(stood))
 	ok("the lockers read all ten back", _reread() >= 10, _reread())
 	ok("it happens once", Old.found("local").is_empty() and Old.carry_over("local", p.stash, p.fittings, p.trading).is_empty())
 	ok("others still have theirs coming", Old.found("someone")["guns"].size() == 1)
@@ -55,6 +63,23 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Old.folder))
 	print("%s  qa_old_camps, %d failed" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
+
+
+## Raw salvage and steel are broken up from the backpack, with no smelter for it any more.
+func _check_scrap() -> void:
+	var hud: Node = p.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node.get_script() == Tactical)[0]
+	var bag: RefCounted = hud.bag
+	for id: String in ["steel", "salvage"]:
+		p.logistics.pack.add(id, 2)
+		bag.sync()
+		var had: int = p.trading.scrap
+		var sheet: Control = hud.sheet
+		sheet.refresh()
+		var cell: int = range(sheet._cells.size()).filter(func(k: int) -> bool: return sheet._cells[k]["kind"] == Sheet.Kind.PACK and sheet._item(k).get("id", "") == id)[0]
+		ok("%s says what can be done with it" % id, sheet.use_words(cell) == "Break up", sheet.use_words(cell))
+		sheet.use(cell)
+		ok("and becomes scrap", p.trading.scrap > had, p.trading.scrap - had)
+	await ticks(2)
 
 
 func _reread() -> int:

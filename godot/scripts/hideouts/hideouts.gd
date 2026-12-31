@@ -38,6 +38,7 @@ var hud: LootHud
 var panel: Closeup
 var stash: Lockers
 var rooms: Array[Node3D] = []  # One for each site, as it is numbered there.
+var stash_at := "user://xenia_hideout_%s.json"
 var who := ""
 
 var _host: Node
@@ -177,7 +178,7 @@ func is_inside(i: int) -> bool:
 
 
 func open_stash(i: int) -> void:
-	stash.open_kept(Sites.SITES[i]["name"], "user://xenia_hideout_%s.json" % Sites.SITES[i]["id"])
+	stash.open_kept(Sites.SITES[i]["name"], stash_at % Sites.SITES[i]["id"])
 
 
 func sound(title: String, at: Vector3) -> void:

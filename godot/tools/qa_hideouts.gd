@@ -38,6 +38,7 @@ func _ready() -> void:
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(30)
 	safe = p.hideouts
+	safe.stash_at = "user://qa_hideout_%s.json"
 	if only == "" or only == "lookout":
 		await _check_lookout()
 	if only == "" or only == "vault":
@@ -46,7 +47,7 @@ func _ready() -> void:
 		await _check_vault()
 	ok("all of it was gone through", finished)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.path))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://xenia_hideout_fire_lookout.json"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(safe.stash_at % "fire_lookout"))
 	print("%s  qa_hideouts, %d failed" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
 

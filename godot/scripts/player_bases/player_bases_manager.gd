@@ -5,6 +5,7 @@ extends "res://scripts/player_bases/player_base_compound.gd"
 ## This is the player's own base, and the way to everybody else's: `guests` has the ones that
 ## stand in the same shared world. shared_base_rules.gd says who may do what in them.
 
+const BESIDE_PAD := 11.0  # Metres from the garage pad to a helicopter that it still serves.
 const News := preload("res://scripts/world_gen/world_news.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
@@ -1918,7 +1919,18 @@ func _vehicle_on_pad(pad: Vector3) -> Node3D:
 			var craft: Node3D = buggies[id]
 			if craft and _zone.to_local(craft.global_position).distance_to(pad) < UNDER_WHEELS:
 				return craft
-	return null
+	# A helicopter comes down beside it.
+	var air: Variant = _world.get("aircraft")
+	var best: Node3D = null
+	var gap := BESIDE_PAD
+	for craft: Node3D in air.helicopters.values() if is_instance_valid(air) else []:
+		if not is_instance_valid(craft) or not craft.grounded:
+			continue
+		var off := _zone.to_local(craft.global_position) - pad
+		if Vector2(off.x, off.z).length() < gap and absf(off.y) < 4.0:
+			gap = Vector2(off.x, off.z).length()
+			best = craft
+	return best
 
 
 ## Cash and Scrap that the rig makes in a minute.

@@ -239,11 +239,24 @@ func _stove() -> void:
 	kit.satchel.add("tomato", 1)
 	bases._offer_home(bases, "stove", "E", true)
 	ok("and from both together", kit.satchel.count("vegetable_soup") == 1 and bases.larder.is_empty() and kit.satchel.count("tomato") == 0, [bases.larder, kit.satchel.words()])
+	kit.satchel.clear()
+	kit.satchel.add("canned_food", 25)
+	bases.larder = {"potato": 2, "raw_meat": 2}
+	bases._offer_home(bases, "stove", "E", true)
+	ok("with a full pack the meal goes in the fridge", kit.satchel.count("meat_potatoes") == 0 and bases.larder == {"potato": 1, "raw_meat": 1, "meat_potatoes": 1}, [bases.larder, kit.satchel.words()])
+	bases._asked[999] = {"peer": -1, "what": "larder"}
+	bases.larder = {"potato": 5}
+	kit.satchel.clear()
+	bases.larder_ui.open(bases, "pantry")
+	bases.larder_ui._move("s|potato", true)
+	ok("nothing more comes out until the last answer is there", bases.larder == {"potato": 5} and kit.satchel.count("potato") == 0)
+	bases._asked.erase(999)
+	bases.larder_ui.close()
 	# The answer of a clan mate's game, when somebody was quicker.
 	kit.satchel.clear()
-	bases._food_moved({"potato": -1, "raw_meat": -1}, {"potato": -1}, "meat_potatoes", {"tomato": 1})
+	bases._food_moved(bases, {"potato": -1, "raw_meat": -1}, {"potato": -1}, "meat_potatoes", {"tomato": 1})
 	ok("what was meant for a pot that fails comes back", kit.satchel.count("potato") == 1 and kit.satchel.count("tomato") == 1 and wild.raw_meat == 0 and kit.satchel.count("meat_potatoes") == 0, kit.satchel.words())
-	bases._food_moved({"corn": 5}, {"corn": 2}, "", {})
+	bases._food_moved(bases, {"corn": 5}, {"corn": 2}, "", {})
 	ok("and what finds no room", kit.satchel.count("corn") == 3, kit.satchel.words())
 	bases.larder = {"meat_potatoes": 1, "corn": 2}
 	ok("whoever lives there is served the plain food first", bases.serve() == "corn" and bases.larder == {"meat_potatoes": 1, "corn": 1}, bases.larder)

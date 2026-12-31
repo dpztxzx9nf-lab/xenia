@@ -211,6 +211,8 @@ func _move(what: String, all: bool) -> void:
 			host.prompt.toast("The %s is full" % where, host.AMBER)
 			return
 	else:
+		if host.pantry_owes():
+			return
 		n = -mini(int(base.larder.get(id, 0)) if all else 1, satchel.fits(id))
 		if n == 0:
 			host.prompt.toast("You carry all the food you can", host.AMBER)

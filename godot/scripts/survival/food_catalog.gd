@@ -97,7 +97,8 @@ const RECIPES := {
 	"herbal_tea": {"greenhouse_greens": 1},
 }
 
-const MOST := 99
+const MOST := 99  # Bandages.
+const MOST_FOOD := 999  # Of one kind. It only keeps saves sane, CARRY is the real limit.
 
 ## What somebody carries on them, in pounds: about a day of meals. The rest has to go home, into the
 ## pantry and the fridge (player_bases/base_larder.gd). Whoever is over it keeps all they have, they
@@ -144,7 +145,7 @@ static func is_drink(id: String) -> bool:
 
 
 static func most(id: String) -> int:
-	return int(FOOD[id].get("most", MOST)) if FOOD.has(id) else 0
+	return int(FOOD[id].get("most", MOST_FOOD)) if FOOD.has(id) else 0
 
 
 static func is_food(id: String) -> bool:

@@ -1200,7 +1200,7 @@ func move_food(base: Node3D, wants: Dictionary, dish := "", carried := {}) -> vo
 		ask(base.peer, "larder", {"food": told})
 		_asked[_next_ask - 1].merge({"food": told, "dish": dish, "carried": carried})
 		return
-	_food_moved(told, _move_stock(told), dish, carried)
+	_food_moved(self, told, _move_stock(told), dish, carried)
 
 
 ## Only on the game that this base belongs to. Says what really went in and out.
@@ -1212,7 +1212,12 @@ func _move_stock(wants: Dictionary) -> Dictionary:
 	return moved
 
 
-func _food_moved(asked: Dictionary, moved: Dictionary, dish: String, carried: Dictionary) -> void:
+## Whether a pantry has not answered yet. Until then nobody knows how much more fits in the pack.
+func pantry_owes() -> bool:
+	return _asked.values().any(func(row: Dictionary) -> bool: return row["what"] == "larder")
+
+
+func _food_moved(base: Node3D, asked: Dictionary, moved: Dictionary, dish: String, carried: Dictionary) -> void:
 	var kit := _kit()
 	if kit == null:
 		return
@@ -1230,8 +1235,12 @@ func _food_moved(asked: Dictionary, moved: Dictionary, dish: String, carried: Di
 				kit.give_back(id, carried[id])
 			prompt.toast("Something for it is missing", AMBER)
 		else:
+			# What came off the shelves weighed nothing on the player, so a full pack gets no meal.
+			var away: bool = base != null and not asked.is_empty() and kit.satchel.full()
 			kit.serve(dish)
-			prompt.toast("Cooked %s" % kit.Catalog.label(dish), GOOD)
+			if away:
+				move_food(base, {dish: 1})
+			prompt.toast("Cooked %s%s" % [kit.Catalog.label(dish), ". It is in the fridge" if away else ""], GOOD)
 	kit.save()
 
 
@@ -1273,6 +1282,11 @@ func _cook(base: Node3D) -> void:
 		return
 	var stored := _at_hand(base)
 	var dish: String = kit.next_dish(stored)
+	if dish != "" and pantry_owes():
+		return
+	if dish != "" and kit.satchel.full() and base.larder.size() > 0 and Larder.fits(base.larder, base.tier_of("home"), dish) < 1:
+		prompt.toast("No room for it on you or in the fridge", AMBER)
+		return
 	if dish != "":
 		var wants := {}
 		var carried := {}
@@ -2228,7 +2242,7 @@ func _tick_shared(delta: float) -> void:
 			if _asked[number]["spent"] != "" and _kit():
 				_kit().give_back(_asked[number]["spent"])
 			if _asked[number].has("food"):
-				_food_moved(_asked[number]["food"], {}, _asked[number]["dish"], _asked[number]["carried"])
+				_food_moved(null, _asked[number]["food"], {}, _asked[number]["dish"], _asked[number]["carried"])
 			_keep_bundles(_asked[number]["put"])
 			_asked.erase(number)
 	for uid: String in wishes.keys():
@@ -2443,7 +2457,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
 		"larder":
-			_food_moved(asked["food"], Larder.clean(data.get("food"), -Larder.MOST) if ok else {}, asked["dish"], asked["carried"])
+			_food_moved(guests.get(from), asked["food"], Larder.clean(data.get("food"), -Larder.MOST) if ok else {}, asked["dish"], asked["carried"])
 		"farm":
 			_reap(data, asked["spent"], asked["do"])
 			if not ok:

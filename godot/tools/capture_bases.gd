@@ -19,6 +19,12 @@ const SHOTS := {
 	"home3": [3, Vector3(-6.0, 1.9, -1.4), Vector3(-10.4, 2.0, -9), 13.0],
 	"inside3": [3, Vector3(-8.5, 1.9, -8.5), Vector3(-11.6, 0.9, -12), 13.0],
 	"inside3b": [3, Vector3(-12.3, 1.9, -8.6), Vector3(-8.6, 0.8, -12), 13.0],
+	"pantry1": [1, Vector3(-11.6, 1.75, -8.9), Vector3(-8.6, 1.0, -8.3), 13.0],
+	"pantry3": [3, Vector3(-11.0, 1.7, -8.6), Vector3(-8.6, 0.9, -8.6), 13.0],
+	"fridge2": [2, Vector3(-11.2, 1.75, -9.4), Vector3(-8.7, 0.95, -11.3), 13.0],
+	"fridgeopen3": [3, Vector3(-11.0, 1.7, -9.9), Vector3(-8.6, 0.95, -11.3), 13.0],
+	"plansheet3": [3, Vector3(-11.0, 1.7, -9.9), Vector3(-8.6, 0.95, -11.3), 13.0],
+	"planpack3": [3, Vector3(-11.0, 1.7, -9.9), Vector3(-8.6, 0.95, -11.3), 13.0],
 	"shop3": [3, Vector3(3.5, 1.9, -3.5), Vector3(-3.5, 1.5, -11), 13.0],
 	"bench3": [3, Vector3(5.0, 1.9, 0.0), Vector3(11, 1.4, 0), 13.0],
 	"tower3": [3, Vector3(2.5, 2.0, 2.5), Vector3(10.4, 4.2, 10.4), 13.0],
@@ -102,6 +108,8 @@ func _ready() -> void:
 			bases._farm[key]["nip"] = [1.0, 0.3, 1.0, 1.0] if shot.contains("open") else [0.0, 0.0, 0.0, 0.0]
 			bases._farm[key]["cover"] = int(Time.get_unix_time_from_system()) if shot.contains("cloth") else 0
 		bases._stood_at = Vector3.INF
+		bases.larder = {"potato": 60, "canned_food": 25, "corn": 40, "raw_meat": 40, "vegetable_soup": 30, "meat_potatoes": 40} if tier == 3 else {"potato": 30, "canned_food": 8, "raw_meat": 20, "vegetable_soup": 6}
+		bases.fridge_open = shot.contains("open")
 		bases._raise()
 		p.zone.atmosphere.set_time_of_day(row[3])
 		p.zone.atmosphere.snap()
@@ -122,7 +130,21 @@ func _ready() -> void:
 				bases._bays.erase(str(i))
 			bases._raise()
 			await get_tree().physics_frame
-		if shot.begins_with("plan"):
+		if shot == "plansheet3":
+			p.survival.satchel.clear()
+			p.survival.satchel.add("vegetable_soup", 4)
+			p.survival.satchel.add("potato", 9)
+			p.get_node(^"Wildlife").raw_meat = 6
+			bases.larder_ui.open(bases, "fridge")
+			await get_tree().process_frame
+		elif shot == "planpack3":
+			bases.larder_ui.close()
+			p.survival.satchel.add("canned_food", 14)
+			p.survival.lining = 3
+			p.find_child("Backpack", true, false).get_parent()._open_pack()
+			for i in 30:
+				await get_tree().process_frame
+		elif shot.begins_with("plan"):
 			bases._bays.erase("8")
 			bases._bays.erase("1")
 			bases._raise()

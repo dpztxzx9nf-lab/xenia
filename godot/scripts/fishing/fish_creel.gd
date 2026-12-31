@@ -174,7 +174,7 @@ func _read() -> void:
 	var mine: Variant = owners.get(owner) if owners is Dictionary else null
 	if mine is not Dictionary:
 		return
-	fillets = int(Keep.number(mine.get("fillets"), 0.0, 0.0, 99.0))
+	fillets = int(Keep.number(mine.get("fillets"), 0.0, 0.0, 999.0))
 	if mine.get("fish") is Array:
 		for row: Variant in mine["fish"]:
 			if row is Dictionary and row.get("id") is String and Catalog.known(row["id"]) and fish.size() < ROOM:

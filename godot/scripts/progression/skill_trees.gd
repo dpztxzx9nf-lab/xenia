@@ -493,12 +493,16 @@ func _tick_hunt() -> void:
 		_hides = hides
 		_meat = meat
 		return
-	var gained := maxi(0, hides - _hides) + maxi(0, meat - _meat)
+	# Every kill has a hide. Meat alone may have come out of a fridge.
+	var gained := maxi(0, hides - _hides)
 	if gained > 0:
+		gained += maxi(0, meat - _meat)
 		award("hunt")
 		var extra := get_modifier("hunt_yield_mult") - 1.0
 		if extra > 0.0:
 			var bonus_meat := int(floor(float(gained) * extra))
+			if _world.get("survival"):
+				bonus_meat = mini(bonus_meat, _world.survival.satchel.fits("raw_meat"))
 			if bonus_meat > 0 and wildlife.get("raw_meat") != null:
 				wildlife.raw_meat = int(wildlife.raw_meat) + bonus_meat
 				meat += bonus_meat

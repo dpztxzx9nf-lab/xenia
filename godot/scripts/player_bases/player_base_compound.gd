@@ -1257,6 +1257,9 @@ func _aim(delta: float, zombies: Variant) -> void:
 			gun.target = _nearest(zombies, bay_spot(gun.bay), Catalog.tier_stat("turret", "range", gun.tier, 18.0))
 			if _foe_near(bay_spot(gun.bay), Catalog.tier_stat("turret", "range", gun.tier, 18.0)):
 				gun.target = _foe
+			var raider := _raider_near(gun.bay, Catalog.tier_stat("turret", "range", gun.tier, 18.0))
+			if raider:
+				gun.target = raider
 		var station := gun.head.get_parent() as Node3D
 		var yaw := Catalog.bay_turn(gun.bay) + PI
 		var tilt := 0.0
@@ -1322,6 +1325,30 @@ func _nearest(zombies: Variant, from: Vector3, reach: float) -> Node3D:
 				continue
 			var gap := _zone.to_local(one.global_position).distance_to(from)
 			if gap < reach:
+				reach = gap
+				best = one
+	return best
+
+
+## The nearest raider who is in plain sight of the gun in that bay, or null. Only its own mast does
+## not count: walls and houses stop its rounds.
+func _raider_near(bay: int, reach: float) -> Node3D:
+	if solids_only or not is_inside_tree():
+		return null
+	var best: Node3D = null
+	var from := bay_spot(bay)
+	var own := "b%d" % bay
+	for one: Node3D in get_tree().get_nodes_in_group(&"raiders"):
+		if one.dead:
+			continue
+		var gap := _zone.to_local(one.global_position).distance_to(from)
+		if gap < reach and gap > 0.0:
+			var ray := PhysicsRayQueryParameters3D.create(_zone.to_global(from + Vector3.UP * 4.2), one.aim_center(), 1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+			if not hit.is_empty() and hit["collider"] is Look.Part and hit["collider"].key == own:
+				ray.exclude = [hit["rid"]]
+				hit = get_world_3d().direct_space_state.intersect_ray(ray)
+			if hit.is_empty():
 				reach = gap
 				best = one
 	return best

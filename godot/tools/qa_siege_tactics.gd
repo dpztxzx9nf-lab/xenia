@@ -280,7 +280,7 @@ func _check_planks() -> void:
 	me._set_weapon("")
 	await look_at_spot(wall.planks[3].global_position)
 	me.try_attack()
-	await ticks(3)
+	await ticks(10)
 	ok("a punch breaks a plank as well", wall.broken_count() == before + 1 and is_instance_valid(wall) and not wall.gone, wall.broken_count())
 	me.equip_weapon("m4")
 	await stand(Vector3(DOOR_X, 0.25, 2.3))

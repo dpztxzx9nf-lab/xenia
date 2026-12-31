@@ -678,6 +678,22 @@ func _solids() -> void:
 	ok("one that is after somebody finds its way through a house", there, home.affine_inverse() * _server.zone.to_local(hunter.global_position))
 	_server._zombies.erase(hunter.arena_id)
 	hunter.queue_free()
+	# From the dirt of Silver Gulch onto the boardwalk, which is too high for a step.
+	var forge: Transform3D = load("res://scripts/world_gen/poi_interiors/poi_room.gd").stand_of(load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().filter(func(row: Array) -> bool: return row[5] == &"gulch_smithy")[0])
+	put(_owner, forge * Vector3(0.4, 0.3, 1.0))
+	await ticks(150)
+	hunter = _server.raise_held(forge * Vector3(0.6, 0.3, 11.5), _server.Zombie.Kind.WALKER, 0)
+	hunter.wits = null
+	hunter.notice_range = 200.0
+	hunter.lose_range = 400.0
+	there = false
+	for i in 150:
+		await ticks(6)
+		rec(_owner)["health"] = 100.0
+		there = there or hunter.global_position.distance_to(_server.zone.to_global(forge * Vector3(0.4, 0.1, 1.0))) < 1.8
+	ok("and gets up onto a boardwalk", there, forge.affine_inverse() * _server.zone.to_local(hunter.global_position))
+	_server._zombies.erase(hunter.arena_id)
+	hunter.queue_free()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		put(guest, at + Vector3(300, 0, 0))
 	for row: Array in _server.props.rows.values():

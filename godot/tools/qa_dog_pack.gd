@@ -25,6 +25,7 @@ class Bowl extends Node3D:
 func _ready() -> void:
 	Engine.max_fps = 0
 	_clean_up()
+	Climate.hold(1.4)  # A mild day, whatever the date.
 	Career.use_qa_account("qa_wildlife_dogs")
 	Save.path = FILES[0]
 	TradeSave.path = FILES[1]

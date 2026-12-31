@@ -12,6 +12,7 @@ varying flat float steel;
 varying flat float tarmac;
 varying vec3 place;
 varying flat int kind;
+varying flat float walked;
 varying vec3 spot;
 varying vec3 way;
 varying float leafy;
@@ -23,9 +24,12 @@ void vertex() {
 	float even = abs(c.g - (c.r + c.b) * 0.5);
 	steel = step(0.055, cool) * step(cool, 0.105) * step(even, 0.02) * step(0.42, c.b) * step(c.b, 0.86);
 	// PoiMaterials.ASPHALT, lying flat.
-	tarmac = step(distance(c, vec3(0.251, 0.263, 0.294)), 0.012) * step(0.8, (MODEL_NORMAL_MATRIX * NORMAL).y);
+	tarmac = step(distance(c, vec3(0.239, 0.247, 0.278)), 0.012) * step(0.8, (MODEL_NORMAL_MATRIX * NORMAL).y);
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	kind = surface_kind(COLOR.a);
+	// Pavements and streets keep a part of their snow, between the steps.
+	walked = kind == SURFACE_PAVED ? 0.62 : kind == SURFACE_STREET ? 0.5 : 0.0;
+	kind = kind == SURFACE_PAVED ? SURFACE_SLABS : kind == SURFACE_STREET ? SURFACE_ASPHALT : kind;
 	if (kind == SURFACE_EARTH) {
 		steel = 0.0;
 	}
@@ -54,11 +58,11 @@ void fragment() {
 	AO = surface_open((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	AO_LIGHT_AFFECT = 0.0;
 	float rough = surface(kind, spot, way, length(VERTEX), VERTEX, paint, normal);
-	if (season_here.x > 0.0 && way.y > 0.35 && (kind == SURFACE_LAWN || kind == SURFACE_EARTH || kind == SURFACE_SHINGLE || kind == SURFACE_METAL_ROOF)) {
+	if (season_here.x > 0.0 && way.y > 0.35 && (kind == SURFACE_LAWN || kind == SURFACE_EARTH || kind == SURFACE_SHINGLE || kind == SURFACE_METAL_ROOF || walked > 0.0)) {
 		// Only what lies under the open sky: yards, lawns and roofs.
 		float grain = surface_grain(spot.xz * 0.35) * 0.6 + surface_grain(spot.xz * 1.7) * 0.4 + 0.5;
 		float grit = clamp(dot(paint, vec3(0.333)) / max(dot(COLOR.rgb, vec3(0.333)), 0.01), 0.7, 1.3);
-		paint = mix(paint, SEASON_SNOW * (0.90 + 0.2 * grain) * mix(1.0, grit, 0.5), season_cover(season_here.x, grain) * 0.94);
+		paint = mix(paint, SEASON_SNOW * (0.90 + 0.2 * grain) * mix(1.0, grit, 0.5), season_cover(season_here.x, grain) * (walked > 0.0 ? walked * (0.55 + 0.9 * grain) : 0.94));
 	}
 	NORMAL = normal;
 	METALLIC = 0.65 * steel;

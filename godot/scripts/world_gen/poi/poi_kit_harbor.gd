@@ -22,7 +22,7 @@ const HEADLIGHT := Vector2(94, 76)
 
 static func kelp_bay_port(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.plinth(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.yard(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	_upper_yard(b)
 	b.group(&"HarbourRoad")
 	b.path([Vector2(0, 4), Vector2(0, 60), Vector2(-4, 130), Vector2(-4, 200), Vector2(-4, 262)], 8.0, P.ASPHALT)
@@ -546,7 +546,7 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 
 static func headland(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.plinth(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.yard(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	b.group(&"Lighthouse")
 	b.push(HEADLIGHT.x, 0, HEADLIGHT.y)
 	var top := maxf(b.survey(Rect2(-7, -7, 14, 14)).y, 0.0) + 0.1

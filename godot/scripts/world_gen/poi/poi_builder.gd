@@ -271,6 +271,18 @@ func release() -> void:
 	use(_held.pop_back())
 
 
+## The kind of a floor that has only the sky over it.
+static func outdoors(kind: int) -> int:
+	return Surface.Kind.PAVED if kind == Surface.Kind.SLABS else Surface.Kind.STREET if kind == Surface.Kind.ASPHALT else kind
+
+
+## A plinth() that nothing is built on.
+func yard(area: Rect2, top: float, tint: Color, edge := Color.TRANSPARENT, drop := 0.5, flare := 0.8) -> void:
+	var was := clad(outdoors(Surface.of_landmark(tint)))
+	plinth(area, top, tint, edge, drop, flare)
+	clad(was)
+
+
 ## Say what the shapes that follow are made of, a Surface.Kind, or GUESS to go by their colours.
 ## Returns what it was, to put it back afterwards.
 func clad(kind: int) -> int:
@@ -754,8 +766,9 @@ func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
 	if not _drawn():
 		return
 	var was := _clad
-	if _clad == GUESS and Surface.of_landmark(tint) == Surface.Kind.PLAIN:
-		clad(Surface.Kind.EARTH)
+	if _clad == GUESS:
+		var kind := Surface.of_landmark(tint)
+		clad(Surface.Kind.EARTH if kind == Surface.Kind.PLAIN else outdoors(kind))
 	var spots: Array[Vector2] = []
 	for i in line.size() - 1:
 		var steps := maxi(ceili(line[i].distance_to(line[i + 1]) / 2.0), 1)

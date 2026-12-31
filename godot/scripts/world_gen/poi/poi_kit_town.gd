@@ -69,7 +69,8 @@ static func main_street(b: PoiBuilder) -> void:
 	b.pop()
 	_plaza(b)
 	b.group(&"ShopRow")
-	b.plinth(Rect2(-32, -78.5, 18, 55), FLOOR, P.PAVING, P.CONCRETE)
+	b.plinth(Rect2(-32, -78.5, 12.9, 55), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(-19.1, -78.5, 5.1, 55), FLOOR, P.PAVING, P.CONCRETE)
 	var shops: Array[Array] = [
 		[-31.0, 13.0, 2, "GENERAL STORE", P.CREAM, P.GREEN, P.GREEN, false],
 		[-43.6, 11.0, 2, "HARDWARE", P.BRICK, P.CREAM, P.NAVY, true],
@@ -86,7 +87,8 @@ static func main_street(b: PoiBuilder) -> void:
 		PoiParts.bench(b, -18.0, z, 90, FLOOR)
 		PoiParts.planter(b, -14.9, z, 1.0, 2.4, FLOOR, P.MUSTARD)
 	b.group(&"PostOffice")
-	b.plinth(Rect2(14.5, -71, 18, 17), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(14.5, -71, 5.6, 17), FLOOR, P.PAVING, P.CONCRETE)
+	b.plinth(Rect2(20.1, -71, 12.4, 17), FLOOR, P.PAVING, P.CONCRETE)
 	b.push(25.5, FLOOR, -62.5, -90)
 	storefront(b, 13.0, 11.0, 2, "POST OFFICE", P.WHITE, P.NAVY, P.RED, false)
 	b.pop()
@@ -97,7 +99,8 @@ static func main_street(b: PoiBuilder) -> void:
 	gas_station(b, "XENIA GAS", P.RED)
 	b.pop()
 	b.group(&"Diner")
-	b.plinth(Rect2(17.5, 17, 20, 22), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(17.5, 17, 8.6, 22), FLOOR, P.PAVING, P.CONCRETE)
+	b.plinth(Rect2(26.1, 17, 11.4, 22), FLOOR, P.PAVING, P.CONCRETE)
 	b.push(30, FLOOR, 28, -90)
 	diner(b, "ROSIE'S DINER")
 	b.pop()
@@ -126,7 +129,7 @@ static func main_street(b: PoiBuilder) -> void:
 ## Square off the crossing, where the ends of the roads meet, and paint its crosswalks.
 static func _junction(b: PoiBuilder) -> void:
 	b.group(&"Crossing")
-	b.plinth(Rect2(-6.4, -6.4, 12.8, 12.8), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.yard(Rect2(-6.4, -6.4, 12.8, 12.8), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	var was := b.use(Tier.DETAIL)
 	for k in 7:
 		var off := -3.9 + k * 1.3
@@ -179,7 +182,9 @@ static func _slab(b: PoiBuilder, outline: Array[Vector2], top: float, tint: Colo
 		corners.append(Vector3(foot.x, -0.5, foot.y))
 	for spot in outline:
 		corners.append(Vector3(spot.x, top, spot.y))
+	var was := b.clad(PoiBuilder.outdoors(Surface.of_landmark(tint)))
 	b.hull(corners, P.CONCRETE, true, tint)
+	b.clad(was)
 
 
 ## The kerb: a row of pale stone along the edge of a pavement.
@@ -208,7 +213,7 @@ static func _stalls(b: PoiBuilder, x: float, out: float, from: float, to: float)
 
 static func _plaza(b: PoiBuilder) -> void:
 	b.group(&"Plaza")
-	b.plinth(Rect2(-27.5, -17, 18, 32), FLOOR, P.PAVING, P.CONCRETE)
+	b.yard(Rect2(-27.5, -17, 18, 32), FLOOR, P.PAVING, P.CONCRETE)
 	var was := b.use(Tier.DETAIL)
 	# A bold pattern of paving bands around the fountain.
 	var plain := b.clad(Surface.Kind.BRICK)
@@ -694,7 +699,7 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 	PoiParts.roof_box(b, Vector3(wide * 0.2, storey * 2.0 + 0.32, -1.2))
 	b.pop()
 	# Marked bays in front.
-	b.plinth(Rect2(-wide * 0.5 - 1.0, edge + 1.4, wide + 2.0, 6.0), 0.06, P.ASPHALT, P.CONCRETE_DARK, 0.45)
+	b.yard(Rect2(-wide * 0.5 - 1.0, edge + 1.4, wide + 2.0, 6.0), 0.06, P.ASPHALT, P.CONCRETE_DARK, 0.45)
 	var was := b.use(Tier.DETAIL)
 	for k in rooms * 2 + 1:
 		b.box(Vector3(-wide * 0.5 + k * each * 0.5, 0.07, edge + 4.2), Vector3(0.12, 0.05, 4.4), P.WHITE)

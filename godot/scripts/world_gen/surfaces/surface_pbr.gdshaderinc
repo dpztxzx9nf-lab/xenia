@@ -27,6 +27,8 @@ const int SURFACE_LEAVES = 15;
 const int SURFACE_BARK = 16;
 const int SURFACE_EARTH = 17;
 const int SURFACE_LAWN = 18;
+const int SURFACE_PAVED = 19;  // Slabs and asphalt outdoors, told apart only for the snow.
+const int SURFACE_STREET = 20;
 const float SURFACE_FADE_FROM = 45.0;
 const float SURFACE_FADE_TO = 80.0;
 // Bumps are too fine to be seen from further off than this.

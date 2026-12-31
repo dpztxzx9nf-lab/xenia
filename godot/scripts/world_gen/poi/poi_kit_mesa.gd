@@ -53,8 +53,8 @@ static func airfield(b: PoiBuilder) -> void:
 
 static func _tarmac(b: PoiBuilder) -> void:
 	b.group(&"Tarmac")
-	b.plinth(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.SAND, 0.4, 0.8)
-	b.plinth(Rect2(-RUNWAY_HALF, RUNWAY_Z - 17, RUNWAY_HALF * 2.0, 34), 0.06, P.ASPHALT, P.SAND, 0.4, 1.0)
+	b.yard(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.SAND, 0.4, 0.8)
+	b.yard(Rect2(-RUNWAY_HALF, RUNWAY_Z - 17, RUNWAY_HALF * 2.0, 34), 0.06, P.ASPHALT, P.SAND, 0.4, 1.0)
 	b.plinth(Rect2(-126, -138, 212, 100), 0.06, P.CONCRETE, P.SAND, 0.4, 1.0)
 	for x: float in [-110.0, 60.0]:
 		b.plinth(Rect2(x, RUNWAY_Z + 17, 14, 15), 0.07, P.CONCRETE, P.SAND, 0.4, 0.2)
@@ -408,7 +408,7 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 
 static func desert_rose_motel(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.plinth(Rect2(-7, -6.4, 14, 12.8), 0.03, P.ASPHALT, P.SAND, 0.4, 0.6)
+	b.yard(Rect2(-7, -6.4, 14, 12.8), 0.03, P.ASPHALT, P.SAND, 0.4, 0.6)
 	b.group(&"Motel")
 	b.push(-26, 0, -42)
 	PoiKitTown.motel(b, 7, P.TEAL, P.ADOBE, P.RUST)

@@ -2,7 +2,8 @@ class_name WorldStimuli
 extends RefCounted
 ## What zombies can hear and see from afar: noises that fade in a few seconds, burning flares,
 ## and beams of light. Whoever makes one reports it here, and zombie.gd asks a few times a
-## second. It is all shared state in one game; nothing here is sent to other players.
+## second. It is all shared state in one game. What others have to hear of goes out by `told`, see
+## coop/shared_noise.gd.
 ##
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
@@ -92,6 +93,9 @@ static var hushed: Callable
 static var darkness := 0.0
 ## Optional. Called with a place, returns true under the ground, where it is always night.
 static var buried: Callable
+## Optional. Called with every noise and everything that burns: its kind, place, radius and seconds,
+## and what burns there, or 0.
+static var told: Callable
 
 static var _sounds: Array[Stimulus] = []
 static var _lures: Dictionary[int, Stimulus] = {}
@@ -106,6 +110,7 @@ static func reset() -> void:
 	_beams.clear()
 	hushed = Callable()
 	buried = Callable()
+	told = Callable()
 	darkness = 0.0
 	_skipped = 0.0
 	clear_weather()
@@ -179,6 +184,8 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 			return null
 		slot = oldest
 	_fill(slot, kind, at, radius, time, float(HOLD[kind]), source)
+	if told.is_valid():
+		told.call(kind, at, radius, float(HOLD[kind]), 0)
 	return slot
 
 
@@ -300,6 +307,8 @@ static func lure(id: int, at: Vector3, radius: float, seconds: float) -> void:
 	if not _lures.has(id):
 		_lures[id] = Stimulus.new()
 	_fill(_lures[id], Kind.FLARE, at, radius, now(), seconds, id)
+	if told.is_valid():
+		told.call(Kind.FLARE, at, radius, seconds, id)
 
 
 static func drop_lure(id: int) -> void:

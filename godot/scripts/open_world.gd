@@ -38,6 +38,7 @@ const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
+const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
 const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -231,6 +232,7 @@ var _had_screen := false
 var _urgent := false  # What the prompt says now is for reviving and the like, and nothing else gets the key.
 var _supply_table: Node3D
 var raids: Node
+var noise: SharedNoise
 var arenas: Node3D
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -607,6 +609,10 @@ func _give_field_kit() -> void:
 	Zombie.Wits.Meals.reset()
 	WorldStimuli.hushed = zone.in_camp
 	# In a bunker or a drain it is dark at noon as well.
+	noise = SharedNoise.new(zone)
+	WorldStimuli.told = func(kind: int, at: Vector3, radius: float, seconds: float, id: int) -> void:
+		if Net.is_online() and not is_keeper:
+			noise.send(kind, at, radius, seconds, id, player)
 	WorldStimuli.buried = func(at: Vector3) -> bool:
 		var spot: Vector3 = zone.to_local(at)
 		return spot.y < zone.height_at(spot.x, spot.z) - 1.0
@@ -617,7 +623,7 @@ func _give_field_kit() -> void:
 		var spot: Vector3 = zone.to_local(at)
 		return zone.global_position.y + zone.height_at(spot.x, spot.z)
 	field_kit.flare_thrown.connect(func(from: Vector3, velocity: Vector3) -> void:
-		if Net.is_online() and not Net.using_dedicated:
+		if Net.is_online():
 			Net.send({"t": "ow_flare", "p": WorldNet.pack_vec3(from + _frame), "v": WorldNet.pack_vec3(velocity)}))
 	player.add_child(field_kit)
 
@@ -1558,8 +1564,10 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					mark["name"] = _survivor_name(from)
 				live_pings.accept(mark)
 		"ow_flare":
-			if not Net.using_dedicated:
-				_accept_flare(from, data)
+			_accept_flare(from, data)
+		SharedNoise.OP:
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
+				noise.take(from, remotes[from], data)
 		"ow_emote":
 			if player_emotes and not Net.using_dedicated:
 				var gesture := data.duplicate()

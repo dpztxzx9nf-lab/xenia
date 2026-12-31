@@ -940,6 +940,7 @@ func _barrel_on_line(from: Vector3, dir: Vector3, reach: float) -> Node:
 func _barrel_in_front(ahead: Vector3, reach: float) -> Node:
 	var best: Node = null
 	var nearest := reach + 0.45
+	var least := INF
 	var up := _movement_up()
 	for node in get_tree().get_nodes_in_group("barrels"):
 		if not _live_fuel(node):
@@ -948,10 +949,14 @@ func _barrel_in_front(ahead: Vector3, reach: float) -> Node:
 		var flat := gap.slide(up)
 		if flat.length() > nearest or absf(gap.dot(up)) > 1.6:
 			continue
-		if flat.length() > 0.05 and ahead.dot(flat.normalized()) < 0.2:
+		var facing := ahead.dot(flat.normalized()) if flat.length() > 0.05 else 1.0
+		if facing < 0.2:
 			continue
-		best = node
-		nearest = flat.length()
+		# The one in front, before one beside it that stands a little closer.
+		var off := flat.length() * (2.0 - facing)
+		if off < least:
+			best = node
+			least = off
 	return best
 
 

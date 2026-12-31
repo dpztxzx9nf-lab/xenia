@@ -456,8 +456,8 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	_clock += delta * (2.5 + movement * 8.0)
 	var move_amount := lerpf(0.0025, 0.015, movement) * (0.4 if at >= 0.0 else 1.0)
 	var sway := Vector3(sin(_clock), sin(_clock * 2.0) * 0.6, 0.0) * move_amount
-	var tool := Melee.place(_kind, at, body.swing_side(), _run)
-	var fist := Melee.fist(tool, Melee.grip(_kind, tool, at, body.swing_side()))
+	var tool: Transform3D = body.swing_place(_run)
+	var fist := Melee.fist(tool, body.swing_grip(tool))
 	if body.is_winding():
 		# Drawn right back, the arms strain against the weight of it.
 		sway += Vector3(sin(_strain * 47.0), sin(_strain * 61.0), 0.0) * 0.0022 * float(player.brawl.charge)
@@ -475,6 +475,29 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 		_arms[1].hide()
 		_hands[1].hide()
 	_hold_exactly()
+
+
+const FISTS_UP := 0.90  # Seconds after a punch until they come down again.
+
+## Bare hands: both fists come up with the first punch, and the left and the right take turns.
+func _present_fists(player: CharacterBody3D) -> void:
+	var at := float(player.get("punch_age"))
+	if at >= FISTS_UP + 0.3 or not player.humanoid:
+		return
+	var lands: float = player.PUNCH_LANDS
+	var down := smoothstep(FISTS_UP, FISTS_UP + 0.3, at)
+	var striking := 0 if player.humanoid.punch_side == 0 else 1  # 0 is the right hand.
+	var out := smoothstep(0.02, lands, at) * (1.0 - smoothstep(lands + 0.03, 0.34, at))
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var far := out if i == striking else 0.0
+		var wrist := Vector3(0.17 * side, -0.25, -0.34).lerp(Vector3(0.045 * side, -0.115, -0.60), far)
+		wrist += Vector3(0.0, -0.32, 0.06) * down + Vector3(0.0, 0.0, 0.05) * (out - far)
+		# Thumbs up while they wait, knuckles flat as one goes out.
+		var turn := Basis(Vector3.BACK, 1.05 * side * (1.0 - far)) * Basis(Vector3.RIGHT, 0.50 * (1.0 - far)) * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
+		_arms[i].show()
+		_hands[i].show()
+		_place_arm(i, Transform3D(turn, wrist), _fist, SHOULDERS[i])
 
 
 ## Something heavy in both hands, low in the view. See coop/burden.gd.
@@ -633,6 +656,8 @@ func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) 
 		_show_scope(false)
 		if burden and not bool(player.get("dying")):
 			_present_burden(player, delta)
+		elif _kind == "" and not bool(player.get("dying")):
+			_present_fists(player)
 		return
 	if Melee.has(_kind):
 		_present_melee(player, tactical, delta)

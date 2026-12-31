@@ -188,6 +188,71 @@ func _check_weapons() -> void:
 
 # Taps and holds
 
+## Under the button: it draws back at once, waits there, and letting go has only the blow left.
+func _check_draw(body: Node) -> void:
+	for kind: String in ["combat_knife", "baseball_bat", "fire_axe"]:
+		p.player.equip_weapon(kind)
+		await field()
+		await ticks(40)
+		await ready_again()
+		var zombie := dummy(1.4)
+		zombie.health = 90.0
+		await ticks(4)
+		attack(true)
+		await ticks(2)
+		ok("%s goes back with the press" % kind, body.swing_phase() >= 0.0 and not brawl.winding, body.swing_phase())
+		await ticks(3)
+		attack(false)
+		var took := 5
+		while zombie.health >= 90.0 and took < 90:
+			await ticks(1)
+			took += 1
+		ok("%s lands as soon as if it had been let go at once" % kind, absf(took / 60.0 - Melee.contact(kind)) < 0.07, [took / 60.0, Melee.contact(kind)])
+		clear_zombies()
+	p.player.equip_weapon("baseball_bat")
+	await field()
+	await ticks(60)
+	var swung := _swings
+	attack(true)
+	await ticks(6)
+	p.player.equip_weapon("m4")
+	attack(false)
+	await ticks(30)
+	ok("another weapon puts the swing away", _swings == swung and brawl._drawn < 0.0, _swings - swung)
+	# From drawn back into a smash, nothing jumps.
+	p.player.equip_weapon("baseball_bat")
+	await field()
+	await ticks(40)
+	await tap()
+	await ready_again()
+	attack(true)
+	var last: Vector3 = body.swing_place(0.0).origin
+	var most := 0.0
+	for i in 30:
+		await ticks(1)
+		var now: Vector3 = body.swing_place(0.0).origin
+		most = maxf(most, now.distance_to(last))
+		last = now
+	ok("and it turns into a smash without a jump", brawl.winding and most < 0.10, most)
+	attack(false)
+	await ready_again()
+	# Bare hands.
+	p.player._set_weapon("")
+	await field()
+	await ticks(30)
+	var foe := dummy(1.3)
+	foe.health = 90.0
+	var sides: Array = []
+	for i in 2:
+		await tap()
+		ok("a fist is on its way first", foe.health == 90.0 - i * p.player.MELEE_DAMAGE or i > 0, foe.health)
+		sides.append(body.punch_side)
+		await ticks(26)
+	ok("then it hurts, left and right in turn", foe.health <= 88.5 and sides[0] != sides[1], [foe.health, sides])
+	p.player.equip_weapon("baseball_bat")
+	clear_zombies()
+
+
 func _check_swings() -> void:
 	p.player.equip_weapon("baseball_bat")
 	await field()
@@ -206,6 +271,9 @@ func _check_swings() -> void:
 	await ticks(50)
 	await tap()
 	ok("after a rest it starts over", body.swing_side() == 0)
+	await field()
+	await ready_again()
+	await _check_draw(body)
 	await field()
 	await ready_again()
 	# A light swing on somebody.

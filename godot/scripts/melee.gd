@@ -190,6 +190,11 @@ static func pry(kind: String, wooden_or_glass: bool, how: int = How.SWING) -> fl
 	return 1.0 + extra * (1.0 if how == How.SMASH else 1.0 / 3.0)
 
 
+## Seconds from the start of a swing until the weapon is as far back as it goes.
+static func drawn_back(kind: String, side: int) -> float:
+	return cycle(kind, side) * float(_path(kind, side)[2][0])
+
+
 static func wind_time(kind: String) -> float:
 	return float(of(kind).get("wind", WIND))
 

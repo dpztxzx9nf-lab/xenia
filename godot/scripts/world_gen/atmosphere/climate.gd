@@ -44,6 +44,7 @@ const SNOW_DEEP := -5.0
 const STIFF_FROM := -4.0
 const STIFF_FULL := -18.0
 const FREEZES := 1.0  # At or under this, what falls is snow.
+const BLIZZARD_BLINDS := 0.6
 
 static var _air: WeakRef  # The WorldAtmosphere of the world that is being played.
 static var _zone: WeakRef  # The LiveZone it is all in, if any.
@@ -224,6 +225,30 @@ static func stiffness(at: Vector3) -> float:
 	var spot := zone.to_local(at)
 	var air := temperature(spot.x, spot.z)
 	return smoothstep(STIFF_FROM, STIFF_FULL, air) if air < STIFF_FROM and not zone.is_underground(spot) else 0.0
+
+
+## How much of whatever falls at this temperature is snow, 0 to 1.
+static func frost_from(celsius: float) -> float:
+	return smoothstep(FREEZES + 1.5, FREEZES - 1.5, celsius)
+
+
+## A storm where it freezes is a blizzard: 0 to 1 at a world place, now.
+static func blizzard_at(x: float, z: float) -> float:
+	var air: WorldAtmosphere = _air.get_ref() if _air else null
+	if air == null or air.climate == null:
+		return 0.0
+	var storm := air.climate.part(WorldWeather.Part.STORM)
+	return storm * frost_from(temperature(x, z)) if storm > 0.01 else 0.0
+
+
+## The share of their sight that a blizzard leaves the infected and the raiders at a place in the scene.
+static func sight_left(at: Vector3) -> float:
+	var air: WorldAtmosphere = _air.get_ref() if _air else null
+	var zone: Node3D = _zone.get_ref() if _zone else null
+	if zone == null or air == null or air.climate == null or air.climate.part(WorldWeather.Part.STORM) <= 0.01 or not zone.is_inside_tree():
+		return 1.0
+	var spot := zone.to_local(at)
+	return 1.0 - BLIZZARD_BLINDS * blizzard_at(spot.x, spot.z)
 
 
 # Words

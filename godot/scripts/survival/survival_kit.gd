@@ -15,6 +15,10 @@ const Save := preload("res://scripts/survival/survival_save.gd")
 const Needs := preload("res://scripts/survival/needs.gd")
 const Breath := preload("res://scripts/survival/breath.gd")
 const SeasonNews := preload("res://scripts/survival/season_news.gd")
+const StormNews := preload("res://scripts/survival/storm_news.gd")
+const BLOWN_OUT := 0.6  # How much of a fire's warmth a blizzard blows away, where no roof keeps it off.
+const HEAD_WIND := 0.22  # The share of a walk that a blizzard takes away against it,
+const TAIL_WIND := 0.05  # and with it.
 const BodyHeat := preload("res://scripts/survival/body_heat.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
 const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
@@ -67,6 +71,7 @@ var burst_rate := 0.0
 var forced_rain := -1.0
 var forced_air := NAN
 var _around := BodyHeat.Around.new()
+var blizzard := 0.0  # Around the player now, 0 to 1.
 var _look_wait := 0.0
 var forced_shelter := -1
 var forced_campfire := -1
@@ -110,6 +115,9 @@ func _ready() -> void:
 		breath.setup(player, zone)
 		add_child(breath)
 		add_child(SeasonNews.new())
+		var storms := StormNews.new()
+		storms.setup(zone, player)
+		add_child(storms)
 
 
 func _exit_tree() -> void:
@@ -218,7 +226,16 @@ func move_scale(sprinting: bool) -> float:
 		scale *= 0.55
 	if sprinting:
 		scale *= lerpf(Needs.WEAK_RUN, 1.0, needs.strength())
-	return scale * body.pace(sprinting)
+	return scale * body.pace(sprinting) * _against_wind()
+
+
+## Leaning into a blizzard is slow going, and with it at one's back it is no worse than the snow.
+func _against_wind() -> float:
+	if blizzard <= 0.05 or _around.roof or not is_nan(_around.room) or player == null:
+		return 1.0
+	var way := Vector2(player.velocity.x, player.velocity.z).normalized()
+	var blow := Vector2(RegionalWeather.WIND_WAY.x, RegionalWeather.WIND_WAY.z).normalized()
+	return 1.0 - blizzard * lerpf(TAIL_WIND, HEAD_WIND, 0.5 - 0.5 * way.dot(blow))
 
 
 ## Cold legs jump less high, and cold fingers fumble with a magazine.
@@ -650,6 +667,9 @@ func _look_around() -> void:
 	_around.dogs = 0.0
 	var sky: Node = _atmosphere
 	_around.wind = sky.weather.wind().length() if sky and sky.weather else 0.0
+	blizzard = _climate.blizzard_intensity if _climate else 0.0
+	if not _around.roof:
+		_around.fire *= 1.0 - BLOWN_OUT * blizzard
 	if _powered_base() if forced_powered < 0 else forced_powered == 1:
 		_around.room = HEATED
 	elif zone and zone.has_method("is_underground") and zone.is_underground(spot):

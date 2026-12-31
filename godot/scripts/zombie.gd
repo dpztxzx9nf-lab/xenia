@@ -270,6 +270,7 @@ var _flank_flips := 0
 var _flank_slow := 0.0
 var _frost_wait := 0.0
 var _frost_pace := 1.0
+var _snow_sight := 1.0  # What a blizzard leaves of its sight, asked for along with the frost.
 var _flank_done := false
 var _flank_rounds := 0
 var _reeling := false  # Winded by a sprint, not by a missed leap.
@@ -898,6 +899,7 @@ func _frosted(delta: float) -> float:
 	if _frost_wait <= 0.0:
 		_frost_wait = randf_range(3.0, 5.0)
 		_frost_pace = 1.0 - FROST_SLOWS * Climate.stiffness(global_position)
+		_snow_sight = Climate.sight_left(global_position)
 	return _frost_pace
 
 
@@ -2193,7 +2195,7 @@ func _update_mood() -> void:
 
 ## How far off it notices someone in this weather. Fog and heavy rain take some of that.
 func sight_range() -> float:
-	return notice_range * WorldStimuli.sight * nature.eyes
+	return notice_range * WorldStimuli.sight * _snow_sight * nature.eyes
 
 
 # Noises and lights from further away than it notices anyone. Only the open world has these:

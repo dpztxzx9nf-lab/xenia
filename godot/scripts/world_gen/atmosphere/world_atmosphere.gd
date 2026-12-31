@@ -444,7 +444,7 @@ func _paint(delta: float) -> void:
 	# By day the air already shows at middle distance, so the land steps back towards the horizon.
 	environment.fog_depth_curve = lerpf(HAZE_CURVE, DAY_HAZE_CURVE, daylight_at(hour))
 	# Only thick fog and storms cover the sky as well. Elsewhere the haze stops at the horizon.
-	environment.fog_sky_affect = 0.9 * climate.fog_intensity
+	environment.fog_sky_affect = 0.9 * maxf(climate.fog_intensity, climate.blizzard_intensity)
 	environment.adjustment_saturation = SATURATION \
 		* (1.0 - 0.12 * maxf(climate.storm_intensity, climate.fog_intensity))
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
@@ -453,6 +453,8 @@ func _paint(delta: float) -> void:
 	environment.fog_sun_scatter = maxf(scatter, 0.08 * dark) * (1.0 - gloom)
 	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
+	if climate.blizzard_intensity > 0.0:
+		_whiten(dark)
 	var wind := weather.wind()
 	_cloud_drift += Vector2(wind.x, wind.z) * delta * -0.0011
 	_sky.set_shader_parameter("zenith", look.zenith)
@@ -484,6 +486,22 @@ func _paint(delta: float) -> void:
 	_eyes.fill(environment, day)
 	_paint_shade()
 	weather.paint(delta, look.horizon.lerp(Color.WHITE, maxf(lerpf(0.7, 0.35, dark), 0.8 * flash)))
+
+
+## Driven snow is as pale as the light on it allows, and it does not blow about in a room.
+func _whiten(dark: float) -> void:
+	var white := climate.blizzard_intensity
+	var pale := Color(0.70, 0.75, 0.82).lerp(Color(0.13, 0.18, 0.29), dark)
+	environment.fog_light_color = environment.fog_light_color.lerp(pale, 0.8 * white)
+	# So much snow in the air throws no shadows. What the sun loses comes from all around instead.
+	key_light.light_energy *= 1.0 - 0.85 * white
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.80, 0.86, 0.94), 0.6 * white * (1.0 - dark))
+	environment.ambient_light_energy *= 1.0 + 0.55 * white * (1.0 - dark)
+	var gust := 0.6 * sin(_spell_seconds * 0.43) + 0.4 * sin(_spell_seconds * 1.07 + 1.3)
+	environment.fog_depth_end *= 1.0 + WorldWeather.GUSTS * gust * white
+	var roof := weather.shelter() * white
+	environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 9.0, roof)
+	environment.fog_depth_end = lerpf(environment.fog_depth_end, maxf(environment.fog_depth_end, WorldWeather.BLIZZARD_END_INDOORS), roof)
 
 
 ## Under the ground neither the sky nor the haze gives any light.

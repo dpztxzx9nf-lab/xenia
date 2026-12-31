@@ -490,9 +490,10 @@ func _sight_of(body: Node3D) -> float:
 	if is_infected(body):
 		return INFECTED_SIGHT * (1.6 if body.player == self else 1.0)
 	var dark := WorldStimuli.darkness
-	var reach := lerpf(SIGHT, NIGHT_SIGHT, dark) * WorldStimuli.sight
+	var clear := WorldStimuli.sight * Climate.sight_left(global_position)
+	var reach := lerpf(SIGHT, NIGHT_SIGHT, dark) * clear
 	if dark > 0.3 and (manager.carries_light(body) or manager.lit(chest_of(body))):
-		reach = SIGHT * 0.9 * WorldStimuli.sight
+		reach = SIGHT * 0.9 * clear
 	if body.get("net_crouching") == true:
 		reach *= 0.65
 	return reach / maxf(1.0, 1.0 / float(body.get_meta(&"exposure", 1.0)))

@@ -378,7 +378,7 @@ func _clear(body: Node3D) -> float:
 	var after := mood == Mood.HUNT and body == quarry
 	var reach: float = me.sight_range()
 	if after:
-		reach = maxf(reach, me.lose_range * WorldStimuli.sight * (maxf(me.nature.eyes, 1.0) if me.is_called() else me.nature.eyes))  # The howl tells it where.
+		reach = maxf(reach, me.lose_range * WorldStimuli.sight * me._snow_sight * (maxf(me.nature.eyes, 1.0) if me.is_called() else me.nature.eyes))  # The howl tells it where.
 	elif me._beam_left > 0.0:
 		reach = minf(reach * me.BEAM_SIGHT, me.lose_range)
 	reach *= _shows(body) * (FED_EYES if me.feeding else 1.0)

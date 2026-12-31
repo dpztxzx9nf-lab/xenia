@@ -8,6 +8,7 @@ extends Node
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
 ## --levers=season                  only what the seasons brought, told as milliseconds against the same round with all of it on.
+## --levers=storm                   what a storm costs beside a clear sky, so a cost reads as a negative saving.
 ## --hold=3.4                       a time of the year to hold (3.4 winter, 1.4 summer). Works in a release build too.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
 const CalmSky := preload("res://tools/calm_sky.gd")
@@ -20,6 +21,8 @@ const LEVERS := ["none", "no hud", "no infected", "no player", "no sun shadow", 
 ## "mild" is spring, which has neither snow nor dry grass. "plain shaders" have no season in them at all.
 const SEASON_LEVERS := ["none", "mild", "plain shaders", "old lamps", "no room eyes", "no breath", "still", "still mild", "still plain shaders"]
 const SEASONED := ["world_ground", "world_road", "world_foliage", "poi/poi_matte", "poi/poi_leaves", "surfaces/surface_painted"]
+## What a storm costs: a blizzard with --hold=3.4, rain with --hold=0.4.
+const STORM_LEVERS := ["none", "storm", "still", "still storm"]
 const SEASON_ROUNDS := 14
 const NO_SEASON := """const vec3 SEASON_SNOW = vec3(0.6);
 const vec4 season_here = vec4(0.0);
@@ -58,6 +61,9 @@ func _ready() -> void:
 		levers = levers or arg.begins_with("--levers")
 		if arg == "--levers=season":
 			_levers = SEASON_LEVERS
+			_rounds = SEASON_ROUNDS
+		if arg == "--levers=storm":
+			_levers = STORM_LEVERS
 			_rounds = SEASON_ROUNDS
 		if arg.begins_with("--hold="):
 			_year = float(arg.trim_prefix("--hold="))
@@ -251,7 +257,7 @@ func _measure(spot: String, levers: bool) -> void:
 			gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.99)], gaps[-1], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4], get_tree().get_nodes_in_group(&"zombies").size()])
 	for lever: String in names:
 		var beside := "still" if lever.begins_with("still") else "none"
-		if lever == beside or _levers != SEASON_LEVERS:
+		if lever == beside or _levers == LEVERS:
 			continue
 		var apart: Array = range(means[lever].size()).map(func(i: int) -> float: return means[beside][i] - means[lever][i])
 		apart.sort()
@@ -297,6 +303,9 @@ func _pull(lever: String) -> void:
 			_flip(root, &"msaa_3d", Viewport.MSAA_DISABLED)
 		"half size":
 			_flip(root, &"scaling_3d_scale", 0.5)
+		"storm":
+			_storm(true)
+			_undo.append(_storm.bind(false))
 		"mild":
 			_season(0.4)
 			_undo.append(_season.bind(_year))
@@ -320,6 +329,12 @@ func _season(year: float) -> void:
 	Climate.hold(year)
 	var weather: Node = p.zone.atmosphere.weather
 	p.zone.atmosphere._seasons.tick(0.0, weather._x, weather._z, 0.0)
+
+
+func _storm(on: bool) -> void:
+	var air: Node = p.zone.atmosphere
+	air.climate.force_state(WorldWeather.State.THUNDERSTORM if on else WorldWeather.State.CLEAR, 0.0)
+	air.snap()
 
 
 ## A lamp's light as it was before it counted what other lamps gave.

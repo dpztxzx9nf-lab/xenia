@@ -120,6 +120,12 @@ func words() -> String:
 	return "Turn Light Off" if on else "Turn Light On"
 
 
+## This light of it broke before anybody here could see or hear that.
+func lose(fixture: Fixture) -> void:
+	fixture.go_dark()
+	_on_burst(fixture, Vector3.ZERO)
+
+
 func _on_burst(fixture: Fixture, _at: Vector3) -> void:
 	fixture.left = MEND_SECONDS
 	if not is_lit():

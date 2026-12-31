@@ -180,5 +180,12 @@ func _lights() -> void:
 	var bulb: Node3D = circuit.fixtures[0]
 	shared._do(Desk.Kind.BULB, shared.spot_of(bulb), Desk.State.BROKEN, 100.0, false)
 	ok("a light that a friend breaks is broken here, for as long as theirs", bulb.broken and absf(bulb.left - 200.0) < 1.0, bulb.left)
+	var second: Node3D = circuit.fixtures[1] if circuit.fixtures.size() > 1 else inside.rooms[1].circuits[0].fixtures[0]
+	var heard := [0]
+	var count := func(_fixture: Node3D, _where: Vector3) -> void: heard[0] += 1
+	second.burst.connect(count)
+	shared._do(Desk.Kind.BULB, shared.spot_of(second), Desk.State.BROKEN, 100.0, true)
+	ok("one that broke before I came is dark without a crash", second.broken and not second.shining() > 0.0 and heard[0] == 0 and absf(second.left - 200.0) < 1.0, [heard[0], second.left])
+	second.burst.disconnect(count)
 	var kept := Desk.new()
 	ok("the desk takes on and off, and nothing else for a switch", kept.note(Desk.Kind.SWITCH, at, Desk.ON, 0.0) and kept.note(Desk.Kind.SWITCH, at, Desk.OFF, 1.0) and Desk.checked({"k": Desk.Kind.SWITCH, "p": [1, 2, 3], "s": Desk.State.BROKEN}).is_empty() and Desk.checked({"k": Desk.Kind.LAMP, "p": [1, 2, 3], "s": Desk.ON}).is_empty() and Desk.checked({"k": Desk.Kind.SWITCH, "p": [1, 2, 3], "s": Desk.OFF}).size() == 3)

@@ -236,6 +236,8 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 			thing.go_dark()
 		else:
 			thing.take_hit(ENOUGH)
+	elif kind == Desk.Kind.BULB and world.no_fake.quiet and fresh:
+		thing.get_parent().lose(thing)
 	elif thing.has_method(&"open"):
 		thing.open()
 	else:

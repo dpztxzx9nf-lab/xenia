@@ -524,7 +524,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 
 
 func _jogs(speed: float) -> bool:
-	return _player_stance and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
+	return _player_stance and limp < 0.7 and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
 
 
 func _play_attack() -> void:
@@ -1385,6 +1385,7 @@ func _process(delta: float) -> void:
 	_plant_feet(delta)
 	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
 		_apply_landing_compression()
+	_apply_limp(delta)
 	if _using_range_mesh or _has_skin_mesh:
 		_fit_range_neck()
 	if actions:
@@ -2220,7 +2221,7 @@ func _update_gait(delta: float) -> void:
 		if _step_backwards and not _sprinting:
 			want = -want
 		_gait_rate = move_toward(_gait_rate, want, delta * 17.0)
-		_anim.speed_scale = _gait_rate
+		_anim.speed_scale = _gait_rate * _limp_pace()
 	else:
 		_gait_rate = 0.0
 		_anim.speed_scale = pose_clip_rate if pose_clip != "" else (1.25 if (_tactical and _sprinting) else 1.0)
@@ -2296,6 +2297,50 @@ func _land_leg(side: String, ankle: int, pose: Transform3D) -> void:
 	_reach_limb(_dst.find_bone("thigh_" + side), knee, ankle, foot, pole)
 	var current := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
 	_rotate_bone_global(ankle, pose.basis.get_rotation_quaternion() * current.inverse())
+
+
+static var LIMP_DROP := 0.075  # Metres that the hips sink as the bad leg takes the weight,
+static var LIMP_LEAN := 0.32  # and how far the back leans over it.
+const LIMP_STANDS := 0.45  # Standing still, the weight is on the other leg by this much of it.
+const LIMP_HURRY := 0.38  # The step on the bad leg is so much shorter in time.
+## How far this body limps, on its left leg: 0 is not at all.
+var limp := 0.0
+var _limp_shown := 0.0
+var _limp_side := 0.0  # 1 with the weight on the bad leg, -1 on the good one.
+
+
+## Where a step is: 1 in the middle of standing on the left leg, -1 on the right one.
+func _on_left() -> float:
+	if _anim == null or not STEP_CONTACTS.has(_clip) or _player_pace < 0.3:
+		return -1.0
+	var contacts: Vector2 = STEP_CONTACTS[_clip][1 if _gait_rate < 0.0 else 0]
+	var phase := _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01)
+	return sin((phase - contacts.x) * TAU * signf(_gait_rate if _gait_rate != 0.0 else 1.0))
+
+
+func _limp_pace() -> float:
+	return 1.0 + LIMP_HURRY * _limp_shown * _on_left() if _limp_shown > 0.01 and STEP_CONTACTS.has(_clip) else 1.0
+
+
+func _apply_limp(delta: float) -> void:
+	var shows := limp if _player_grounded and _hit_left <= 0.0 and not _is_mocap_move_tech() else 0.0
+	_limp_shown = move_toward(_limp_shown, shows, delta / 0.25)
+	if _limp_shown < 0.01 or _dst == null:
+		return
+	_limp_side = lerpf(_limp_side, _on_left(), 1.0 - exp(-14.0 * delta))
+	var walks := _player_pace >= 0.3
+	var left := _dst.find_bone("foot_l")
+	var right := _dst.find_bone("foot_r")
+	var feet := [_dst.get_bone_global_pose(left), _dst.get_bone_global_pose(right)]
+	var sinks := (maxf(_limp_side, 0.0) if walks else LIMP_STANDS * 0.5) * LIMP_DROP * _limp_shown
+	_lift_pelvis(-sinks)
+	_land_leg("l", left, feet[0])
+	_land_leg("r", right, feet[1])
+	# Over the bad leg while it carries, and off it when standing.
+	var lean := (maxf(_limp_side, 0.0) if walks else -LIMP_STANDS * 0.5) * LIMP_LEAN * _limp_shown
+	var ahead := (_dst.global_basis.orthonormalized().inverse() * -global_basis.z).normalized()
+	for bone: String in ["spine_01", "spine_02"]:
+		_rotate_bone_global(_dst.find_bone(bone), Quaternion(ahead, -lean * 0.5))
 
 
 # Hold each foot where it came down, whatever way the body goes over it.

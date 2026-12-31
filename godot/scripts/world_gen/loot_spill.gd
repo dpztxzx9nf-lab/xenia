@@ -14,6 +14,7 @@ const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const KINDS := {
 	"gun": Pickup.Kind.WEAPON, "ammo": Pickup.Kind.AMMO, "rounds": Pickup.Kind.AMMO, "40mm": Pickup.Kind.AMMO, "armor": Pickup.Kind.ARMOR, "medkit": Pickup.Kind.MEDKIT,
 	"cash": Pickup.Kind.CASH, "scrap": Pickup.Kind.SCRAP, "bandage": Pickup.Kind.BANDAGE, "food": Pickup.Kind.FOOD, "skin": Pickup.Kind.SKIN,
+	"antibiotics": Pickup.Kind.ANTIBIOTICS,
 }
 const PER_BUNDLE := 70  # Dollars. More than this comes out in several bundles,
 const PER_HEAP := 24  # and more scrap than this in several heaps.

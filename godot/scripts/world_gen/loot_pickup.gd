@@ -12,8 +12,8 @@ const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
 const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
 
-enum Kind { WEAPON, AMMO, ARMOR, MEDKIT, CASH, SCRAP, BANDAGE, FOOD, SKIN }
-const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Cash", "Scrap", "Field Bandage", "Food", "Weapon Skin"]
+enum Kind { WEAPON, AMMO, ARMOR, MEDKIT, CASH, SCRAP, BANDAGE, FOOD, SKIN, ANTIBIOTICS }
+const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Cash", "Scrap", "Field Bandage", "Food", "Weapon Skin", "Antibiotics"]
 
 const POP_TIME := 0.62
 ## Nobody can take it until it has been seen.
@@ -32,7 +32,7 @@ const BOUNCE := 0.13  # Metres that it comes up again,
 const BOUNCE_TIME := 0.26  # and seconds that it takes.
 const CLEAR := 0.32  # From the middle of it to the foot of its light.
 const SHOWN_AT := 1.3  # When it has turned to face whoever opened the crate.
-const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("3DDC97"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF")]
+const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("3DDC97"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF"), Color("FF9A4A")]
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
 const TIERS: Array[Color] = [Color("5FD36B"), Color("A96BFF"), Color("FF7A2E")]
 const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "aug", "mac1014", "deagle", "svch", "crossbow"]
@@ -154,7 +154,7 @@ func label() -> String:
 		Kind.CASH: return "$%d" % count
 		Kind.SCRAP: return "%d Scrap" % count
 		Kind.FOOD: return Small.Food.label(which) + ("  ×%d" % count if count > 1 else "")
-		Kind.BANDAGE: return NAMES[kind] + ("  ×%d" % count if count > 1 else "")
+		Kind.BANDAGE, Kind.ANTIBIOTICS: return NAMES[kind] + ("  ×%d" % count if count > 1 else "")
 	return NAMES[kind]
 
 

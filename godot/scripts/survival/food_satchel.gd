@@ -8,6 +8,7 @@ const Catalog := preload("res://scripts/survival/food_catalog.gd")
 
 var food: Dictionary[String, int] = {}
 var bandages := 0
+var antibiotics := 0
 ## The meal [F] eats next.
 var chosen := ""
 ## Whether the player chose it. If not, [F] is for whatever is needed most.
@@ -24,6 +25,7 @@ func clear() -> void:
 	for id in Catalog.IDS:
 		food[id] = 0
 	bandages = 0
+	antibiotics = 0
 	chosen = ""
 	picked = false
 	changed.emit()
@@ -89,6 +91,21 @@ func take_bandage() -> bool:
 	return true
 
 
+func add_antibiotics(n: int) -> int:
+	var had := antibiotics
+	antibiotics = clampi(antibiotics + n, 0, Catalog.MOST)
+	changed.emit()
+	return antibiotics - had
+
+
+func take_antibiotics() -> bool:
+	if antibiotics < 1:
+		return false
+	antibiotics -= 1
+	changed.emit()
+	return true
+
+
 func have() -> Array[String]:
 	var held := Catalog.IDS.filter(func(id: String) -> bool: return food[id] > 0)
 	if count(Catalog.MEAT) > 0:
@@ -138,11 +155,13 @@ func words() -> String:
 		parts.append("%s %d" % [Catalog.label(id), count(id)])
 	if bandages > 0:
 		parts.append("Field Bandage %d" % bandages)
+	if antibiotics > 0:
+		parts.append("Antibiotics %d" % antibiotics)
 	return "none" if parts.is_empty() else "   ".join(parts)
 
 
 func pack_state() -> Dictionary:
-	return {"food": food.duplicate(), "bandages": bandages, "chosen": chosen, "picked": picked}
+	return {"food": food.duplicate(), "bandages": bandages, "antibiotics": antibiotics, "chosen": chosen, "picked": picked}
 
 
 func load_state(data: Variant) -> void:
@@ -154,6 +173,7 @@ func load_state(data: Variant) -> void:
 		for id in Catalog.IDS:
 			food[id] = clampi(int(kept.get(id, 0)), 0, Catalog.most(id))
 	bandages = clampi(int(data.get("bandages", 0)), 0, Catalog.MOST)
+	antibiotics = clampi(int(data.get("antibiotics", 0)), 0, Catalog.MOST)
 	var pick: Variant = data.get("chosen")
 	chosen = pick if pick is String and pick in Catalog.IDS else ""
 	picked = data.get("picked") == true and chosen != ""

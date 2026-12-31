@@ -568,6 +568,7 @@ class Friend:
 	var speed := 0.0  # Metres a second, for how their legs move.
 	var faces := 0.0  # Radians.
 	var log: Array[Dictionary] = []
+	var shows := {}  # What else their game says of them.
 
 	func uid() -> String:
 		return ClanPass.uid_of("f".repeat(48))
@@ -578,7 +579,7 @@ class Friend:
 		link.received.connect(func(_from: ENetPacketPeer, data: Dictionary, _sure: bool) -> void:
 			if data.get("op") == "welcome":
 				id = int(data["id"])
-			elif data.get("op") in ["ow_duel", "ow_wild", "ow_wild_do"]:
+			elif data.get("op") in ["ow_duel", "ow_wild", "ow_wild_do", "ow_treat"]:
 				log.append(data))
 		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
 
@@ -603,6 +604,7 @@ class Friend:
 			return
 		var spot: Vector3 = play.zone.to_global(at) + play._frame
 		var pose := {"p": WorldNet.pack_vec3(spot), "q": [0, sin(faces * 0.5), 0, cos(faces * 0.5)], "s": speed, "w": "m4", "hp": 100.0, "dn": false, "fl": true}
+		pose.merge(shows, true)
 		if server:
 			# It is only told where to stand, so it is let get there at once.
 			server._by_id[id]["travel_grace"] = Time.get_ticks_msec() + 500

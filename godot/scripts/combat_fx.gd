@@ -87,6 +87,15 @@ static func drip(host: Node, at: Vector3) -> void:
 		_lay(host, at, -_up(at), 2.4, Vector2.ONE * randf_range(0.03, 0.06), Pool.Blood.Form.DROP)
 
 
+## One drop off somebody who walks about with an open wound, large enough to be followed by.
+static func bleed_drop(host: Node, at: Vector3) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	pool.piece(Kind.DROP, at, Vector3.ZERO, BLOOD, 0.012, 0.55, 9.8, 0.4, 0.6)
+	_lay(host, at, -_up(at), 2.4, Vector2.ONE * randf_range(0.06, 0.12), Pool.Blood.Form.DROP)
+
+
 ## Blood that flies this way and stays on what it meets.
 static func splatter(host: Node, at: Vector3, way: Vector3, reach: float, size: float) -> void:
 	var long := randf_range(0.20, 0.34) * size

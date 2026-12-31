@@ -11,8 +11,8 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 ## POI containers pay high-impact kit only: cash, scrap, fuel, barricades, medkits and rare
 ## gunsmith blueprints. Raw salvage is left out so a find changes the next few minutes.
 const FINDS := {
-	&"med_cabinet": [["bandage", 1.0, 1, 2], ["medkit", 0.55, 1, 1]],
-	&"med_cart": [["medkit", 1.0, 1, 1], ["bandage", 0.7, 1, 3], ["cash", 0.35, 30, 60]],
+	&"med_cabinet": [["bandage", 1.0, 1, 2], ["medkit", 0.55, 1, 1], ["antibiotics", 0.18, 1, 1]],
+	&"med_cart": [["medkit", 1.0, 1, 1], ["bandage", 0.7, 1, 3], ["antibiotics", 0.6, 1, 1], ["cash", 0.35, 30, 60]],
 	&"pantry": [["food", 1.0, 2, 3], ["cash", 0.7, 30, 65]],
 	&"cooler": [["food", 1.0, 1, 3], ["bandage", 0.25, 1, 1], ["cash", 0.3, 20, 40]],
 	&"tool_chest": [["scrap", 1.0, 10, 18], ["repair_kit", 0.45, 1, 1], ["fuel_can", 0.3, 1, 1], ["ammo", 0.25, 1, 1]],

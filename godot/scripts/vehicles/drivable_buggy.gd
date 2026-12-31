@@ -54,6 +54,7 @@ const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 const MPH := 2.23694
 const DRIVER := 0
 const PASSENGER := 1
+const GUN := 2  # Not a seat of its own: the passenger, up at the gun.
 enum Engine_ { OFF, HOTWIRING, STARTING, ON }
 
 ## The default buggy's steering, for whoever plans a line for it. Each class has its own in Profiles.
@@ -431,6 +432,8 @@ func seat_free(seat: int) -> bool:
 
 
 func can_enter(player: Node3D, seat: int) -> bool:
+	if seat == GUN:
+		seat = PASSENGER if model.mount else -1
 	if player == null or not seat_free(seat) or seat_of(player) >= 0:
 		return false
 	if player.get("dying") == true:
@@ -438,10 +441,13 @@ func can_enter(player: Node3D, seat: int) -> bool:
 	return not locked or key_holder == sync.id_of(player)
 
 
-## Sits a player down. Seat 0 drives and seat 1 rides. Returns false if they cannot.
+## Sits a player down. Seat 0 drives and seat 1 rides. GUN is seat 1 too, up at the gun. Returns
+## false if they cannot.
 func enter_seat(player: Node3D, seat_index: int) -> bool:
 	if not can_enter(player, seat_index):
 		return false
+	if seat_index == GUN:
+		return enter_seat(player, PASSENGER) and man_gun(player)
 	_take(player, seat_index, sync.id_of(player))
 	if _seats[seat_index]["local"]:
 		sync.sat_down(seat_index)
@@ -461,12 +467,83 @@ func exit_vehicle(player: Node3D) -> bool:
 	return true
 
 
+## Whoever works the gun, or null.
+func gunner() -> Node3D:
+	return occupant(PASSENGER) if _seats[PASSENGER].get("post", false) else null
+
+
+## The local player stands up to the gun. From the wheel they go across first, if nobody rides.
+func man_gun(player: Node3D) -> bool:
+	if model.mount == null or gunner() != null or seat_of(player) < 0:
+		return false
+	if seat_of(player) == DRIVER and not swap_seat(player):
+		return false
+	var record := _seats[PASSENGER]
+	if not record.get("local", false):
+		return false
+	_stow(player, record)
+	_stand_up(player, record)
+	view.stand(true)
+	hud.show_seat(GUN)
+	return true
+
+
+## And sits down again.
+func leave_gun(player: Node3D) -> void:
+	if gunner() != player or player == null:
+		return
+	var record := _seats[PASSENGER]
+	_sit_down(record)
+	_pose_player(player, PASSENGER)
+	if record.get("local", false):
+		Passenger.hold_weapon(player, String(record.get("weapon", "")))
+		view.stand(false)
+		hud.show_seat(PASSENGER)
+
+
+func _stand_up(player: Node3D, record: Dictionary) -> void:
+	record["post"] = true
+	model.mount.take(player, bool(record.get("local", false)))
+	_pose_player(player, PASSENGER)
+	_wake()
+
+
+func _sit_down(record: Dictionary) -> void:
+	if record.get("post", false):
+		record["post"] = false
+		model.mount.let_go()
+
+
+## What another player's own state says: at the gun or not, and where it points.
+func _follow_gunner(delta: float) -> void:
+	var record := _seats[PASSENGER]
+	var who := occupant(PASSENGER)
+	if who == null or record.get("local", false) or not who.has_method("at_gun"):
+		return
+	who.tick_seated()
+	var said: Array = who.at_gun()
+	if said.is_empty() == bool(record.get("post", false)):
+		if said.is_empty():
+			_sit_down(record)
+			_pose_player(who, PASSENGER)
+		else:
+			_stand_up(who, record)
+	if not said.is_empty():
+		model.mount.follow(said[0], said[1], delta)
+		var into := float(said[2])
+		model.mount.reloading = (1.0 - into) * float(model.mount.gun["reload"]) if into > 0.0 else 0.0
+
+
 ## Moves a player to the other seat, if it is empty.
 func swap_seat(player: Node3D) -> bool:
 	var from := seat_of(player)
 	if from < 0 or not seat_free(1 - from):
 		return false
 	var record := _seats[from]
+	if record.get("post", false):
+		_sit_down(record)
+		if view and record["local"]:
+			view.stand(false)
 	_seats[from] = {}
 	_seats[1 - from] = record
 	if from == DRIVER:
@@ -492,9 +569,16 @@ func _apply_seat_role(player: Node3D, seat: int, record: Dictionary) -> void:
 		Passenger.arm(player, self)
 		record["passenger"] = true
 	else:
-		Passenger.holster(player)
+		_stow(player, record)
 		Passenger.lock_driver(player)
 		record["passenger"] = false
+
+
+## Their gun goes away. It is the one they get back, also when they picked another since they got in.
+func _stow(player: Node3D, record: Dictionary) -> void:
+	var held := Passenger.holster(player)
+	if held != "":
+		record["weapon"] = held
 
 
 func _take(player: Node3D, seat: int, id: int) -> void:
@@ -551,6 +635,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 	if record.is_empty():
 		return
 	_wake()
+	_sit_down(record)
 	if record.get("local", false):
 		_close_view()
 	var who: Variant = record.get("player")
@@ -581,7 +666,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 		human.transform = Transform3D.IDENTITY
 		human.pose_clip = ""
 		human.force_clip("Idle_Loop", 0.0)
-	if String(player.get("weapon")) == "" and String(record["weapon"]) != "" and player.has_method("_set_weapon"):
+	if player.get("weapon") is String and player.get("weapon") == "" and String(record["weapon"]) != "" and player.has_method("_set_weapon"):
 		player._set_weapon(record["weapon"])
 	if record["local"]:
 		View.hand_back(player, -global_basis.z)
@@ -1623,6 +1708,8 @@ func _process(delta: float) -> void:
 	_tires.follow(_tire_nodes(), speed, delta)
 	_wrench.follow(_wrenching, _care_point(), delta)
 	_lamp_flicker += delta
+	if not _seats[PASSENGER].is_empty() and model.mount:
+		_follow_gunner(delta)
 	for i in 2:
 		var who := occupant(i)
 		if who:
@@ -1652,7 +1739,8 @@ func _front_angle() -> float:
 
 
 func _seat_place(seat: int) -> Transform3D:
-	return model.global_transform * model.hub.transform * model.seat_place(seat)
+	var on_hub: Transform3D = model.mount.stand() if seat == PASSENGER and _seats[PASSENGER].get("post", false) else model.seat_place(seat)
+	return model.global_transform * model.hub.transform * on_hub
 
 
 func _near(player: Node3D) -> bool:
@@ -1678,6 +1766,9 @@ func seat_aimed(player: Node3D) -> int:
 		return -1
 	# A dirt bike is too slim to have a side to aim at.
 	var side: Vector3 = look.spot_in(global_transform) if float(profile["half_width"]) > 0.6 else to_local(player.global_position)
+	# Over the side of a truck's bed there is only the gun.
+	if model.mount and profile.has("bed") and side.z > float(profile["bed"]) and seat_free(PASSENGER):
+		return GUN
 	var first := DRIVER if side.x < 0.0 or seat_count() < 2 else PASSENGER
 	return first if seat_free(first) else (1 - first if seat_free(1 - first) else -1)
 
@@ -1693,7 +1784,7 @@ func _pose_player(player: Node3D, seat: int) -> void:
 	player.force_update_transform()
 	var human: Variant = player.get("humanoid")
 	if is_instance_valid(human):
-		var clip := "Driving_Loop" if seat == DRIVER else "Sitting_Idle_Loop"
+		var clip := "Driving_Loop" if seat == DRIVER else ("Idle_Loop" if _seats[seat].get("post", false) else "Sitting_Idle_Loop")
 		human.transform = Transform3D.IDENTITY
 		human.pose_clip = clip
 		human.force_clip(clip, 0.0)
@@ -1722,6 +1813,17 @@ func _finish_frame() -> void:
 				_rider.look(human, up_way())
 	if view and local_seat() >= 0:
 		view.finish_frame()
+	var shooter := gunner()
+	if shooter:
+		var human: Variant = shooter.get("humanoid")
+		if is_instance_valid(human) and human.visible and human.has_method("_reach_arm"):
+			if bool(_seats[PASSENGER].get("local", false)):
+				# The view has just turned the gun, so they step round with it.
+				shooter.global_transform = _seat_place(PASSENGER)
+				shooter.force_update_transform()
+			var settled := _settled(PASSENGER)
+			for limb: Array in model.mount.limbs():
+				human._reach_arm(limb[0], limb[1], limb[2], (human._bone_pos(limb[2]) as Vector3).lerp(limb[3], settled), (human._bone_pos(limb[1]) as Vector3).lerp(limb[4], settled))
 
 
 ## The body goes from where it stood to the seat, over the sill, and not from one to the other at once.

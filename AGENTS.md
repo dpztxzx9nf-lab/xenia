@@ -3,6 +3,7 @@
 **Godot 4.8, GDScript, Windows, GL Compatibility.** The game lives in `godot/`. Work from the current checkout and task; historical branch handoffs and old control lists are not current instructions.
 
 ## Development
+- Every change ends up in one of two places: live in the real game, or in the in-game motion gym for the owner to test. The owner only ever restarts Xenia or opens the gym to try something, so never hand them a separate build, test copy, branch, script, or command.
 - The owner plays the public Xenia download. The old Xenia Playtest copy is retired: never recreate it, or create or pin another playable copy. Use isolated scratch copies only for QA.
 - Motion and feel are tuned in the motion gym, a room inside the game (`godot/scripts/gym`, MOTION GYM in the lobby for the owner, `-- --gym` in a debug build). It runs the real player, guns and zombies. When the owner pastes a text that starts with `XENIA FEEL`, put it into the source with `python3 scripts/apply-feel.py`. To add a slider, make its number a `static var` where it lives and list it in `feel_values.gd`; only the gym writes it.
 - Inspect `git status` and current files first. Preserve concurrent changes, the shared skeleton, player saves, and existing gameplay.

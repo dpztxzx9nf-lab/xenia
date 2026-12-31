@@ -20,6 +20,9 @@ var racks: Array[StaticBody3D] = []
 var stores: Array[StaticBody3D] = []
 var cells: Dictionary[int, Node3D] = {}  # Site -> the cell of its job, out of the rack.
 
+var _racks_shown: Array[int] = []  # How each rack was last drawn. They change a few times an hour,
+var _racks_rest := false  # so while no holdout runs anywhere there is nothing to look through,
+var _stores_rest := false  # and neither while no store is unlocked.
 var _pins: Array[Waypoint] = []
 var _layer: CanvasLayer
 var _bars: Dictionary[int, Array] = {}  # Who has a bar at a store -> [their body, the bar, the store].
@@ -34,6 +37,7 @@ func _ready() -> void:
 		rack.rotation.y = Sites.rack_yaw_of(i)
 		add_child(rack)
 		racks.append(rack)
+		_racks_shown.append(-1)
 		var store := Mesh3.store()
 		store.position = Sites.store_of(i)
 		store.rotation.y = Sites.store_yaw_of(i)
@@ -55,11 +59,18 @@ func cell_to_take(job: TeamJob) -> Node3D:
 ## `jobs` are site -> TeamJob for every holdout that has one, `bearer` gives the body of somebody by
 ## their number.
 func show_jobs(jobs: Dictionary, bearer: Callable, me: int) -> void:
+	if _racks_rest and jobs.is_empty():
+		return
+	_racks_rest = jobs.is_empty()
 	for i in racks.size():
 		var job: TeamJob = jobs.get(i)
 		var out := job != null and job.kind == TeamJob.Kind.CELL and job.cell != TeamJob.Cell.RACKED
 		var tripped := job != null and job.kind == TeamJob.Kind.BREAKERS and job.open()
-		Mesh3.show_rack(racks[i], not out, not tripped or job.far_left > 0.0, tripped)
+		var up := not tripped or job.far_left > 0.0
+		var want := int(not out) | int(up) << 1 | int(tripped) << 2
+		if _racks_shown[i] != want:
+			_racks_shown[i] = want
+			Mesh3.show_rack(racks[i], not out, up, tripped)
 		if out and job.cell != TeamJob.Cell.FITTED:
 			_show_cell(i, job, bearer, me)
 		elif cells.has(i):
@@ -138,6 +149,9 @@ func _show_bars(doors: PryDoors, bearer: Callable, me: int) -> void:
 
 
 func show_stores(doors: PryDoors, bearer: Callable, me: int) -> void:
+	if _stores_rest and doors.rows.is_empty():
+		return
+	_stores_rest = doors.rows.is_empty()
 	_show_bars(doors, bearer, me)
 	for i in stores.size():
 		var row: Dictionary = doors.rows.get(i, {})
@@ -152,7 +166,7 @@ func show_stores(doors: PryDoors, bearer: Callable, me: int) -> void:
 
 ## Up to two places to go: [where in world metres, words, colour].
 func point(goals: Array) -> void:
-	var camera := get_viewport().get_camera_3d()
+	var camera := get_viewport().get_camera_3d() if goals else null
 	for k in _pins.size():
 		if camera == null or k >= goals.size() or Boot.map_open:
 			_pins[k].visible = false

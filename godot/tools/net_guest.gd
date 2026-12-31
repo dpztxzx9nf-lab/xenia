@@ -11,11 +11,14 @@ var id := 0
 var at := Vector3.ZERO
 var log: Array[Dictionary] = []
 var holdouts: Array = []
+var you := {}  # What the last update said of this guest,
+var others: Array = []  # and of the rest.
 var jobs: Array = []
 var doors: Array = []
 var drops: Array = []
 var lying: Dictionary[int, Dictionary] = {}  # What this guest knows to lie on the ground,
 var mine: Array[int] = []  # and what of it they were given.
+var state := {}  # What else this guest's own state says.
 
 func _init(letter: String) -> void:
 	secret = letter.repeat(48)
@@ -36,8 +39,12 @@ func open(port: int) -> void:
 	link.received.connect(_on_packet)
 	link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
 
+func row_of(who: int) -> Dictionary:
+	var found := others.filter(func(row: Dictionary) -> bool: return int(row["id"]) == who)
+	return found[0] if found else {}
+
 func pose() -> void:
-	link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}, false)
+	link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}.merged(state), false)
 
 func close() -> void:
 	if link.peer:
@@ -53,6 +60,9 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 			at = WorldNet.vec3(data["spawn"])
 		"respawn", "correct":
 			at = WorldNet.vec3(data["p"])
+		"snap":
+			you = data["you"]
+			others = data["players"]
 		"ow_hold":
 			holdouts = data["rows"]
 			jobs = data["jobs"]

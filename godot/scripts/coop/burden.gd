@@ -82,9 +82,9 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(body) and not body.burden.is_valid():
 		body.burden = _pose if _pose.is_valid() else CarryPose.hold.bind(thing, apart)
 	var eyes: bool = is_instance_valid(player.camera_rig) and player.camera_rig.in_eye_view()
-	thing.visible = not eyes
+	thing.visible = not eyes or not _looks.is_valid()
 	var view := _view()
-	if eyes and view and view.burden == null:
+	if eyes and view and view.burden == null and _looks.is_valid():
 		_in_view = Node3D.new()
 		var look: Node3D = _looks.call()
 		look.position.y = 0.0 if _eye_pose.is_valid() else -CarryPose.HANDLES

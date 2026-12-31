@@ -34,6 +34,7 @@ func _ready() -> void:
 	if not "--rooms" in OS.get_cmdline_user_args():
 		await _check_cell()
 		await _check_breakers()
+		await _check_old_keeper()
 		await _check_store()
 	if not "--play" in OS.get_cmdline_user_args():
 		for i in hold.site_count():
@@ -59,6 +60,10 @@ func _check_job() -> void:
 	ok("and the next one picks it up", job.act("take", 2, rack + Vector3(5, 0, 1), false))
 	job.tick(0.1, {})
 	ok("it does not leave with somebody", job.cell == TeamJob.Cell.LYING)
+	job.act("take", 2, job.cell_at, false)
+	job.tick(0.1, {2: [stand + Vector3(TeamJob.LEAVE_RANGE - 1.0, 0, 0), true]})
+	job.tick(0.1, {2: [stand + Vector3(TeamJob.LEAVE_RANGE + 1.0, 0, 0), true]})
+	ok("whoever leaves the holdout leaves it behind, within reach of the others", job.cell == TeamJob.Cell.LYING and job.carrier == 0 and job.cell_at.distance_to(stand) < TeamJob.LEAVE_RANGE, job.cell_at)
 	job.act("take", 2, job.cell_at, false)
 	ok("fitted, the generator runs", job.act("fit", 2, stand, false) and not job.open())
 	var pair: TeamJob = TeamJob.for_wave(0, 3)
@@ -197,6 +202,17 @@ func _check_breakers() -> void:
 	await press()
 	await ticks(10)
 	ok("then the wave is over", hold.phase == Holdouts.Phase.BREAK or hold.wave == 4, [hold.phase, hold.wave])
+
+
+## In a shared world whose keeper has an older game, a player holds out for themselves.
+func _check_old_keeper() -> void:
+	await _begin(2)
+	var job: TeamJob = hold.job()
+	job.age = TeamJob.GIVES_UP - 0.2
+	Net.connected = true
+	await ticks(40)
+	Net.connected = false
+	ok("a holdout of one's own is not stuck for ever in a shared world either", job.done and hold.job() != job, job.pack())
 
 
 func _check_store() -> void:

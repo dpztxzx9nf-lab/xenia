@@ -102,6 +102,9 @@ var fortify_lock := false
 ## share of the usual pace.
 var hands_full := false
 var burden_pace := 1.0
+## The gun on a vehicle that this player works, and the rounds they have for each kind of those.
+var gun_post: Node3D = null
+var belts := {}
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -135,6 +138,8 @@ var hurt_flash := 0.0
 var dying := false
 ## Open-world DBNO: slow crawl while downed, instead of freezing in place.
 var downed_crawl := false
+## Who carries this player while they are down, or null.
+var carried_by: Node3D
 var _die_left := 0.0
 var weapon := ""
 const BodyFrame := preload("res://scripts/body_frame.gd")
@@ -657,6 +662,7 @@ func combat_target_center(node: Node3D) -> Vector3:
 
 func resupply_match_ammo() -> void:
 	_ammo.clear()
+	belts.clear()
 	_reloading = false
 	_reload_left = 0.0
 	_ensure_ammo(weapon)
@@ -664,6 +670,7 @@ func resupply_match_ammo() -> void:
 
 func resupply_world_ammo() -> void:
 	_ammo.clear()
+	belts.clear()
 	_reloading = false
 	_reload_left = 0.0
 	_ensure_ammo(weapon)
@@ -673,6 +680,9 @@ func resupply_world_ammo() -> void:
 ## More magazines, two unless told otherwise, for the gun in hand, up to twice what it starts with. With a blade or
 ## nothing in hand they are for the emptiest gun carried. Says which gun, and how many.
 func add_ammo(mags := 2) -> Dictionary:
+	# A belt for the guns on vehicles comes with it.
+	for each: String in belts:
+		belts[each]["reserve"] = mini(int(belts[each]["reserve"]) + 100, 200)
 	var kind := ammo_gun()
 	return add_rounds(kind, int(Weapons.spec(kind)["mag"]) * mags)
 
@@ -1469,12 +1479,53 @@ func _virtual_spread(gun: Dictionary, extra_spread: float = 0.0) -> float:
 
 ## Current game spread, as used by the existing simulation. Pure HUD read.
 func reticle_spread() -> float:
+	if is_instance_valid(gun_post):
+		return float(gun_post.gun["spread"])
 	var gun := Weapons.spec(weapon)
 	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee"]:
 		return 0.0
 	if int(gun.get("pellets", 1)) > 1:
 		return float(gun["spread"]) * loot_spread_scale()
 	return _virtual_spread(gun)
+
+
+## One round from the gun on a vehicle. It is worked out as from the gun it is like.
+func fire_mounted(post: Dictionary) -> void:
+	_impact_count = 0
+	var was := weapon
+	weapon = String(post["like"])
+	if _audio:
+		_audio.play_shot(String(post["sound"]))
+	WorldStimuli.gunshot(weapon, global_position, false, self, false, 1.0)
+	var aim := _aim()
+	if not aim.is_empty():
+		var from: Vector3 = aim["from"]
+		# What is beside the gun or behind it is not in the way.
+		var pin: Vector3 = gun_post.cradle.global_position
+		var reach := float(post["range"])
+		var dir := _spread_dir(aim["dir"], float(post["spread"]) * (0.6 if Input.is_action_pressed("weapon_aim") else 1.0))
+		from += dir * maxf(0.0, (pin - from).dot(dir))
+		_shot_dir = dir
+		var best := _pick_combat_target(from, dir, reach, float(post["aim"]))
+		var end := _shot_end(best, from, dir, reach)
+		var dealt := 0.0
+		if best != null:
+			dealt = _hurt_combat_target(best, float(post["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
+		_show_shot(gun_post.anchor()["position"], [end], 1.0)
+		if dealt > 0.0:
+			_show_body_hit(best, end, dir)
+			_mark_hit(_picked_zone, dealt)
+		var port: Transform3D = gun_post.port()
+		throw_case(weapon, port.origin, -port.basis.z, ride_vehicle.velocity if is_instance_valid(ride_vehicle) else Vector3.ZERO, self)
+	if is_instance_valid(ride_vehicle) and ride_vehicle.view:
+		ride_vehicle.view.bump(float(post["kick"]))
+	shots_fired += 1
+	weapon = was
+
+
+func mounted_click(cue: String) -> void:
+	if _audio:
+		_audio.play_mounted(cue)
 
 
 func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
@@ -1963,6 +2014,8 @@ func _visual_anchor() -> Dictionary:
 
 
 func _gun_anchor() -> Dictionary:
+	if is_instance_valid(gun_post) and not dying:
+		return gun_post.anchor()
 	if dying or weapon.is_empty() or not is_instance_valid(humanoid):
 		return {}
 	if camera_rig and camera_rig.in_eye_view() and is_instance_valid(camera_rig._view_preview):
@@ -2135,6 +2188,9 @@ func _tick_traversal(delta: float) -> void:
 
 
 func _tick_passenger_ride(delta: float) -> void:
+	if is_instance_valid(gun_post):
+		gun_post.work(delta, not (chat_controls_locked or overlay_locked or match_hold or Boot.map_open))
+		return
 	if chat_controls_locked:
 		_resume_from_modal = true
 		_clear_control_latches()
@@ -2200,7 +2256,11 @@ func _physics_process(delta: float) -> void:
 	if dying:
 		_strike_in = -1.0
 		_die_left -= delta
-		if downed_crawl and manual_respawn:
+		if is_instance_valid(carried_by):
+			global_position = carried_by.global_position
+			velocity = Vector3.ZERO
+			net_speed = 0.0
+		elif downed_crawl and manual_respawn:
 			_crawl(delta)
 		else:
 			velocity = Vector3.ZERO
@@ -2460,7 +2520,7 @@ func give_weapon(kind: String) -> void:
 
 
 func _set_weapon(kind: String) -> void:
-	if kind == weapon or not has_weapon(kind):
+	if kind == weapon or not has_weapon(kind) or gun_post != null and kind != "":
 		return
 	_reloading = false
 	_reload_left = 0.0

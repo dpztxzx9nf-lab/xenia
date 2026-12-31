@@ -2,7 +2,7 @@ extends "res://tools/qa_base_siege.gd"
 ## How the horde of the night goes about it: that it comes in pushes and from other sides, climbs where
 ## enough of them lean on one section, can be shot off the wall, that the heavy ones go for the gate,
 ## that one screams from far off and brings more, and that a wall can be shored up in the middle of it.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_night_tactics.tscn -- --no-signin [--only=climb,brute,brace,pushes]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_night_tactics.tscn -- --no-signin [--only=climb,spikes,brute,brace,pushes]
 
 const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -31,7 +31,7 @@ func _ready() -> void:
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:
 		ok("up goes %s" % each[0], bases.place_or_upgrade(each[0], each[1]), bases.last_error)
 	bases.nights_held = 4
-	for part: Array in [["climb", _check_climb], ["brute", _check_brute], ["brace", _check_brace], ["pushes", _check_pushes]]:
+	for part: Array in [["climb", _check_climb], ["spikes", _check_spikes], ["brute", _check_brute], ["brace", _check_brace], ["pushes", _check_pushes]]:
 		if only == "" or part[0] in only.split(","):
 			await part[1].call()
 	p.queue_free()
@@ -127,6 +127,24 @@ func _check_climb() -> void:
 		var at: Vector3 = p.zone.to_local(each.global_position)
 		return [each.climbing(), snappedf(at.y - Places.height_at(at.x, at.z), 0.01), at - bases.core_at(), each.dead])
 	ok("on the ground, and it goes on from there", how.all(func(one: Array) -> bool: return not one[0] and absf(one[1]) < 0.5), how)
+	await clear_all()
+
+
+## The spikes of the best walls hurt whoever climbs over them, but do not keep them out.
+func _check_spikes() -> void:
+	await stand(bases._at + Vector3(2, 0, 5))
+	var was: int = bases.walls_tier
+	bases.walls_tier = 3
+	bases._raise()
+	await ticks(10)
+	var one := put(11, 1.2)
+	var whole: float = one.health
+	bases.watch.attacks._send_over(bases, one, 11)
+	ok("spikes hurt one that climbs, and it goes on", one.climbing() and one.health < whole, [whole, one.health])
+	await ticks(200)
+	ok("until it is inside", is_instance_valid(one) and inside(one) and not one.climbing())
+	bases.walls_tier = was
+	bases._raise()
 	await clear_all()
 
 

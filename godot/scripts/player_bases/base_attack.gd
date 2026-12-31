@@ -631,14 +631,17 @@ func _scale(base: Node3D, row: Dictionary, step: float) -> void:
 
 
 func _send_over(base: Node3D, zombie: CharacterBody3D, section: int) -> void:
+	if base.walls_tier > 2:
+		# Before it has a hold, because a hit takes one off the wall.
+		wound.call(zombie, Tactics.SPIKES)
+		if zombie.dead or zombie.crawling:
+			return
 	var out := Catalog.section_out(section).rotated(Vector3.UP, base._yaw)
 	var from := zone.to_local(zombie.global_position)
 	var wall: Vector3 = base.part_spot("w%d" % section)
 	var to := from - out * ((from - wall).dot(out) + Tactics.LANDS)
 	to.y = Places.height_at(to.x, to.z) + 0.05
 	zombie.climb(zone.to_global(to), base.wall_top(section) - from.y)
-	if base.walls_tier > 2:
-		wound.call(zombie, Tactics.SPIKES)
 
 
 ## The section that gives way the most, if it is worth going there: just behind it, so that they

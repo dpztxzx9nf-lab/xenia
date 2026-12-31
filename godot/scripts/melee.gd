@@ -149,8 +149,7 @@ const SMASH_CYCLE := 1.12  # The smash takes this much longer than a swing.
 const KICK_BLOW := {"knock": 9.5, "stagger": 0.75}
 const SLAM_BLOW := {"knock": 0.0, "stagger": 1.1}
 
-## The speed a full smash gives to whoever it hits, as so many times that of a light hit.
-static var SMASH_PUSH := 1.45
+static var SMASH_PUSH := 1.0  # Times what a full smash gives to whoever it throws back.
 static var _paths := {}
 
 
@@ -171,7 +170,7 @@ static func blow(kind: String, how: int) -> Dictionary:
 			return SLAM_BLOW
 		How.SMASH:
 			var gun := of(kind)
-			return {} if gun.is_empty() else {"knock": maxf(float(gun["knock"]) * SMASH_PUSH, 8.0), "stagger": maxf(float(gun["stagger"]) * 1.8, 1.0), "stops": true}
+			return {} if gun.is_empty() else {"knock": maxf(float(gun["knock"]) * 1.45, 8.0), "stagger": maxf(float(gun["stagger"]) * 1.8, 1.0)}
 	return of(kind)
 
 

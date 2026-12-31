@@ -93,7 +93,7 @@ const GROUPS := {
 		["Limp, back leans", "mockup_human.gd", "LIMP_LEAN", 0.0, 0.8, 0.01, "rad"],
 	],
 	"Melee": [
-		["Smash throws them back", "melee.gd", "SMASH_PUSH", 1.0, 2.2, 0.05, "x"],
+		["Smash throws them back", "melee.gd", "SMASH_PUSH", 0.5, 1.6, 0.05, "x"],
 	],
 	"Cars": [
 		["Steering at speed", "vehicle_physics.gd", "STEER_BITE", 0.5, 1.6, 0.01, "x"],

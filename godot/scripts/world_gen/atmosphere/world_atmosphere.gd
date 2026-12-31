@@ -116,6 +116,7 @@ var climate: WorldWeather
 var key_light: DirectionalLight3D
 ## A faint, shadowless second light that lies flat, for a tinted edge at low sun and by moon.
 var rim_light: DirectionalLight3D
+var _eyes := preload("res://scripts/world_gen/atmosphere/room_eyes.gd").new()
 var environment: Environment
 
 var _seconds := 0.0
@@ -466,6 +467,8 @@ func _paint(delta: float) -> void:
 	_sky.set_shader_parameter("cloud_drift", _cloud_drift)
 	var flash := _paint_flash(look, dark)
 	climate._paint_roads(look.horizon.lerp(WorldWeather.FLASH_TINT, 0.6 * flash))
+	_eyes.look(delta, get_viewport().get_camera_3d())
+	_eyes.fill(environment, day)
 	_paint_shade()
 	weather.paint(delta, look.horizon.lerp(Color.WHITE, maxf(lerpf(0.7, 0.35, dark), 0.8 * flash)))
 

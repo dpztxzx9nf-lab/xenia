@@ -40,7 +40,7 @@ static func put_away(host: Node, ids: Array) -> void:
 ## Every zombie is counted in one of the world's packs. The nearest will do, as for the bunkers.
 static func pack_near(host: Node, at: Vector3) -> int:
 	var best := 0
-	for k in mini(Places.packs().size(), host._packs.size()):
+	for k in mini(Places.pack_count(), host._packs.size()):
 		if flat(host._packs[k]["at"], at) < flat(host._packs[best]["at"], at):
 			best = k
 	return best

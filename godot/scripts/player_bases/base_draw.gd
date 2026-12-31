@@ -11,10 +11,11 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 ## The order is sent to other players, so only ever add to the end.
-enum Cause { GENERATOR, LIGHTS, SHOTS, ENGINE, NOISE }
+enum Cause { GENERATOR, LIGHTS, SHOTS, ENGINE, NOISE, SIEGE }
 const WORDS := {
 	Cause.GENERATOR: "They heard your generator", Cause.LIGHTS: "They saw your lights",
 	Cause.SHOTS: "They heard the shooting", Cause.ENGINE: "They heard an engine", Cause.NOISE: "They heard a noise",
+	Cause.SIEGE: "The night horde",
 }
 ## Metres that each tier of the generator is heard, on a still night a quarter further.
 const HUM: Array[float] = [190.0, 240.0, 290.0]
@@ -150,6 +151,9 @@ func walk(whose: int, base: Node3D, step: float, wanted: bool) -> void:
 	var given := signals(whose, base)
 	for group: Dictionary in groups.duplicate():
 		if group["whose"] != whose:
+			continue
+		if group["cause"] == Cause.SIEGE:
+			group["gap"] = maxf(0.0, group["gap"] - PACE * step)  # Nothing makes these turn back.
 			continue
 		var hears: bool = wanted and given.values().any(func(reach: float) -> bool: return reach >= group["gap"])
 		group["lost"] = 0.0 if hears else group["lost"] + step

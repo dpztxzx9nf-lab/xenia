@@ -20,7 +20,7 @@ var spoken: Array[String] = []  # For the tests.
 var _flat := AudioStreamPlayer.new()
 var _placed := AudioStreamPlayer3D.new()
 var _now := 0.0
-var _foot := 0.0  # Where the lower edge of the words is.
+var _foot := INF  # Where the lower edge of the words is.
 var _wait: Array = []  # [seconds, line, where]
 var _layer := CanvasLayer.new()
 var _plate := PanelContainer.new()
@@ -77,6 +77,7 @@ func _start(which: String, from: Vector3) -> void:
 	stop()
 	line = which
 	_now = 0.0
+	_foot = INF
 	spoken.append(which)
 	_who.text = Lines.CLIPS[which][2]
 	if WorldSfx.silent or not ResourceLoader.exists(RECORDING):
@@ -114,7 +115,7 @@ func _process(delta: float) -> void:
 	var view := _layer.get_viewport().get_visible_rect().size
 	var foot := minf(view.y - RISE * HUD_PREFS.hud_scale(), InteractPrompt.of(self).top() - ROOM)
 	# It makes way at once and sinks back slowly, as prompts come and go while walking.
-	_foot = foot if foot < _foot or _plate.modulate.a <= 0.0 else move_toward(_foot, foot, SINK * delta)
+	_foot = foot if foot < _foot else move_toward(_foot, foot, SINK * delta)
 	_plate.modulate.a = clampf(minf(_now, float(clip[1]) - _now) / FADES, 0.0, 1.0)
 	_plate.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_plate.pivot_offset = Vector2(_plate.size.x * 0.5, _plate.size.y)

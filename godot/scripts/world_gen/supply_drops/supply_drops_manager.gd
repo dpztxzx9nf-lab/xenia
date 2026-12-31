@@ -117,6 +117,9 @@ func _ready() -> void:
 	convoy = Convoy.new()
 	convoy.setup(zone, Schedule.convoy_site(0), 0.0)
 	add_child(convoy)
+	# Drawing the two wrecks takes a while. Better now than in the middle of a fight.
+	for wreck: Node3D in [Convoy.Convoy.truck(), Convoy.Convoy.escort()]:
+		wreck.free()
 	flare = Flare.new()
 	flare.setup(zone, Places.field_site(&"camp"))
 	add_child(flare)

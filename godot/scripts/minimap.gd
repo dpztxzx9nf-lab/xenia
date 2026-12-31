@@ -279,8 +279,8 @@ func _sync_places(here: Vector2) -> void:
 	_drains = _near_rows(drains.map_rows(), here) if drains else _none()
 	var pods := play_root.get_node_or_null(^"TunnelTransit")
 	_stations = _near_rows(pods.map_rows(), here) if pods else _none()
-	var clans: Variant = play_root.get("clan_bases")
-	_bases = _near_rows(clans.markers(), here) if clans else _none()
+	var hideouts: Variant = play_root.get("hideouts")
+	_bases = _near_rows(hideouts.markers(), here) if hideouts else _none()
 
 
 static func _none() -> Array[Dictionary]:

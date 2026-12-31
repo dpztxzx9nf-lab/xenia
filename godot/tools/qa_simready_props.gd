@@ -118,7 +118,7 @@ func _check_search() -> void:
 		await arrive(box)
 		await stand(box, 0.0, box.size_of().z * 0.5 + 0.8)
 		await look_for("] Search " + box.title())
-		ok("%s: the key searches it" % named, n.offered() == "[%s] Search %s" % [p._key_name(), box.title()] and box.swung() < 0.01, [n.offered(), p.landmarks.offered(), p.clan_bases.offered()])
+		ok("%s: the key searches it" % named, n.offered() == "[%s] Search %s" % [p._key_name(), box.title()] and box.swung() < 0.01, [n.offered(), p.landmarks.offered()])
 		Ground.clear(p)  # With many about, those left behind are cleared away in between.
 		var before: int = p.loot.loose.size()
 		await press()

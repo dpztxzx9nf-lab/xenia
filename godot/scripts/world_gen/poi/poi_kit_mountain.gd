@@ -123,6 +123,8 @@ static func _cab(b: PoiBuilder, y: float) -> void:
 			b.bar(Vector3(x * 1.7, sill + 0.1, half), Vector3(x * 1.7, head, half + 0.95), 0.05, 0.05, P.TIMBER_DARK)
 		b.use(tier)
 		b.pop()
+	# The one way in. Whoever holds out up here has it reinforced: see lookout_hideout.gd.
+	b.opening(&"door", Vector3(-0.95, 0, half - 0.08), Vector2(1.06, head), P.GREEN, {"stout": 4.0})
 	b.push(0, head + 0.3, 0)
 	PoiParts.hip(b, half * 2.0, half * 2.0, 1.9, P.GREEN, P.WHITE, 1.05)
 	b.bar(Vector3(0, 1.8, 0), Vector3(0, 4.2, 0), 0.07, 0.07, P.CHARCOAL)

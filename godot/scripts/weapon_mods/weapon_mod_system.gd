@@ -24,15 +24,14 @@ const Melee := preload("res://scripts/melee.gd")
 
 signal changed
 
-## One place for each blueprint: by the lockers, at the supplies, and inside the Mesa Radio
-## Bunker. [pad, x, z, blueprint], or [clan base, x, z in its yard, blueprint].
+## One place for each blueprint, by the lockers and at the supplies: [pad, x, z, blueprint].
 const FINDS: Array[Array] = [
 	[&"main_street", -18.4, -13.2, Registry.CAN],
 	[&"timber_lodge", -16.6, -5.2, Registry.BARBS],
 	[&"desert_rose_motel", 15.8, 11.8, Registry.TORCH],
 	[&"kelp_bay_port", 18.2, 16.4, Registry.DRUM],
 	[&"fire_lookout", 11.9, -5.4, Registry.OPTIC],
-	[&"mesa_bunker", 2.2, -4.0, Registry.COIL],
+	[&"airfield", -36.4, -66.6, Registry.COIL],
 ]
 const LAID_WITHIN := 70.0
 const LOOK_EVERY := 0.15
@@ -280,11 +279,6 @@ func restore() -> void:
 
 ## Where one of them lies, in this node's space, before the floor under it is known.
 func find_at(row: Array) -> Vector3:
-	var clans: Variant = _world.get("clan_bases")
-	if is_instance_valid(clans):
-		for base: Dictionary in clans.bases:
-			if base["id"] == row[0]:
-				return base["frame"] * Vector3(row[1], 0.12, row[2])
 	return Places.stand(row)
 
 

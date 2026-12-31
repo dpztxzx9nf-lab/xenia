@@ -29,8 +29,10 @@ var pad := &""
 var size := Vector2(1.2, 2.2)
 var tint := Color.WHITE
 var steel := false
+var vault := false  # A single thick leaf that only swings out.
 var state := State.SHUT
 var health := HEALTH
+var most := HEALTH  # A stout one takes more.
 var went := 0.0  # Which way it swung open last: 1 for out, -1 for in.
 ## Seconds until a broken one may be hung again.
 var left := 0.0
@@ -49,15 +51,18 @@ func setup(place: StringName, row: Dictionary, of_steel: bool) -> void:
 	size = row["size"]
 	tint = row["tint"]
 	steel = of_steel
-	set_meta(&"surface", "metal" if steel else "wood")
+	vault = row.get("look", &"") == &"vault"
+	most = HEALTH * float(row.get("stout", 1.0))
+	health = most
+	set_meta(&"surface", "metal" if steel or row.get("look", &"") == &"vault" else "wood")
 	_shape = CollisionShape3D.new()
 	var block := BoxShape3D.new()
-	block.size = Vector3(size.x, size.y, 0.12)
+	block.size = Vector3(size.x, size.y, 0.3 if vault else 0.12)
 	_shape.shape = block
 	_shape.position.y = size.y * 0.5
 	add_child(_shape)
 	var sides: Array[float] = [1.0]
-	if size.x >= TWO_LEAVES_FROM:
+	if size.x >= TWO_LEAVES_FROM and not vault:
 		sides.append(-1.0)
 	var wide := size.x / sides.size() - 0.012
 	for side in sides:
@@ -65,10 +70,10 @@ func setup(place: StringName, row: Dictionary, of_steel: bool) -> void:
 		hinge.position = Vector3(-side * (size.x * 0.5 - 0.005), 0.015, 0)
 		add_child(hinge)
 		var leaf := MeshInstance3D.new()
-		_whole.append(Meshes.leaf(wide, size.y - 0.03, side, tint, steel))
+		_whole.append(Meshes.vault_leaf(wide, size.y - 0.03, tint) if vault else Meshes.leaf(wide, size.y - 0.03, side, tint, steel))
 		_stubs.append(Meshes.leaf_stub(size.y - 0.03, side, tint))
 		leaf.mesh = _whole[-1]
-		leaf.material_override = Meshes.metal() if steel else Meshes.wood()
+		leaf.material_override = Meshes.metal() if steel or vault else Meshes.wood()
 		leaf.visibility_range_end = SEEN_FROM
 		hinge.add_child(leaf)
 		_hinges.append(hinge)
@@ -129,7 +134,7 @@ func open(from: Vector3) -> void:
 		return
 	state = State.OPEN
 	_stand(false)
-	went = -1.0 if to_local(from).z >= 0.0 else 1.0
+	went = -1.0 if to_local(from).z >= 0.0 and not vault else 1.0
 	_swing(went)
 	opened.emit(self)
 
@@ -202,7 +207,7 @@ func _break(way: Vector3) -> void:
 
 func mend() -> void:
 	state = State.SHUT
-	health = HEALTH
+	health = most
 	left = 0.0
 	for i in _leaves.size():
 		_hinges[i].rotation.y = 0.0

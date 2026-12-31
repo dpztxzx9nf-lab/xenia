@@ -43,13 +43,13 @@ const ServerSolids := preload("res://scripts/coop/server_solids.gd")
 const ServerRoadside := preload("res://scripts/coop/server_roadside.gd")
 const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
-const OutpostDesk := preload("res://scripts/coop/outpost_desk.gd")
 const GridDesk := preload("res://scripts/coop/grid_desk.gd")
 const BoatDesk := preload("res://scripts/water/boat_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const FriendAid := preload("res://scripts/survival/friend_aid.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
+const WalkNet := preload("res://scripts/survivors/walk_net.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
 const FishLedger := preload("res://scripts/fishing/fish_ledger.gd")
 
@@ -118,7 +118,6 @@ var props := PropDesk.new()
 var doors: ServerDoors
 var solids: ServerSolids
 var roadside: ServerRoadside
-var outposts: OutpostDesk
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -268,9 +267,6 @@ func _build_world() -> void:
 	roadside = ServerRoadside.new()
 	roadside.setup(zone, doors, _standing_spots)
 	add_child(roadside)
-	outposts = OutpostDesk.new()
-	outposts.setup(zone, solids.outposts, _tell_of_outposts)
-	add_child(outposts)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self
@@ -400,7 +396,6 @@ func _simulate(delta: float) -> void:
 		_pass_boat(row)
 	for row: Dictionary in grid.tick(delta, _standing_spots()):
 		_link.broadcast(row, true)
-	outposts.tick(_standing_spots())
 	shared.tick(delta)
 	tunnel_transit.serve_tick(delta)
 	_pack_clock -= delta
@@ -537,13 +532,6 @@ func _accept_flare(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> v
 		return
 	rec["flare_ok"] = now + 2500
 	_link.broadcast({"op": "ow_flare", "id": rec["id"], "p": WorldNet.pack_vec3(spot), "v": WorldNet.pack_vec3(velocity.limit_length(25.0))}, true, from)
-
-
-func _tell_of_outposts(data: Dictionary, who: int) -> void:
-	if who == 0:
-		_link.broadcast(data, true)
-	elif _by_id.has(who):
-		_link.send_to(_by_id[who]["peer"], data, true)
 
 
 func _standing_spots() -> Array:
@@ -869,6 +857,8 @@ func _pick_targets() -> void:
 		elif not shared.holdouts.presses(zone.to_local(body.global_position)):
 			continue
 		pressed.append(body)
+	for rec in _by_id.values():
+		open.append_array(WalkNet.prey(rec, zone, Time.get_ticks_msec()))
 	var others: Array[Node3D] = raiders.prey()
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
@@ -1011,9 +1001,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			if rec.get("body") and props.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001):
 				_link.broadcast({"op": PropDesk.OP, "id": rec["id"], "k": data["k"], "p": data["p"], "s": data["s"]}, true, from)
 				doors.follow(data)
-		OutpostDesk.HELD, OutpostDesk.FIRES, OutpostDesk.FLIP:
-			if rec.get("body") and not (data["op"] == OutpostDesk.FLIP and rec.get("downed", false)):
-				outposts.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data)
 		GridDesk.OP:
 			if rec.get("body") and grid.known(data.get("row")):
 				var word := grid.message(data["row"]["id"])
@@ -1043,7 +1030,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
@@ -1067,6 +1054,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_mark(rec, data)
 		"ow_emote":
 			_accept_emote(rec, data)
+		WalkNet.OP:
+			_accept_walkers(from, rec, data)
 		"ow_dogs":
 			_accept_dogs(from, rec, data)
 		"ow_wild", "ow_wild_do":
@@ -1286,7 +1275,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
-		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets() + outposts.packets(int(rec["id"])):
+		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets():
 			_link.send_to(rec["peer"], packet, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data
@@ -1451,6 +1440,17 @@ func _accept_dogs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> vo
 			_link.send_to(other["peer"], packet, false)
 
 
+## The survivors who walk with a player, for those who are near enough to see them.
+func _accept_walkers(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var packet := WalkNet.server_accept(rec, data, Time.get_ticks_msec(), zone, func(who: int, harm: float) -> void:
+		_link.send_to(rec["peer"], {"op": "ow_folk", "do": "bit", "who": who, "d": snappedf(harm, 0.1)}, true))
+	if packet.is_empty():
+		return
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other["body"].global_position.distance_to(rec["body"].global_position) < WalkNet.SEEN_FROM:
+			_link.send_to(other["peer"], packet, false)
+
+
 ## The wild animals that a player's game thinks for, and what was done to one of them.
 func _accept_wild(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
 	var packet := WildNet.server_accept(rec, data, Time.get_ticks_msec())
@@ -1532,13 +1532,13 @@ func _forget_player(rec: Dictionary) -> void:
 		boats.leave(id)
 		noise.forget(id)
 		props.forget(id)
-		outposts.forget(id)
 		_by_id.erase(id)
 		shared.matches.gone(id)
 		tunnel_transit.gone(id)
 		_link.broadcast({"op": "left", "id": id, "name": rec.get("name", "Survivor")}, true)
 		_feed("leave", {"id": id, "name": rec.get("name", "Survivor")})
 		shared.left(rec)
+		WalkNet.drop(rec)
 
 
 func _park_buggies() -> void:

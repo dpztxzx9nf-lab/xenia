@@ -24,6 +24,7 @@ const FILES := {
 	"gun_feel.gd": preload("res://scripts/gun_feel.gd"),
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
+	"melee.gd": preload("res://scripts/melee.gd"),
 }
 
 ## [what it is called, file, name there, least, most, step, unit]
@@ -90,6 +91,9 @@ const GROUPS := {
 		["Lean into hills", "mockup_human.gd", "HILL_LEAN", 0.0, 0.8, 0.01, "rad"],
 		["Limp, hips sink", "mockup_human.gd", "LIMP_DROP", 0.0, 0.2, 0.005, "m"],
 		["Limp, back leans", "mockup_human.gd", "LIMP_LEAN", 0.0, 0.8, 0.01, "rad"],
+	],
+	"Melee": [
+		["Smash throws them back", "melee.gd", "SMASH_PUSH", 0.5, 1.6, 0.05, "x"],
 	],
 	"Cars": [
 		["Steering at speed", "vehicle_physics.gd", "STEER_BITE", 0.5, 1.6, 0.01, "x"],
@@ -165,6 +169,7 @@ const HINTS := {
 	"WET_GRIP": "Lower slides more in the rain. Pick Rain above to feel it.",
 	"SNOW_GRIP": "Lower slides more in the snow. Pick Snow above to feel it.",
 	"SWING_CALM": "Higher settles the car sooner after a slide.",
+	"SMASH_PUSH": "Higher throws infected further with a fully charged smash.",
 }
 
 ## The same for every gun.

@@ -1307,6 +1307,11 @@ var _owed := 0.0  # Seconds of the step that it let pass,
 var _strides := 1.0  # and how many steps its last one was.
 
 
+## How fast it really gets along, which is not what its body says after a double step.
+func truly() -> Vector3:
+	return get_real_velocity() / _strides
+
+
 func _saunters() -> bool:
 	if not far_off or siege != null or _lunging() or _howl_left > 0.0:
 		return false
@@ -1457,7 +1462,7 @@ func _physics_process(delta: float) -> void:
 		Boot.face_direction(self, up, wits.peer_round(delta))
 	else:
 		Boot.align_to_up(self, up)
-	var pace := get_real_velocity().slide(up).length() / _strides if arena_id >= 0 else planar.length()
+	var pace := truly().slide(up).length() if arena_id >= 0 else planar.length()
 	_watch(delta, pace)
 	humanoid.animate(delta, pace, _runs() or pace > 4.2, is_on_floor())
 	_tick_voice(delta, pace)
@@ -1749,7 +1754,7 @@ func _better_side(out: Vector3, gap: float, up: Vector3) -> float:
 
 # Something is in the way: try the other side once, then come straight on.
 func _watch_flank(delta: float) -> void:
-	_flank_slow = _flank_slow + delta if get_real_velocity().length() < 0.5 and _stunned <= 0.0 else 0.0
+	_flank_slow = _flank_slow + delta if truly().length() < 0.5 and _stunned <= 0.0 else 0.0
 	if _flank_slow > 0.9:
 		_flank_slow = 0.0
 		_flank_side = -_flank_side
@@ -1765,7 +1770,7 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or breaking > 0.0 or _aback > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
-	if get_real_velocity().length() / _strides >= 0.35:
+	if truly().length() >= 0.35:
 		_stuck = 0.0
 	elif _headway(wish, _movement_up()) > 0.5:  # It does not walk into anything while it comes round.
 		_stuck += delta

@@ -80,6 +80,7 @@ func _far_off() -> void:
 	ok("and gets just as far", ways[0] > 2.0 and absf(ways[0] - ways[1]) < 0.12, ways)
 	ok("with its legs at the same pace", absf(strides[0] - strides[1]) < strides[0] * 0.05, strides)
 	ok("and its speed is what it was", absf(near.velocity.length() - far.velocity.length()) < 0.05, [near.velocity, far.velocity])
+	ok("which is also what other games are told", absf(near.truly().length() - far.truly().length()) < 0.05, [near.truly(), far.truly()])
 	var idles: bool = far._saunters()
 	far._chasing = true
 	ok("until it is after somebody", idles and not far._saunters())

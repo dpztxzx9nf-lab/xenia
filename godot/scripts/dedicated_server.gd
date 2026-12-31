@@ -1228,7 +1228,7 @@ func _broadcast_snapshots() -> void:
 	for id: int in _zombies:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
-		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
+		var pace: float = zombie.truly().slide(Vector3.UP).length()
 		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / maxf(zombie.full_health, 0.01), 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()

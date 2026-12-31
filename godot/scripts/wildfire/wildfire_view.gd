@@ -76,7 +76,7 @@ func _ready() -> void:
 	for i in LIGHTS:
 		var light := OmniLight3D.new()
 		light.light_color = Color("FF7A2A")
-		light.omni_range = 26.0
+		light.omni_range = 40.0
 		light.omni_attenuation = 1.1
 		light.shadow_enabled = false
 		light.visible = false
@@ -355,7 +355,7 @@ func _mind_light(fire: Dictionary, alive: float, eye: Vector3) -> void:
 				_voice.playing = near
 	var now := Time.get_ticks_msec() * 0.001
 	for i in LIGHTS:
-		_lights[i].light_energy = 3.2 * alive * (0.85 + 0.1 * sin(now * 13.0 + i * 2.0) + 0.07 * sin(now * 29.0 + i))
+		_lights[i].light_energy = 5.0 * alive * (0.85 + 0.1 * sin(now * 13.0 + i * 2.0) + 0.07 * sin(now * 29.0 + i))
 
 
 func _mind_haze(delta: float, goal: float) -> void:

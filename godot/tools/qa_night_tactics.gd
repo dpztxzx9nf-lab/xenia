@@ -182,6 +182,7 @@ func _check_pushes() -> void:
 	ok("once they are down the next come from two other sides", groups.size() == 2 and absf(absf(angle_difference(from[0], from[1])) - PI) < 0.1 and absf(absf(angle_difference(from[0], row["side"])) - PI * 0.5) < 0.1, [from, row["side"]])
 	ok("which is said, with the time it takes them to walk", await until(func() -> bool: return bases.watch.hud.standing().contains("MORE FROM"), 120), bases.watch.hud.standing())
 	row["called"] = 4
+	await ticks(40)  # Until it has been told.
 	var who: Array = groups.map(func(group: Dictionary) -> Array: return group["who"].duplicate(true))
 	p.hordes.told = p.hordes.pack_rows()
 	bases.watch.walking = JSON.parse_string(JSON.stringify(bases.watch.attacks.draw.told()))

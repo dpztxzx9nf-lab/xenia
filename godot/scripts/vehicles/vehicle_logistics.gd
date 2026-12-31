@@ -449,7 +449,7 @@ func stow_weapon(trunk: Trunk) -> bool:
 	if kind == "" or Weapons.is_melee(kind):
 		return _refuse("No firearm in hand")
 	var bag: Dictionary = _player._ammo.get(kind, {})
-	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": int(bag.get("reserve", 0))}
+	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": _player.spare_with(kind)}
 	if trunk.put(slot) < 1:
 		return _refuse("The trunk is full")
 	_player.drop_weapon(kind)

@@ -31,6 +31,10 @@ const POINTS := {
 	"rpg": [Vector3(0.526, 0.097, 0.0), Vector3(-0.128, 0.018, 0.03), Vector3(0.0, -0.01, -0.02)],
 	"glock": [Vector3(0.353, 0.183, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"mpx": [Vector3(0.431, 0.180, 0.0), Vector3(0.22, 0.10, 0.03), LONG_GRIP],
+	"mp5": [Vector3(0.396, 0.1613, 0.0), Vector3(0.25, 0.14, 0.03), LONG_GRIP],
+	"aug": [Vector3(0.396, 0.1457, 0.0), Vector3(0.27, 0.11, 0.03), LONG_GRIP],
+	"m79": [Vector3(0.455, 0.0516, 0.0), Vector3(0.31, 0.0, 0.03), LONG_GRIP],
+	"mgl": [Vector3(0.500, 0.152, 0.0), Vector3(0.405, 0.085, 0.03), LONG_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"svch": [Vector3(0.795, 0.099, 0.0), Vector3(0.219, 0.076, 0.03), LONG_GRIP],
 	"bolt": [Vector3(0.767, 0.053, 0.0), Vector3(0.280, -0.012, 0.03), LONG_GRIP],
@@ -58,7 +62,8 @@ const PARTS := {
 	"svch": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
 	"lmg_tan": ["mag", "cover", "handle"], "mossberg": ["round", "pump", "action"],
 	"mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
-	"chainsaw": ["chain"],
+	"chainsaw": ["chain"], "mp5": ["mag", "action", "handle"], "aug": ["mag", "action", "handle"],
+	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"],
 }
@@ -84,6 +89,16 @@ const PULL := -0.24
 # How far the drawn string bends each limb, and where the string crosses the rail at rest.
 const LIMB_BEND := 0.30
 const CORD_REST := 0.355
+
+# The M79's barrel tips about its hinge. The six-shot launcher's front half swings out to the left
+# about the bar on top, and its cylinder turns about its own middle: how far, and where.
+const TIP := -0.62
+const HINGE := Vector3(0.2036, 0.0106, 0.0)
+const SWING_OUT := 1.25
+const BAR := Vector3(0.0, 0.2055, 0.0)
+const DRUM := Vector3(0.0, 0.105, 0.0)
+const CHAMBER := 0.047  # From the middle of the cylinder to the middle of a chamber.
+const LOADING := -PI / 3.0  # The chamber that is uppermost, and loaded, while it hangs open.
 
 static var _materials := {}
 
@@ -112,6 +127,9 @@ var rounds := 0
 ## An RPG tube shows its rocket only while it is loaded.
 var loaded := true
 var _rounds: MeshInstance3D
+## What sits in the chambers of the six-shot launcher, seen only while it hangs open.
+var _chambers: Array[MeshInstance3D] = []
+var _steps := 0.0
 var _magnifier: Node3D
 
 
@@ -127,6 +145,8 @@ func show_kind(kind: String) -> void:
 	loaded = true
 	_rounds = null
 	_magnifier = null
+	_chambers.clear()
+	_steps = 0.0
 	for child in get_children():
 		child.free()
 	visible = POINTS.has(kind)
@@ -159,6 +179,9 @@ func show_kind(kind: String) -> void:
 	for key: String in ["grip_hold", "grip_rest"]:
 		if has_meta(key):
 			remove_meta(key)
+	if kind == "mgl":
+		set_meta("grip_hold", points[1] * Vector3(1.0, 1.0, 0.0))
+		_fill_chambers()
 	if kind in ["revolver", "crossbow"]:
 		# Their moving parts are modelled about their own pins, so they need placing at once.
 		animate(0.0, -1.0)
@@ -312,6 +335,7 @@ func reload_seconds() -> float:
 
 ## The gun has just gone off.
 func fire() -> void:
+	_steps += 1.0
 	_since_shot = 0.0
 	_roll_side = -_roll_side
 	loaded = false
@@ -323,6 +347,8 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		return
 	if _since_shot >= 0.0:
 		_since_shot += delta
+	if phase < 0.0 and _phase >= 0.0 and _kind == "mgl":
+		_steps += rounds  # It stays where the reload left it.
 	_phase = phase
 	if phase >= 0.5:
 		loaded = true
@@ -361,6 +387,10 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		_pose_revolver(phase)
 	elif _kind == "crossbow":
 		_pose_string(phase)
+	elif _kind == "m79":
+		_put("barrel", _turned(HINGE, Basis(Vector3.BACK, TIP * (WeaponHandling.sample(plan()["swing"], phase) if phase >= 0.0 else 0.0))))
+	elif _kind == "mgl":
+		_pose_drum(phase)
 	if _parts.has("chain"):
 		# The links repeat, so sliding by less than one link reads as a running chain.
 		_chain = fposmod(_chain + delta * 0.33, 0.0098) if running else 0.0
@@ -372,6 +402,40 @@ func _action_pose(gun: Dictionary, back: float, lift: float) -> Transform3D:
 	var pivot := Vector3(0.0, axis.x, axis.y)
 	var turn := Basis(Vector3.RIGHT, WeaponHandling.LIFT * lift)
 	return Transform3D(turn, pivot - turn * pivot + Vector3(-float(gun["travel"]) * back, 0.0, 0.0))
+
+
+## Six grenades that turn with the cylinder, in the order that they are put in.
+func _fill_chambers() -> void:
+	for i in 6:
+		var shown := MeshInstance3D.new()
+		shown.mesh = _round.mesh
+		shown.material_override = _round.material_override
+		var turn := Basis(Vector3.RIGHT, LOADING - i * PI / 3.0)
+		shown.transform = _turned(DRUM, turn)
+		shown.hide()
+		(_parts["cylinder"] as Node3D).add_child(shown)
+		_chambers.append(shown)
+
+
+## A shot turns it on by one chamber. Open, every grenade that goes in does.
+func _pose_drum(phase: float) -> void:
+	var out := 0.0
+	var turned := _steps
+	if phase >= 0.0:
+		var steps := plan()
+		out = WeaponHandling.sample(steps["swing"], phase)
+		turned = WeaponHandling.sample(steps["spin"], phase)
+		var loads: Array = steps["loads"]
+		for i in 6:
+			_chambers[i].visible = out > 0.0 and (i >= loads.size() or phase >= float(loads[i]))
+	else:
+		for shown in _chambers:
+			shown.hide()
+		if _since_shot >= 0.0:
+			turned -= 1.0 - smoothstep(0.03, 0.24, _since_shot)
+	var front := _turned(BAR, Basis(Vector3.RIGHT, SWING_OUT * out))
+	_put("front", front)
+	_put("cylinder", front * _turned(DRUM, Basis(Vector3.RIGHT, PI / 3.0 * turned)))
 
 
 ## The hammer falls with the shot. Thumbing it back turns the next chamber into line.
@@ -452,7 +516,7 @@ func _size() -> float:
 func part_places() -> Dictionary:
 	var places := {}
 	var size := _size()
-	for part: String in ["action", "handle", "pump", "cover", "crane"]:
+	for part: String in ["action", "handle", "pump", "cover", "crane", "barrel", "front"]:
 		if _parts.has(part):
 			var at := (_parts[part] as Node3D).transform
 			at.origin *= size

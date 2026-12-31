@@ -17,8 +17,8 @@ const FINDS := {
 	&"cooler": [["food", 1.0, 1, 3], ["bandage", 0.25, 1, 1], ["cash", 0.3, 20, 40]],
 	&"tool_chest": [["scrap", 1.0, 10, 18], ["repair_kit", 0.45, 1, 1], ["fuel_can", 0.3, 1, 1], ["ammo", 0.25, 1, 1]],
 	&"parts_crate": [["scrap", 1.0, 10, 18], ["fuel_can", 0.55, 1, 1], ["barricade", 0.4, 1, 1], ["cash", 0.45, 35, 80], ["ammo", 0.2, 1, 1]],
-	&"gear_locker": [["ammo", 1.0, 1, 1], ["armor", 0.6, 25, 40], ["cash", 0.7, 40, 90], ["blueprint", 0.16, 1, 1]],
-	&"armory_case": [["ammo", 1.0, 2, 2], ["armor", 0.5, 30, 50], ["gun", 0.4, 1, 1], ["blueprint", 0.22, 1, 1]],
+	&"gear_locker": [["ammo", 1.0, 1, 1], ["armor", 0.6, 25, 40], ["cash", 0.7, 40, 90], ["blueprint", 0.16, 1, 1], ["40mm", 0.12, 1, 2]],
+	&"armory_case": [["ammo", 1.0, 2, 2], ["armor", 0.5, 30, 50], ["gun", 0.4, 1, 1], ["blueprint", 0.22, 1, 1], ["40mm", 0.25, 2, 3]],
 	&"supply_crate": [["scrap", 1.0, 12, 22], ["barricade", 0.7, 1, 1], ["fuel_can", 0.5, 1, 1], ["cash", 0.65, 60, 130], ["medkit", 0.35, 1, 1], ["steel", 0.25, 1, 1]],
 }
 const EATS := {

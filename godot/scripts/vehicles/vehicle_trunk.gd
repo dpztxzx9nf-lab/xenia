@@ -8,6 +8,7 @@ extends RefCounted
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
 ## The name on the screen, and how many go in one slot. Ammo goes by the gun; see stack_of().
+const GRENADES := 12  # 40 mm rounds in one slot.
 const ITEMS := {
 	"fuel_can": {"label": "Fuel Can", "stack": 1},
 	"repair_kit": {"label": "Repair Kit", "stack": 1},
@@ -57,6 +58,8 @@ func find(id: String) -> int:
 
 static func stack_of(slot: Dictionary) -> int:
 	if slot["id"] == "ammo":
+		if Weapons.spec(slot["weapon"]).has("pack"):
+			return GRENADES
 		return maxi(1, int(Weapons.spec(slot["weapon"])["mag"])) * AMMO_MAGS
 	return ITEMS[slot["id"]]["stack"]
 

@@ -366,7 +366,7 @@ func _gun() -> String:
 
 static func product(job: Dictionary) -> Dictionary:
 	if job["id"] == "ammo":
-		return {"id": "ammo", "n": maxi(1, int(Weapons.spec(job["weapon"])["mag"])) * AMMO_MAGS, "weapon": job["weapon"]}
+		return {"id": "ammo", "n": maxi(1, int(Weapons.spec(job["weapon"]).get("pack", Weapons.spec(job["weapon"])["mag"]))) * AMMO_MAGS, "weapon": job["weapon"]}
 	return {"id": job["id"], "n": 1}
 
 

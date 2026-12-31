@@ -90,6 +90,15 @@ func _ready() -> void:
 		p.player.global_position = home + Vector3(0, 400, 0)
 		await ticks(10)
 	ok("until the server says that it is whole", not old.broken, old.left)
+	var inner: Node3D = p.get_node(^"PoiInteriors").buildings[0].panes[0]
+	var in_at := shared.spot_of(inner)
+	shared._hear(0, {"t": Desk.OP, "id": 0, "k": Desk.Kind.PANE, "p": [in_at.x, in_at.y, in_at.z], "s": Desk.State.BROKEN})
+	ok("a window of a town house breaks too", inner.broken)
+	inner.left = 0.0
+	for i in 12:
+		p.player.global_position = home + Vector3(0, 400, 0)
+		await ticks(10)
+	ok("and waits for the server as well", inner.broken)
 	p.player.global_position = home
 	Net.using_dedicated = false
 	ok("a player cannot say that of glass", Desk.checked({"k": Desk.Kind.PANE, "p": [0, 0, 0], "s": Desk.State.WHOLE}).is_empty())
@@ -97,6 +106,8 @@ func _ready() -> void:
 	var wall: Node3D = walls.panels[0]
 	shared._do(Desk.Kind.WALL, shared.spot_of(wall), Desk.State.BROKEN, 0.0, false)
 	ok("a wall that a friend blew open is open", wall.breached)
+	shared._do(Desk.Kind.WALL, shared.spot_of(wall), Desk.State.WHOLE, 0.0, false)
+	ok("and solid again once the server says so", not wall.breached and wall.collision_layer == 1)
 	for thing: Node3D in [kit.fences.filter(func(each: Node3D) -> bool: return each.grounded)[0]]:
 		shared._do(Desk.Kind.FENCE, shared.spot_of(thing), Desk.State.BROKEN, 0.0, false)
 		ok("a fence too", thing.broken)

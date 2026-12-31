@@ -97,6 +97,23 @@ func open() -> void:
 	opened.emit(self)
 
 
+## As it was built. In a shared world somebody has walled it up again in the meantime.
+func mend() -> void:
+	breached = false
+	health = float(HEALTH[kind])
+	collision_layer = 1
+	_shape.disabled = false
+	visible = true
+	add_to_group("breakable")
+	for body in seals:
+		if is_instance_valid(body):
+			body.collision_layer = 1
+			body.visible = true
+	for plug in plugs:
+		if is_instance_valid(plug):
+			plug.disabled = false
+
+
 func _paint() -> void:
 	var face := P.BRICK if kind == Kind.MASONRY else (P.CREAM.darkened(0.18) if kind == Kind.PLASTER else P.TIMBER)
 	_box(Vector3(0, size.y * 0.5, 0), Vector3(size.x, size.y, THICK * 0.72), face)

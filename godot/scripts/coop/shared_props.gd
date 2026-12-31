@@ -191,6 +191,8 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 	if state == Desk.State.WHOLE and _is_broken(thing):
 		if "left" in thing:
 			thing.left = 0.0  # no_fake_props.gd mends it as soon as nobody here can see that.
+		else:
+			thing.mend()
 		return
 	var fresh := not _is_broken(thing)
 	_hearing = true

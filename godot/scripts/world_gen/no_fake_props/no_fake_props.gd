@@ -187,7 +187,7 @@ func _process(delta: float) -> void:
 	for thing: Node3D in broken():
 		thing.left -= delta
 		if thing.left <= 0.0:
-			if _nobody_near(thing.global_position) and not (held.is_valid() and held.call(thing)):
+			if may_mend(thing):
 				thing.mend()
 			else:
 				thing.left = 5.0
@@ -591,6 +591,11 @@ func _people() -> Array[Node3D]:
 			if body is Node3D:
 				all.append(body)
 	return all
+
+
+## For everything that breaks and is whole again later, here and in poi_interiors_manager.gd.
+func may_mend(thing: Node3D) -> bool:
+	return _nobody_near(thing.global_position) and not (held.is_valid() and held.call(thing))
 
 
 func _nobody_near(at: Vector3) -> bool:

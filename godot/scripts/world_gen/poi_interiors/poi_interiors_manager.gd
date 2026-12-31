@@ -272,7 +272,7 @@ func _mend(step: float) -> void:
 func _wear_on(thing: Node3D, step: float) -> void:
 	thing.left -= step
 	if thing.left <= 0.0:
-		if _no_fake._nobody_near(thing.global_position):
+		if _no_fake.may_mend(thing):
 			thing.mend()
 		else:
 			thing.left = 5.0

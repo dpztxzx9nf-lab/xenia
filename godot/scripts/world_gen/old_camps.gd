@@ -169,7 +169,7 @@ static func _read(file: String) -> Dictionary:
 
 static func _gun(got: Dictionary, kind: String, tier: int, mag: int, reserve: int) -> void:
 	kind = Weapons.resolve(kind)
-	if kind != "" and not Weapons.spec(kind).is_empty() and not Weapons.is_melee(kind):
+	if kind in Weapons.ORDER and not Weapons.spec(kind).is_empty():
 		got["guns"].append({"weapon": kind, "rarity": Rarity.clamp_tier(tier), "mag": mag, "reserve": reserve})
 
 

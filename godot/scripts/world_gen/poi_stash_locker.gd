@@ -325,8 +325,8 @@ func load_stash() -> void:
 			if typeof(row) != TYPE_DICTIONARY:
 				continue
 			var kind := Weapons.resolve(String(row.get("weapon", "")))
-			if kind == "" or Weapons.spec(kind).is_empty() or Weapons.is_melee(kind):
-				continue
+			if kind == "" or Weapons.spec(kind).is_empty():
+				continue  # Blades are let through: some came here from the old camps, see old_camps.gd.
 			stash.append({
 				"weapon": kind,
 				"rarity": Rarity.clamp_tier(int(row.get("rarity", 0))),

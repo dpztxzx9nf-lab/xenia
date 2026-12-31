@@ -19,7 +19,7 @@ func _ready() -> void:
 	_put(Old.CAMPS, {
 		"bases:local": {"farmhouse": {"tag": "WOLF", "tint": 1, "power": true}},
 		"stash:local": {"weapons": range(8).map(func(_i: int) -> Dictionary: return {"weapon": "m4", "rarity": 3, "mag": 12, "reserve": 90}) + [7, {"weapon": "nonsense"}], "supplies": {"ammo": 2, "armor": 1, "meds": 4}},
-		"dress:local": {"farmhouse": {"kind": "steel_wall", "slots": ["mossberg", "", "uzi", ""]}},
+		"dress:local": {"farmhouse": {"kind": "steel_wall", "slots": ["mossberg", "", "uzi", "machete"]}},
 		"power:local": {"farmhouse": {"solar": 2, "wind": 0, "battery": 1, "charge": 12.0}},
 		"garage:stash:local": {"bays": {"farmhouse": {"level": 3}}, "vehicles": {"town_hub": {"armor": true, "fuel": false, "trunk": true}}},
 		"stash:someone": {"weapons": [{"weapon": "uzi", "rarity": 1, "mag": 1, "reserve": 1}]},
@@ -57,6 +57,8 @@ func _ready() -> void:
 	ok("a helicopter beside the garage pad is served there", bird.grounded and p.player_bases._vehicle_on_pad(pad) == bird and not p.fittings.next_for(bird).is_empty())
 	ok("but not one farther off", p.player_bases._vehicle_on_pad(pad + Vector3(8, 0, 0)) == null and bird.global_transform.is_equal_approx(stood))
 	ok("the lockers read all ten back", _reread() >= 10, _reread())
+	var blade: Array = range(p.stash.stash.size()).filter(func(k: int) -> bool: return p.stash.stash[k]["weapon"] == "machete")
+	ok("the machete off the rack is there as well, and can be taken out", blade.size() == 1 and p.stash.withdraw(blade[0]) and p.player.weapon == "machete" and _reread() == 10, blade)
 	ok("it happens once", Old.found("local").is_empty() and Old.carry_over("local", p.stash, p.fittings, p.trading).is_empty())
 	ok("others still have theirs coming", Old.found("someone")["guns"].size() == 1)
 	ok("the old file is kept as it was", FileAccess.file_exists(Old.folder + Old.CAMPS + Old.KEPT))

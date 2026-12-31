@@ -213,6 +213,9 @@ static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: fl
 	var was := b.use(Tier.DETAIL)
 	var plain := b.clad(Surface.Kind.PLAIN)
 	var long := from.distance_to(to)
+	var home: Array = b.home if tint == PoiKitSuburb.PLASTER else []
+	if not home.is_empty():
+		tint = home[0]
 	b.push((from.x + to.x) * 0.5, y, (from.y + to.y) * 0.5, -rad_to_deg((to - from).angle()))
 	var at := 0.0
 	for way: Array in ways + [[long + 1.0, 2.0]]:
@@ -220,6 +223,11 @@ static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: fl
 		if end - at > 0.02:
 			b.block(Vector3((at + end - long) * 0.5, tall * 0.5, 0), Vector3(end - at, tall, 0.2), tint)
 			b.box(Vector3((at + end - long) * 0.5, 0.07, 0), Vector3(end - at, 0.14, 0.24), tint.darkened(0.3))
+			if not home.is_empty():
+				b.clad(Surface.Kind.WOOD if home[1] == P.TIMBER or home[1] == P.TIMBER_LIGHT else Surface.Kind.PLAIN)
+				b.box(Vector3((at + end - long) * 0.5, PoiKitSuburb.RAIL * 0.5 + 0.07, 0), Vector3(end - at + 0.004, PoiKitSuburb.RAIL - 0.14, 0.212), home[1])
+				b.clad(Surface.Kind.PLAIN)
+				b.box(Vector3((at + end - long) * 0.5, PoiKitSuburb.RAIL, 0), Vector3(end - at + 0.004, 0.07, 0.25), P.WHITE)
 		if way[0] < long:
 			var x: float = way[0] - long * 0.5
 			b.block(Vector3(x, (tall + 2.5) * 0.5, 0), Vector3(way[1], tall - 2.5, 0.2), tint)

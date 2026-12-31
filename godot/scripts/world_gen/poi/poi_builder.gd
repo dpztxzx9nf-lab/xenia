@@ -189,6 +189,8 @@ var _pad_x := 0.0
 var _pad_y := 0.0
 var _pad_z := 0.0
 var _group := &"Grounds"
+## What a home is painted in: [walls, what is under the chair rail]. Empty for plain plaster.
+var home: Array = []
 var _clad := GUESS
 ## A wall is clad on the outside only: while this is set, just the +z side of a box is.
 var lined := false

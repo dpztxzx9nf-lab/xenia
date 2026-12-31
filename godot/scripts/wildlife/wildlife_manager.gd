@@ -593,14 +593,15 @@ func _mind_bitten() -> void:
 		if is_instance_valid(body) and body.led_by == 0 and body.has_meta(&"turns_at") and not body.dressed and float(body.get_meta(&"turns_at")) < WorldStimuli.now():
 			var key := Vector3i(roundi(body.position.x), roundi(body.position.z), Share.AWAY_KEY)
 			var risen := raise_one(key, 0, Infected.BECOMES[body.coat], body.position, body.rotation.y)
-			if risen:
-				_groups[key] = [risen]
-				risen.rig.flat = 1.0
-				risen.rig.snap()
-				risen.rig.flat = 0.0
-				risen.mood = Infected.Mood.STAGGER
-				risen._mood_left = 2.2
-				risen.cry("growl")
+			if risen == null:
+				continue  # Too many about: it tries again.
+			_groups[key] = [risen]
+			risen.rig.flat = 1.0
+			risen.rig.snap()
+			risen.rig.flat = 0.0
+			risen.mood = Infected.Mood.STAGGER
+			risen._mood_left = 2.2
+			risen.cry("growl")
 			share.pass_dressed(body)
 			take_away(body)
 

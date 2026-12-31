@@ -183,6 +183,16 @@ func _share() -> void:
 		await ticks(8)
 	var bitten: Node3D = w._groups[Vector3i(8004, 2, 1)][0]
 	ok("a body that will get up is known here", bitten.dead and bitten.has_meta(&"turns_at"))
+	await wait_for(func() -> bool: return bitten.led_by == 0, 6.0)
+	bitten.set_meta(&"turns_at", 0.0)
+	var crowd: Array = herd(8, range(64).map(func(_i: int) -> String: return "doe"), w.here + Vector3(0, 0, 90))
+	bitten.set_meta(&"turns_at", 0.0)
+	await ticks(30)
+	ok("it waits while there are too many animals about", is_instance_valid(bitten) and not bitten.dressed and w.carcasses.has(bitten))
+	for one: Variant in crowd:
+		if is_instance_valid(one):
+			one.queue_free()
+	w._groups.erase(Vector3i(7008, 1, 8))
 	await wait_for(func() -> bool: return w._groups.keys().any(func(name: Vector3i) -> bool: return name.z == 99), 9.0)
 	ok("and gets up here when they are gone", w._groups.keys().any(func(name: Vector3i) -> bool: return name.z == 99))
 	# What a dog carries away, on both sides.

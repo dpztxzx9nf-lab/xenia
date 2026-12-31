@@ -17,7 +17,7 @@ static var _settled := -1
 
 static func settled(index: int) -> bool:
 	if _settled < 0:
-		_settled = Places.packs().size()
+		_settled = Places.pack_count()
 	return index < _settled
 
 

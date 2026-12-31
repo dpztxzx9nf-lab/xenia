@@ -33,6 +33,8 @@ var _mend: Button
 var _fighting := false  # When the repair button was last drawn.
 var _kinds: VBoxContainer
 var _bays: Plan
+var _works: VBoxContainer  # What nights that were held have taught.
+var _when: Label
 var _about: Label
 var _title: Label
 var _clan: VBoxContainer
@@ -149,6 +151,11 @@ func refresh() -> void:
 		child.queue_free()
 	for kind in Catalog.KINDS:
 		_kinds.add_child(_kind_button(kind))
+	for child in _works.get_children():
+		child.queue_free()
+	for kind: String in Catalog.WORKS:
+		_works.add_child(_kind_button(kind))
+	_when.text = "%s  ·  Nights held: %d" % [host.watch.night.when_words(keeper), keeper.nights_held]
 	for child in _bays.get_children():
 		child.queue_free()
 	_bays.walls = keeper.walls_tier
@@ -168,7 +175,7 @@ func refresh() -> void:
 	_list_people()
 	_note.text = _hint()
 	_note.add_theme_color_override("font_color", MUTED)
-	var built: bool = pick == "walls" and keeper.tier_of("walls") > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
+	var built: bool = (pick == "walls" or Catalog.WORKS.has(pick)) and keeper.tier_of(pick) > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
 	_go.text = "Upgrade" if built else "Build"
 	_show_mend()
 	_go.disabled = pick == ""
@@ -230,6 +237,11 @@ func _hint() -> String:
 		return "Pick what to build here." if bay >= 0 else "Pick what to build, or a spot on the plan."
 	if pick == "walls":
 		return "The wall runs all the way round, with a gate at the front."
+	if Catalog.WORKS.has(pick):
+		var kept := String(keeper.last_error)
+		var trouble := "" if keeper.next_tier(pick, -1) > 0 else String(keeper.last_error)
+		keeper.last_error = kept
+		return trouble
 	if bay < 0:
 		return "No free spot for this. %s" % ("It goes in a corner." if Catalog.spec(pick).get("lot", false) else "It goes on a plot in the yard or along the wall." if Catalog.spec(pick).get("plot", false) else "It goes on the ring around the core.")
 	if pick == "turret" and keeper.bay_of(bay).is_empty() and keeper.count_of("turret") >= keeper.tier_of("generator"):
@@ -256,7 +268,7 @@ func _tier_at(kind: String) -> int:
 	if Catalog.spec(kind).get("bay", false) and kind == pick and bay >= 0:
 		var held: Dictionary = keeper.bay_of(bay)
 		return int(held["tier"]) if held.get("kind", "") == kind else 0
-	return keeper.tier_of(kind) if keeper.count_of(kind) >= Catalog.most_of(kind) or kind == "walls" else 0
+	return keeper.tier_of(kind) if keeper.count_of(kind) >= Catalog.most_of(kind) or kind == "walls" or Catalog.WORKS.has(kind) else 0
 
 
 func _build() -> void:
@@ -305,7 +317,11 @@ func _build_plan() -> Control:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	part.add_child(gap)
-	var threat := _label("Players and infected can break in at any time, also while you are away. Whoever breaks the vault open can take half of what is in it. All damage can be repaired.", 13, MUTED)
+	_works = _column(4)
+	part.add_child(_works)
+	_when = _label("", 15, INK)
+	part.add_child(_when)
+	var threat := _label("A night horde that breaks into your storage takes a quarter of it, never what you built. Players can break in at any time and take half of an open vault. All damage can be repaired.", 13, MUTED)
 	threat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	threat.custom_minimum_size.x = PLAN
 	part.add_child(threat)
@@ -398,7 +414,7 @@ func _kind_button(kind: String) -> Button:
 	btn.custom_minimum_size.y = 34
 	Sheet.dress(btn, pick == kind)
 	# With a spot chosen, what does not go there steps back.
-	var here: bool = pick == kind or bay < 0 or kind != "walls" and keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and not Catalog.hindered(kind, bay, keeper._bays) and keeper.count_of(kind) < Catalog.most_of(kind)
+	var here: bool = pick == kind or bay < 0 or kind != "walls" and not Catalog.WORKS.has(kind) and keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and not Catalog.hindered(kind, bay, keeper._bays) and keeper.count_of(kind) < Catalog.most_of(kind)
 	btn.modulate.a = 1.0 if here else 0.5
 	var inside := HBoxContainer.new()
 	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -414,8 +430,12 @@ func _kind_button(kind: String) -> Button:
 	if most > 1:
 		inside.add_child(_label("%d of %d" % [keeper.count_of(kind), most], 13, MUTED))
 	if tier > 0:
-		inside.add_child(_label("Tier %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", best"], 13, MUTED))
-	if next <= Catalog.max_tier(kind):
+		inside.add_child(_label("Built" if Catalog.max_tier(kind) == 1 and Catalog.WORKS.has(kind) else "Tier %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", best"], 13, MUTED))
+	var nights: int = Catalog.WORKS[kind]["nights"][next - 1] if Catalog.WORKS.has(kind) and next <= Catalog.max_tier(kind) else 0
+	if keeper.nights_held < nights:
+		btn.modulate.a = 0.6
+		inside.add_child(_label("Hold %d %s" % [nights, "night" if nights == 1 else "nights"], 14, MUTED))
+	elif next <= Catalog.max_tier(kind):
 		var price := _label("$%d + %d scrap" % [keeper.priced_cash(kind, next), keeper.priced_scrap(kind, next)], 14, INK)
 		price.custom_minimum_size.x = 124
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -426,7 +446,7 @@ func _kind_button(kind: String) -> Button:
 			each.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(func() -> void:
 		pick = kind
-		if kind == "walls":
+		if kind == "walls" or Catalog.WORKS.has(kind):
 			bay = -1
 		elif bay < 0 or String(keeper.bay_of(bay).get("kind", "")) != kind and not (keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and not Catalog.hindered(kind, bay, keeper._bays) and keeper.count_of(kind) < Catalog.most_of(kind)):
 			bay = keeper.snap_bay_for(kind)

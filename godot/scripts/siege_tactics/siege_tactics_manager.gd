@@ -756,8 +756,6 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			hud.toast("The way in is blocked", Parts.HAZARD)
 	elif free and can_use():
 		what = _use(pressed)
-		_offered = ""
-		return
 	# Only what was already on offer is used, so one press never does two things.
 	_offered = what
 	hud.offer(key if what != "" else "", what)

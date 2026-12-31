@@ -1001,7 +1001,6 @@ func _tick_skills() -> void:
 			_skill_forts = placed
 
 
-
 func _tick_place() -> void:
 	var here: Vector3 = zone.to_local(player.global_position)
 	# A pod under way needs the ground that it is going to, not the one that it left.

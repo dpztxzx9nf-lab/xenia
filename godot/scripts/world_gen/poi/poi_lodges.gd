@@ -482,6 +482,17 @@ static func lookout(b: PoiBuilder) -> void:
 	PoiProps.cafe_chair(b, -1.5, -0.95, 180.0, 0.0, P.GREEN)
 	Shop._rug(b, Rect2(-1.5, 0.35, 1.9, 1.2), P.RED.darkened(0.1), P.CREAM)
 	_oil_lamp(b, Vector3(-1.25, 0.78, -1.95))
+	# The ranger's footlocker, without its lid, and the brackets for the bar of the door. What moves
+	# is in hideouts/lookout_hideout.gd.
+	b.solid_box(Vector3(1.98, 0.22, 0.62), Vector3(0.46, 0.44, 1.2))
+	for side: float in [-1.0, 1.0]:
+		b.box(Vector3(1.98 + side * 0.215, 0.23, 0.62), Vector3(0.03, 0.38, 1.2), P.GREEN.darkened(0.25))
+		b.box(Vector3(1.98, 0.23, 0.62 + side * 0.585), Vector3(0.4, 0.38, 0.03), P.GREEN.darkened(0.25))
+		b.box(Vector3(1.98, 0.02, 0.62 + side * 0.5), Vector3(0.44, 0.05, 0.08), OAK)
+	b.box(Vector3(1.98, 0.06, 0.62), Vector3(0.4, 0.03, 1.14), OAK)
+	for x: float in [-1.6, -0.3]:
+		b.box(Vector3(x, 0.79, 2.19), Vector3(0.07, 0.05, 0.12), P.CHARCOAL)
+		b.box(Vector3(x, 0.84, 2.135), Vector3(0.07, 0.12, 0.02), P.CHARCOAL)
 	Shop._end(b)
 
 

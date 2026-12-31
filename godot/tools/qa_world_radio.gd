@@ -8,7 +8,6 @@ const Kind := WorldStimuli.Kind
 var fails := 0
 var radio: Radio
 var body: Node3D
-var clan_bases: Variant = null
 
 
 func ok(what: String, good: bool, note: Variant = "") -> void:
@@ -40,7 +39,6 @@ func _ready() -> void:
 	_check_weather()
 	_check_squad()
 	_check_readout()
-	_check_night_bases()
 	_check_range_squelch()
 	_check_bound_keys()
 	_check_stimuli()
@@ -165,35 +163,6 @@ func _check_readout() -> void:
 	var distress_shown := " ".join(distress)
 	ok("the distress readout keeps later alerts", "SUPPLY DROP INBOUND" in distress_shown and "POI EXTRACTION BEACON" in distress_shown, distress_shown)
 	radio.forced_alerts.clear()
-
-
-class DummyBases:
-	var bases: Array[Dictionary] = []
-
-	func base_count() -> int:
-		return bases.size()
-
-	func powered(i: int) -> bool:
-		return i >= 0 and i < bases.size() and bool(bases[i].get("power", false))
-
-
-func _check_night_bases() -> void:
-	var hold := DummyBases.new()
-	hold.bases = [
-		{"at": body.global_position + Vector3(-80.0, 0.0, -80.0), "name": "Watchtower", "power": true},
-		{"at": body.global_position + Vector3(40.0, 0.0, 0.0), "name": "Dark Yard", "power": false},
-	]
-	clan_bases = hold
-	radio.forced_night = true
-	radio.forced_alerts.clear()
-	var rows := radio.scan_alerts()
-	var line := radio.distress_broadcast()
-	ok("a powered clan base at night is a distress alert", rows.size() == 1 and "NIGHT SIEGE" in line and "Watchtower" in line, line)
-	ok("a blacked-out base stays off the distress watch", "Dark Yard" not in line, line)
-	radio.forced_night = false
-	ok("daylight keeps clan-base siege traffic off the radio", radio.scan_alerts().is_empty())
-	clan_bases = null
-	radio.forced_night = false
 
 
 func _check_range_squelch() -> void:

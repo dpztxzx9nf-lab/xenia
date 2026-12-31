@@ -8,7 +8,6 @@ extends RefCounted
 ## floor.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const Bases := preload("res://scripts/world_gen/clan_base_sites.gd")
 
 ## Far from every road, pack, bunker and storm drain, and some forty metres down.
 const HUB := Vector3(1750.0, 40.0, 0.0)
@@ -184,13 +183,3 @@ static func beacons() -> Array[Transform3D]:
 			for post: float in [-1.0, 1.0]:
 				all.append(stood(Vector3(side * (PANEL + BEACON_AT.z), BEACON_AT.y, (g - 2) * GATE_EVERY + post * BEACON_AT.x), -90.0 * side))
 	return all
-
-
-# Waking up again
-
-## In the yard of a clan base, looking at its house: a place in world metres.
-static func yard_of(i: int, slot := 0) -> Vector3:
-	var row := Bases.SITES[i]
-	var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(row["yaw"])), Places.stand([row["pad"], row["at"].x, row["at"].y]))
-	var at := frame * Vector3((posmod(slot, 4) - 1.5) * 1.1, 0, 8.4)
-	return Vector3(at.x, Places.height_at(at.x, at.z) + 0.05, at.z)

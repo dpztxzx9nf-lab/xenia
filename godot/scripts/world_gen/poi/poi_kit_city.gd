@@ -504,21 +504,38 @@ static func bank(b: PoiBuilder) -> void:
 	# Tellers' counters with a way round the end, and glass between.
 	for x: float in [-5.4, 4.4]:
 		Parts.counter(b, x, -4.0, 8.6, 0.0, P.NAVY)
-	# The vault: thick walls, and its door swung back against them.
+	# The vault: thick walls, and a door that still swings. See hideouts/vault_hideout.gd.
 	var steel := P.STEEL_DARK
 	b.block(Vector3(-4.35, 1.9, -7.0), Vector3(4.3, 3.8, 0.7), steel)
 	b.block(Vector3(4.35, 1.9, -7.0), Vector3(4.3, 3.8, 0.7), steel)
-	b.block(Vector3(0, 3.3, -7.0), Vector3(4.4, 1.0, 0.7), steel)
+	b.block(Vector3(0, 3.15, -7.0), Vector3(4.4, 1.3, 0.7), steel)
+	for way: float in [-1.0, 1.0]:
+		b.block(Vector3(way * 1.65, 1.25, -7.0), Vector3(1.1, 2.5, 0.7), steel)
+	b.opening(&"door", Vector3(0, 0, -6.8), Vector2(2.2, 2.5), P.STEEL, {"look": &"vault", "stout": 30.0})
+	b.letter("SINCE 1938", Vector3(0, 3.1, -6.63), 0.42, P.MUSTARD)
 	for way: float in [-1.0, 1.0]:
 		b.block(Vector3(way * 6.15, 1.9, -9.85), Vector3(0.7, 3.8, 5.7), steel)
 	b.block(Vector3(0, 3.95, -9.7), Vector3(13.0, 0.3, 6.1), steel)
 	var was := b.use(Tier.DETAIL)
-	b.push(2.2, 1.45, -6.6, -72)
-	b.turned([Vector2(0, -0.2), Vector2(1.36, -0.2), Vector2(1.36, 0.1), Vector2(1.2, 0.26), Vector2(0, 0.26)], 28, [P.STEEL], Vector3(1.4, 0, 0), Basis(Vector3.RIGHT, PI * 0.5))
-	b.solid_box(Vector3(1.4, 0, 0), Vector3(2.7, 2.7, 0.5))
-	for k in 3:
-		b.bar(Vector3(1.4, 0, 0.34) + Vector3.RIGHT.rotated(Vector3.BACK, k * PI / 3.0) * 0.6, Vector3(1.4, 0, 0.34) - Vector3.RIGHT.rotated(Vector3.BACK, k * PI / 3.0) * 0.6, 0.08, 0.08, P.MUSTARD)
+	# A cot along the boxes, where a guard sat it out, and the big drawer they kept their things in.
+	b.push(-4.35, 0, -9.7)
+	b.solid_box(Vector3(0, 0.22, 0), Vector3(0.8, 0.44, 1.95))
+	for rail: float in [-1.0, 1.0]:
+		b.bar(Vector3(rail * 0.36, 0.38, -0.95), Vector3(rail * 0.36, 0.38, 0.95), 0.05, 0.05, P.STEEL)
+		for z: float in [-0.7, 0.7]:
+			b.bar(Vector3(rail * 0.36, 0.0, z - 0.15), Vector3(-rail * 0.3, 0.38, z + 0.15), 0.04, 0.04, P.STEEL)
+	b.box(Vector3(0, 0.4, 0), Vector3(0.72, 0.05, 1.9), Color("5d6648"))
+	b.box(Vector3(0, 0.46, 0.25), Vector3(0.76, 0.1, 1.3), P.NAVY)
+	b.box(Vector3(0, 0.47, -0.72), Vector3(0.55, 0.12, 0.34), P.CREAM)
 	b.pop()
+	b.solid_box(Vector3(4.55, 0.3, -9.7), Vector3(0.9, 0.6, 1.4))
+	b.box(Vector3(4.55, 0.3, -9.7), Vector3(0.9, 0.6, 1.4), P.STEEL_DARK)
+	b.box(Vector3(4.55, 0.62, -9.7), Vector3(0.94, 0.04, 1.44), P.STEEL)
+	for k in 2:
+		b.box(Vector3(4.09, 0.3, -10.04 + k * 0.68), Vector3(0.03, 0.48, 0.6), P.STEEL)
+		b.box(Vector3(4.06, 0.36, -10.04 + k * 0.68), Vector3(0.03, 0.04, 0.22), P.MUSTARD)
+	for k in 5:
+		b.pipe(Vector3(-3.6 + (k % 3) * 0.12, 0, -8.45 - k * 0.09), Vector3(-3.6 + (k % 3) * 0.12, 0.12, -8.45 - k * 0.09), 0.04, [P.BRICK, P.STEEL, P.MUSTARD][k % 3], 10)
 	# Deposit boxes from floor to ceiling, some pulled out.
 	for way: float in [-1.0, 1.0]:
 		b.box(Vector3(way * 5.6, 1.7, -9.7), Vector3(0.4, 3.2, 4.8), P.STEEL)

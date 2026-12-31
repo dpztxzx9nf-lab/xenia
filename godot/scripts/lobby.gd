@@ -7,8 +7,8 @@ const ZombieProgress := preload("res://scripts/zombie_progress.gd")
 const Wallpapers := preload("res://scripts/lobby_wallpapers.gd")
 const Stage := preload("res://scripts/lobby_stage.gd")
 const CrewSkin := preload("res://scripts/crew_skin.gd")
-const MilestoneCosmetics := preload("res://scripts/world_gen/clan_base_props/milestone_cosmetics.gd")
-const TrophyLook := preload("res://scripts/world_gen/clan_base_props/trophy_mesh.gd")
+const MilestoneCosmetics := preload("res://scripts/milestone_cosmetics.gd")
+const MilestonePin := preload("res://scripts/milestone_pin.gd")
 
 var _font_cache: Dictionary = {}
 var _notice: Label
@@ -1188,7 +1188,7 @@ func _apply_trim(body: Node3D) -> void:
 	if body == null:
 		return
 	var trim := MilestoneCosmetics.equipped()
-	TrophyLook.wear_pin(body, trim, MilestoneCosmetics.tint_of(trim), 1 | PREVIEW_LIGHT_LAYER)
+	MilestonePin.wear_pin(body, trim, MilestoneCosmetics.tint_of(trim), 1 | PREVIEW_LIGHT_LAYER)
 
 
 ## Wear an unlocked skin, or just look at a locked one on the turntable.

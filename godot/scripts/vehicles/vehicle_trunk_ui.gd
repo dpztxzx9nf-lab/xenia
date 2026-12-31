@@ -183,7 +183,7 @@ func _list_hands(trunk: Trunk) -> void:
 
 func _usable(slot: Dictionary) -> bool:
 	match slot["id"]:
-		"weapon", "ammo", "salvage", "steel":
+		"weapon", "ammo":
 			return false
 	return true
 

@@ -378,6 +378,34 @@ static func raise_bunk(trim: Color) -> Node3D:
 
 ## What the first survivor sleeps on, before there is a bunkhouse: a mat, a sleeping bag and a pack
 ## for a pillow, with the head at +x.
+## A scaffold to look over the wall from: planks as high as `high`, a rail and a ladder at the back.
+static func raise_perch(high: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Perch"
+	_stand(root, "perch|%.2f" % high, func(kit: Kit) -> void:
+		var wood := _paint(WOOD, Surface.Kind.WOOD)
+		var dark := _paint(WOOD.darkened(0.2), Surface.Kind.WOOD)
+		for x: float in [-0.62, 0.62]:
+			for z: float in [-0.42, 0.42]:
+				kit.box(Vector3(x, high * 0.5 - 0.15, z), Vector3(0.09, high + 0.2, 0.09), wood, Basis.IDENTITY, 0.0)
+			kit.box(Vector3(x, high * 0.5, 0), Vector3(0.05, 0.1, 1.0), dark, Basis(Vector3.RIGHT, atan2(high, 0.84) * 0.6), 0.0)
+		for k in 4:
+			kit.box(Vector3(0, high - 0.03, -0.375 + k * 0.25), Vector3(1.44, 0.06, 0.23), wood.lightened(0.05 * (k % 2)), Basis.IDENTITY, 0.01)
+		for x: float in [-0.2, 0.2]:
+			kit.box(Vector3(x, high * 0.5 + 0.1, -0.56), Vector3(0.06, high + 0.5, 0.06), dark, Basis.IDENTITY, 0.0)
+		for k in ceili(high / 0.32):
+			kit.tube(Vector3(-0.2, 0.25 + k * 0.32, -0.56), Vector3(0.2, 0.25 + k * 0.32, -0.56), 0.022, dark, 6))
+	var body := StaticBody3D.new()
+	var hull := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.4, high, 1.0)
+	hull.shape = box
+	hull.position.y = high * 0.5
+	body.add_child(hull)
+	root.add_child(body)
+	return root
+
+
 static func raise_bedroll() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Bedroll"

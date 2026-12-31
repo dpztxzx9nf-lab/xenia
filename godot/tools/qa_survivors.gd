@@ -2,12 +2,14 @@ extends "res://tools/qa_open_world.gd"
 ## A survivor from the clinic to a bed: who is trapped, the infected at the door, getting them out,
 ## the way back on foot, being bitten and helped up, and living at a base by day and at night.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_survivors.tscn -- --no-signin
-## Add --only=rules, way, bites, home or spots for one part.
+## Add --only=rules, way, bites, home, needs, raid or spots for one part.
 
 const Rules := preload("res://scripts/survivors/rescue_rules.gd")
 const Spots := preload("res://scripts/survivors/hiding_spots.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
 const WalkNet := preload("res://scripts/survivors/walk_net.gd")
+const Household := preload("res://scripts/survivors/household.gd")
+const Zombie := preload("res://scripts/zombie.gd")
 const Walker := preload("res://scripts/survivors/walker.gd")
 const Base := preload("res://scripts/player_bases/shared_base_rules.gd")
 const BaseSave := preload("res://scripts/player_bases/player_base_save.gd")
@@ -41,7 +43,7 @@ func _ready() -> void:
 	await ticks(50)
 	clear_all()
 	folk = p.survivors
-	for part: Array in [["rules", _rules], ["way", _way], ["bites", _bites], ["home", _home], ["spots", _spots]]:
+	for part: Array in [["rules", _rules], ["way", _way], ["bites", _bites], ["home", _home], ["needs", _needs], ["raid", _raid], ["spots", _spots]]:
 		if only in ["", part[0]] and (only != "" or part[0] != "spots"):
 			await part[1].call()
 	print("DONE fails=", fails)
@@ -67,7 +69,7 @@ func _rules() -> void:
 	ok("the same number is the same person", same, [People.of(PERSON)["name"], People.of(PERSON)["title"], People.of(PERSON)["past"]])
 	ok("nonsense about who is trapped is thrown away", Rules.checked([[1, []], ["x", []], [64 * 5 + 60, []], [64 * 5 + 3, [1, 2]]]) == [[64 * 5 + 3, [1, 2]]])
 	ok("nonsense about who walks along too", WalkNet.clean([[PERSON, 1, 2, 3, 0, 1, 9, 4], [0, 1, 2, 3, 0, 1, 0, 0], [5, INF, 0, 0, 0, 0, 0, 0]]) == [[PERSON, 1.0, 2.0, 3.0, 0.0, 1.0, 3, 4]])
-	ok("and about who lives at a base", Base.clean_folk([[PERSON, 5], [PERSON, 6], ["x", 1], [-4, 1], [9, 2]]) == [[PERSON, 5], [9, 2]])
+	ok("and about who lives at a base", Base.clean_folk([[PERSON, 5], [PERSON, 6], ["x", 1], [-4, 1], [9, 2]]) == [[PERSON, 5, 100.0, 100.0], [9, 2, 100.0, 100.0]])
 
 
 const STEP := 0.5
@@ -354,3 +356,169 @@ func _spots() -> void:
 			if spot >= 0:
 				_trace()
 		ok(row[4], stood.distance_to(row[1]) < 0.8 and there and walker.global_position.distance_to(p.player.global_position) < 6.0, [stood.distance_to(row[1]), there, here(), walker.global_position.distance_to(p.player.global_position)])
+
+
+## A base that stands in for one with a pantry.
+class Larder extends RefCounted:
+	const BAD := Color.RED
+	const AMBER := Color.ORANGE
+	var folk: Array = []
+	var wear: Dictionary = {}
+	var embattled := false
+	var meals := 0
+	var far := 0.0
+	var prompt: RefCounted = self
+	var said: Array[String] = []
+
+	func serve(_thirsty := false) -> String:
+		meals -= 1
+		return "hearty_stew" if meals >= 0 else ""
+
+	func toast(words: String, _tint: Color) -> void:
+		said.append(words)
+
+	func save_state() -> void:
+		pass
+
+	func _away_from_home() -> float:
+		return far
+
+
+## The nearest number from here on of that trade.
+func _one_of(trade: int, from := 4711) -> int:
+	while int(People.of(from)["trade"]) != trade:
+		from += 1
+	return from
+
+
+func _needs() -> void:
+	var larder := Larder.new()
+	var house := Household.new(null)
+	house.base = larder
+	larder.folk = [[PERSON, 1, 60.0, 50.0]]
+	larder.meals = 2
+	for i in 1200:
+		house.tick(1.0)
+	ok("they eat when they are half empty", larder.meals == 1 and larder.folk[0][2] > 60.0, larder.folk)
+	ok("and heal", larder.folk[0][3] == 100.0)
+	for i in 9000:
+		house.tick(1.0)
+	ok("without food they say so", larder.said.any(func(line: String) -> bool: return line.contains("hungry")) and larder.folk[0][2] <= 0.0, larder.said)
+	ok("but nobody goes while their host is there", larder.folk.size() == 1)
+	larder.far = 500.0
+	for i in 60:
+		house.tick(1.0)
+	ok("and then they leave", larder.folk.is_empty() and larder.said[-1].contains("left your base"), larder.said[-1])
+
+
+func _settle(rows: Array) -> bool:
+	var bases: Node3D = p.player_bases
+	var at := Vector3.INF
+	for guess: Vector3 in [Places.stand([&"camp", 48.0, 36.0]), Places.stand([&"main_street", 70.0, 55.0]), Vector3(90, 0, 70), Vector3(120, 0, -40)]:
+		if bases.valid_surface(guess)["ok"]:
+			at = guess
+			break
+	put(at + Vector3(0, 0.2, 3.4))
+	await ticks(30)
+	if not bases.plant_core(at):
+		return false
+	bases._yaw = 0.0
+	for row: Array in rows:
+		bases._set_station(row[0], row[1], row[2])
+	bases._raise()
+	await ticks(20)
+	return true
+
+
+func _raid() -> void:
+	var bases: Node3D = p.player_bases
+	ok("a base", await _settle([["walls", -1, 1], ["generator", 1, 1], ["bunkhouse", 10, 2]]))
+	var medic := _one_of(People.Trade.MEDIC)
+	var mechanic := _one_of(People.Trade.MECHANIC)
+	var guard := _one_of(People.Trade.GUARD)
+	for who: int in [medic, mechanic, guard]:
+		bases.take_in(who)
+	p.zone.atmosphere.time_of_day = 11.0
+	put(bases.core_at() + Vector3(0, 0.3, 5.0))
+	await ticks(200)
+	var life: Node3D = folk.lives.values()[0]
+	ok("all three are about", life.people.size() == 3)
+
+	# The mechanic.
+	bases.wear = {"b1": 40.0, "w3": 12.0}
+	await ticks(60 * 45)
+	ok("a mechanic mends what is worn most", bases.wear["b1"] <= 30.0 and bases.wear["w3"] == 12.0, bases.wear)
+	bases.wear = {}
+
+	# The medic.
+	p.player.health = 40.0
+	p.survival.bleeding = true
+	p.survival.wounds.bite = 0.2
+	p.survival.satchel.antibiotics = 0
+	var each: Object = life.people[medic]
+	put(each.folk.position + Vector3(0, 0.3, 1.2))
+	await ticks(10)
+	await turn_to(each.folk.global_position + Vector3.UP * 1.1)
+	ok("a medic offers to treat somebody who is hurt", folk.offered().contains("Treat You"), folk.offered())
+	await _press(130)
+	ok("the wound is closed and they are better", not p.survival.bleeding and p.player.health > 80.0, p.player.health)
+	ok("but not the bite, without antibiotics", p.survival.injuries() == ["bite"] and each.folk.said in People.NO_CURE, [p.survival.injuries(), each.folk.said])
+	p.survival.satchel.add_antibiotics(1)
+	await turn_to(each.folk.global_position + Vector3.UP * 1.1)
+	await _press(130)
+	ok("with them it is cured", p.survival.injuries().is_empty() and p.survival.satchel.antibiotics == 0, p.survival.injuries())
+
+	# An attack at the gate.
+	put(bases.core_at() + Vector3(0, 0.3, -5.0))
+	var attacks: RefCounted = bases.watch.attacks
+	attacks.send(0, bases, PI * 0.5, [[Zombie.Kind.WALKER, 0], [Zombie.Kind.WALKER, 0], [Zombie.Kind.WALKER, 0], [Zombie.Kind.WALKER, 0]], 50.0)
+	var t := 0
+	while not bases.embattled and t < 2400:
+		t += 1
+		p.player.health = 100.0
+		await ticks(1)
+	ok("an attack", bases.embattled, t)
+	var fewest := 99
+	var fired := false
+	var hidden := false
+	for i in 60 * 40:
+		p.player.health = 100.0
+		bases.wear = {}
+		await ticks(1)
+		fired = fired or life.people[guard].folk._gun != ""
+		hidden = hidden or life.people[medic].task["kind"] == "hide" and life.people[medic].there
+		fewest = mini(fewest, attacks.rows[0]["held"].size() if attacks.rows.has(0) else 0)
+	ok("the guard goes up to the wall with a gun", fired, life.people[guard].folk.position - bases.core_at())
+	ok("the others hide", hidden, life.people[medic].task)
+	ok("and gets some of them, slowly", fewest < 4, [fewest, p._zombies.values().map(func(z: Node3D) -> Array: return [p.zone.to_local(z.global_position) - bases.core_at(), z.health])])
+	for zombie: Variant in p._zombies.values():
+		if is_instance_valid(zombie) and not zombie.dead:
+			p._land_hit(0, zombie.arena_id, 90.0, 1)
+	await ticks(60)
+
+	# What is broken open.
+	var part := Household.shelter(bases)
+	ok("nobody gets at them while the bunkhouse stands", Household.exposed(bases) == "")
+	bases.suffer([[part, 400.0]])
+	var before: float = Household.new(bases).row_of(medic)[3]
+	bases.wear[part] = 100.0
+	ok("broken open it is what infected go for", Household.exposed(bases) == part and bases.marks().any(func(mark: Node3D) -> bool: return mark.key == part))
+	for i in 60:
+		bases.suffer([[part, 12.0]])
+	var low: Array = bases.folk.filter(func(row: Array) -> bool: return row[3] <= 0.0)
+	ok("and those inside go down, not the guard", low.size() == 2 and before == 100.0, bases.folk)
+	ok("then there is nothing more in there for them", Household.exposed(bases) == "")
+	await ticks(90)
+	each = life.people[medic]
+	ok("they lie there", each.folk.down)
+	put(each.folk.position.move_toward(bases.bay_spot(10), 0.9) + Vector3.UP * 0.2)
+	await ticks(20)
+	print("      ", here(), " ", each.folk.position, " ", bases.bay_spot(10))
+	await turn_to(each.folk.global_position + Vector3.UP * 0.25)
+	ok("somebody can help them up", folk.offered().contains("Up"), folk.offered())
+	await _press(130)
+	ok("which works", not each.folk.down and bases.household.row_of(medic)[3] >= 45.0, bases.folk)
+	bases.household.down[mechanic] = 0.5
+	await ticks(100)
+	ok("who is left dies, and is seen lying there", bases.folk.size() == 2 and life._dead.size() == 1 and not life.people.has(mechanic), bases.folk)
+	ok("the others hear how they are", bases.pack()["folk"].size() == 2 and bases.pack()["folk"][0].size() == 4, bases.pack()["folk"])

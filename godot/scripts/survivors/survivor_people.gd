@@ -35,6 +35,9 @@ const HOME: Array[String] = ["You built all this?", "Walls. A real bed. I could 
 const DAY: Array[String] = ["Morning watch was quiet.", "Slept a whole night. First time in months.", "I keep listening for them. Habit.", "Good to have dirt under my nails that isn't from hiding.", "Heard an engine out past the ridge. Not ours."]
 const NIGHT: Array[String] = ["Can't sleep. Too quiet.", "Keep the gate shut tonight.", "Lights carry a long way out there."]
 const ALARM: Array[String] = ["They're at the wall!", "I'm staying in here!"]
+const HUNGRY: Array[String] = ["Is there anything left to eat?", "I can't work on an empty stomach."]
+const PATCHED: Array[String] = ["Hold still. There. Good as it gets.", "Keep it clean. Try not to tear it open again.", "You'll live. Drink some water."]
+const NO_CURE: Array[String] = ["That bite needs antibiotics. I don't have any. Look in the clinics."]
 const WET: Array[String] = ["At least the barrels will fill.", "I hate this rain. It hides their steps."]
 
 

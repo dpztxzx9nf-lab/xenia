@@ -6,6 +6,9 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Household := preload("res://scripts/survivors/household.gd")
+const CARE := 60.0  # Health from a medic,
+const CARE_AGAIN := 240.0  # and how long until there is more. Wounds they see to at any time.
 const Aim := preload("res://scripts/aim_use.gd")
 const Rules := preload("res://scripts/survivors/rescue_rules.gd")
 const Spots := preload("res://scripts/survivors/hiding_spots.gd")
@@ -81,6 +84,7 @@ var _full_told := 0.0
 var _first := true
 var _said_any := false
 var _keep_wait := 10.0
+var _cared := -1.0e9  # When a medic last saw to this player.
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
@@ -402,7 +406,7 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 				look.area(["walk", walker], walker.global_transform, walker.folk.bulk(), Aim.REACH, walker)
 		for life: CampLife in lives.values():
 			for each: CampLife.Resident in life.people.values():
-				look.area(["chat", each, life], each.folk.global_transform, each.folk.bulk(), Aim.REACH, each.folk)
+				look.area(["lift" if each.folk.down else "chat", each, life], each.folk.global_transform, each.folk.bulk(), Aim.REACH, each.folk)
 	var found: Variant = look.take()
 	if found == null:
 		_held = -1.0
@@ -416,10 +420,11 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 		"walk":
 			_offer_walk(found[1], key, pressed)
 		"chat":
-			var person: Dictionary = found[1].folk.person
-			prompt.offer(key, "Talk to %s" % person["name"], TINT, "%s. %s" % [person["title"], _first_up(person["past"])])
-			if pressed:
-				found[2].chat(found[1].number)
+			_offer_chat(found[1], found[2], key, pressed)
+		"lift":
+			prompt.offer(key, "Hold to Help %s Up" % found[1].folk.person["name"], BAD, "They will not last long")
+			if _held_down(pressed):
+				found[2].base.aid(found[1].number)
 
 
 static func _first_up(words: String) -> String:
@@ -440,6 +445,14 @@ func _offer_out(each: Trapped, key: String, pressed: bool) -> void:
 
 func _offer_up(walker: Walker, key: String, pressed: bool) -> void:
 	prompt.offer(key, "Hold to Help %s Up" % walker.folk.person["name"], BAD, "%d seconds left" % ceili(walker.bleeds))
+	if _held_down(pressed):
+		walker.help_up()
+		News.forget(_walk_id(walker.seed))
+		_keep()
+
+
+## True once the key has been held long enough.
+func _held_down(pressed: bool) -> bool:
 	if pressed:
 		_held = 0.0
 		player.act("loot", HOLD)
@@ -448,11 +461,54 @@ func _offer_up(walker: Walker, key: String, pressed: bool) -> void:
 		prompt.progress(_held / HOLD)
 		if _held >= HOLD:
 			_held = -1.0
-			walker.help_up()
-			News.forget(_walk_id(walker.seed))
-			_keep()
+			return true
 	else:
 		_held = -1.0
+	return false
+
+
+func _offer_chat(each: CampLife.Resident, life: CampLife, key: String, pressed: bool) -> void:
+	var person: Dictionary = each.folk.person
+	var row := each.row
+	var state: String = "Hungry" if row[Household.FED] < 20.0 else "Hurt" if row[Household.HEALTH] < 60.0 else _first_up(person["past"])
+	if person["trade"] == People.Trade.MEDIC and Household.able(row) and not life.base.embattled and _needs_care():
+		prompt.offer(key, "Hold to Let %s Treat You" % person["name"], TINT, _care_words())
+		if _held_down(pressed):
+			_care(each)
+		return
+	prompt.offer(key, "Talk to %s" % person["name"], TINT, "%s. %s" % [person["title"], state])
+	if pressed:
+		life.chat(each.number)
+
+
+# A medic at a base closes wounds and sets legs for nothing. A bite takes antibiotics here as well.
+
+func _wounds() -> Array:
+	return world.survival.injuries() if world.get("survival") else []
+
+
+func _can_cure() -> bool:
+	return "bite" in _wounds() and world.survival.can_pay("bite")
+
+
+func _needs_care() -> bool:
+	return clock() >= _cared + CARE_AGAIN and player.health < player.max_health - 5.0 or _wounds().any(func(wound: String) -> bool: return wound != "bite") or _can_cure()
+
+
+func _care_words() -> String:
+	return "The bite takes one of your antibiotics" if _can_cure() else "They have no antibiotics for the bite" if "bite" in _wounds() else "Closes wounds and sets a broken leg"
+
+
+func _care(each: CampLife.Resident) -> void:
+	var bitten := "bite" in _wounds()
+	for wound: String in _wounds():
+		if wound != "bite" or world.survival.pay("bite"):
+			world.survival.treat(wound, true)
+	if clock() >= _cared + CARE_AGAIN:
+		_cared = clock()
+		player.heal(CARE)
+	each.folk.says(People.line(People.NO_CURE if bitten and "bite" in _wounds() else People.PATCHED, each.number + chats))
+	chats += 1
 
 
 func _offer_walk(walker: Walker, key: String, pressed: bool) -> void:

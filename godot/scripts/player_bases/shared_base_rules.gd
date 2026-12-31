@@ -9,6 +9,7 @@ extends RefCounted
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
+const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 
@@ -19,7 +20,7 @@ const MOST_FOLK := 12
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -111,7 +112,7 @@ static func clean_folk(raw: Variant) -> Array:
 	if raw is Array:
 		for row: Variant in (raw as Array).slice(0, MOST_FOLK):
 			if row is Array and (row as Array).size() >= 2 and People.is_one(row[0]) and ClanPass.number(row[1]) and not found.any(func(had: Array) -> bool: return had[0] == int(row[0])):
-				found.append([int(row[0]), maxi(0, int(row[1]))])
+				found.append(Household.clean(row))
 	return found
 
 

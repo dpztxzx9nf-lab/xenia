@@ -3,6 +3,7 @@ extends Node3D
 ## the corners, walls and a gate. player_bases_manager.gd is the one this player owns, guest_base.gd one that somebody else
 ## in the same world does, and server_base.gd what the dedicated server keeps of either.
 
+const Household := preload("res://scripts/survivors/household.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
@@ -73,7 +74,7 @@ var crew: Dictionary = {}
 var owner_uid := ""  # ClanPass.
 ## What the skill paths of the owner and the crew bring, and what is on the supply shelf. See base_talents.gd.
 var paths: Dictionary = {"who": {}, "shelf": 0}
-## The survivors who live here, in the order they came: [who, when], see scripts/survivors.
+## The survivors who live here, in the order they came: [who, when, how well fed, health], see household.gd.
 var folk: Array = []
 
 var _zone: Node3D
@@ -1031,8 +1032,9 @@ func gaps() -> Array[Array]:
 ## What infected go for in the bays that still work.
 func marks() -> Array[Mark]:
 	var found: Array[Mark] = []
+	var open := Household.exposed(self)  # Those who hide in there are reason enough.
 	for i: int in _marks:
-		if not bay_of(i).is_empty() and stage_of("b%d" % i) < 2:
+		if not bay_of(i).is_empty() and (stage_of("b%d" % i) < 2 or "b%d" % i == open):
 			found.append(_marks[i])
 	return found
 

@@ -7,6 +7,8 @@ const People := preload("res://scripts/survivors/survivor_people.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Audio := preload("res://scripts/gun_audio.gd")
 
+const Shots := preload("res://scripts/visual_shot_fx.gd")
+
 const LINE_FOR := 4.2
 const TINT := Color("BFE8D2")
 const NAMED := {false: 1.96, true: 1.35}  # How high the name is, standing and low.
@@ -21,6 +23,8 @@ var _line: Label3D
 var _line_left := 0.0
 var _audio: Node3D
 var _pace := 0.0
+var _shots: Shots
+var _gun := ""
 
 
 func setup(number: int) -> void:
@@ -83,6 +87,39 @@ func hold(delta: float, pace: float, crouched: bool, on_floor := true, clip := "
 	if humanoid._anim2:
 		humanoid._anim2.speed_scale = rate if clip != "" else 1.0  # The body itself only paces the other set of clips.
 	humanoid.animate(delta, pace, pace > 4.4, on_floor, crouched, false)
+
+
+## With a gun in hand, or none.
+func arm(gun: String) -> void:
+	if gun == _gun:
+		return
+	_gun = gun
+	humanoid.set_weapon(gun)
+	if gun == "":
+		humanoid._player_stance = false  # Back to how everybody else moves.
+	if _shots == null:
+		_shots = Shots.new()
+		_shots.provider = func() -> Dictionary: return Shots.model_anchor(humanoid._rifle, _gun)
+		add_child(_shots)
+
+
+## On their feet and ready, looking so far up or down.
+func aim(delta: float, pitch: float) -> void:
+	_line_left = maxf(0.0, _line_left - delta)
+	_line.visible = _line_left > 0.0
+	humanoid.pose_clip = ""
+	humanoid.set_sprint_style(false, true)
+	humanoid.set_player_stance(false, Vector3.ZERO, true)
+	humanoid.set_weapon_pose(-1.0, pitch)
+	humanoid.animate(delta, 0.0, false, true, false, true)
+
+
+## One round, to where it ends in the scene.
+func shoot(end: Vector3) -> void:
+	_audio.play_shot(_gun)
+	humanoid.fire()
+	humanoid.kick(float(Weapons.spec(_gun)["kick"]))
+	_shots.enqueue([end], WeaponHandling.flash_size(_gun), _gun)
 
 
 ## The further off, the fewer poses.

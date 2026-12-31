@@ -10,6 +10,8 @@ const Paths := preload("res://scripts/survivors/yard_paths.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
+const Household := preload("res://scripts/survivors/household.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 const Trade := People.Trade
 
 const SHOWN := 85.0
@@ -20,6 +22,16 @@ const HURRY := 4.8
 const BEDROLL := Vector3(-3.1, 0.0, 3.1)  # For the first who comes, before there is a bunkhouse.
 const LYING := "LayToIdle"
 const ON_BED := Vector3(-0.16, 0.03, 0)  # From the middle of it, for the head to be on the pillow.
+
+const LIES_FOR := 60.0  # Seconds that one of the dead is still there.
+const POSTS: Array[int] = [2, 4]  # The sections beside the gate, where guards look over the wall.
+const EYES := 1.05  # How far below the top of the wall they stand.
+const CLIMBS := 1.5  # Metres a second.
+const GUN := "bolt"
+const SEES := 36.0
+const SHOT_EVERY := Vector2(2.3, 3.4)
+const SHOT := 0.42  # A guard gets one infected in about twenty seconds. The rest is up to the player.
+const MISSES := 0.25
 
 ## What there is to do at a station: how far in front of it, what they do, and whose work it is.
 const WORK := {
@@ -41,6 +53,10 @@ class Resident extends RefCounted:
 	var settled := 0.0  # How far they are into what they came for, 0 to 1.
 	var looks_at := Vector3.INF
 	var chats := 0.0
+	var row: Array = []  # As in household.gd.
+	var foe: Node3D
+	var looks := 0.0
+	var shot := 1.5
 
 
 var base: Node3D
@@ -51,6 +67,8 @@ var _tasks: Array[Dictionary] = []
 var _built := "-"
 var _again := 0.0
 var _roll: Node3D
+var _perches: Node3D
+var _dead: Array[Array] = []  # [body, seconds]
 
 
 func setup(manager: Node3D, home: Node3D) -> void:
@@ -73,6 +91,11 @@ func tick(delta: float) -> void:
 	var gap: float = life.here().distance_to(base.core_at())
 	var live: bool = base._planted and not base.folk.is_empty() and is_instance_valid(base._root) and gap < (GONE if not people.is_empty() else SHOWN)
 	visible = live
+	for each: Array in _dead.duplicate():
+		each[1] -= delta
+		if each[1] <= 0.0 or not live:
+			each[0].queue_free()
+			_dead.erase(each)
 	if not live:
 		for number: int in people.keys():
 			_drop(number)
@@ -84,7 +107,7 @@ func tick(delta: float) -> void:
 		here[int(row[0])] = true
 	for number: int in people.keys():
 		if not here.has(number):
-			_drop(number)
+			_drop(number, true)
 	if not _paths.ready:
 		for each: Resident in people.values():
 			each.folk.hold(delta, 0.0, false)
@@ -92,7 +115,7 @@ func tick(delta: float) -> void:
 	var clock: float = life.clock()
 	var taken: Array[int] = []
 	for i in base.folk.size():
-		_mind(delta, int(base.folk[i][0]), i, clock, taken)
+		_mind(delta, base.folk[i], i, clock, taken)
 
 
 # What is there
@@ -101,9 +124,10 @@ func _survey(delta: float) -> void:
 	_again -= delta
 	if _again <= 0.0:
 		_again = 1.0
-		var now := str([base.core_at(), base._yaw, base._bays, base.walls_tier, base.fitted, base._root.get_instance_id()])
+		var now := str([base.core_at(), base._yaw, base._bays, base.walls_tier, base.fitted, base._root.get_instance_id(), base.folk.any(_guards)])
 		if now != _built:
 			_built = now
+			_raise_perches()
 			_paths.start(life.zone, base.core_at(), base._yaw)
 	if _paths.feel():
 		_list_tasks()
@@ -171,6 +195,42 @@ func _show_roll() -> void:
 	_roll.visible = _paths.ready
 
 
+static func _guards(row: Array) -> bool:
+	return int(People.of(row[0])["trade"]) == Trade.GUARD
+
+
+## Where a guard stands in an attack: [on the ground, up there, what they look at], or nothing.
+func _post(k: int) -> Array:
+	if k >= POSTS.size() or base.walls_tier <= 0:
+		return []
+	var section := POSTS[k]
+	var out := Catalog.section_out(section).rotated(Vector3.UP, base._yaw)
+	var wall: Vector3 = base.part_spot("w%d" % section)
+	var deck: float = base.deck_top(section)
+	var up := wall - out * (Look.wall_thickness(base.walls_tier) * 0.5 + 0.62)
+	up.y = deck if is_finite(deck) else base.wall_top(section) - EYES
+	return [wall - out * 2.1, up, wall + out * 30.0]
+
+
+## Something to stand on, unless there is a walkway.
+func _raise_perches() -> void:
+	if _perches:
+		_perches.queue_free()
+	_perches = Node3D.new()
+	add_child(_perches)
+	if not base.folk.any(_guards):
+		return
+	for k in POSTS.size():
+		var post := _post(k)
+		if post.is_empty() or is_finite(base.deck_top(POSTS[k])):
+			continue
+		var foot: float = Places.height_at(post[1].x, post[1].z)
+		var perch := Look.raise_perch(snappedf(post[1].y - foot, 0.05))
+		perch.position = Vector3(post[1].x, foot, post[1].z)
+		perch.rotation.y = base._yaw + POSTS[k] / 7 * PI * 0.5
+		_perches.add_child(perch)
+
+
 # What they do
 
 func _asleep(number: int, i: int) -> bool:
@@ -183,7 +243,8 @@ func _asleep(number: int, i: int) -> bool:
 	return hour > late or hour < 6.0 + float(number % 4) * 0.3
 
 
-func _mind(delta: float, number: int, i: int, clock: float, taken: Array[int]) -> void:
+func _mind(delta: float, row: Array, i: int, clock: float, taken: Array[int]) -> void:
+	var number := int(row[0])
 	var spell := int(floor((clock + number % 97) / SPELL)) * 4
 	var alarm: bool = base.embattled
 	if alarm:
@@ -194,6 +255,21 @@ func _mind(delta: float, number: int, i: int, clock: float, taken: Array[int]) -
 	if fresh:
 		_put(number, Vector3.INF, 0.0)
 	var each := people[number]
+	each.row = row
+	if row[Household.HEALTH] <= 0.0:
+		if fresh:
+			var bed := bed_of(i)
+			each.folk.position = _paths.stand(bed[0], 2.4) if not bed.is_empty() and _paths.stand(bed[0], 2.4).is_finite() else base.core_at() + Vector3(0, 0, 2)
+		each.folk.arm("")
+		if not each.folk.down:
+			each.folk.set_down(true)
+			each.folk.says(People.line(People.FALLS, number))
+			each.spell = -9
+		each.folk.hold(delta, 0.0, false)
+		return
+	if each.folk.down:
+		each.folk.set_down(false)
+		each.folk.says(People.line(People.RISES, number))
 	if each.spell != spell:
 		each.spell = spell
 		var chosen := _choose(number, i, spell, alarm, taken)
@@ -211,6 +287,12 @@ func _mind(delta: float, number: int, i: int, clock: float, taken: Array[int]) -
 
 func _choose(number: int, i: int, spell: int, alarm: bool, taken: Array[int]) -> Dictionary:
 	var bed := bed_of(i)
+	var trade := int(People.of(number)["trade"])
+	if alarm and trade == Trade.GUARD:
+		var post := _post(base.folk.slice(0, i).filter(_guards).size())
+		var foot := _paths.stand(post[0], 2.4) if not post.is_empty() else Vector3.INF
+		if foot.is_finite():
+			return {"kind": "post", "at": foot, "exact": post[1], "clip": "", "look": post[2], "i": -1}
 	if spell == -2 or alarm:
 		var kind := "bed" if spell == -2 else "hide"
 		if not bed.is_empty():
@@ -219,7 +301,12 @@ func _choose(number: int, i: int, spell: int, alarm: bool, taken: Array[int]) ->
 				return {"kind": kind, "at": at, "exact": bed[1] + ON_BED.rotated(Vector3.UP, bed[2]) if kind == "bed" else Vector3.INF, "turn": bed[2] + PI * 0.5, "clip": LYING if kind == "bed" else "Crouch_Idle_Loop", "look": base.core_at(), "i": -1}
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([number, spell])
-	var trade := int(People.of(number)["trade"])
+	if trade == Trade.MECHANIC and not base.wear.is_empty() and Household.able(people[number].row):
+		# What is worn comes first. household.gd does the sums.
+		var broken: Vector3 = base.part_spot(Household.worst(base))
+		var beside := _paths.stand(broken.move_toward(base.core_at(), 1.6), 3.5)
+		if beside.is_finite():
+			return {"kind": "repair", "at": beside, "exact": Vector3.INF, "clip": "Fixing_Kneeling", "look": broken, "i": -1}
 	var own := dice.randf() < 0.6
 	var free: Array[int] = []
 	for n in _tasks.size():
@@ -242,6 +329,10 @@ func _walk(delta: float, each: Resident, hurry: float) -> void:
 	folk.thin_out(gap)
 	each.chats = maxf(0.0, each.chats - delta)
 	var task := each.task
+	if task["kind"] == "post" and each.there:
+		_stand_guard(delta, each)
+		return
+	each.folk.arm("")
 	if not each.there and each.chats <= 0.0:
 		while each.step < each.way.size() and _flat(each.way[each.step], folk.position) < 0.2:
 			each.step += 1
@@ -274,6 +365,62 @@ func _walk(delta: float, each: Resident, hurry: float) -> void:
 		folk.hold(delta, 0.0, task["clip"] == "Crouch_Idle_Loop", true, task["clip"])
 
 
+## Up onto the planks, and then a shot at whoever is nearest, now and again. Every game sees its own
+## shots. Only those in the owner's game count.
+func _stand_guard(delta: float, each: Resident) -> void:
+	var folk := each.folk
+	var up: Vector3 = each.task["exact"]
+	if absf(folk.position.y - up.y) > 0.02:
+		folk.position.y = move_toward(folk.position.y, up.y, CLIMBS * delta)
+		folk.position = folk.position.lerp(Vector3(up.x, folk.position.y, up.z) - (each.task["look"] - up).normalized() * 0.75, 1.0 - exp(-5.0 * delta))
+		_turn(folk, up - folk.position, delta)
+		folk.hold(delta, 0.0, false, true, "Idle_Talking_Loop")
+		return
+	folk.position = folk.position.move_toward(up, CLIMBS * delta)
+	folk.arm(GUN)
+	var eye := folk.global_position + Vector3.UP * 1.5
+	# They lean out over the edge, so whoever claws at the foot of the wall is not safe from them.
+	var over: Vector3 = eye + (each.task["look"] - up).slide(Vector3.UP).normalized() * 1.0
+	each.looks -= delta
+	if each.looks <= 0.0 or not is_instance_valid(each.foe) or each.foe.dead:
+		each.looks = 0.5
+		each.foe = _nearest_foe(over)
+	each.shot -= delta
+	var pitch := 0.0
+	if each.foe:
+		var way := _chest(each.foe) - eye
+		_turn(folk, way, delta)
+		pitch = atan2(way.y, Vector2(way.x, way.z).length())
+	else:
+		_turn(folk, each.task["look"] - folk.position, delta)
+	folk.aim(delta, pitch)
+	if each.foe and each.shot <= 0.0 and Household.able(each.row):
+		each.shot = randf_range(SHOT_EVERY.x, SHOT_EVERY.y)
+		var hit := randf() > MISSES
+		folk.shoot(_chest(each.foe) + (Vector3.ZERO if hit else Vector3(randf_range(-0.6, 0.6), -0.9, randf_range(-0.6, 0.6))))
+		if hit and base.has_method(&"shoot_for_base"):
+			base.shoot_for_base(each.foe, SHOT, false)
+
+
+static func _chest(zombie: Node3D) -> Vector3:
+	return zombie.global_position + Vector3.UP * (0.3 if zombie.crawling else 1.15)
+
+
+func _nearest_foe(eye: Vector3) -> Node3D:
+	var found: Array = []
+	for zombie: Variant in life.world._zombies.values():
+		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep and zombie.global_position.distance_to(eye) < SEES:
+			found.append(zombie)
+	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(eye) < b.global_position.distance_squared_to(eye))
+	for zombie: Node3D in found.slice(0, 4):
+		var ask := PhysicsRayQueryParameters3D.create(eye, _chest(zombie), 1)
+		if zombie is CollisionObject3D:
+			ask.exclude = [zombie.get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(ask).is_empty():
+			return zombie
+	return null
+
+
 func _turn(folk: Node3D, out: Vector3, delta: float) -> void:
 	if Vector2(out.x, out.z).length() > 0.05:
 		folk.rotation.y = lerp_angle(folk.rotation.y, atan2(-out.x, -out.z), 1.0 - exp(-7.0 * delta))
@@ -289,6 +436,8 @@ func chat(number: int) -> void:
 	var from := People.DAY
 	if base.embattled:
 		from = People.ALARM
+	elif each.row.size() > 2 and each.row[Household.FED] < 20.0:
+		from = People.HUNGRY
 	elif life.hour() > 20.5 or life.hour() < 5.5:
 		from = People.NIGHT
 	each.folk.says(People.line(from, number + life.chats))
@@ -308,8 +457,13 @@ func _put(number: int, at: Vector3, yaw: float) -> void:
 	people[number] = each
 
 
-func _drop(number: int) -> void:
-	people[number].folk.queue_free()
+func _drop(number: int, lost := false) -> void:
+	var folk := people[number].folk
+	if lost and folk.down:
+		_dead.append([folk, LIES_FOR])
+		folk.remove_from_group(&"base_folk")
+	else:
+		folk.queue_free()
 	people.erase(number)
 
 

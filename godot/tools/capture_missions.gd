@@ -1,6 +1,6 @@
 extends Node
 ## Stills of the places of the missions and of what a player sees there.
-## godot --path godot --resolution 1280x720 res://tools/capture_missions.tscn -- --no-signin --out=<folder> --what=0..5|call|note|journal
+## godot --path godot --resolution 1280x720 res://tools/capture_missions.tscn -- --no-signin --out=<folder> --what=0..5|call|note|journal|fps
 
 const Stories := preload("res://scripts/missions/stories.gd")
 const Plan := Stories.Plan
@@ -57,6 +57,12 @@ func _ready() -> void:
 				s.open_journal()
 			await _wait(10)
 			await _shoot(what)
+		"fps":
+			for step: int in VIEWS:
+				s.steps[0] = step
+				s._say_held()
+				await _stand(step, VIEWS[step][0][0])
+				await _measure(step)
 		_:
 			for word in what.split(","):
 				var step := int(word)
@@ -76,6 +82,26 @@ func _ready() -> void:
 					await _shoot("step%d-%d" % [step, i])
 					print("prompt: ", s.offered(), "  at ", p.zone.to_local(p.player.global_position))
 	get_tree().quit()
+
+
+## Frame times at a place, as it is played. Without a cap from the screen.
+func _measure(step: int) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	RenderingServer.render_loop_enabled = true
+	for i in 120:
+		await get_tree().process_frame
+	var times: Array[float] = []
+	var since := Time.get_ticks_usec()
+	for i in 600:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		times.append((now - since) / 1000.0)
+		since = now
+		p.player.health = 100.0
+	times.sort()
+	var sum: float = times.reduce(func(a: float, b: float) -> float: return a + b, 0.0)
+	print("FPS step %d: %.0f on average, slowest 1 in 100 at %.1f ms, zombies %d" % [step, 600000.0 / sum, times[593], p._zombies.size()])
+	RenderingServer.render_loop_enabled = false
 
 
 func _stand(step: int, off: Vector3, far := true) -> void:

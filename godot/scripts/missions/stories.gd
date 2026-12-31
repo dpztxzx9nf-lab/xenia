@@ -301,6 +301,8 @@ func _mind_air() -> void:
 
 func _mind_boards() -> void:
 	for leg: int in boards:
+		if hidden.has(leg / Plan.STEPS):
+			continue
 		var here := zone.to_local(player.global_position)
 		if boards[leg][1] > 0.0 and Rules.Held.flat(here, Plan.at_of(leg).origin) < Rules.HOLD and step_at(leg / Plan.STEPS) <= leg % Plan.STEPS:
 			News.tell(_news_id(leg / Plan.STEPS), {"title": Plan.step_of(leg)["running"], "line": "%d seconds" % ceili(boards[leg][1]), "at": Plan.at_of(leg).origin, "tint": TINT, "ends": boards[leg][1], "waits": false})

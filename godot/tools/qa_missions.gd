@@ -201,6 +201,13 @@ func _check_fan() -> void:
 	ok("three in order", s.boards[2][0].size() == 3 and s.step_at(0) == 2, s.boards)
 	await lever("Lamps")
 	ok("the last one starts it", s.boards[2][1] > 60.0 and s.props[2].running, s.boards)
+	var shown := func() -> bool: return Stories.News.rows().any(func(each: Dictionary) -> bool: return each["id"] == &"story:0")
+	s.follow(0, false)
+	await ticks(60)
+	ok("off the map it stays off, also while the fan runs", not shown.call())
+	s.follow(0, true)
+	await ticks(60)
+	ok("and back on again", shown.call())
 	var most := 0
 	var near := INF
 	for i in 5400:

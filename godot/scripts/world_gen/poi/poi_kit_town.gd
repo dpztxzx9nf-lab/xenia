@@ -188,6 +188,7 @@ static func _pier(b: PoiBuilder, foot: Vector3, wide: float, tall: float, tint: 
 	b.box(foot + Vector3(0, tall - 0.12, 0), Vector3(wide + 0.14, 0.24, wide + 0.14), stone)
 
 
+## Its hands are town_clock.gd's.
 static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
 	var was := b.use(Tier.SKYLINE)
 	b.push(foot.x, foot.y, foot.z)
@@ -213,8 +214,6 @@ static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
 		b.turned([Vector2(1.18, 0.0), Vector2(1.18, 0.05), Vector2(0, 0.05)], 20, [P.WARM], Vector3(0, 0, 2.2), flat)
 		b.skin = Coat.MATTE
 		b.use(Tier.DETAIL)
-		b.bar(Vector3(0, 0, 2.29), Vector3(0.5, 0.55, 2.29), 0.12, 0.05, P.CHARCOAL)
-		b.bar(Vector3(0, 0, 2.29), Vector3(-0.25, 0.95, 2.29), 0.09, 0.05, P.CHARCOAL)
 		for n in 12:
 			var way := Vector2.from_angle(n * TAU / 12.0) * 1.02
 			b.box(Vector3(way.x, way.y, 2.27), Vector3(0.1, 0.1, 0.04), P.CHARCOAL)

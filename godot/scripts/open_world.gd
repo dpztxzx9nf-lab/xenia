@@ -413,6 +413,7 @@ func _furnish() -> void:
 	night_lights = NightLights.new()
 	add_child(night_lights)
 	night_lights.setup(zone, player)
+	preload("res://scripts/world_gen/town_clock.gd").new().setup(zone)
 	field_hud = FieldHud.new()
 	field_hud.setup(zone, player)
 	add_child(field_hud)
@@ -1472,6 +1473,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_run":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_run(from, String(data.get("do", "")), zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_wild", "ow_wild_do":
+			if wildlife and not Net.using_dedicated:
+				wildlife.share.accept(from, data)
 		"ow_claim":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_claim(from, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -2843,6 +2847,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_mark":
 			if live_pings:
 				live_pings.accept(data)
+		"ow_wild", "ow_wild_do":
+			if wildlife:
+				wildlife.share.accept(int(data.get("id", 0)), data)
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)

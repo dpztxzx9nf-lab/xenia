@@ -17,7 +17,7 @@ const MOST_CASH := 1000000
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -65,6 +65,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
+		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
 		"stash_cash": cash, "stash_scrap": scrap,
@@ -109,6 +110,11 @@ static func clean_works(raw: Variant) -> Dictionary:
 			if tier > 0:
 				found[kind] = tier
 	return found
+
+
+## One of the four sides, or a number below zero for none, -1 if nothing is said.
+static func _side(told: Variant, least: int) -> int:
+	return clampi(int(told), least, 3) if ClanPass.number(told) else -1
 
 
 static func _whole(told: Variant, most: int) -> int:

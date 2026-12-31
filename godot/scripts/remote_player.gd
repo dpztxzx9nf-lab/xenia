@@ -54,6 +54,7 @@ var frame := Vector3.ZERO
 ## The pod that they ride in and their place in it, while it is under way. See tunnel_transit.gd.
 var pod: Node3D
 var pod_seat := Vector3.ZERO
+var wall_gun: Node3D = null  # The gun on a base's wall that they work. See wall_gun.gd.
 var ride_vehicle: Node3D = null  # The one they ride in beside the driver. See passenger_combat.gd.
 var pod_pull := 0.0  # How hard it speeds up, along it.
 var _cab := {}  # Where they are in it and whether they sit, if their game says so.
@@ -147,6 +148,8 @@ func tick_seated() -> void:
 
 
 func _post() -> Node3D:
+	if is_instance_valid(wall_gun):
+		return wall_gun
 	var ride: Variant = get("ride_vehicle")
 	return ride.model.mount if is_instance_valid(ride) and ride.has_method("gunner") and ride.gunner() == self else null
 

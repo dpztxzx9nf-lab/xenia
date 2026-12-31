@@ -132,8 +132,20 @@ func _bases() -> void:
 	ok("the friend hears what they got", int(_friend.heard("ow_base", "answer").back().get("put", 0)) == -1)
 	var paths: Dictionary = Rules.clean(_stranger.heard("ow_base", "row").back()["row"])["paths"]
 	ok("everybody sees what the clan's paths bring, and nobody else's", paths == {"who": {_friend.uid(): ["fighter", 3], _owner.uid(): ["scavenger", 2]}, "shelf": 9}, paths)
+	for ask: Array in [["flood", 6], ["ditch", 7]]:
+		_friend.say("ow_base", {"do": "ask", "what": ask[0], "n": ask[1], "to": _owner.id, "k": _friend.secret, "bay": 1})
+	await ticks(12)
+	asked = _owner.heard("ow_base", "ask").slice(-2)
+	ok("the owner hears which floodlight and which trench a friend sees to", asked.map(func(one: Dictionary) -> Array: return [one["what"], int(one.get("bay", -1))]) == [["flood", 1], ["ditch", 1]], asked)
+	row["works"] = {"walk": 1, "floods": 1, "trench": 1}
+	row["flood"] = 1
+	row["ditch"] = 1
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	var lit := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])
+	ok("everybody sees the light and the fire", lit["flood"] == 1 and lit["ditch"] == 1 and lit["works"].has("trench"), lit)
 	var stands: Node3D = _server.shared.walls.standing.get(_owner.id)
-	ok("the server's walls are as strong as that", stands != null and is_equal_approx(stands.part_hp("w1"), 320.0 * 1.3) and stands.get_node_or_null(^"Compound/TrainingPost") != null, stands.part_hp("w1") if stands else null)
+	ok("the server's walls are as strong as that", stands != null and is_equal_approx(stands.part_hp("w1"), 320.0 * 1.3) and stands._root.get_node_or_null(^"TrainingPost") != null, stands.part_hp("w1") if stands else null)
 	var bunk := Rules.bunk_of(Rules.clean(row))
 	await _wake(_friend, func(spot: Vector3) -> bool: return spot.distance_to(bunk) < 1.0, "the friend wakes up in the base")
 	await _wake(_stranger, func(spot: Vector3) -> bool: return spot.distance_to(bunk) > 20.0, "the stranger does not")

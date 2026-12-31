@@ -99,20 +99,143 @@ static func rabbits_near(here: Vector2, reach: float) -> Array[Dictionary]:
 		return luck < share and open_ground(spot.x, spot.y, 10.0, 16.0))
 
 
+## Every other sort of animal: which list of the manager's it goes on, how large a piece of country each
+## herd has to itself, how likely one is there in the valley, the mountains, the desert and by the coast,
+## how far it keeps from roads and places, and how many there are. The first number is the sort, and
+## part of the name that everybody's game knows a herd by, so it never changes.
+## "small" ones are only raised close by, "steep" is [least, most], "by" a place that they keep to and how
+## far out from its edge, "wet" is on the water, and "night" ones only come out after dark.
+const SORTS: Dictionary[int, Dictionary] = {
+	7: {"kind": &"elk", "herd": &"grazers", "cell": 640.0, "share": [0.34, 0.62, 0.0, 0.14], "road": 36.0, "pad": 70.0, "count": [5, 9]},
+	8: {"kind": &"pronghorn", "herd": &"grazers", "cell": 560.0, "share": [0.20, 0.0, 0.60, 0.0], "road": 26.0, "pad": 60.0, "count": [5, 9]},
+	9: {"kind": &"bighorn", "herd": &"grazers", "cell": 520.0, "share": [0.0, 0.5, 0.22, 0.0], "road": 24.0, "pad": 60.0, "count": [4, 7], "steep": [0.10, 0.72]},
+	10: {"kind": &"horses", "herd": &"grazers", "cell": 900.0, "share": [0.40, 0.0, 0.40, 0.12], "road": 24.0, "pad": 50.0, "count": [4, 6]},
+	11: {"kind": &"bison", "herd": &"grazers", "cell": 1150.0, "share": [0.55, 0.10, 0.0, 0.0], "road": 40.0, "pad": 120.0, "count": [7, 11], "steep": [0.0, 0.24]},
+	12: {"kind": &"moose", "herd": &"grazers", "cell": 760.0, "share": [0.10, 0.42, 0.0, 0.18], "road": 22.0, "pad": 60.0, "count": [1, 2]},
+	13: {"kind": &"cattle", "herd": &"grazers", "cell": 190.0, "share": [0.55, 0.0, 0.0, 0.0], "road": 12.0, "pad": 14.0, "count": [4, 7], "by": [[&"millbrook"], 420.0], "steep": [0.0, 0.28]},
+	14: {"kind": &"coyotes", "herd": &"hunters", "cell": 580.0, "share": [0.36, 0.12, 0.62, 0.26], "road": 16.0, "pad": 40.0, "count": [2, 3]},
+	15: {"kind": &"fox", "herd": &"hunters", "cell": 460.0, "share": [0.34, 0.28, 0.16, 0.34], "road": 14.0, "pad": 24.0, "count": [1, 1]},
+	16: {"kind": &"cougar", "herd": &"hunters", "cell": 980.0, "share": [0.14, 0.45, 0.42, 0.14], "road": 40.0, "pad": 160.0, "count": [1, 1], "steep": [0.05, 0.6]},
+	17: {"kind": &"jackrabbits", "herd": &"rabbits", "cell": 200.0, "share": [0.08, 0.0, 0.62, 0.0], "road": 9.0, "pad": 14.0, "count": [1, 3], "small": true},
+	18: {"kind": &"raccoons", "herd": &"rabbits", "cell": 110.0, "share": [0.55, 0.25, 0.0, 0.55], "road": 5.0, "pad": -30.0, "count": [1, 2], "small": true, "night": true, "by": [[&"maple_heights", &"millbrook", &"main_street", &"kelp_bay_city", &"gull_cove"], 60.0]},
+	19: {"kind": &"turkeys", "herd": &"fowl", "cell": 420.0, "share": [0.42, 0.22, 0.0, 0.30], "road": 14.0, "pad": 24.0, "count": [4, 7], "small": true},
+	20: {"kind": &"quail", "herd": &"fowl", "cell": 240.0, "share": [0.22, 0.0, 0.50, 0.10], "road": 7.0, "pad": 12.0, "count": [5, 8], "small": true},
+	21: {"kind": &"pheasants", "herd": &"fowl", "cell": 270.0, "share": [0.46, 0.0, 0.0, 0.16], "road": 8.0, "pad": 14.0, "count": [1, 3], "small": true},
+	22: {"kind": &"ducks", "herd": &"fowl", "cell": 210.0, "share": [0.72, 0.45, 0.3, 0.55], "road": 8.0, "pad": -400.0, "count": [3, 6], "wet": true},
+	23: {"kind": &"geese", "herd": &"fowl", "cell": 640.0, "share": [0.30, 0.0, 0.0, 0.36], "road": 20.0, "pad": 24.0, "count": [5, 8], "steep": [0.0, 0.16]},
+	24: {"kind": &"blight_stag", "herd": &"infected", "cell": 520.0, "share": [0.42, 0.46, 0.10, 0.26], "road": 16.0, "pad": 55.0, "count": [1, 2]},
+	25: {"kind": &"blight_boar", "herd": &"infected", "cell": 680.0, "share": [0.34, 0.20, 0.12, 0.14], "road": 16.0, "pad": 60.0, "count": [1, 2]},
+	26: {"kind": &"blight_bear", "herd": &"infected", "cell": 1250.0, "share": [0.20, 0.50, 0.0, 0.14], "road": 40.0, "pad": 150.0, "count": [1, 1]},
+	27: {"kind": &"blight_coyote", "herd": &"infected", "cell": 620.0, "share": [0.14, 0.0, 0.55, 0.12], "road": 16.0, "pad": 60.0, "count": [3, 4]},
+	28: {"kind": &"garden_deer", "herd": &"deer", "cell": 150.0, "share": [0.5, 0.3, 0.0, 0.5], "road": 9.0, "pad": -45.0, "count": [2, 3], "by": [[&"maple_heights", &"millbrook", &"timber_lodge"], 60.0]},
+	29: {"kind": &"grizzly", "herd": &"bears", "cell": 1300.0, "share": [0.10, 0.75, 0.0, 0.0], "road": 50.0, "pad": 200.0, "count": [1, 1], "steep": [0.0, 0.5]},
+}
+
+
+## The herds of one of the SORTS within reach, as with the others.
+static func sort_near(sort: int, here: Vector2, reach: float) -> Array[Dictionary]:
+	var row: Dictionary = SORTS[sort]
+	return _near(here, reach, row["cell"], sort, func(spot: Vector2, luck: float) -> bool:
+		var share: float = row["share"][Places.field().primary_biome(spot.x, spot.y)]
+		if luck >= share:
+			return false
+		if row.has("by") and not _by_place(spot, row["by"][0], row["by"][1]):
+			return false
+		if row.has("wet"):
+			return is_finite(water_at(spot.x, spot.y))
+		var steep: Array = row.get("steep", [0.0, 0.38])
+		return open_ground(spot.x, spot.y, row["road"], row["pad"], steep[1]) and (steep[0] <= 0.0 or Places.field().slope_at(spot.x, spot.y) >= steep[0]), row["count"][0], row["count"][1])
+
+
+static func _by_place(spot: Vector2, places: Array, out: float) -> bool:
+	for id: StringName in places:
+		var pad := Places.field().poi(id)
+		if not pad.is_empty() and spot.distance_to(Vector2(pad["x"], pad["z"])) < float(pad["inner"]) + out:
+			return true
+	return false
+
+
+## The top of the river or the sea there, or INF on land.
+static func water_at(x: float, z: float) -> float:
+	var ground := Places.height_at(x, z)
+	if ground < -0.3:
+		return 0.0
+	var field := Places.field()
+	if WorldField.has_river(z) and absf(x - field.river_x(z)) < 22.0 and ground < field.river_level(z) - 0.25:
+		return field.river_level(z)
+	return INF
+
+
+## What each of a herd looks like, the leader first, with the same dice for everybody.
+static func looks_of(kind: StringName, count: int, dice: RandomNumberGenerator) -> Array[String]:
+	var made: Array[String] = []
+	var pick := func(of: Array) -> String: return of[dice.randi() % of.size()]
+	for i in count:
+		match kind:
+			&"elk":
+				made.append("elk_bull" if i == 0 else ("elk_calf" if i % 4 == 3 else "elk_cow"))
+			&"bighorn":
+				made.append("ram" if i == 0 or i == 3 and dice.randf() < 0.5 else "ewe")
+			&"horses":
+				made.append(pick.call(["bay", "bay", "buckskin", "pinto", "grey"]))
+			&"bison":
+				made.append("bison_bull" if i % 5 == 0 else ("bison_calf" if i % 4 == 3 else "bison_cow"))
+			&"moose":
+				made.append(pick.call(["moose_bull", "moose_cow"]) if count == 1 else ["moose_cow", "moose_bull"][i])
+			&"cattle":
+				made.append(pick.call(["hereford", "hereford", "angus", "holstein"]))
+			&"coyotes":
+				made.append("coyote")
+			&"jackrabbits":
+				made.append("jackrabbit")
+			&"raccoons":
+				made.append("raccoon")
+			&"turkeys":
+				made.append("turkey" if i == 0 else "turkey_hen")
+			&"pheasants":
+				made.append("pheasant")
+			&"ducks":
+				made.append("mallard" if i % 2 == 0 else "mallard_hen")
+			&"geese":
+				made.append("goose")
+			&"garden_deer":
+				made.append("fawn" if i == 2 else "doe")
+			_:
+				made.append(String(kind))
+	return made
+
+
+## Whether a piece of country has a herd does not change, so it is only asked once.
+static var _known: Dictionary[Vector3i, Dictionary] = {}
+
+
 static func _near(here: Vector2, reach: float, cell: float, sort: int, good: Callable, least := 2, most := 3) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var low := Vector2i(floori((here.x - reach) / cell), floori((here.y - reach) / cell))
 	var high := Vector2i(floori((here.x + reach) / cell), floori((here.y + reach) / cell))
 	for cz in range(low.y, high.y + 1):
 		for cx in range(low.x, high.x + 1):
-			var dice := RandomNumberGenerator.new()
-			dice.seed = hash(Vector4i(cx, cz, sort, SEED))
-			var luck := dice.randf()
-			var spot := Vector2((cx + dice.randf_range(0.12, 0.88)) * cell, (cz + dice.randf_range(0.12, 0.88)) * cell)
-			if spot.distance_to(here) > reach or not good.call(spot, luck):
-				continue
-			found.append({"key": Vector3i(cx, cz, sort), "spot": spot, "count": dice.randi_range(least, most), "seed": dice.randi()})
+			var key := Vector3i(cx, cz, sort)
+			if not _known.has(key):
+				if _known.size() > 24000:
+					_known.clear()
+				_known[key] = _look_in(key, cell, good, least, most)
+			var row := _known[key]
+			if not row.is_empty() and (row["spot"] as Vector2).distance_to(here) <= reach:
+				found.append(row)
 	return found
+
+
+static func _look_in(key: Vector3i, cell: float, good: Callable, least: int, most: int) -> Dictionary:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(Vector4i(key.x, key.y, key.z, SEED))
+	var luck := dice.randf()
+	var spot := Vector2((key.x + dice.randf_range(0.12, 0.88)) * cell, (key.y + dice.randf_range(0.12, 0.88)) * cell)
+	if SORTS.has(key.z) and SORTS[key.z].has("wet") and WorldField.has_river(spot.y) and absf(spot.x - Places.field().river_x(spot.y)) < cell * 0.5:
+		spot.x = Places.field().river_x(spot.y)
+	if not good.call(spot, luck):
+		return {}
+	return {"key": key, "spot": spot, "count": dice.randi_range(least, most), "seed": dice.randi()}
 
 
 ## Tops of what a crow would sit on beside the roads and in the woods, in one square of

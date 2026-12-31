@@ -17,6 +17,7 @@ const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Vehicles := preload("res://scripts/vehicles/vehicle_profiles.gd")
+const GunMount := preload("res://scripts/vehicles/gun_mount.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
@@ -35,6 +36,7 @@ const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaul
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
+const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
 const FishLedger := preload("res://scripts/fishing/fish_ledger.gd")
@@ -933,6 +935,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_emote(rec, data)
 		"ow_dogs":
 			_accept_dogs(from, rec, data)
+		"ow_wild", "ow_wild_do":
+			_accept_wild(from, rec, data)
+		"ow_bitten":
+			_accept_bitten(rec, data)
 		"ow_radio":
 			_accept_radio(rec, data)
 		"ow_callout":
@@ -1304,6 +1310,25 @@ func _accept_dogs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> vo
 			_link.send_to(other["peer"], packet, false)
 
 
+## The wild animals that a player's game thinks for, and what was done to one of them.
+func _accept_wild(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var packet := WildNet.server_accept(rec, data, Time.get_ticks_msec())
+	if packet.is_empty():
+		return
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other["body"].global_position.distance_to(rec["body"].global_position) < WildNet.HEARD_FROM * 1.5:
+			_link.send_to(other["peer"], packet, packet["op"] == WildNet.DEED)
+
+
+## A player's own game says that an animal got them.
+func _accept_bitten(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false) or shared.matches.spared(int(rec["id"])) or zone.in_camp(rec["body"].global_position):
+		return
+	var harm := WildNet.server_bite(rec, data, Time.get_ticks_msec())
+	if harm > 0.0:
+		hurt_player(rec, harm)
+
+
 func _accept_radio(rec: Dictionary, data: Dictionary) -> void:
 	var packet := RadioSystem.server_accept(rec, data, Time.get_ticks_msec())
 	if packet.is_empty():
@@ -1405,6 +1430,10 @@ func _gun_of(rec: Dictionary) -> String:
 		var on_board := String(Vehicles.of(Highway.class_of(id)).get("gun_like", "")) if id != "" else ""
 		if on_board != "":
 			return on_board
+		var spot: Vector3 = zone.to_local(rec["body"].global_position)
+		for base: Node3D in shared.walls.standing.values():
+			if base.at_gun(spot):
+				return String(GunMount.GUNS["wall_gun"]["like"])
 	return String(pose.get("w", ""))
 
 

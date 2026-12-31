@@ -1529,6 +1529,8 @@ func fire_mounted(post: Dictionary) -> void:
 		throw_case(weapon, port.origin, -port.basis.z, ride_vehicle.velocity if is_instance_valid(ride_vehicle) else Vector3.ZERO, self)
 	if is_instance_valid(ride_vehicle) and ride_vehicle.view:
 		ride_vehicle.view.bump(float(post["kick"]))
+	elif is_instance_valid(gun_post.holder):
+		gun_post.holder.bump(float(post["kick"]))
 	shots_fired += 1
 	weapon = was
 
@@ -2127,6 +2129,8 @@ func hold_to(what: Node3D) -> bool:
 
 
 func let_go(push: Vector3) -> void:
+	if is_instance_valid(gun_post) and gun_post.holder and gun_post.holder == traversal:
+		gun_post.let_go()  # Or they could not take their own gun again.
 	traversal = null
 	velocity = push
 	if weapon == "" and _holstered != "":

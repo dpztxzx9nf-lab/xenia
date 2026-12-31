@@ -1,11 +1,11 @@
 extends Node3D
-## The animals of the open world: deer in the meadows, wolves in the deep country, infected
-## predators along the forested edges, bears in the woods, boars in the brush, rabbits, crows along the fences and the wires, and the stray dogs,
-## several of which may come along for good.
+## The animals of the open world: deer, elk, bison and all else that grazes, wolves and the other
+## hunters, the infected ones along the forested edges, bears, boars, small game, birds on the ground, on
+## the water, along the wires and high up, and the stray dogs, several of which may come along for good.
 ##
-## Each player's own game keeps its own, as with the crates and the wild plants, and nothing is
-## sent. Only the game that runs the zombies lets wolves hurt them. Animals are raised round the
-## player and let go behind them; wildlife_spawns.gd says where they live.
+## Animals are raised round the player and let go behind them; wildlife_spawns.gd says where they live,
+## and it is the same for everybody. With friends about, wild_share.gd has one game think for each herd
+## and the others follow. Only the game that runs the zombies lets wolves hurt them.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres. open_world.gd
 ## makes it, asks it for the key, and passes on what the player's weapons hit.
@@ -19,6 +19,13 @@ const Infected := preload("res://scripts/wildlife/wildlife_infected.gd")
 const Bear := preload("res://scripts/wildlife/wildlife_bear.gd")
 const Boar := preload("res://scripts/wildlife/wildlife_boar.gd")
 const Rabbit := preload("res://scripts/wildlife/wildlife_rabbit.gd")
+const Bull := preload("res://scripts/wildlife/wildlife_bull.gd")
+const Hunter := preload("res://scripts/wildlife/wildlife_hunter.gd")
+const Fowl := preload("res://scripts/wildlife/wildlife_fowl.gd")
+const Soarer := preload("res://scripts/wildlife/wildlife_soarer.gd")
+const Share := preload("res://scripts/wildlife/wild_share.gd")
+const Shapes := preload("res://scripts/wildlife/wild_shapes.gd")
+const Birds := preload("res://scripts/wildlife/bird_body.gd")
 const Food := preload("res://scripts/survival/food_catalog.gd")
 const Goods := preload("res://scripts/wildlife/hunt_goods.gd")
 const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
@@ -43,15 +50,21 @@ const BIRD_SLEEP := 240.0
 const STRAY_WAKE := 150.0
 const MOST_DEER := 12
 const MOST_WOLVES := 5
-const MOST_INFECTED := 4
+const MOST_INFECTED := 6
 const MOST_BEARS := 2
 const MOST_BOARS := 4
 const MOST_RABBITS := 6
+const MOST_GRAZERS := 18
+const MOST_HUNTERS := 4
+const MOST_FOWL := 14
+const MOST_SOARERS := 8
 const SMALL_WAKE := 95.0  # Nobody sees a rabbit further off than this.
 const MOST_FLOCKS := 14
 const REGROW := 900.0  # Seconds before a hunted herd is whole again.
 const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
 const LOOK_EVERY := 0.5
+const SKY_EVERY := 1.5
+const RIPE := 25.0  # Seconds before the vultures have found something dead.
 const REACH := 2.4
 const HOLD := 0.4  # Seconds on the key that make it a pat instead of a word.
 const SAVE_EVERY := 20.0
@@ -68,7 +81,7 @@ const TAME: Array[int] = [Kind.GLOW, Kind.HUM, Kind.TOOLS, Kind.RADIO]
 var world: Node
 var zone: Node3D
 var player: CharacterBody3D
-## False where the shared server looks after health.
+## Off, the animals only threaten.
 var own_health := true
 var dice := RandomNumberGenerator.new()
 
@@ -79,7 +92,12 @@ var wolves: Array[Node3D] = []
 var infected: Array[Node3D] = []
 var bears: Array[Node3D] = []
 var boars: Array[Node3D] = []
-var rabbits: Array[Node3D] = []
+var rabbits: Array[Node3D] = []  # And the other small ones.
+var grazers: Array[Node3D] = []  # Every herd but the deer.
+var hunters: Array[Node3D] = []  # Coyotes, foxes and cougars.
+var fowl: Array[Node3D] = []
+var soarers: Array[Node3D] = []
+var share := Share.new(self)
 var flocks: Array[Dictionary] = []  # {key, birds, fence}
 var strays: Array[Node3D] = []
 var carcasses: Array[Node3D] = []
@@ -104,6 +122,13 @@ var cue: Cue
 var _groups: Dictionary[Vector3i, Array] = {}  # The herds and packs that are up.
 var _culled: Dictionary[Vector3i, Array] = {}  # [how many were shot, until when]
 var _perches: Dictionary[Vector2i, bool] = {}  # Squares already looked at.
+var _births: Array[Dictionary] = []  # Those of a herd that are still to come, one a frame.
+var _sorts: Array = Spawns.SORTS.keys()
+var _to_draw: Array = []  # Bodies that are still to be made, so that no herd stops the game.
+var _drawing := {}
+var _dead_near: Array[Vector3] = []  # Where the infected are.
+var _dead_wait := 0.0
+var _sky_wait := 3.0
 var _look_wait := 0.0
 var _bird_wait := 0.0
 var _save_wait := SAVE_EVERY
@@ -124,7 +149,6 @@ static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
 	made.world = host
 	made.zone = live_zone
 	made.player = who
-	made.own_health = not Net.using_dedicated
 	return made
 
 
@@ -138,6 +162,7 @@ func _ready() -> void:
 	cue = Cue.new()
 	add_child(cue)
 	Audio.warm()
+	_list_bodies()
 	guests = DogGuests.new(self)
 	add_child(guests)
 	here = to_local(player.global_position)
@@ -147,6 +172,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _drawing.has("task"):
+		WorkerThreadPool.wait_for_task_completion(_drawing["task"])
+		_drawing = {}
 	save()
 	Builder.clear()
 	Body.clear()
@@ -183,13 +211,27 @@ func advance(delta: float) -> void:
 		_bird_wait = 0.12
 		_raise_perch()
 		_mind_flocks()
-	for herd: Array[Node3D] in [deer, wolves, infected, bears, boars, rabbits, carcasses, strays]:
+	_sky_wait -= delta
+	if _sky_wait <= 0.0:
+		_sky_wait = SKY_EVERY
+		_mind_sky()
+		_mind_bitten()
+	_draw_ahead()
+	if not _births.is_empty():
+		_bear(_births.pop_front())
+	for herd: Array[Node3D] in wild_herds() + [carcasses, strays]:
 		for i in range(herd.size() - 1, -1, -1):
 			var animal: Variant = herd[i]
 			if not is_instance_valid(animal) or animal.is_queued_for_deletion():
 				herd.remove_at(i)
 			else:
 				animal.tick(delta)
+	for i in range(soarers.size() - 1, -1, -1):
+		if not is_instance_valid(soarers[i]) or soarers[i].is_queued_for_deletion():
+			soarers.remove_at(i)
+		else:
+			soarers[i].tick(delta)
+	share.tick(delta)
 	crew.tick(delta)
 	for dog: Dog in crew.dogs.duplicate():
 		if is_instance_valid(dog):
@@ -198,6 +240,46 @@ func advance(delta: float) -> void:
 		for bird: Bird in flock["birds"]:
 			bird.tick(delta)
 	_mind_cars()
+
+
+## Everything wild that lives, by kind.
+func wild_herds() -> Array[Array]:
+	return [deer, grazers, wolves, hunters, infected, bears, boars, rabbits, fowl]
+
+
+## A thread draws every body there is, one after the other, and each frame takes over one of them.
+func _draw_ahead() -> void:
+	if _drawing.has("task"):
+		if not WorkerThreadPool.is_task_completed(_drawing["task"]):
+			return
+		WorkerThreadPool.wait_for_task_completion(_drawing["task"])
+		_drawing.erase("task")
+	if _drawing.has("rows"):
+		var row: Array = _drawing["row"]
+		if row[1] is bool:
+			Builder.Wild.keep(row[0], row[1], _drawing["rows"])
+		else:
+			Birds.keep(row[0], row[1], _drawing["rows"])
+		_drawing = {}
+	if _to_draw.is_empty():
+		return
+	var job := {"row": _to_draw.pop_back()}
+	job["task"] = WorkerThreadPool.add_task(func() -> void:
+		var what: Array = job["row"]
+		job["rows"] = Builder.Wild.new().drawn(what[0], what[1]) if what[1] is bool else Birds.new().drawn(what[0], what[1]), false, "Bodies of the animals")
+	_drawing = job
+
+
+func _list_bodies() -> void:
+	# Their plans are kept for all, so they are made here and only read by the thread.
+	for bird: String in Birds.BIRDS:
+		Birds.plan(bird)
+		for part: StringName in [&"trunk", &"folded", &"neck", &"leg", &"inner", &"outer"]:
+			_to_draw.append([bird, part])
+	for fine: bool in [true, false]:
+		for coat: String in Shapes.COATS:
+			Builder.Wild.plan(coat)
+			_to_draw.append([coat, fine])
 
 
 # What the animals ask
@@ -241,6 +323,127 @@ static func _stance(who: Node3D, pace: float) -> int:
 	if who.get("net_crouching") == true or pace < 0.4:
 		return 0
 	return 2 if who.get("net_sprinting") == true and pace > 3.0 else 1
+
+
+## The body of a player: this one or a friend.
+func is_person(who: Variant) -> bool:
+	return is_instance_valid(who) and (who == player or world.remotes.find_key(who) != null)
+
+
+## Whether something can still be gone after.
+func is_open(who: Variant) -> bool:
+	if not is_instance_valid(who) or who.get("dead") == true or who.get("downed") == true:
+		return false
+	if who == player:
+		return _player_open()
+	return not is_person(who) or not who.is_down()
+
+
+## Whoever stands at a place in the scene and may be attacked, or null.
+func person_at(from: Vector3) -> Node3D:
+	if _player_open() and from.distance_to(player.global_position) < 3.0:
+		return player
+	for friend: Variant in world.remotes.values():
+		if is_instance_valid(friend) and friend.got_state and not friend.is_down() and from.distance_to(friend.global_position) < 4.0:
+			return friend
+	return null
+
+
+func view_of(who: Node3D) -> Vector3:
+	return player_view() if who == player else who.global_basis * Vector3.FORWARD
+
+
+## Midday and the dead of night, when what grazes lies down.
+func resting_hour() -> bool:
+	var hour := fposmod(float(zone.atmosphere.time_of_day), 24.0)
+	return hour > 10.8 and hour < 15.6 or hour > 21.8 or hour < 4.4
+
+
+## The others of its herd, itself too.
+func herd_of(one: Node3D) -> Array:
+	if one.has_meta(&"group"):
+		return _groups.get(one.get_meta(&"group"), [one])
+	return deer.duplicate() if one in deer else [one]
+
+
+## [place] of the nearest hunter that an animal would notice from there, or nothing. One that creeps is
+## seen much later.
+func hunter_near(spot: Vector3, reach: float) -> Array:
+	var best := []
+	var least := reach
+	for herd: Array[Node3D] in [wolves, hunters]:
+		for one: Variant in herd:
+			if is_instance_valid(one) and not one.dead:
+				var gap: float = spot.distance_to(one.position) * (2.1 if one.rig.crouch > 0.6 and one.speed < 3.2 else 1.0)
+				if gap < least:
+					least = gap
+					best = [one.position]
+	return best
+
+
+## Where the nearest of the infected is, people or animals, or INF.
+func infected_near_to(spot: Vector3, reach: float) -> Vector3:
+	if _dead_wait <= WorldStimuli.now():
+		_dead_wait = WorldStimuli.now() + 0.4
+		_dead_near.clear()
+		for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
+			if zombie is Zombie and not zombie.dead and not zombie.asleep:
+				_dead_near.append(to_local(zombie.global_position))
+		for beast: Variant in infected:
+			if is_instance_valid(beast) and not beast.dead:
+				_dead_near.append(beast.position)
+	var best := Vector3.INF
+	var least := reach
+	for at in _dead_near:
+		var gap := at.distance_to(spot)
+		if gap < least:
+			least = gap
+			best = at
+	return best
+
+
+## Something to hunt: "large" is a grazer that one or two can pull down, "small" is anything that hops.
+func game_near(spot: Vector3, reach: float, what: StringName) -> Node3D:
+	var best: Node3D = null
+	var least := reach
+	for herd: Array[Node3D] in ([deer, grazers] if what == &"large" else [rabbits, fowl]):
+		for one: Variant in herd:
+			if not is_instance_valid(one) or one.dead or one.full_health > 6.0 or one is Fowl and one.airborne():
+				continue
+			var gap: float = spot.distance_to(one.position) * (0.6 if one.full_health < 2.0 else 1.0)
+			if gap < least:
+				least = gap
+				best = one
+	return best
+
+
+func carcass_near(spot: Vector3, reach: float) -> Node3D:
+	var best: Node3D = null
+	var least := reach
+	for body: Variant in carcasses:
+		if is_instance_valid(body) and not body.dressed and body.eaten < 1.0 and not body.is_in_group(&"infected_predators") and not is_instance_valid(body.held_by) and spot.distance_to(body.position) < least:
+			least = spot.distance_to(body.position)
+			best = body
+	return best
+
+
+## The rest of the pack comes to the table.
+func share_meal(by: Node3D, on: Node3D) -> void:
+	for other: Variant in herd_of(by):
+		if is_instance_valid(other) and other != by and not other.dead and other.led_by == 0 and other.meal != on and not is_person(other.prey) and other.prey is not Zombie:
+			other.meal = on
+			other.prey = null
+			other.mood = Wolf.Mood.EAT
+			other._mood_left = dice.randf_range(35.0, 70.0)
+
+
+func is_small(one: Variant) -> bool:
+	return one is Rabbit or one is Fowl
+
+
+## The top of the river or the sea at a place, or INF.
+func water_at(at: Vector3) -> float:
+	return Spawns.water_at(at.x, at.z)
 
 
 ## The noise that an animal minds most at a place in the scene, or null.
@@ -300,6 +503,9 @@ func wolf_prey() -> Array[Node3D]:
 	var found: Array[Node3D] = []
 	if _player_open():
 		found.append(player)
+	for friend: Variant in world.remotes.values():
+		if is_instance_valid(friend) and friend.got_state and not friend.is_down() and not zone.in_camp(friend.global_position):
+			found.append(friend)
 	if own_health:
 		for dog in pack:
 			if is_instance_valid(dog) and not dog.downed and not zone.in_camp(dog.global_position):
@@ -317,8 +523,8 @@ func dog_foes() -> Array[Node3D]:
 	for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
 		if zombie is Zombie and not zombie.dead:
 			found.append(zombie)
-	for wolf: Variant in wolves:
-		if is_instance_valid(wolf) and not wolf.dead and wolf.mood != Wolf.Mood.FLEE:
+	for wolf: Variant in wolves + hunters:
+		if is_instance_valid(wolf) and not wolf.dead and wolf.mood in [Wolf.Mood.STALK, Wolf.Mood.CHARGE, Wolf.Mood.RETREAT] or is_instance_valid(wolf) and not wolf.dead and wolf.nature["bold"] and wolf.mood != Wolf.Mood.FLEE:
 			found.append(wolf)
 	for beast: Variant in infected:
 		if is_instance_valid(beast) and not beast.dead and beast.mood != Infected.Mood.FLEE:
@@ -349,6 +555,64 @@ func places_behind() -> Array[Vector3]:
 
 
 # Harm
+
+## What an animal does to whoever it got: `harm` out of 100, or `rounds` as a weapon would to a zombie.
+func hurt(whom: Node3D, by: Node3D, harm: float, rounds: float) -> void:
+	if is_person(whom):
+		if whom == player:
+			hurt_me(harm, by.position)
+		else:
+			share.pass_bite(whom, harm, by.position)
+	elif whom is Zombie:
+		maul_zombie(whom, rounds, by.global_position)
+	elif is_instance_valid(whom) and whom.has_method("mauled"):
+		whom.mauled(harm, by.global_position)
+
+
+## An animal got this player, from there. On the world server that is where health is kept.
+func hurt_me(harm: float, from: Vector3) -> void:
+	player.note_attacker(to_global(from))
+	if Net.using_dedicated:
+		Net.send({"op": "ow_bitten", "d": snappedf(harm, 0.1)})
+	else:
+		player.take_damage(harm)
+
+
+## The infected bit it to death. Before long it gets up, unless somebody dresses it first.
+func will_turn(body: Node3D) -> void:
+	if Infected.BECOMES.get(body.coat, "") == "":
+		return
+	if body.led_by != 0:
+		share.pass_turning(body)
+	else:
+		body.set_meta(&"turns_at", WorldStimuli.now() + Infected.TURNS_AFTER * dice.randf_range(0.8, 1.4))
+
+
+func _mind_bitten() -> void:
+	for body: Variant in carcasses.duplicate():
+		if is_instance_valid(body) and body.led_by == 0 and body.has_meta(&"turns_at") and not body.dressed and float(body.get_meta(&"turns_at")) < WorldStimuli.now():
+			var key := Vector3i(roundi(body.position.x), roundi(body.position.z), Share.AWAY_KEY)
+			var risen := raise_one(key, 0, Infected.BECOMES[body.coat], body.position, body.rotation.y)
+			if risen == null:
+				continue  # Too many about: it tries again.
+			_groups[key] = [risen]
+			risen.rig.flat = 1.0
+			risen.rig.snap()
+			risen.rig.flat = 0.0
+			risen.mood = Infected.Mood.STAGGER
+			risen._mood_left = 2.2
+			risen.cry("growl")
+			share.pass_dressed(body)
+			take_away(body)
+
+
+## Gone, for whoever dressed it here or in another game.
+func take_away(body: Node3D) -> void:
+	body.dressed = true
+	carcasses.erase(body)
+	if not body.is_queued_for_deletion():
+		body.queue_free()
+
 
 ## The player's weapons, blasts and wheels, from open_world.gd.
 func strike(animal: Node, amount: float, how: int) -> bool:
@@ -398,23 +662,21 @@ func maul_zombie(zombie: Node3D, amount: float, from: Vector3) -> void:
 
 
 func startle_herd(hurt: Node3D, from: Vector3) -> void:
-	for other: Variant in deer:
-		if is_instance_valid(other) and not other.dead and other.position.distance_to(hurt.position) < 45.0:
+	for other: Variant in herd_of(hurt) + (deer if hurt in deer else []):
+		if is_instance_valid(other) and not other.dead and other.led_by == 0 and other.position.distance_to(hurt.position) < 45.0:
 			other.bolt(from)
 
 
 func note_death(animal: Node3D) -> void:
-	deer.erase(animal)
-	wolves.erase(animal)
-	infected.erase(animal)
-	bears.erase(animal)
-	boars.erase(animal)
-	rabbits.erase(animal)
-	carcasses.append(animal)
-	if animal is not Rabbit:
-		Zombie.Wits.Meals.lay(animal.global_position, Zombie.Wits.Meals.DEER, animal)
-	if animal is Deer:
+	var grazed := animal is Deer
+	if grazed:
 		startle_herd(animal, to_local(animal.hit_from))
+	for herd: Array[Node3D] in wild_herds():
+		herd.erase(animal)
+	carcasses.append(animal)
+	animal.set_meta(&"died_at", WorldStimuli.now())
+	if not is_small(animal):
+		Zombie.Wits.Meals.lay(animal.global_position, Zombie.Wits.Meals.DEER, animal)
 	if animal.has_meta(&"group"):
 		var key: Variant = animal.get_meta(&"group")
 		var row: Array = _culled.get(key, [0, 0.0])
@@ -426,9 +688,9 @@ func _mind_cars() -> void:
 	var car: Node3D = world._ridden() if world.has_method("_ridden") else null
 	if car == null or car.velocity.length() < RAM_SPEED:
 		return
-	for herd: Array[Node3D] in [deer, wolves, infected, bears, boars, rabbits]:
+	for herd: Array[Node3D] in wild_herds():
 		for animal: Node3D in herd.duplicate():
-			if not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
+			if is_instance_valid(animal) and not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
 				animal.hit_from = car.global_position
 				WorldSfx.play_3d("heavy_thud", animal.global_position, -8.0, 48.0, 8.0)
 				strike(animal, car.velocity.length() * 0.3, Zombie.Zone.BLAST)
@@ -479,6 +741,82 @@ func _add(one: Animal, coat: String, herd: Array[Node3D], at: Vector3, yaw: floa
 	return one
 
 
+## Any animal by its coat.
+func add_wild(coat: String, at: Vector3, yaw := 0.0) -> Animal:
+	if Birds.known(coat):
+		return _add(Fowl.new(), coat, fowl, at, yaw)
+	if Bull.TOUGH.has(coat):
+		return _add(Bull.new(), coat, grazers, at, yaw)
+	if Hunter.KINDS.has(coat):
+		return _add(Hunter.new(), coat, hunters, at, yaw)
+	if Infected.KINDS.has(coat):
+		return _add(Infected.new(), coat, infected, at, yaw)
+	if Rabbit.KINDS.has(coat):
+		return _add(Rabbit.new(), coat, rabbits, at, yaw)
+	match coat:
+		"doe", "buck", "fawn":
+			return _add(Deer.new(), coat, deer, at, yaw)
+		"wolf", "wolf_black":
+			return _add(Wolf.new(), coat, wolves, at, yaw)
+		"bear", "cinnamon", "grizzly":
+			return _add(Bear.new(), coat, bears, at, yaw)
+		"boar", "piglet":
+			return _add(Boar.new(), coat, boars, at, yaw)
+	return _add(Deer.new(), coat, grazers, at, yaw)
+
+
+## One of a herd that everybody knows by this name. For those that another game tells of as well.
+func raise_one(key: Vector3i, which: int, coat: String, at: Vector3, yaw: float) -> Animal:
+	var alive := 0
+	for herd in wild_herds():
+		alive += herd.size()
+	if alive >= 64:
+		return null
+	var one := add_wild(coat, at, yaw)
+	one.slot = which
+	one.set_meta(&"group", key)
+	return one
+
+
+static func is_small_sort(sort: int) -> bool:
+	return sort == 6 or Spawns.SORTS.has(sort) and Spawns.SORTS[sort].has("small")
+
+
+# The sky
+
+## Vultures over whatever died, and now and then a hawk, an eagle or some gulls.
+func _mind_sky() -> void:
+	for bird: Variant in soarers:
+		if is_instance_valid(bird) and (bird.position.distance_to(here) > 420.0 or bird.kind == "vulture" and bird.mood == Soarer.Mood.SOAR and not is_instance_valid(bird.body) and bird.position.distance_to(here) > 160.0):
+			bird.queue_free()
+	if not _loose or soarers.size() >= MOST_SOARERS or WorldStimuli.darkness > 0.45:
+		return
+	for body: Variant in carcasses:
+		if is_instance_valid(body) and not is_small(body) and not body.dressed and body.eaten < 1.0 and WorldStimuli.now() - float(body.get_meta(&"died_at", 0.0)) > RIPE and not body.has_meta(&"turns_at"):
+			var over := soarers.filter(func(bird: Node3D) -> bool: return bird.body == body).size()
+			if over < 3:
+				_send_up("vulture", body.position, 16.0 + over * 7.0, 26.0 + over * 6.0).body = body
+				return
+	if dice.randf() > 0.12 or soarers.any(func(bird: Node3D) -> bool: return bird.kind != "vulture"):
+		return
+	var biome := Places.field().primary_biome(here.x, here.z)
+	var about := here + Vector3.FORWARD.rotated(Vector3.UP, dice.randf() * TAU) * dice.randf_range(70.0, 160.0)
+	about.y = maxf(0.0, Places.height_at(about.x, about.z))
+	if biome == WorldField.Biome.COAST and about.y < 9.0:
+		for i in 5:
+			_send_up("gull", about + Vector3(dice.randf_range(-16.0, 16.0), 0, dice.randf_range(-16.0, 16.0)), dice.randf_range(12.0, 26.0), dice.randf_range(11.0, 24.0))
+	elif about.y > 0.0:
+		_send_up("eagle" if biome == WorldField.Biome.ALPINE or dice.randf() < 0.25 else ("vulture" if biome == WorldField.Biome.DESERT and dice.randf() < 0.5 else "hawk"), about, dice.randf_range(26.0, 48.0), dice.randf_range(38.0, 60.0))
+
+
+func _send_up(kind: String, about: Vector3, wide: float, high: float) -> Soarer:
+	var bird := Soarer.new()
+	bird.setup(self, kind, about, wide, high, dice.randf() * TAU)
+	add_child(bird)
+	soarers.append(bird)
+	return bird
+
+
 func add_flock(key: Variant, tops: Array[Vector3], fence: Node3D = null) -> Dictionary:
 	var birds: Array[Bird] = []
 	for i in tops.size():
@@ -507,12 +845,14 @@ func add_stray(i: int) -> Dog:
 ## No more than one herd or pack in a look, so that nobody sees a slow frame.
 func _raise_near() -> void:
 	for key: Vector3i in _groups.keys():
-		var left := _groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.dead)
-		var sleep := SMALL_WAKE + 45.0 if key.z == 6 else SLEEP
+		# The dead ones keep their name for as long as they lie there, so that friends can say which they mean.
+		var left := _groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion())
+		var sleep := SMALL_WAKE + 60.0 if is_small_sort(key.z) else SLEEP
 		if left.any(func(one: Node3D) -> bool: return one.position.distance_to(here) < sleep):
 			continue
 		for one: Node3D in left:
-			one.queue_free()
+			if not one.dead:
+				one.queue_free()
 		_groups.erase(key)
 	for dog: Variant in strays:
 		if is_instance_valid(dog) and dog.position.distance_to(here) > STRAY_WAKE + 40.0:
@@ -550,6 +890,31 @@ func _raise_near() -> void:
 		for row in Spawns.rabbits_near(flat, SMALL_WAKE):
 			if _raise_group(row, MOST_RABBITS - rabbits.size()):
 				return
+	_raise_sorts(flat)
+
+
+## The rest of them, a different sort first each time.
+func _raise_sorts(flat: Vector2) -> void:
+	_sorts.push_back(_sorts.pop_front())
+	for sort: int in _sorts:
+		var how: Dictionary = Spawns.SORTS[sort]
+		if how.has("night") and WorldStimuli.darkness < 0.4:
+			continue
+		var herd: Array[Node3D] = get(how["herd"])
+		var room: int = {&"grazers": MOST_GRAZERS, &"hunters": MOST_HUNTERS, &"fowl": MOST_FOWL, &"infected": MOST_INFECTED, &"rabbits": MOST_RABBITS, &"deer": MOST_DEER, &"bears": MOST_BEARS}[how["herd"]] - herd.size() - _births.size()
+		if room < mini(3, how["count"][0]):
+			continue
+		for row in Spawns.sort_near(sort, flat, SMALL_WAKE if how.has("small") else WAKE):
+			if _raise_group(row, room):
+				return
+
+
+## One more of a herd that is on its way up.
+func _bear(row: Dictionary) -> void:
+	if _groups.has(row["key"]):
+		var one := raise_one(row["key"], row["slot"], row["coat"], row["at"], row["yaw"])
+		if one:
+			_groups[row["key"]].append(one)
 
 
 func _raise_group(row: Dictionary, room: int) -> bool:
@@ -562,30 +927,37 @@ func _raise_group(row: Dictionary, room: int) -> bool:
 		gone = [0, 0.0]
 	var its := RandomNumberGenerator.new()
 	its.seed = row["seed"]
-	var members: Array = []
-	for i in mini(int(row["count"]) - int(gone[0]), room):
-		var out := Vector2.from_angle(its.randf() * TAU) * its.randf_range(2.0, 9.0)
+	var many := mini(int(row["count"]) - int(gone[0]), room)
+	if many <= 0:
+		return false
+	var looks: Array[String] = []
+	if Spawns.SORTS.has(key.z):
+		looks = Spawns.looks_of(Spawns.SORTS[key.z]["kind"], int(row["count"]), its)
+	var wide := clampf(float(row["count"]) * 1.7, 9.0, 16.0)
+	for i in many:
+		var out := Vector2.from_angle(its.randf() * TAU) * its.randf_range(2.0, wide)
 		var x: float = row["spot"].x + out.x
 		var z: float = row["spot"].y + out.y
-		var at := Vector3(x, Places.height_at(x, z), z)
-		var one: Node3D
-		if key.z == 1:
-			one = add_deer(at, i == 0 and its.randf() < 0.6, its.randf() * TAU)
-		elif key.z == 3:
-			one = add_infected(at, i == 1 or its.randf() < 0.4, its.randf() * TAU)
-		elif key.z == 4:
-			one = add_bear(at, its.randf() * TAU)
-		elif key.z == 5:
-			one = add_boar(at, its.randf() * TAU)
-		elif key.z == 6:
-			one = add_rabbit(at, its.randf() * TAU)
-		else:
-			one = add_wolf(at, its.randf() * TAU)
-		one.set_meta(&"group", key)
-		members.append(one)
-	if members.is_empty():
-		return false
-	_groups[key] = members
+		var coat: String = looks[i] if not looks.is_empty() else ""
+		match key.z:
+			1:
+				coat = "buck" if i == 0 and its.randf() < 0.6 else ("fawn" if i == 2 and its.randf() < 0.5 else "doe")
+			2:
+				coat = "wolf_black" if its.randf() < 0.25 else "wolf"
+			3:
+				coat = "hound" if i == 1 or its.randf() < 0.4 else "blight"
+			4:
+				coat = "cinnamon" if its.randf() < 0.3 else "bear"
+			5:
+				coat = "piglet" if i == 2 else "boar"
+			6:
+				coat = "rabbit"
+		_births.append({"key": key, "slot": i, "coat": coat, "at": Vector3(x, Places.height_at(x, z), z), "yaw": its.randf() * TAU})
+	_groups[key] = []
+	# The first is there at once, the others in the frames after.
+	var first: Dictionary = _births[_births.size() - many]
+	_births.erase(first)
+	_bear(first)
 	return true
 
 
@@ -697,7 +1069,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				revive_dog(node)
 		&"dress":
 			var gives: Dictionary = node.yields()
-			prompt.offer(key, "Dress the %s" % node.called(), MEAT_TINT, "Pelt" if int(gives["venison"]) <= 0 else ("Meat and hide" if gives.has("meat") else "Venison and hide"))
+			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl else "Dress", node.called()], MEAT_TINT, "Pelt" if int(gives["venison"]) <= 0 else ("Meat and feathers" if node is Fowl else "Meat and hide" if gives.has("meat") else "Venison and hide"))
 			if pressed:
 				dress(node)
 		&"stray":
@@ -934,7 +1306,11 @@ func dress(animal: Node3D) -> Dictionary:
 	carcasses.erase(animal)
 	# It is taken away as it is dressed, from here on by nobody else.
 	get_tree().create_timer(0.35).timeout.connect(animal.queue_free)
+	share.pass_dressed(animal)
 	var gives: Dictionary = animal.yields()
+	# What the vultures or a pack had of it is gone.
+	if animal.eaten > 0.05 and int(gives["venison"]) > 0:
+		gives["venison"] = maxi(0, ceili(int(gives["venison"]) * (1.0 - animal.eaten)))
 	var fits := mini(int(gives["venison"]), MOST_MEAT - raw_meat)
 	raw_meat += fits
 	mixed_meat = mixed_meat or fits > 0 and gives.has("meat")

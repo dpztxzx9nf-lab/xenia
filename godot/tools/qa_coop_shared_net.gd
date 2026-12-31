@@ -1073,7 +1073,7 @@ func _drops() -> void:
 	ok("with nobody near, its guards are put away but not forgotten", rules.rows[kind]["held"].is_empty() and rules.rows[kind]["due"].size() == held.size() - 1, rules.pack())
 	rules.rows[kind]["ends"] = 0.0
 	await ticks(24)
-	ok("and then it is gone for everybody", not rules.rows.has(kind) and _row(_owner, kind).is_empty(), _owner.drops)
+	ok("and then it is gone for everybody", (not rules.rows.has(kind) or rules.rows[kind]["slot"] != 14) and _row(_owner, kind).slice(1, 2) != [14], _owner.drops)  # The next one may be on its way already.
 
 
 func _row(guest: Guest, kind: int) -> Array:

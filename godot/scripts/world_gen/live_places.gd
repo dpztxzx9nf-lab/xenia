@@ -10,6 +10,7 @@ extends RefCounted
 const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 const Mine := preload("res://scripts/world_gen/poi/poi_kit_mine.gd")
 const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
+const Town := preload("res://scripts/world_gen/poi/poi_kit_town.gd")
 
 const HOME := "rural_highway"
 const PASS := "rocky_mountain_pass"
@@ -258,6 +259,10 @@ static func height_at(x: float, z: float) -> float:
 		var pad := field().poi(slab[0])
 		if (slab[1] as Rect2).has_point(Vector2(x - pad["x"], z - pad["z"])):
 			return maxf(ground, pad["height"] + slab[2])
+	var town := field().poi(&"main_street")
+	var beside := Town.paving_at(x - town["x"], z - town["z"])
+	if beside > 0.0:
+		return maxf(ground, town["height"] + beside)
 	var city := field().poi(&"kelp_bay_city")
 	var paving := City.paving_at(x - city["x"], z - city["z"])
 	if paving > 0.0:

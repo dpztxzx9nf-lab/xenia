@@ -14,8 +14,55 @@ const STOREY := 3.2
 const BELT: Array[Vector2] = [Vector2(0, 0), Vector2(0.06, 0), Vector2(0.12, 0.09), Vector2(0.12, 0.17), Vector2(0, 0.24)]
 
 
+## The middle of the road through town, as (z, x): it swings east both ways out of the crossing.
+const MIDDLE: Array[Vector2] = [Vector2(-88, 6.8), Vector2(-80, 6.1), Vector2(-56, 4.1), Vector2(-32, 2.3), Vector2(-16, 1.1), Vector2(0, 0), Vector2(16, 1.2), Vector2(40, 2.9), Vector2(64, 4.6), Vector2(88, 6.3)]
+const LANES := 5.2
+const LOT := 0.05
+## What lies between the road and the fronts: [side of the road, from z, to z, out to x, height].
+## A pavement or an asphalt lot; NAN is a pavement of its own WALK along the road.
+const WALK := 3.0
+const FRONTAGE: Array[Array] = [
+	[-1.0, -27.0, -17.0, -14.0, FLOOR], [-1.0, -17.0, 16.0, -9.5, FLOOR],  # Past the plaza.
+	[-1.0, -78.5, -27.0, -14.0, LOT],  # Where one parks for the shops.
+	[-1.0, 16.0, 29.5, -12.0, LOT], [-1.0, 29.5, 56.5, -9.0, LOT],  # In and out of the gas station.
+	[1.0, -76.0, -71.0, NAN, FLOOR], [1.0, -71.0, -54.0, 14.5, FLOOR], [1.0, -54.0, -28.0, NAN, FLOOR],
+	[1.0, 15.0, 41.0, 17.5, LOT], [1.0, 41.0, 62.0, NAN, FLOOR],
+]
+## The corner before the diner, between the road and the highway east.
+const CORNER: Array[Vector2] = [Vector2(5.65, 5.72), Vector2(17.5, 6.75), Vector2(17.5, 15.0), Vector2(6.27, 15.0)]
+const BANK := 0.8  # How far the edge of a pavement slopes out to the soil.
+const STALL := 3.1
+const STALL_DEEP := 5.2
+
+
+## How far over the pad the paving beside the road lies at a spot, 0 where there is none.
+static func paving_at(x: float, z: float) -> float:
+	if absf(x) > 18.0 or z < -78.5 or z > 62.0:
+		return 0.0
+	for strip in FRONTAGE:
+		if z < strip[1] or z > strip[2] or signf(x - _middle(z)) != strip[0]:
+			continue
+		var from := _kerb(z, strip[0])
+		var to: float = from + strip[0] * WALK if is_nan(strip[3]) else strip[3]
+		if x >= minf(from, to) and x <= maxf(from, to):
+			return strip[4]
+	return FLOOR if Geometry2D.is_point_in_polygon(Vector2(x, z), CORNER) else 0.0
+
+
+static func _middle(z: float) -> float:
+	for k in range(1, MIDDLE.size()):
+		if z <= MIDDLE[k].x:
+			return remap(z, MIDDLE[k - 1].x, MIDDLE[k].x, MIDDLE[k - 1].y, MIDDLE[k].y)
+	return MIDDLE[-1].y
+
+
+static func _kerb(z: float, side: float) -> float:
+	return _middle(z) + side * (LANES - 0.04)
+
+
 static func main_street(b: PoiBuilder) -> void:
 	_junction(b)
+	_pavements(b)
 	b.group(&"TownHall")
 	b.push(-37, 0, -2, 90)
 	town_hall(b)
@@ -85,6 +132,77 @@ static func _junction(b: PoiBuilder) -> void:
 		var off := -3.9 + k * 1.3
 		b.box(Vector3(0.5 + off, 0.035, -9.0), Vector3(0.65, 0.05, 2.6), P.WHITE)
 		b.box(Vector3(0.3 + off, 0.035, 9.0), Vector3(0.65, 0.05, 2.6), P.WHITE)
+	b.use(was)
+
+
+## Pavements with a kerb along the road, and the lots people left their cars on.
+static func _pavements(b: PoiBuilder) -> void:
+	b.group(&"Pavements")
+	for strip in FRONTAGE:
+		var side: float = strip[0]
+		var top: float = strip[4]
+		var pieces := ceili((strip[2] - strip[1]) / 8.0)
+		for k in pieces:
+			var z0 := lerpf(strip[1], strip[2], float(k) / pieces)
+			var z1 := lerpf(strip[1], strip[2], (k + 1.0) / pieces)
+			var in0 := _kerb(z0, side)
+			var in1 := _kerb(z1, side)
+			var out0: float = in0 + side * WALK if is_nan(strip[3]) else strip[3]
+			var out1: float = in1 + side * WALK if is_nan(strip[3]) else strip[3]
+			# An end with nothing after it slopes down to the soil, as the far edge does.
+			var from := BANK if k == 0 and not _goes_on(side, strip[1]) else 0.0
+			var to := BANK if k == pieces - 1 and not _goes_on(side, strip[2]) else 0.0
+			var spread: Array[Vector2] = [Vector2(0, -from), Vector2(side * BANK, -from), Vector2(side * BANK, to), Vector2(0, to)]
+			_slab(b, [Vector2(in0, z0), Vector2(out0, z0), Vector2(out1, z1), Vector2(in1, z1)], top, P.ASPHALT if top == LOT else P.PAVING, spread)
+			if top == FLOOR:
+				_stone(b, Vector2(in0, z0), Vector2(in1, z1), Vector2(side, 0))
+	_slab(b, CORNER, FLOOR, P.PAVING, [Vector2.ZERO, Vector2(BANK, 0), Vector2(BANK, 0), Vector2.ZERO])
+	_stone(b, CORNER[0], CORNER[3], Vector2.RIGHT)
+	_stone(b, CORNER[1], CORNER[0], Vector2.DOWN)
+	# The pole and the hydrant stand on an island, where nobody may park.
+	_slab(b, [Vector2(-14, -50.6), Vector2(-9.4, -50.6), Vector2(-9.4, -46.6), Vector2(-14, -46.6)], FLOOR, P.CONCRETE, [])
+	_stalls(b, -14.0, 1.0, -77.5, -50.8)
+	_stalls(b, -14.0, 1.0, -46.4, -27.2)
+	_stalls(b, 17.5, -1.0, 15.6, 40.4)
+
+
+static func _goes_on(side: float, z: float) -> bool:
+	var here := FRONTAGE.filter(func(strip: Array) -> bool: return strip[0] == side and (strip[1] == z or strip[2] == z))
+	return here.size() > 1 or side > 0.0 and z == CORNER[2].y
+
+
+## Paving from below the soil up to `top`, its foot moved out by `spread`.
+static func _slab(b: PoiBuilder, outline: Array[Vector2], top: float, tint: Color, spread: Array[Vector2]) -> void:
+	var corners: Array[Vector3] = []
+	for k in 4:
+		var foot := outline[k] + (spread[k] if k < spread.size() else Vector2.ZERO)
+		corners.append(Vector3(foot.x, -0.5, foot.y))
+	for spot in outline:
+		corners.append(Vector3(spot.x, top, spot.y))
+	b.hull(corners, P.CONCRETE, true, tint)
+
+
+## The kerb: a row of pale stone along the edge of a pavement.
+static func _stone(b: PoiBuilder, from: Vector2, to: Vector2, inward: Vector2) -> void:
+	var was := b.use(Tier.DETAIL)
+	var wide := (to - from).orthogonal().normalized() * 0.2
+	if wide.dot(inward) < 0.0:
+		wide = -wide
+	var y := FLOOR + 0.008
+	b.face([Vector3(from.x, y, from.y), Vector3(to.x, y, to.y), Vector3(to.x + wide.x, y, to.y + wide.y), Vector3(from.x + wide.x, y, from.y + wide.y)], Vector3(from.x, -9, from.y), P.STONE_LIGHT)
+	b.use(was)
+
+
+## Slanted bays, their closed end along x, opening the way `out` points.
+static func _stalls(b: PoiBuilder, x: float, out: float, from: float, to: float) -> void:
+	var was := b.use(Tier.DETAIL)
+	var y := LOT + 0.012
+	var lean := STALL_DEEP * 0.45
+	for k in floori((to - from - lean) / STALL) + 1:
+		var z := from + k * STALL
+		var near := x + out * 0.9
+		var far := x + out * STALL_DEEP
+		b.face([Vector3(near, y, z), Vector3(far, y, z + lean), Vector3(far, y, z + lean + 0.13), Vector3(near, y, z + 0.13)], Vector3(near, -9, z), P.WHITE)
 	b.use(was)
 
 

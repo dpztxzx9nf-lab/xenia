@@ -81,6 +81,7 @@ func _ready() -> void:
 	await _check_gear()
 	await _check_steering()
 	await _check_keys()
+	await _check_slides()
 	await _check_reverse()
 	await _check_slopes()
 	await _check_jumps()
@@ -276,6 +277,43 @@ func _stick(value: float) -> void:
 	event.axis_value = value
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+
+
+## Its slides come from the back tyre: the throttle starts one on loose ground and not on asphalt, the
+## rider catches it before it comes round, and it grips again once the throttle is let go.
+func _check_slides() -> void:
+	var under := [""]
+	var paved := bike.is_paved
+	var tyres := bike.tyre_ground
+	bike.is_paved = func(_at: Vector3) -> bool: return under[0] == "asphalt"
+	bike.tyre_ground = func(_at: Vector3, _steep: float, _hard: bool) -> String: return under[0]
+	for ground: String in ["asphalt", "dirt", "gravel", "snow"]:
+		under[0] = ground
+		for pace: float in [8.0, 14.0, 24.0]:
+			await _put(Vector3.ZERO, pace)
+			var seen := [0.0, 0.0]
+			await _hold([1.0, 0.0, 1.0, false], 2.5, func() -> void:
+				seen[0] = maxf(seen[0], absf(_tail()))
+				seen[1] = maxf(seen[1], absf(_roll())))
+			ok("full throttle in a bend on %s at %.0f m/s never spins it" % [ground, pace], seen[0] < 38.0 and seen[1] < 50.0 and bike.speed > 6.0, [seen, bike.speed])
+			if ground == "asphalt":
+				ok("and it hooks up", seen[0] < 6.0, seen[0])
+			elif pace == 8.0:
+				ok("and slides the tail", seen[0] > 15.0, seen[0])
+				await _hold([0.0, 0.0, 0.0, false], 0.8)
+				ok("which grips again when let go", absf(_tail()) < 4.0 and absf(_roll()) < 4.0, [_tail(), _roll()])
+		await _put(Vector3.ZERO, 14.0)
+		await _hold([0.0, 0.0, 1.0, true], 0.4)
+		ok("the handbrake brings the tail out on %s" % ground, absf(_tail()) > 9.0, _tail())
+		await _hold([0.4, 0.0, 0.0, false], 1.2)
+		ok("and it comes back into line", absf(_tail()) < 3.0 and bike.speed > 5.0, [_tail(), bike.speed])
+	bike.is_paved = paved
+	bike.tyre_ground = tyres
+
+
+## How far the tail is out, in degrees.
+func _tail() -> float:
+	return rad_to_deg(atan2(bike.slip, maxf(bike.speed, 0.1)))
 
 
 func _check_reverse() -> void:

@@ -12,6 +12,7 @@ const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
+const Show := preload("res://scripts/player_bases/base_crew_show.gd")
 
 const COST := 0.25  # Of what is stored, once they have broken in.
 const RIG_COST := 0.5  # And of what lies in the rig, if there is no vault.
@@ -25,6 +26,7 @@ const WINDS: Array[String] = ["east", "southeast", "south", "southwest", "west",
 var siege: Siege
 var rows: Array = []  # As Siege.pack() has them, as long as they last.
 var last_cost := Vector2i.ZERO
+var show: Show  # The truck of a crew, its charge and its bag.
 
 var _watch: Node  # base_attack_watch.gd
 var _host: Node3D  # player_bases_manager.gd
@@ -47,6 +49,9 @@ func setup(watch: Node) -> void:
 	_watch = watch
 	_host = watch._host
 	siege = watch.attacks.siege
+	show = Show.new()
+	show.setup(self)
+	add_child(show)
 	siege.clock = _seconds
 	siege.day = func() -> float: return _host._zone.atmosphere.day_length_seconds
 	siege.hands = _hands
@@ -77,6 +82,7 @@ func _hook() -> void:
 		return
 	_hooked = true
 	siege.hordes = hordes
+	siege.raiders = _host._world.get_node_or_null(^"Raiders")
 	hordes.besieged = _watch.attacks.besieged
 
 
@@ -92,35 +98,39 @@ func tick(delta: float) -> void:
 		if siege.news:
 			siege.news = false
 			if Net.is_online():
-				_host._send({"do": "siege", "rows": told["rows"], "crates": told["crates"]})
-			_hear(told["rows"], told["crates"])
+				_host._send({"do": "siege"}.merged(told))
+			_hear(told["rows"], told["crates"], told["crews"])
 	_ask_wait -= delta
 	_show_crates(delta)
+	show.tick(delta)
 	_wail_on(delta)
 	_stand()
 
 
 ## Somebody has come into a world whose zombies this game runs.
 func greet(who: int) -> void:
-	if _watch._runs() and not (rows.is_empty() and _crates.is_empty()):
-		var told := siege.pack()
-		_host._send_to(who, {"do": "siege", "rows": told["rows"], "crates": told["crates"]})
+	if _watch._runs() and not (rows.is_empty() and _crates.is_empty() and siege.crews.is_empty()):
+		_host._send_to(who, {"do": "siege"}.merged(siege.pack()))
 
 
 func accept(from: int, data: Dictionary) -> void:
 	if data["do"] == "siege":
 		if _watch._trusted(from):
-			_hear(data.get("rows"), data.get("crates"))
+			_hear(data.get("rows"), data.get("crates"), data.get("crews"))
 		return
 	# Somebody has the lid off, and this game says whether that counts.
 	var body: Variant = _host._world.remotes.get(from)
 	if _watch._runs() and ClanPass.number(data.get("id")) and is_instance_valid(body) and not body.is_down():
+		if data["do"] == "meddle":
+			if data.get("what") is String:
+				siege.meddle(int(data["id"]), data["what"], _host._zone.to_local(body.global_position), 1.4)
+			return
 		siege.open(int(data["id"]), _host._zone.to_local(body.global_position), 1.4)
 
 
 func take_over() -> void:
 	_hook()
-	siege.adopt(rows, _crates, _now() - _crates_at)
+	siege.adopt(rows, _crates, _now() - _crates_at, show.rows())
 
 
 ## In another world nothing of this holds.
@@ -132,6 +142,7 @@ func forget() -> void:
 	_pushes.clear()
 	_called.clear()
 	_crates = []
+	show.forget()
 	siege.forget()
 
 
@@ -145,7 +156,8 @@ static func _id(whose: int) -> StringName:
 
 # What there is to hear of it
 
-func _hear(told: Variant, lying: Variant) -> void:
+func _hear(told: Variant, lying: Variant, by_truck: Variant = []) -> void:
+	show.hear(by_truck)
 	rows = Siege.checked(told)
 	_crates = Siege.checked_crates(lying)
 	_crates_at = _now()
@@ -172,6 +184,9 @@ func _follow(row: Array) -> void:
 	var phase: int = row[1]
 	_was[whose] = phase
 	var place := "your base" if mine else "%s's base" % base.owner_id
+	if Siege.by_road(row):
+		_follow_crew(row, base, was, place, mine, home)
+		return
 	match phase:
 		Siege.Phase.COMING:
 			var last: bool = row[5] <= LAST_CALL and not _called.get(whose, false)
@@ -213,6 +228,63 @@ func _follow(row: Array) -> void:
 				return
 			base.show_alarm(false)
 			News.over(_id(whose), "They broke into %s" % place, _pay_up() if mine else "They took what they came for", "raid_lost")
+
+
+## The same for people in a truck. What they are up to is said over the wall and not here.
+func _follow_crew(row: Array, base: Node3D, was: int, place: String, mine: bool, home: bool) -> void:
+	var whose: int = row[0]
+	var tint := UiKit.BAD if home else UiKit.AMBER
+	match row[1]:
+		Siege.Phase.COMING:
+			var last: bool = row[5] <= LAST_CALL and not _called.get(whose, false)
+			if last:
+				_called[whose] = true
+			News.tell(_id(whose), {
+				"title": "Raiders heading for %s" % place, "line": "%s out, %d of them in a truck, from the %s" % [span(row[5]), row[6], WINDS[Siege.side_of(row)]],
+				"at": base.core_at(), "ends": float(row[5]), "voice": "raid_minute" if last else "raid_raiders", "tint": tint,
+				"urgent": home, "say": was < 0 or last and home,
+			})
+			if was < 0 and base.tier_of("siren") > 0:
+				_wail = WAILS
+				base.show_alarm(true)
+		Siege.Phase.HERE:
+			News.tell(_id(whose), {
+				"title": "Raiders at %s" % place, "line": "They want what is in the %s" % _prize_words(base), "at": base.core_at(), "ends": 0.0,
+				"tint": tint, "urgent": home, "voice": "", "say": was != row[1] and home,
+			})
+			if was != row[1]:
+				_wail = 0.0
+				base.show_alarm(true)
+		Siege.Phase.HELD:
+			if was < 0 or was == row[1]:
+				return
+			base.show_alarm(false)
+			if mine:
+				_host.nights_held += 1
+				_host.save_state()
+			var stays := show.rows().any(func(crew: Array) -> bool: return int(crew[1]) == whose and int(crew[2]) == Show.Crew.Stage.STAYS)
+			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), "Nobody is left to drive their truck. See what is in it" if stays else "The raiders drove off with nothing", "raid_held")
+			if home and _near(base):
+				_learn()
+		Siege.Phase.LOST:
+			if was < 0 or was == row[1]:
+				return
+			base.show_alarm(false)
+			News.over(_id(whose), "Raiders got away from %s" % place, _pay_up() if mine else "They have what they came for", "raid_lost")
+
+
+func _prize_words(base: Node3D) -> String:
+	var prize := Siege.prize_of(base)
+	return String(Catalog.spec(String(base.bay_of(int(prize)).get("kind", ""))).get("short", "yard")).to_lower() if prize != "" else "yard"
+
+
+func ask_crew(id: int, what: String) -> void:
+	if _watch._runs():
+		siege.meddle(id, what, _watch._here(), 1.4)
+	elif Net.using_dedicated:
+		_host._send({"do": "meddle", "id": id, "what": what})
+	else:
+		_host._send_to(int(_host._world._keeper), {"do": "meddle", "id": id, "what": what})
 
 
 ## What brings them, which is also what makes fewer of them come (see `Siege.size_for`).
@@ -276,12 +348,33 @@ func _stand() -> void:
 	var title := "YOUR BASE" if base == _host else "%s'S BASE" % String(base.owner_id).to_upper()
 	if away > _watch.Attacks.LEAVE:
 		_watch.hud.follow(title, "GO BACK AND DEFEND IT  ·  %d m" % roundi(away), true)
+	elif Siege.by_road(row):
+		_watch.hud.follow(title, _crew_words(row), int(_crew_row(row).get(8, -1)) >= 0)
 	else:
 		var near: Array = _watch._row_of(row[0])
 		if Siege.push_of(row) > 0 and (near.is_empty() or near[1] in [_watch.Attacks.Phase.WARN, _watch.Attacks.Phase.BREAK]):
 			_watch.hud.follow(title, "MORE FROM THE %s  ·  %d LEFT" % [winds(row), row[4]], true)
 		else:
 			_watch.hud.follow(title, "%d INFECTED LEFT" % row[4])
+
+
+func _crew_row(row: Array) -> Dictionary:
+	for crew: Array in show.rows():
+		if int(crew[1]) == row[0] and int(crew[2]) < Show.Crew.Stage.OFF:
+			var parts := {}
+			for i in crew.size():
+				parts[i] = crew[i]
+			return parts
+	return {}
+
+
+func _crew_words(row: Array) -> String:
+	var crew := _crew_row(row)
+	if int(crew.get(8, -1)) >= 0:
+		return "CHARGE ON THE %s" % ("GATE" if int(crew[8]) == Catalog.GATE else "WALL")
+	if int(crew.get(11, 0)) != 0:
+		return "THEY HAVE THE BAG" if int(crew[11]) > 0 else "THE BAG IS ON THE GROUND"
+	return "%d %s LEFT" % [row[4], "RAIDER" if row[4] == 1 else "RAIDERS"]
 
 
 ## Where the push that is on its way comes from.
@@ -318,13 +411,16 @@ func when_words(base: Node3D) -> String:
 		return "Too small to draw a horde yet"
 	for row: Array in rows:
 		if row[1] <= Siege.Phase.HERE and _watch._standing().get(row[0]) == base:
+			if Siege.by_road(row):
+				return "Raiders are coming" if row[1] == Siege.Phase.COMING else "Raiders are here"
 			return "A horde is coming" if row[1] == Siege.Phase.COMING else "A horde is here"
 	var day: float = siege.day.call()
 	var at := Siege.next_at(base.core_at(), _seconds(), day)
 	if at <= Siege.arrives(base.core_at(), _came.get(base.core_at(), -1), day) + 1.0:
 		at += day  # Those of this night were met on their way.
 	var wait := at - _seconds()
-	return "Next horde %s, in %d min" % [FieldHud.clock_text(Siege.hour_of(base.core_at())), ceili(wait / 60.0)]
+	var night := floori(at / day)
+	return "%s %s, in %d min" % ["Raiders expected" if Show.Crew.comes(base.core_at(), night, base.nights_held) else "Next horde", FieldHud.clock_text(Siege.hour_of(base.core_at())), ceili(wait / 60.0)]
 
 
 # The crate
@@ -393,6 +489,7 @@ func _ask(id: int) -> void:
 
 
 func weigh(look: RefCounted) -> void:
+	show.weigh(look)
 	for id: int in _shown:
 		if _shown[id].waits():
 			look.thing(["relief", id, _host], _shown[id]._crate)

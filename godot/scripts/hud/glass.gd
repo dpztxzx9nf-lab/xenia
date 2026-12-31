@@ -228,7 +228,7 @@ static func calm(said: String) -> String:
 	var done := " ".join(words)
 	for place: Dictionary in Places.PLACES.values():
 		done = done.replacen(String(place["name"]), String(place["name"]))
-	for place: String in ["Main Town", "Vault Hub", "Rocky Mountain Pass", "Red Mesa", "Coastal Harbor", "Kelp Bay", "Timber Ridge", "Base Core", "Black Market Station", "Desert Eagle"]:
+	for place: String in ["Main Town", "Vault Hub", "Rocky Mountain Pass", "Red Mesa", "Coastal Harbor", "Kelp Bay", "Timber Ridge", "Base Core", "Black Market Station", "Desert Eagle", "Mossberg", "Glock", "Rattler"]:
 		done = done.replacen(place, place)
 	if _calmed.size() > 300:
 		_calmed.clear()  # Lines that count something are new every second.

@@ -2,17 +2,18 @@ extends CanvasLayer
 ## The picture from the drone, with what its pilot has to know: battery, range, height, damage,
 ## zoom, and which keys do what.
 
+const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const STATIC := preload("res://scripts/aerial_gear/signal_static.gdshader")
 const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
 
-const INK := Color("FFF4D6")
-const MUTED := Color("AEBBC9")
-const CYAN := Color("35D6FF")
-const GREEN := Color("7BD66B")
-const GOLD := Color("F7B317")
-const RED := Color("FF4B3E")
-const PLATE := Color(0.045, 0.07, 0.10, 0.72)
+const INK := Glass.INK
+const MUTED := Glass.SOFT
+const CYAN := Glass.BLUE
+const GREEN := Glass.GREEN
+const GOLD := Glass.GOLD
+const RED := Glass.RED
+const PLATE := Glass.PANE
 const PANEL := Vector2(212.0, 156.0)
 const KEYS := "[LMB / F] Spot & Tag    [Scroll / RMB] Zoom    [Space / Ctrl] Height    [X] Recall"
 const PAD_KEYS := "RT Spot & Tag    LT Zoom    A / B Height    D-pad Left Recall"
@@ -90,7 +91,7 @@ func warning() -> String:
 func _draw_board() -> void:
 	if not is_instance_valid(drone):
 		return
-	var font := _board.get_theme_default_font()
+	var font := Glass.font(600)
 	var whole := _board.size
 	var middle := whole * 0.5
 	var big := HUD_PREFS.hud_scale()
@@ -100,7 +101,7 @@ func _draw_board() -> void:
 	# Left and right of the middle, clear of the health, the ammo and the map.
 	_board.draw_set_transform(Vector2(48.0 * big, middle.y - PANEL.y * 0.5 * big), 0.0, Vector2.ONE * big)
 	_plate(PANEL)
-	_text(font, Vector2(16, 28), "RECON DRONE", 15, CYAN)
+	_text(font, Vector2(16, 28), "Recon drone", 15, CYAN)
 	var charge := GREEN if drone.battery > 0.4 else (GOLD if drone.battery > 0.2 else RED)
 	_row(font, 54, "Battery", "%s   %s" % [said["battery"], said["time"]])
 	_bar(Vector2(16, 62), drone.battery, charge)
@@ -109,7 +110,7 @@ func _draw_board() -> void:
 	_row(font, 140, "Speed", said["speed"])
 	_board.draw_set_transform(Vector2(whole.x - (48.0 + PANEL.x) * big, middle.y - PANEL.y * 0.5 * big), 0.0, Vector2.ONE * big)
 	_plate(PANEL)
-	_text(font, Vector2(16, 28), "TELEMETRY", 15, CYAN)
+	_text(font, Vector2(16, 28), "Flight", 15, CYAN)
 	_row(font, 54, "Altitude", said["altitude"])
 	_row(font, 80, "Range", said["range"], GOLD if drone.is_weak() else INK)
 	_bar(Vector2(16, 88), drone.range_out() / Drone.TETHER, RED if drone.is_weak() else GREEN)
@@ -117,7 +118,7 @@ func _draw_board() -> void:
 	_board.draw_set_transform(Vector2.ZERO)
 	var keys := PAD_KEYS if with_pad else KEYS
 	_middle_line(font, whole.y - 24.0 * big, keys, int(15 * big), INK)
-	var worry := warning()
+	var worry := Glass.calm(warning())
 	if worry != "":
 		_middle_line(font, middle.y - 104.0 * big, worry, int(22 * big), RED)
 
@@ -145,7 +146,7 @@ func _reticle(at: Vector2, big: float) -> void:
 func _plate(area: Vector2) -> void:
 	var back := StyleBoxFlat.new()
 	back.bg_color = PLATE
-	back.set_corner_radius_all(12)
+	back.set_corner_radius_all(22)
 	_board.draw_style_box(back, Rect2(Vector2.ZERO, area))
 
 

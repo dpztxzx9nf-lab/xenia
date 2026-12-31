@@ -174,6 +174,11 @@ func _gather() -> void:
 	for coat: Material in [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override, track]:
 		_add(coat, false, seen)
 	find.free()
+	const FISHING := preload("res://scripts/fishing/fishing.gd")
+	for coat in FISHING.coats():
+		_add(coat, false, seen)
+	for coat in FISHING.school_coats():
+		_add(coat, true, seen)
 	for piece in find_children("*", "MeshInstance3D", true, false):
 		for coat in WATCH.paints(piece):
 			_add(coat, false, seen)

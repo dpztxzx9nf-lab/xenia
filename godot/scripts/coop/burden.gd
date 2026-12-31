@@ -1,6 +1,7 @@
 extends Node
 ## Something heavy in this player's two hands. The gun goes away and there is no running. Reaching
-## for a gun, pulling the trigger or anything else that needs hands puts it down.
+## for a gun, pulling the trigger or anything else that needs hands puts it down. A tool that is held
+## the same way, such as a fishing rod, has the trigger for itself.
 
 signal put_down
 
@@ -10,6 +11,7 @@ var player: CharacterBody3D
 var swimmer: Object
 var thing: Node3D  # In the world, in the hands of the body.
 var apart := 0.2
+var works := false  # It is a tool, and the trigger is for that.
 var _held := ""  # The gun that was in them before.
 var _in_view: Node3D  # The same in first person.
 var _looks: Callable
@@ -100,4 +102,4 @@ func _needs_hands() -> bool:
 		return true
 	if player.movement_tech and player.movement_tech.climbing() or swimmer and swimmer.swimming():
 		return true
-	return Input.is_action_just_pressed("attack") and not player.chat_controls_locked and not player.overlay_locked and not Boot.map_open
+	return not works and Input.is_action_just_pressed("attack") and not player.chat_controls_locked and not player.overlay_locked and not Boot.map_open

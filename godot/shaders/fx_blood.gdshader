@@ -23,7 +23,7 @@ void vertex() {
 	float life = INSTANCE_CUSTOM.w;
 	look = vec3(INSTANCE_CUSTOM.yz, clamp(age / 14.0, 0.0, 1.0));
 	// It spreads in a moment and shrinks away at the end. Nothing here is see-through.
-	float spread = look.x > 2.5 ? 0.25 + 0.75 * (1.0 - exp(-age * 0.9)) : 0.35 + 0.65 * smoothstep(0.0, 0.12, age);
+	float spread = abs(look.x - 3.0) < 0.5 ? 0.25 + 0.75 * (1.0 - exp(-age * 0.9)) : 0.35 + 0.65 * smoothstep(0.0, 0.12, age);
 	float size = age < 0.0 || age >= life ? 0.0 : spread * (1.0 - smoothstep(life - 1.5, life, age));
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX * size, 1.0)).xyz;
 	VERTEX = seen * (1.0 - min(0.0016, 0.07 / max(length(seen), 0.001)));
@@ -71,7 +71,8 @@ void fragment() {
 	float thick = smoothstep(0.0, 0.16, inside);
 	vec3 fresh = mix(vec3(0.150, 0.008, 0.007), vec3(0.070, 0.003, 0.003), thick);
 	vec3 dried = mix(vec3(0.105, 0.017, 0.011), vec3(0.062, 0.009, 0.007), thick);
-	ALBEDO = mix(fresh, dried, look.z);
+	// What a wounded friend leaves is there to be followed, so it is redder than the rest.
+	ALBEDO = mix(fresh, dried, look.z) * (form == 4 ? vec3(2.6, 1.6, 1.6) : vec3(1.0));
 	ROUGHNESS = mix(0.22, 0.75, look.z);
 	SPECULAR = 0.5;
 }

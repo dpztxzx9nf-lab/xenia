@@ -3,7 +3,7 @@ extends MultiMeshInstance3D
 ## newest, so a long fight never adds a node.
 
 const PAINT := preload("res://shaders/fx_blood.gdshader")
-enum Form { SPATTER, DROP, SMEAR, POOL }
+enum Form { SPATTER, DROP, SMEAR, POOL, TRAIL }
 const ROOM := 112
 const LIFE := 34.0
 const REACH := 500.0

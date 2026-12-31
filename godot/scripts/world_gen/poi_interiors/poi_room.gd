@@ -24,9 +24,9 @@ var circuits: Array[Circuit] = []
 
 
 func setup(what: StringName, place: StringName) -> void:
-	name = "Room" + String(what).to_pascal_case()
+	name = "Room" + String(what).get_slice(":", 0).to_pascal_case()
 	pad = place
-	archetype = what
+	archetype = StringName(String(what).get_slice(":", 0))
 	var plan := Plans.plan_of(what)
 	for row: Array in plan["boxes"]:
 		var made := Box.new()

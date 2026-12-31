@@ -62,7 +62,19 @@ const PARK := Vector2(66, 18)
 const TOWER := Vector2(-62, -112)
 
 const PLASTER := Color("ded5c1")
+## How families painted their rooms: [walls, what is under the chair rail], boards where that is timber.
+## Strong colours, because world paint turns faint ones grey, and a faint blue counts as steel.
+const FAMILIES: Array[Array] = [
+	[Color("bcd596"), Color("7f9e58")], [Color("efdcae"), P.TIMBER_LIGHT], [Color("a3cbe6"), Color("4f86b0")],
+	[Color("eeb596"), Color("b8573a")], [Color("f0cf74"), Color("f0e6d0")], [Color("93cfc0"), P.TIMBER],
+]
+const RAIL := 0.92  # The height of a chair rail.
 const CHALK := Color("cfd9c4")  # The school's walls.
+
+
+## Paint the home that is built next as this family did. Call it with -1 when it is done.
+static func family(b: PoiBuilder, k: int) -> void:
+	b.home = FAMILIES[posmod(k, FAMILIES.size())] if k >= 0 else []
 
 
 static func maple_heights(b: PoiBuilder) -> void:
@@ -71,10 +83,12 @@ static func maple_heights(b: PoiBuilder) -> void:
 		var row := HOUSES[i]
 		b.group(StringName("House%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		family(b, i)
 		match row[3]:
 			House.RANCH: ranch(b, row[4], row[5], row[6])
 			House.COLONIAL: colonial(b, row[4], row[5], row[6])
 			House.BUNGALOW: bungalow(b, row[4], row[5], row[6])
+		family(b, -1)
 		b.pop()
 		b.push(row[0], 0, row[1], row[2])
 		_yard(b, i, row[3])
@@ -213,8 +227,20 @@ static func _lining(b: PoiBuilder, long: float, z: float, tall: float, holes: Ar
 		for hole: Dictionary in over + [{"at": Rect2(0, tall, 1, 1)}]:
 			var top: float = hole["at"].position.y
 			if top - y > 0.01:
-				b.face([Vector3(x0, y, z), Vector3(x1, y, z), Vector3(x1, top, z), Vector3(x0, top, z)], Vector3(x0, y, z + 9.0), paint)
+				var low := minf(top, RAIL) if paint == PLASTER and not b.home.is_empty() else y
+				if low > y:
+					_paint(b, x0, x1, y, low, z, b.home[1])
+					if low == RAIL:
+						b.box(Vector3((x0 + x1) * 0.5, RAIL, z - 0.012), Vector3(x1 - x0, 0.07, 0.04), P.WHITE)
+				if top > maxf(low, y) + 0.001:
+					_paint(b, x0, x1, maxf(low, y), top, z, b.home[0] if paint == PLASTER and not b.home.is_empty() else paint)
 			y = hole["at"].end.y
+
+
+static func _paint(b: PoiBuilder, x0: float, x1: float, low: float, top: float, z: float, tint: Color) -> void:
+	var was := b.clad(Surface.Kind.WOOD) if tint == P.TIMBER or tint == P.TIMBER_LIGHT else b.clad(Surface.Kind.PLAIN)
+	b.face([Vector3(x0, low, z), Vector3(x1, low, z), Vector3(x1, top, z), Vector3(x0, top, z)], Vector3(x0, low, z + 9.0), tint)
+	b.clad(was)
 
 
 static func _lid(b: PoiBuilder, wide: float, deep: float, tall: float) -> void:
@@ -301,12 +327,15 @@ static func colonial(b: PoiBuilder, tint: Color, roof: Color, accent: Color) -> 
 	for x: float in [4.3, 6.5]:
 		b.drum(Vector3(x, 0, 5.75), 0.11, 2.62, P.WHITE, 10)
 	b.push(-5.0, 0, -0.3)
+	var painted := b.home
+	b.home = []
 	_shell(b, 6.6, 7.8, 2.8, tint, [Parts.gap(0, 4.6, 2.3)], [Parts.clear_window(0, 1.3, 1.4, 0.9)], [Parts.gap(1.7, 1.3, 2.2)], [], P.WHITE)
 	_lid(b, 6.6, 7.8, 2.8)
 	b.push(0, 2.8, 0, 90)
 	Parts.gable(b, 7.8, 6.6, 2.0, roof, tint, P.WHITE, 0.35)
 	b.pop()
 	_rolled(b, 0, 3.9, 4.6, 2.35, P.WHITE)
+	b.home = painted
 	b.pop()
 	b.shaded(false)
 	# The stairs climb along the outer wall to a landing at the back.

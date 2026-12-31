@@ -100,7 +100,7 @@ static func silver_gulch(b: PoiBuilder) -> void:
 
 static func _ground(b: PoiBuilder) -> void:
 	b.group(&"Ground")
-	var plain := b.clad(Surface.Kind.PLAIN)  # Or its brown would be taken for boards.
+	var plain := b.clad(Surface.Kind.EARTH)  # Or its brown would be taken for boards.
 	b.path([Vector2(-164, 0), Vector2(92, 0)], 16.4, DIRT, 0.1)
 	b.path([Vector2(4, 8), Vector2(2, 30), Vector2(0, 60)], 5.0, DIRT, 0.055)
 	b.path([Vector2(-80, LANE), Vector2(76, LANE)], 5.0, DIRT, 0.05)

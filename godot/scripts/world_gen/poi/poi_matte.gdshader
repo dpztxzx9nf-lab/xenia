@@ -25,6 +25,9 @@ void vertex() {
 	tarmac = step(distance(c, vec3(0.251, 0.263, 0.294)), 0.012) * step(0.8, (MODEL_NORMAL_MATRIX * NORMAL).y);
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	kind = surface_kind(COLOR.a);
+	if (kind == SURFACE_EARTH) {
+		steel = 0.0;
+	}
 	// In the space of the mesh, so that nothing slides when the floating origin moves.
 	spot = VERTEX * vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	way = NORMAL;
@@ -34,7 +37,8 @@ void vertex() {
 		COLOR.rgb = style_to_linear(COLOR.rgb);
 	}
 	vec3 shown = style_to_srgb(COLOR.rgb);
-	COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, steel > 0.5 ? 0.30 : 0.88, 150.0, 0.75));
+	bool icy = kind == SURFACE_EARTH && cool > 0.0;  // Trodden snow, which the palette would turn to sand.
+	COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, steel > 0.5 ? 0.30 : icy ? 0.0 : 0.88, 150.0, 0.75));
 }
 
 void fragment() {

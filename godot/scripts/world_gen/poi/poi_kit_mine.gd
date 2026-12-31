@@ -159,10 +159,14 @@ static func _pit(b: PoiBuilder) -> void:
 				# Level rock lies a finger over the soil, which it meets at the outer edge.
 				var over := Vector3.UP * 0.045
 				var out := over if ring else Vector3.UP * 0.01
+				var was := b.clad(Surface.Kind.EARTH)
 				b.face([a + out, c + out, d + over], under, tint)
 				b.face([a + out, d + over, e + over], under, tint)
+				b.clad(was)
 			var low := Vector3.DOWN * 1.6
+			b.tread = &"" if fall > 1.2 else &"dirt"
 			b.solid_points(PackedVector3Array([a, c, d, e, a + low, c + low, d + low, e + low]))
+			b.tread = &""
 	# Rubble at the foot of the faces, and a berm of it along the outer edge of the way down.
 	b.use(Tier.DETAIL)
 	for ring: int in [3, 5, 7]:

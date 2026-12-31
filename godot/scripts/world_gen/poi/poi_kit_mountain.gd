@@ -7,12 +7,15 @@ const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
 const Coat := PoiMaterials.Coat
 const LOOKOUT_DECK := 13.0
-const TRODDEN := Color("a6a7b0")  # Snow that people have walked on.
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
+const TRODDEN := Color("a5afbf")  # Snow that people have walked on.
 
 
 static func fire_lookout(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
+	var was := b.clad(Surface.Kind.EARTH)
 	b.plinth(Rect2(-4.4, -4.4, 8.8, 8.8), 0.03, TRODDEN, P.STONE, 0.4, 0.8)
+	b.clad(was)
 	b.group(&"LookoutTower")
 	b.push(5, 0, -15, 90)
 	lookout_tower(b)

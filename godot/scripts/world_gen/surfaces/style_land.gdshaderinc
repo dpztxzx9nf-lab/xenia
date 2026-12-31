@@ -1,3 +1,5 @@
+#ifndef STYLE_LAND
+#define STYLE_LAND
 // Turf and bare earth at their real size, over the colour of the ground: short blades in small
 // clumps, fine grit and a few pebbles. `p` is in metres and may repeat, `px` is how wide a pixel
 // is there. Everything fades before it could shimmer.
@@ -67,3 +69,4 @@ float land_earth(vec2 p, float px) {
 	}
 	return found;
 }
+#endif

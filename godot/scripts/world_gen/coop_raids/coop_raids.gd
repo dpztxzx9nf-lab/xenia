@@ -79,7 +79,6 @@ var _wave_wait := 0.0
 var _dice := RandomNumberGenerator.new()
 var _bound := false
 var _next_zombie := 7000
-var _ways := Ways.new()
 var _tell_in := 0.0
 var _raise_in := 0.0
 var asks: Aim.Asker  # For the key.
@@ -125,12 +124,19 @@ func _ready() -> void:
 
 
 ## For whoever runs the zombies of a shared world from now on, and has only followed until now.
+## The pack is among the world's zombies already. Only those that had yet to come are raised.
 func take_over() -> void:
 	for i in rows.size():
 		rows[i]["pack"] = []
 		rows[i]["due"] = []
-		if phase_of(i) == Phase.PERIMETER:
-			_spawn_pack(i, remaining_of(i))
+		if phase_of(i) != Phase.PERIMETER:
+			continue
+		for id: int in rows[i].get("ids", []):
+			var zombie: Node3D = _host()._zombies.get(id) if _host() else null
+			if zombie:
+				_brief(zombie, i)
+				rows[i]["pack"].append(zombie)
+		_spawn_pack(i, remaining_of(i) - rows[i]["pack"].size())
 
 
 func _exit_tree() -> void:
@@ -335,7 +341,7 @@ func present(delta: float) -> void:
 				row["cool"] = maxf(0.0, float(row["cool"]) - delta)
 	for i in rows.size():
 		if not rows[i]["pack"].is_empty():
-			_ways.lead(delta, _up(i), _bodies(), zone)
+			rows[i]["ways"].lead(delta, _up(i), _bodies(), zone)
 	_look_at = (_look_at + 1) % maxi(rows.size(), 1)
 	for i in rows.size():
 		if i >= views.size():
@@ -404,8 +410,15 @@ func live_spots() -> Array[Vector2]:
 func pack() -> Array:
 	var packed: Array = []
 	for row in rows:
-		packed.append([int(row["phase"]), int(row["left"]), snappedf(float(row["hold"]), 0.1), snappedf(float(row["cool"]), 0.1)])
+		packed.append([int(row["phase"]), int(row["left"]), snappedf(float(row["hold"]), 0.1), snappedf(float(row["cool"]), 0.1), ids_of(row)])
 	return packed
+
+
+# Which of the world's zombies they are, for whoever has to carry on.
+func ids_of(row: Dictionary) -> Array:
+	if _host() == null:
+		return []
+	return row["pack"].filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and zombie.get("dead") != true).map(func(zombie: Node3D) -> int: return zombie.arena_id)
 
 
 static func unpack(payload: Variant) -> Array[Dictionary]:
@@ -421,6 +434,7 @@ static func unpack(payload: Variant) -> Array[Dictionary]:
 			"left": maxi(0, int(row[1])),
 			"hold": maxf(0.0, float(row[2])),
 			"cool": maxf(0.0, float(row[3]) if row.size() > 3 else 0.0),
+			"ids": (row[4] as Array).slice(0, PACK * 2).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id)) if row.size() > 4 and row[4] is Array else [],
 		})
 	return found
 
@@ -433,6 +447,7 @@ func follow(payload: Variant) -> void:
 		rows[i]["left"] = next[i]["left"]
 		rows[i]["hold"] = next[i]["hold"]
 		rows[i]["cool"] = next[i]["cool"]
+		rows[i]["ids"] = next[i]["ids"]
 		if was == phase_of(i):
 			continue
 		match phase_of(i):
@@ -474,6 +489,7 @@ func _fill_sites() -> void:
 			"hold": 0.0,
 			"cool": 0.0,
 			"pack": [],
+			"ways": Ways.new(),  # Its own, since one looks after a single pack at a time.
 		})
 
 
@@ -601,7 +617,7 @@ func _raise_due(delta: float, bodies: Array) -> void:
 	for i in rows.size():
 		var pack: Array = rows[i]["pack"]
 		if not pack.is_empty():
-			_ways.lead(0.2, _up(i), bodies, zone)
+			rows[i]["ways"].lead(0.2, _up(i), bodies, zone)
 		var due: Array = rows[i].get("due", [])
 		var stand: Vector3 = rows[i]["at"]
 		if due.is_empty() or not Held.has_room(runs, stand):
@@ -614,14 +630,20 @@ func _raise_due(delta: float, bodies: Array) -> void:
 		if way.is_empty() or not runs.hold_ready(way[0]):
 			way = [stand + Vector3(cos(next[1]), 0.0, sin(next[1])) * 9.0 + Vector3.UP * 0.05, Vector3.INF]
 		var zombie: CharacterBody3D = Held.raise(runs, way[0], next[0], stand)
-		zombie.wits = null  # It comes for whoever is at the raid, seen or not.
-		zombie.home = zone.to_global(stand)
-		zombie.home_range = LOSE
-		zombie.notice_range = NOTICE
-		zombie.lose_range = LOSE
+		_brief(zombie, i)
 		Ways.set_out(zombie, way[1], zone)
 		pack.append(zombie)
+		_sync()
 		return
+
+
+# It comes for whoever is at the raid, seen or not.
+func _brief(zombie: Node3D, i: int) -> void:
+	zombie.wits = null
+	zombie.home = zone.to_global(rows[i]["at"])
+	zombie.home_range = LOSE
+	zombie.notice_range = NOTICE
+	zombie.lose_range = LOSE
 
 
 # Everybody has left. Whoever comes back may start it again.

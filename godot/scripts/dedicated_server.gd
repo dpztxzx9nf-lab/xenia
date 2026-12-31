@@ -1029,7 +1029,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_story":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)

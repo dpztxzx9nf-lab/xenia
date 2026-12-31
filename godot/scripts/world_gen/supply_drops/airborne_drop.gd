@@ -34,6 +34,7 @@ var fly_seconds := 7.5
 var fall_seconds := 12.0
 var unlock_seconds := 3.2
 var guarded := true  # In a shared world the guards are everybody's, and come from drop_rules.gd.
+var hushed := false  # It draws nobody: whoever would have come has just been here.
 var asks := false  # And the crate opens once whoever runs that world says so.
 var pried := false
 var opened := false
@@ -97,7 +98,8 @@ func start() -> void:
 	add_child(_plane)
 	_place_plane(0.0)
 	_play("flyover", -4.0)
-	WorldStimuli.sound(WorldStimuli.Kind.ENGINE, _scene_at(site + Vector3(0, ALTITUDE, 0)), 140.0, self)
+	if not hushed:
+		WorldStimuli.sound(WorldStimuli.Kind.ENGINE, _scene_at(site + Vector3(0, ALTITUDE, 0)), 140.0, self)
 
 
 func tick(delta: float) -> void:
@@ -303,8 +305,9 @@ func _land() -> void:
 	_raise_beacon()
 	_raise_siege()
 	_play("thud", -3.0)
-	WorldStimuli.crash(crate_scene(), 96.0, self)
-	WorldStimuli.lure(_lure_id, crate_scene(), LURE_RADIUS, 8.0)
+	if not hushed:
+		WorldStimuli.crash(crate_scene(), 96.0, self)
+		WorldStimuli.lure(_lure_id, crate_scene(), LURE_RADIUS, 8.0)
 	_pulse_stimuli()
 
 
@@ -415,6 +418,8 @@ func _raise_siege() -> void:
 
 
 func _pulse_stimuli() -> void:
+	if hushed:
+		return
 	var at := crate_scene()
 	WorldStimuli.lure(_lure_id, at, LURE_RADIUS, 2.6)
 	WorldStimuli.sound(WorldStimuli.Kind.FLARE, at, SMOKE_RADIUS, self)

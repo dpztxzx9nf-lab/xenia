@@ -167,6 +167,32 @@ const SPECS := {
 	},
 }
 
+## What goes round the base instead of into a bay. Nobody sells it: it takes nights that were held to
+## know how, `nights` says how many for each tier. See base_siege.gd.
+const WORKS := {
+	"wire": {
+		"short": "Wire",
+		"title": "RAZOR WIRE",
+		"blurb": "Coils of wire outside the wall. They slow the infected down and cut them. The way to the gate stays clear.",
+		"next": ["One row of coils", "Two rows, one on top of the other"],
+		"nights": [1, 4],
+		"cash": [140, 260],
+		"scrap": [60, 110],
+	},
+	"siren": {
+		"short": "Siren",
+		"title": "SIREN MAST",
+		"blurb": "Gives the warning two minutes sooner, and wails across the land when they come.",
+		"next": ["A horn on a mast at the back wall"],
+		"nights": [2],
+		"cash": [220],
+		"scrap": [80],
+	},
+}
+const WIRE_GAP := 4.1  # Metres to either side of the gate that stay clear.
+const WIRE_OUT := 2.4  # Metres from the middle of the wall to the middle of the wire.
+const MAST := Vector3(2.6, 0.0, -12.7)
+
 ## What a station takes before it stops working, by tier. It never takes more than that: nothing
 ## that was built is ever lost, only out of order until somebody repairs it.
 const STATION_HP: Array[float] = [140.0, 220.0, 320.0]
@@ -283,7 +309,7 @@ static func bunk_stand(at: Vector3, yaw: float, bays := {}) -> Vector3:
 
 
 static func spec(kind: String) -> Dictionary:
-	return SPECS.get(kind, {})
+	return SPECS.get(kind, WORKS.get(kind, {}))
 
 
 static func max_tier(kind: String) -> int:

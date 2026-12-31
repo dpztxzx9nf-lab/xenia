@@ -693,10 +693,10 @@ func _become_keeper() -> void:
 		supply_drops.take_over()
 	if stock:
 		stock.take_over()
-	if player_bases:
-		player_bases.watch.take_over()
 	if hordes:
 		hordes.adopt()
+	if player_bases:
+		player_bases.watch.take_over()  # After the hordes, some of which are on their way to a base.
 	if public_events:
 		public_events.take_over()
 	if bounties:

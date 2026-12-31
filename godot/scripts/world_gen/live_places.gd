@@ -377,6 +377,16 @@ static func drops() -> Array[Dictionary]:
 	return _drops
 
 
+static var _pack_count := 0
+
+
+## How many `packs()` gives. That takes some 20 ms to work out, and never changes.
+static func pack_count() -> int:
+	if _pack_count == 0:
+		_pack_count = packs().size()
+	return _pack_count
+
+
 ## [x, y, z, spread, count] for every pack, in the order games number them.
 static func packs() -> Array[Array]:
 	var found: Array[Array] = []
@@ -403,6 +413,7 @@ static func packs() -> Array[Array]:
 		found.append([at.x, at.y, at.z, row[3], row[4]])
 	for id in LATE_ROADS:
 		found.append_array(_road_packs(roads.line(id)))
+	_pack_count = found.size()
 	return found
 
 

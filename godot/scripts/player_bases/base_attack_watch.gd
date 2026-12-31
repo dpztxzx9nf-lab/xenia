@@ -13,8 +13,11 @@ const Attacks := preload("res://scripts/player_bases/base_attack.gd")
 const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
 const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")
 
+const Zombie := preload("res://scripts/zombie.gd")
+
 const HIDE := 0.15  # What a turret's shot does to an attacker, against any other zombie.
 const Draw := preload("res://scripts/player_bases/base_draw.gd")
+const Night := preload("res://scripts/player_bases/base_siege_watch.gd")
 
 const PAY := Vector2(11.0, 1.4)  # Cash and scrap for each of them that came.
 const WINDS: Array[String] = ["EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST", "NORTH", "NORTHEAST"]
@@ -22,6 +25,7 @@ const TELL_EVERY := 0.2
 const HUSH := 4.0  # Seconds a new keeper has to say that they know of an attack.
 
 var attacks := Attacks.new()
+var night: Night  # The hordes that are sent for the bases at night, and the crates after them.
 var hud: Hud
 var rows: Array = []  # What there is in this world, as Attacks.pack() tells it.
 var walking: Variant = []  # Those still far off, as Draw.told() of whoever runs them has it.
@@ -43,6 +47,9 @@ func setup(manager: Node3D) -> void:
 	attacks.bases = _standing
 	attacks.tell_bites = _pass_bites
 	attacks.owner_spot = _owner_spot
+	attacks.wound = _wound
+	night = Night.new()
+	night.setup(self)
 
 
 func _ready() -> void:
@@ -50,6 +57,7 @@ func _ready() -> void:
 	hud.news = Hud.TopBanners.Row.BASE_NEWS
 	add_child(hud)
 	hud.name = "BaseAttackHud"
+	add_child(night)
 
 
 ## Everybody's base that stands here, by whose it is.
@@ -84,6 +92,7 @@ func tick(delta: float) -> void:
 		var spots: Array = _host._world._bodies().map(func(body: Node3D) -> Vector3: return _host._zone.to_local(body.global_position))
 		if attacks.tick(delta, spots):
 			_spread()
+	night.tick(delta)
 	_tell_wait -= delta
 	if _tell_wait <= 0.0:
 		_tell_wait = TELL_EVERY
@@ -106,6 +115,8 @@ func accept(from: int, data: Dictionary) -> void:
 			if _trusted(from):
 				_hush = 0.0
 				_hear(data.get("rows"))
+		"siege", "relief":
+			night.accept(from, data)
 		"bites":
 			if _trusted(from) and data.get("rows") is Array:
 				_host.suffer((data["rows"] as Array).slice(0, 40), ClanPass.clean_name(data["by"]) if Net.using_dedicated and data.get("by") is String and data["by"] != "" else "")
@@ -119,6 +130,7 @@ func _trusted(from: int) -> bool:
 ## This game has just become the one that runs the zombies.
 func take_over() -> void:
 	attacks.adopt(rows, walking)
+	night.take_over()
 	walking = []
 	_spread()
 
@@ -140,6 +152,18 @@ func _spread() -> void:
 	if Net.is_online():
 		_host._send({"do": "attacks", "rows": told})
 	_hear(told)
+
+
+## The same steps as the world's own `_land_hit`, but nobody gets the credit.
+func _wound(zombie: CharacterBody3D, amount: float) -> void:
+	if not zombie.take_hit(amount, Zombie.Zone.BODY):
+		return
+	var pack := int(zombie.get_meta("pack"))
+	_host._world._zombies.erase(zombie.arena_id)
+	_host._world._packs[pack]["left"] -= 1
+	_host._world._note_hotspot_clear(pack)
+	if not Net.peers.is_empty():
+		_host._world._deaths.append([zombie.arena_id, 0, Zombie.Zone.BODY, zombie.death_word()])
 
 
 func _pass_bites(whose: int, bitten: Array) -> void:
@@ -202,6 +226,8 @@ func _keep_up() -> void:
 	var base: Node3D = _standing().get(_watching)
 	if base == null:
 		return
+	if row[2] == Draw.Cause.SIEGE:
+		return  # The news of the night has all that.
 	var near := Attacks._flat(_here(), base.core_at()) < Attacks.LEAVE
 	match _phase:
 		Attacks.Phase.WARN:
@@ -245,6 +271,8 @@ func _tell() -> void:
 			_keep_up()
 		return
 	var away := Attacks._flat(_here(), base.core_at())
+	if row[2] == Draw.Cause.SIEGE:
+		return  # See base_siege_watch.gd.
 	var title := "YOUR BASE" if base == _host else "%s'S BASE" % String(base.owner_id).to_upper()
 	if row[1] >= Attacks.Phase.HELD or away > Attacks.LEAVE * 2.0:
 		hud.follow("", "")

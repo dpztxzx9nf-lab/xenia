@@ -532,6 +532,8 @@ func use_item(source: Trunk, index: int) -> bool:
 			source.take(index)
 			if item == "medkit" and _player.has_method("act"):
 				_player.act("wrap")
+				if _player.survival:
+					_player.survival.on_medkit()
 			WorldSfx.play_pickup(_player.global_position)
 			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
 			_changed()

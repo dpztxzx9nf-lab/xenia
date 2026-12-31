@@ -301,6 +301,8 @@ func _check_handover() -> void:
 	siege.adopt(told["rows"], [], 0.0, told["crews"])
 	var now: Crew = siege.crews[0] if not siege.crews.is_empty() else null
 	ok("they carry on for whoever runs them next", now != null and now.stage == Crew.Stage.WORK and now.squad.members.size() == ours.size() and ours.all(func(one: Node3D) -> bool: return one in now.squad.members and one.squad == now.squad), [told["crews"]])
+	ok("and those at another base stay there", stranger.squad == other and other.members == [stranger])
+	down(stranger)
 	var last: Node3D = now.squad.members[-1]
 	now.squad.members.erase(last)
 	m.raiders.erase(last)
@@ -313,8 +315,6 @@ func _check_handover() -> void:
 	siege.adopt(told["rows"], [], 0.0, told["crews"])
 	now = siege.crews[0]
 	ok("whoever had yet to get out still does", await follow(func() -> bool: return now.squad.members.size() == ours.size() and now._due.is_empty(), 5.0), told["crews"])
-	ok("and those at another base stay there", stranger.squad == other and other.members == [stranger])
-	down(stranger)
 	var first: Node3D = now.squad.members[0]
 	now.carrier = first.raider_id
 	told = siege.pack()

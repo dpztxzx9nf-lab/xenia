@@ -45,6 +45,7 @@ const OutpostDesk := preload("res://scripts/coop/outpost_desk.gd")
 const GridDesk := preload("res://scripts/coop/grid_desk.gd")
 const BoatDesk := preload("res://scripts/water/boat_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
+const FriendAid := preload("res://scripts/survival/friend_aid.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
@@ -838,7 +839,7 @@ func _leave_traces() -> void:
 		if rec.get("downed", false) or not is_instance_valid(rec.get("body")):
 			continue
 		var body: Node3D = rec["body"]
-		body.set_meta(&"bleeding", float(rec["health"]) < Zombie.Wits.BLEEDING)
+		body.set_meta(&"bleeding", float(rec["health"]) < Zombie.Wits.BLEEDING or Mends.is_bleeding(rec, Time.get_ticks_msec() / 1000.0))
 		var ride := _buggy_of(int(rec["id"]))
 		if ride != "":
 			var state: Dictionary = _buggies[ride]["state"]
@@ -1051,6 +1052,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_dogs(from, rec, data)
 		"ow_wild", "ow_wild_do":
 			_accept_wild(from, rec, data)
+		FriendAid.OP:
+			var word := FriendAid.server_accept(rec, _by_id, data, Time.get_ticks_msec())
+			if not word.is_empty():
+				_link.send_to(word[0]["peer"], word[1], true)
 		"ow_bitten":
 			_accept_bitten(rec, data)
 		"ow_radio":
@@ -1390,8 +1395,8 @@ func _broadcast_snapshots() -> void:
 				"drops": int(other.get("drops", 0)), "ping": _peer_ping(other),
 				"em": String(other.get("emote", "")),
 			})
-			# Tactical moves (slide, dive, prone, vault, mantle), gestures the kind of reload and the place in a pod and what a fishing rod does pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod"]:
+			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod does and what wounds show pass through as sent.
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

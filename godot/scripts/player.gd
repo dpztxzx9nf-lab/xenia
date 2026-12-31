@@ -37,6 +37,7 @@ const MAX_ARMOR := 100.0
 const MELEE_RANGE := 2.3
 const MELEE_DAMAGE := 1.0
 const MELEE_COOLDOWN := 0.38
+const PUNCH_LANDS := 0.11  # Seconds until the fist is there.
 const SPAWN_PAD := 0.05
 const MAX_CASINGS := 48  # On the ground and in the air, from every gun in sight.
 const CASE_FAR_SIZE := 1.35
@@ -205,6 +206,7 @@ var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
 var _strike_in := -1.0  # seconds until the swing under way lands
+var punch_age := 99.0  # Seconds since the last punch began.
 var _how := Melee.How.SWING  # What kind of blow is landing.
 var _landing_air := 0.0
 var _jump_asked := 0.0
@@ -432,6 +434,30 @@ func note_attacker(at: Vector3) -> void:
 	_attacker_ms = Time.get_ticks_msec()
 
 
+## Whether what has just hurt this player is one of the infected, a person or an animal, close by.
+func hit_by_infected() -> bool:
+	var noted := Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS
+	for node in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("infected_predators"):
+		if node is not Node3D or node is Zombie and (node.dead or node.asleep) or node is not Zombie and not node.is_in_group("infected_predators"):
+			continue
+		if node.global_position.distance_to(global_position) > ATTACKER_REACH:
+			continue
+		if noted and node.global_position.distance_to(_attacker_at) < 1.2:
+			return true
+		if not noted and (node is not Zombie or node.humanoid.is_attacking()):
+			return true
+	return false
+
+
+## Something in the leg gives way.
+func feel_break() -> void:
+	hurt_flash = 0.25
+	tactical = false
+	if camera_rig:
+		camera_rig.add_shake(0.040, 0.016, 7.0)
+	WorldSfx.play_3d("splinter", global_position, -4.0, 20.0, 4.0)
+
+
 func _report_hurt(amount: float) -> void:
 	if Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS:
 		hurt_from.emit(_attacker_at, amount)
@@ -514,6 +540,8 @@ func revive(amount: float) -> void:
 	dying = false
 	_die_left = 0.0
 	health = clampf(amount, 1.0, max_health)
+	if survival and survival.has_method("on_revived"):
+		survival.on_revived()
 	hurt_flash = 0.0
 	if humanoid:
 		humanoid.set_downed(false)
@@ -527,6 +555,8 @@ func respawn() -> void:
 	dying = false
 	_die_left = 0.0
 	health = max_health
+	if survival and survival.has_method("on_respawn"):
+		survival.on_respawn()
 	world_shield = 0.0
 	hurt_flash = 0.0
 	if humanoid:
@@ -551,9 +581,11 @@ func _clear_landing() -> void:
 		camera_rig.clear_landing()
 
 
-func _on_foot_contact(_left: bool) -> void:
+func _on_foot_contact(left: bool) -> void:
 	# Footstep audio follows grounded travel cadence in _tick_footsteps.
-	pass
+	# The left leg is the one that breaks, and the view sinks as it takes the weight.
+	if left and camera_rig and humanoid.limp > 0.0:
+		camera_rig.land(0.16 * humanoid.limp, false)
 
 
 # A curb, a doorstep or a stair stops a capsule dead. Walk up onto it, if there is room on top.
@@ -871,11 +903,23 @@ func try_attack() -> void:
 		return
 	net_swing.emit()
 	_melee_cd = MELEE_COOLDOWN
+	punch_age = 0.0
 	if humanoid:
 		humanoid.swing()
+
+
+func _tick_punch(delta: float) -> void:
+	var before := punch_age
+	punch_age = minf(99.0, punch_age + delta)
+	if before < PUNCH_LANDS and punch_age >= PUNCH_LANDS and weapon == "" and health > 0.0 and not dying:
+		_land_punch()
+
+
+func _land_punch() -> void:
 	var up := Boot.surface_up(global_position)
 	var forward := -global_transform.basis.z
 	forward = (forward - up * forward.dot(up)).normalized()
+	var landed := false
 	for node in combat_targets():
 		if not is_instance_valid(node) or node.is_in_group("barrels") or node.get("dead"):
 			continue
@@ -888,14 +932,24 @@ func try_attack() -> void:
 		if forward.dot(flat.normalized()) < 0.25:
 			continue
 		if node.has_method("take_hit"):
-			if humanoid and humanoid.has_method("connect_swing"):
-				humanoid.connect_swing()
+			var plated: bool = brawl.is_plated(node)
 			var dealt := _hurt_combat_target(node, MELEE_DAMAGE * _stealth_scale(node), Zombie.Zone.MELEE)
 			if dealt > 0.0:
 				_mark_hit(Zombie.Zone.MELEE, dealt)
+				brawl.struck(node, Melee.How.SWING, plated, not landed)
+				landed = true
+	if landed:
+		_feel_punch()
+		return
 	var eye := global_position + _movement_up() * 1.2
-	if not _strike_barrel_ahead(eye, forward, MELEE_RANGE, MELEE_DAMAGE):
-		_break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE)
+	if _strike_barrel_ahead(eye, forward, MELEE_RANGE, MELEE_DAMAGE) or not _break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE).is_empty():
+		_feel_punch()
+
+
+func _feel_punch() -> void:
+	brawl.hitstop(0.030)
+	if camera_rig and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(0.012, 0.009 if humanoid and humanoid.punch_side == 1 else -0.009, 11.0)
 
 
 ## What a blow meets at the height of the chest, the hips or the shins, if it is something that can be
@@ -1084,6 +1138,7 @@ func _tick_combat(delta: float) -> void:
 				_eject_casing(i)
 		if _reload_left <= 0.0:
 			_finish_reload()
+	_tick_punch(delta)
 	if _strike_in >= 0.0:
 		_strike_in -= delta
 		if _strike_in < 0.0:
@@ -1141,14 +1196,17 @@ func _tick_combat(delta: float) -> void:
 	_shoot(gun)
 
 
-func _swing_weapon() -> void:
+## `drawn` is how many seconds of it have already been seen, under the button.
+func _swing_weapon(drawn := 0.0, under_way := false) -> void:
 	if health <= 0.0:
 		return
-	_fire_cd = Weapons.cycle_time(weapon)
-	_strike_in = Melee.contact(weapon)
+	_fire_cd = Weapons.cycle_time(weapon) - drawn
+	_strike_in = Melee.contact(weapon) - drawn
 	WorldStimuli.gunshot(weapon, global_position, true, self)
 	net_swing.emit()
-	if humanoid:
+	if humanoid and under_way:
+		humanoid.swing_through()
+	elif humanoid:
 		humanoid.swing()
 
 
@@ -2381,7 +2439,7 @@ func _physics_process(delta: float) -> void:
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
 		tactical = false
-	if hands_full or stealth and stealth.blocks_sprint():
+	if hands_full or stealth and stealth.blocks_sprint() or survival and survival.has_method("blocks_sprint") and survival.blocks_sprint():
 		sprinting = false
 		tactical = false
 	var speed := WALK_SPEED

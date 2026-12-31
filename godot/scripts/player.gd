@@ -1365,7 +1365,7 @@ func _smash_lock(from: Vector3, dir: Vector3, reach: float) -> bool:
 		if past <= 0.0 or (on - dir * past).length() > LOCK_NEAR:
 			continue
 		# It hangs on what it keeps shut, so what the blow meets right there is no wall in between.
-		var met := _world_hit(from, on.normalized(), on.length())
+		var met := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + _movement_up() * 1.25, lock.global_position, 1, [get_rid()]))
 		if not met.is_empty() and met["position"].distance_to(lock.global_position) > LOCK_NEAR * 0.5:
 			continue
 		if lock.call(&"smash"):

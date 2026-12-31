@@ -2,6 +2,8 @@ extends Node
 ## Frame rate at a base at night: as it was, with wire and a siren, and with a horde at the walls.
 ## In turns, because a laptop slows down as it gets warm. For a real graphics card:
 ##   godot --path godot --resolution 1920x1080 res://tools/frame_base_siege.tscn -- --no-signin
+## --levers turns one part of the horde off at a time, to see what it costs.
+## --profile lists the costliest script functions instead, see profile_host.gd.
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Siege := preload("res://scripts/player_bases/base_siege.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -41,13 +43,15 @@ func _ready() -> void:
 	bases.nights_held = 4
 	for i in LAYOUT.size():
 		bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": 3}
-	for turn in TURNS:
+	for turn in 1 if "--profile" in OS.get_cmdline_user_args() else TURNS:
 		bases.fitted = {}
 		bases._raise()
-		await _measure("as it was")
+		if "--levers" not in OS.get_cmdline_user_args():
+			await _measure("as it was")
 		bases.fitted = {"wire": 2, "siren": 1}
 		bases._raise()
-		await _measure("wire and siren")
+		if "--levers" not in OS.get_cmdline_user_args():
+			await _measure("wire and siren")
 		await _horde(turn)
 	for what: String in _sums:
 		print("COST MEAN %-16s %.2f ms  fps %.0f" % [what, _sums[what][0] / _sums[what][1], 1000.0 * _sums[what][1] / _sums[what][0]])
@@ -69,7 +73,10 @@ func _horde(turn: int) -> void:
 	var since := Time.get_ticks_msec()
 	while siege.rows.has(0) and siege.rows[0]["phase"] != Siege.Phase.HERE and Time.get_ticks_msec() - since < 20000:
 		await get_tree().process_frame
-	await _measure("horde", 9000)
+	if "--levers" in OS.get_cmdline_user_args():
+		await _pull_levers()
+	else:
+		await _measure("horde", 9000)
 	siege.call_off(0)
 	bases.watch.attacks.stand_down(0, false)
 	for each: Node in p._zombies.values():
@@ -79,7 +86,42 @@ func _horde(turn: int) -> void:
 	await _wait(120)
 
 
-func _measure(what: String, first := 2000) -> void:
+const LEVERS := ["none", "no steps", "no poses", "no shadows", "hidden"]
+
+
+# What the frame costs with that part of the horde off, in turns so that all see the same fight.
+func _pull_levers() -> void:
+	_stand()
+	await _wait(400)
+	for i in 14:
+		for lever: String in LEVERS:
+			_pull(lever, false)
+			await _wait(12)
+			var before := Time.get_ticks_usec()
+			await _wait(50)
+			var row: Array = _sums.get_or_add(lever, [0.0, 0])
+			row[0] += (Time.get_ticks_usec() - before) / 1000.0
+			row[1] += 50
+			_pull(lever, true)
+
+
+func _pull(lever: String, on: bool) -> void:
+	for each: Node3D in p._zombies.values():
+		match lever:
+			"no steps":
+				each.set_physics_process(on)
+			"no poses":
+				each.humanoid.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+			"no shadows":
+				for mesh: GeometryInstance3D in each.find_children("*", "GeometryInstance3D", true, false):
+					if not on:
+						mesh.set_meta(&"cast", mesh.cast_shadow)
+					mesh.cast_shadow = mesh.get_meta(&"cast", mesh.cast_shadow) if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			"hidden":
+				each.visible = on
+
+
+func _stand() -> void:
 	p.zone.atmosphere.set_time_of_day(23.5)
 	p.zone.atmosphere.snap()
 	p.player.global_position = p._open_ground(bases._at + Vector3(17, 0.2, 17))
@@ -87,9 +129,19 @@ func _measure(what: String, first := 2000) -> void:
 	p._snap_footing()
 	p.player.camera_rig.yaw = PI * 1.25
 	p.player.look_yaw = PI * 1.25
+
+
+func _measure(what: String, first := 2000) -> void:
+	_stand()
 	var since := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - since < first:
 		await get_tree().process_frame
+	if "--profile" in OS.get_cmdline_user_args():
+		print("PROF-ON " + what)
+		await _wait(200)
+		print("PROF-OFF")
+		await _wait(5)
+		return
 	var gap: Array[float] = []
 	var before := Time.get_ticks_usec()
 	for i in FRAMES:

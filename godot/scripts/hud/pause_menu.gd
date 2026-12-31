@@ -17,6 +17,7 @@ var _world: Node
 var _resume: Button
 var _settings: Button
 var _core: Button
+var _journal: Button
 var _skip: Button
 
 
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_words(stack, "The world keeps going while you are here", 15, MUTED)
 	_resume = _button(stack, "RESUME", resume)
 	_settings = _button(stack, "SETTINGS", func() -> void: Settings.open_menu(_settings))
+	_journal = _button(stack, "JOURNAL", _open_journal)
 	_core = _button(stack, "PLACE BASE CORE", _place_core)
 	_skip = _button(stack, "SKIP FIRST STEPS", _skip_steps)
 	_button(stack, "RETURN TO LOBBY", return_to_lobby)
@@ -72,6 +74,7 @@ func open() -> void:
 	_core.visible = is_instance_valid(bases) and not _world.player.dying
 	if _core.visible:
 		_core.text = bases.place_words()
+	_journal.visible = _world.get("stories") != null and not _world.player.dying
 	_skip.visible = _world.get("first_steps") != null
 	# Last in the world, so it hears input before the game does.
 	_world.move_child(self, -1)
@@ -96,6 +99,11 @@ func resume() -> void:
 func _place_core() -> void:
 	resume()
 	_world.player_bases.start_placing()
+
+
+func _open_journal() -> void:
+	resume()
+	_world.stories.open_journal()
 
 
 func _skip_steps() -> void:

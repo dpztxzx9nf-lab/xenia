@@ -194,7 +194,7 @@ func _watch_from_wall() -> void:
 	var least := INF
 	for i in Catalog.SECTIONS:
 		var far: float = bases.part_spot("w%d" % i).distance_to(truck_at())
-		if i % 7 in [2, 3, 4] and far < least:
+		if is_finite(bases.deck_top(i)) and far < least:
 			least = far
 			best = i
 	_on_deck(best)

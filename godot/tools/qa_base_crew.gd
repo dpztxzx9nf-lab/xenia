@@ -341,6 +341,13 @@ func _check_handover() -> void:
 	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
 	now = crew
 	ok("they still get to the wall", await follow(func() -> bool: return now.fuse > 0.0, 90.0))
+	told = siege.pack()
+	now.squad.leave()
+	siege.crews.clear()
+	siege.rows.clear()
+	siege.adopt(told["rows"], [], Crew.FUSE + 1.0, told["crews"])
+	now = siege.crews[0]
+	ok("a charge that was due while nobody ran them still goes off", now.fuse > 0.0 and await follow(func() -> bool: return now.blasts == 1, 3.0))
 	for one: Node3D in living():
 		down(one)
 	await follow(func() -> bool: return now.stage == Crew.Stage.STAYS, 10.0)

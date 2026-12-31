@@ -826,9 +826,9 @@ func adopt(row: Array, gone: float) -> void:
 	loot = row[20] != 0
 	_aboard = int(row[21])
 	_flees = row[22] != 0
-	if row[9] - gone > 0.0:
+	if row[9] > 0.0:
 		section = int(row[8])
-		fuse = row[9] - gone
+		fuse = maxf(row[9] - gone, 0.1)  # One that was due in the meantime goes off now.
 	if int(row[11]) == -1:
 		bag = Vector3(row[12], row[13], row[14])
 	if stage != Stage.WORK:

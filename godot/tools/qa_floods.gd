@@ -198,3 +198,15 @@ func _check_washed(air: WorldAtmosphere) -> void:
 	ok("it pays", wreck.looted and p.loot.loose.size() > scrap)
 	await _wait(120)
 	ok("and only once", wreck.looted and not wreck.search())
+	air._spell_seconds = 100.0
+	await _wait(90)
+	air._spell_seconds = (STORM + 1) * SLOT + 1500.0
+	await _wait(400)
+	ok("nor when they come back to it after the same flood", wreck.there and wreck.looted)
+	air._spell_seconds = (STORM + 1 + WorldWeather.ROUND.size()) * SLOT + 1500.0
+	await _wait(400)
+	ok("the next flood leaves another crate, and that one is full", wreck.there and not wreck.looted and not p.stock.is_empty(wreck), [wreck._flood, wreck.looted])
+	var more: int = p.loot.loose.size()
+	d.search(wreck)
+	await _wait(20)
+	ok("which pays as well", wreck.looted and p.loot.loose.size() > more)

@@ -7,6 +7,11 @@ const WOOD := Color("8A7458")
 const WET_WOOD := Color("5C4D3C")
 const FROM_WALL := 0.75
 const FROM_END := 1.1
+const TELLS_APART := 17  # So many crates count as different ones. No multiple of the weather round.
+
+## Where stock_keeper.gd takes it to stand. A crate from another flood is another crate, so it goes
+## by a place of its own above this one, and is full although the one before it was emptied.
+var spot := Vector3.ZERO
 
 var _flood := -1
 
@@ -36,6 +41,9 @@ func settle(flood: int) -> void:
 	there = flood >= 0
 	visible = there
 	collision_layer = 1 if there else 0
+	spot = position + Vector3.UP * 0.25 * (maxi(flood, 0) % TELLS_APART)
+	remove_meta(&"stock")
+	remove_meta(&"not_mine")
 	shut()
 
 

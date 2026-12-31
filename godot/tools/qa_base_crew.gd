@@ -317,12 +317,15 @@ func _check_handover() -> void:
 	ok("whoever had yet to get out still does", await follow(func() -> bool: return now.squad.members.size() == ours.size() and now._due.is_empty(), 5.0), told["crews"])
 	var first: Node3D = now.squad.members[0]
 	now.carrier = first.raider_id
+	now.charges = 1
+	now._shunned[3] = true
 	told = siege.pack()
 	now.squad.leave()
 	siege.crews.clear()
 	siege.rows.clear()
 	siege.adopt(told["rows"], [], 0.0, told["crews"])
 	now = siege.crews[0]
+	ok("a charge that was pulled is gone for the next game too", now.charges == 1 and now._shunned.keys() == [3], [now.charges, now._shunned])
 	ok("the bag is where the one who has it is", now.carrier == first.raider_id and now._bag_was.distance_to(at(first)) < 0.1, now._bag_was)
 	now._to_truck(bases, first, now.stop, 0.0)
 	told = siege.pack()

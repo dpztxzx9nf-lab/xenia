@@ -776,15 +776,15 @@ func stash() -> Array:
 ## to which side it stands, section, seconds left on the charge, blasts, who has the bag, x, y and z of
 ## where it lies, night, how many came, searched, how many are up, which squad, whether
 ## the loot is in the truck, how many sit in it, whether they are making off,
-## how many have yet to get out]
+## how many have yet to get out, charges they still have, sections where one was pulled, as bits]
 func pack() -> Array:
 	var lies := bag if bag.is_finite() else Vector3.ZERO
 	var at := stop if stop.is_finite() else Vector3.ZERO
 	return [id, whose, stage, snappedf(age, 0.1), snappedf(at.x, 0.01), snappedf(at.z, 0.01), roundi(side * 1000.0), int(hand), section if fuse > 0.0 else -1, snappedf(maxf(fuse, 0.0), 0.1), blasts,
-		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1, int(loot), _aboard, int(_flees), _due.size()]
+		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1, int(loot), _aboard, int(_flees), _due.size(), charges, _shunned.keys().reduce(func(all: int, i: int) -> int: return all | 1 << i, 0)]
 
 
-const PARTS := 24
+const PARTS := 26
 
 
 static func checked(told: Variant) -> Array:
@@ -817,7 +817,11 @@ func adopt(row: Array, gone: float) -> void:
 	size = int(row[16])
 	open = row[17] != 0
 	blasts = int(row[10])
-	charges = maxi(0, CHARGES + int(size >= 5) - blasts)
+	charges = clampi(int(row[24]), 0, CHARGES + 1)
+	for i in Catalog.SECTIONS:
+		if int(row[25]) >> i & 1:
+			_shunned[i] = true
+	_dust = DUST  # They look at the wall for themselves before they judge it.
 	_up = int(row[18])
 	loot = row[20] != 0
 	_aboard = int(row[21])
@@ -825,7 +829,6 @@ func adopt(row: Array, gone: float) -> void:
 	if row[9] - gone > 0.0:
 		section = int(row[8])
 		fuse = row[9] - gone
-		charges = maxi(0, charges - 1)
 	if int(row[11]) == -1:
 		bag = Vector3(row[12], row[13], row[14])
 	if stage != Stage.WORK:

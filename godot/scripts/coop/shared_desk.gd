@@ -10,6 +10,7 @@ const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Events := preload("res://scripts/world_gen/event_rules.gd")
+const Jobs := preload("res://scripts/bounties/job_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
@@ -29,6 +30,7 @@ var kits := Ledger.new()
 var holdouts := Holdouts.new()
 var drops := Drops.new()
 var events := Events.new()
+var jobs := Jobs.new()
 var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
@@ -45,7 +47,9 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.zone = ground
 	made.holdouts.setup(server, ground)
 	made.drops.setup(server, ground, server.world_clock)
+	made.holdouts.spill = func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot)
 	made.events.setup(server, ground, server.world_clock, func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot))
+	made.jobs.setup(server, ground, made.events.spill, func(site: int) -> bool: return made.holdouts.rows.get(site, {}).get("phase", 0) == Holdouts.Phase.DONE)
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
@@ -81,12 +85,17 @@ func tick(delta: float) -> void:
 	book.tick(delta)
 	_tell_owed()
 	var spots: Array = host._by_id.values().map(func(rec: Dictionary) -> Vector3: return _spot(rec))
-	if holdouts.tick(delta, spots):
-		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+	if holdouts.tick(delta, spots, _people()):
+		_tell_all(_holdout_words())
 	if drops.tick(delta, spots):
 		_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
 	if events.tick(delta):
 		_tell_all({"op": "ow_job", "event": events.pack()})
+	var standing := {}
+	for rec: Dictionary in host._by_id.values():
+		if not rec["downed"]:
+			standing[int(rec["id"])] = _spot(rec)
+	_tell_jobs(jobs.tick(delta, standing))
 	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
 	stock.tick(delta, spots)
 	for words in Stock.told_of(stock.news()):
@@ -95,6 +104,18 @@ func tick(delta: float) -> void:
 		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
 	if matches.tick(delta):
 		_tell_all({"op": "ow_duel", "rows": matches.pack()})
+
+
+## Everybody: id -> [where, whether they stand].
+func _people() -> Dictionary:
+	var found := {}
+	for id: int in host._by_id:
+		found[id] = [_spot(host._by_id[id]), not host._by_id[id].get("downed", false)]
+	return found
+
+
+func _holdout_words() -> Dictionary:
+	return {"op": "ow_hold", "rows": holdouts.pack(), "jobs": holdouts.pack_jobs(), "doors": holdouts.doors.pack()}
 
 
 static func now() -> int:
@@ -158,6 +179,7 @@ func _tell_owed() -> void:
 ## Somebody has left the world. Their base stays.
 func left(rec: Dictionary) -> void:
 	var id := int(rec["id"])
+	jobs.leave(id)
 	raids.gone(id)
 	_owed.erase(id)
 	if not rec.has("base") or book.number_of(rec["uid"]) != id:
@@ -400,10 +422,16 @@ func _handle_kit(rec: Dictionary, data: Dictionary) -> void:
 func _handle_holdout(rec: Dictionary, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
-			_tell(rec, {"op": "ow_hold", "rows": holdouts.pack()})
+			_tell(rec, _holdout_words())
 		"start":
 			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.start(int(data["i"]), _spot(rec), SLACK):
-				_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+				_tell_all(_holdout_words())
+		"job":
+			if not rec["downed"] and ClanPass.number(data.get("i")) and data.get("what") is String and holdouts.work(int(data["i"]), data["what"], int(rec["id"]), _spot(rec), _people(), SLACK):
+				_tell_all(_holdout_words())
+		"pry":
+			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.doors.pry(int(data["i"]), int(rec["id"]), data.get("on") is bool and data["on"], _spot(rec), SLACK):
+				_tell_all(_holdout_words())
 
 
 func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
@@ -430,6 +458,19 @@ func _handle_event(rec: Dictionary, data: Dictionary) -> void:
 		"open":
 			if not rec["downed"] and ClanPass.number(data.get("part")) and events.ask(int(data["part"]), _spot(rec), SLACK):
 				_tell_all({"op": "ow_job", "event": events.pack()})
+		"jobs":
+			jobs.hold(int(rec["id"]), data.get("held"))
+			_tell(rec, {"op": "ow_job", "jobs": jobs.pack(), "did": []})
+		"job":
+			if not rec["downed"] and ClanPass.number(data.get("id")) and jobs.report(int(rec["id"]), int(data["id"]), _spot(rec), SLACK):
+				_tell_jobs(false)
+
+
+## The contracts that are taken, and those that have just been done, see job_rules.gd.
+func _tell_jobs(news: bool) -> void:
+	var done := jobs.take_done()
+	if news or not done.is_empty():
+		_tell_all({"op": "ow_job", "jobs": jobs.pack(), "did": done})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

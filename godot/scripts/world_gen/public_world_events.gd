@@ -417,6 +417,9 @@ func _begin(what: Kind, which: int, at: Vector3) -> void:
 		Kind.NIGHT_DROP:
 			_drop.site = site
 	_announce_start()
+	# Word of it may have come before this game's own clock got here.
+	if not _told.is_empty() and _told[0] == slot:
+		_hear(_told)
 
 
 func _wind() -> Vector3:

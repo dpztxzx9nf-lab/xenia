@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _crash()
 	await _horde()
 	await _sale()
+	_early()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
@@ -252,3 +253,14 @@ func _sale() -> void:
 	await get_tree().process_frame
 	ok("then it costs what it did", market.price_of(gun) == market.full_price(gun) and market.ui.tab != Catalog.SALE, market.ui.tab)
 	market.ui.close()
+
+
+## The world server's clock is a little ahead: its word comes before this game gets there itself.
+func _early() -> void:
+	events.expire()
+	var which := range(400, 440).filter(func(each: int) -> bool: return Events.kind_of_slot(each) == Events.Kind.CRASH_SITE).front() as int
+	events._hear([which, 1, -1, 0])
+	ok("word of what has not begun here yet changes nothing", events.open == 0)
+	events._begin(Events.kind_of_slot(which), which, Events.site_of_slot(which, Events.kind_of_slot(which)))
+	ok("and counts as soon as it has", events.open == 1 and events.live(), events.open)
+	events.expire()

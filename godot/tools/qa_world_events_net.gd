@@ -52,7 +52,7 @@ func _ready() -> void:
 	await ticks(8)
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.link.received.connect(func(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
-			if data.get("op") == "ow_job":
+			if data.get("op") == "ow_job" and data.has("event"):
 				_told[guest] = EventRules.checked(data.get("event")))
 		guest.open(_server.port)
 		for i in 240:

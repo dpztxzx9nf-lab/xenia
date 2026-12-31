@@ -216,6 +216,28 @@ func mend(id: int, part: String, by: String, now: int) -> bool:
 	return true
 
 
+## Somebody of the clan shored up a section that still stands.
+func brace(id: int, part: String) -> bool:
+	var entry := _entry(id)
+	if entry.is_empty() or not part.begins_with("w"):
+		return false
+	var row: Dictionary = entry["row"].duplicate(true)
+	var had := float(entry.get("fine", {}).get(part, row["wear"].get(part, 0)))
+	if had <= 0.0 or had >= 100.0:
+		return false
+	var left := had - Catalog.BRACES
+	if left > 0.0:
+		entry.get_or_add("fine", {})[part] = left
+		row["wear"][part] = clampi(roundi(left), 1, 99)
+	else:
+		entry.get("fine", {}).erase(part)
+		row["wear"].erase(part)
+	entry["row"] = row
+	_away(entry)
+	_changed = true
+	return true
+
+
 func lock_gate(id: int, locked: bool) -> void:
 	var entry := _entry(id)
 	if not entry.is_empty():

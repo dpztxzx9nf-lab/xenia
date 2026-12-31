@@ -200,6 +200,10 @@ const STATION_HP: Array[float] = [140.0, 220.0, 320.0]
 const BITE := 0.3
 ## What repairs cost, against the price of the tier that stands there.
 const MEND := 0.5
+## Shoring up a section from inside while they are at it: how much of its wear that takes away, and what
+## it costs in scrap.
+const BRACES := 22.0
+const BRACE_SCRAP := 5
 const SECTIONS := 28  # Of the wall, seven to a side. The gate is one of them.
 const GATE := 3
 const BATTERED := 45  # Percent worn from which it shows.

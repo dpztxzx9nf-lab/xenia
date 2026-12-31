@@ -6,6 +6,7 @@ extends Node3D
 const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
+const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
@@ -62,6 +63,9 @@ var solids_only := false  # Nobody looks at it: the server.
 var trade: Node
 ## Those the owner has let into the clan: ClanPass uid -> name.
 var crew: Dictionary = {}
+var owner_uid := ""  # ClanPass.
+## What the skill paths of the owner and the crew bring, and what is on the supply shelf. See base_talents.gd.
+var paths: Dictionary = {"who": {}, "shelf": 0}
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -176,6 +180,8 @@ func read_row(told: Dictionary) -> void:
 	stash_cash = told["stash_cash"]
 	stash_scrap = told["stash_scrap"]
 	crew = told["crew"]
+	owner_uid = told["uid"]
+	paths = told["paths"]
 	wear = told["wear"]
 	loose = Vector2i(told["loose"][0], told["loose"][1])
 	_at = WorldNet.vec3(told["at"])
@@ -323,6 +329,16 @@ func _raise() -> void:
 		var bunk := Look.raise_bunk(trim)
 		bunk.position = Catalog.BUNK + Vector3.UP * _ground.span(Catalog.BUNK, Vector2(1.0, 0.5)).y
 		_root.add_child(bunk)
+	for path in Talents.PATHS:
+		var rank := talent(path)
+		if rank > 0:
+			var spot: Array = Talents.SPOTS[path]
+			var piece := Look.raise_talent(path, rank, trim)
+			piece.position = spot[0] + Vector3.UP * _ground.span(spot[0], Talents.HALF[path], spot[1]).y
+			piece.rotation.y = spot[1]
+			piece.set_meta(&"talent", path)
+			_root.add_child(piece)
+	_show_shelf()
 	_lit.clear()
 	for vis: Node3D in _root.find_children("*", "GeometryInstance3D", true, false):
 		# The core runs on its own battery, and so does the lock of the gate.
@@ -335,6 +351,56 @@ func _raise() -> void:
 	else:
 		_join()
 	_glow()
+
+
+## 0 to 3: how far the best of a skill path has come among those who live here.
+func talent(path: String) -> int:
+	return Talents.rank_of(paths, path, owner_uid, shared)
+
+
+func wall_scale() -> float:
+	return Talents.WALLS[talent("fighter")]
+
+
+func turret_scale() -> float:
+	return Talents.TURRETS[talent("gunsmith")]
+
+
+func mend_scale() -> float:
+	return Talents.MENDING[talent("gunsmith")]
+
+
+func shelf_room() -> int:
+	return Talents.SHELF[talent("scavenger")]
+
+
+## The bundles that can be had from the shelf.
+func on_shelf() -> int:
+	return mini(int(paths.get("shelf", 0)), shelf_room())
+
+
+func _show_shelf() -> void:
+	if solids_only or not is_instance_valid(_root):
+		return
+	var shelf := _root.get_node_or_null(^"SupplyShelf") as Node3D
+	if shelf == null:
+		return
+	var goods := shelf.get_node_or_null(^"Goods") as MultiMeshInstance3D
+	if goods == null:
+		goods = MultiMeshInstance3D.new()
+		goods.name = "Goods"
+		goods.multimesh = MultiMesh.new()
+		goods.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		goods.multimesh.mesh = Talents.Goods.mesh_of("bundle")
+		goods.multimesh.instance_count = Talents.SHELF[-1]
+		for i in Talents.SHELF[-1]:
+			goods.multimesh.set_instance_transform(i, Talents.bundle_spot(i))
+		goods.material_override = Talents.Goods.paint()
+		goods.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		goods.visibility_range_end = 60.0
+		shelf.add_child(goods)
+	goods.multimesh.visible_instance_count = on_shelf()
+	goods.visible = on_shelf() > 0
 
 
 ## One mesh for the shade of everything that stands still, and one for all that glows, so that the
@@ -781,7 +847,7 @@ func works(kind: String) -> bool:
 ## What a part takes before it breaks, in the hit points of the catalog. 0 if there is no such part.
 func part_hp(part: String) -> float:
 	if part.begins_with("w"):
-		return Catalog.tier_stat("walls", "hp", walls_tier)
+		return Catalog.tier_stat("walls", "hp", walls_tier) * wall_scale()
 	var held := bay_of(int(part))
 	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
 
@@ -845,6 +911,7 @@ func mend_price(part := "") -> Vector2i:
 			continue
 		var share := float(wear.get(each, 0.0)) / 100.0 * Catalog.MEND / (Catalog.SECTIONS if each.begins_with("w") else 1)
 		sum += Vector2(priced_cash(held["kind"], held["tier"]), priced_scrap(held["kind"], held["tier"])) * share
+	sum *= mend_scale()
 	return Vector2i(ceili(sum.x - 0.001), ceili(sum.y - 0.001))
 
 
@@ -1148,6 +1215,10 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		elif i < Catalog.RING:
 			# A tower has only its ladder.
 			look.area(["station", i, self], frame, Look.machine_box(kind))
+	if lets_in:
+		for piece: Node in _root.get_children():
+			if piece.has_meta(&"talent"):
+				look.area(["talent", piece.get_meta(&"talent"), self], (piece as Node3D).global_transform, Talents.BOXES[piece.get_meta(&"talent")])
 	if not lets_in or walls_tier <= 0:
 		return
 	var tall := Look.wall_height(walls_tier)

@@ -5,6 +5,7 @@ extends CanvasLayer
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Trees := preload("res://scripts/progression/skill_trees.gd")
+const Talents := preload("res://scripts/player_bases/base_talents.gd")
 
 const CREAM := UiKit.INK
 const AMBER := UiKit.AMBER
@@ -12,7 +13,7 @@ const MUTED := UiKit.MUTED
 const GOOD := UiKit.GOOD
 const LOCKED := Color(1, 1, 1, 0.52)
 const LINK := UiKit.LINE
-const SIZE := Vector2(1480.0, 780.0)
+const SIZE := Vector2(1480.0, 850.0)
 const TOAST_LIFE := 2.6
 const KEY := KEY_O
 const PAD := JOY_BUTTON_MISC1
@@ -31,6 +32,8 @@ var _cash_label: Label
 var _respec: Button
 var _kept: Label
 var _counts: Dictionary[String, Label] = {}  # How far each path has come.
+var _brings: Dictionary[String, Button] = {}  # The path that is brought to a base.
+var _bases: Dictionary[String, Label] = {}
 var _toast: PanelContainer
 var _toast_title: Label
 var _toast_detail: Label
@@ -170,10 +173,26 @@ func _refresh() -> void:
 	_xp_bar.value = trees.xp
 	for path in _counts:
 		_counts[path].text = "%d / 10" % trees.learned(path)
+		_show_base(path)
 	var old := trees.kept()
 	_kept.visible = not old.is_empty()
 	_kept.text = "Kept from the old tree: %s. They work as before, until you respec." % ", ".join(old)
 	_paint_perks()
+
+
+## What a path does at the base this player lives at, and whether it is the one they bring.
+func _show_base(path: String) -> void:
+	var rank := trees.rank(path)
+	var known := trees.learned(path)
+	var title: String = Talents.TITLES[path]
+	_bases[path].text = "%s %d at your base. %s." % [title, rank, Talents.words(path, rank)] if rank > 0 else "Learn %d more to bring a %s to your base." % [Trees.RANKS[0] - known, title]
+	if rank > 0 and rank < 3:
+		_bases[path].text += " Next at %d." % Trees.RANKS[rank]
+	var brings := trees.path() == path
+	_brings[path].visible = rank > 0
+	_brings[path].text = "You bring this  ✓" if brings else "Bring this"
+	_brings[path].add_theme_color_override("font_color", GOOD if brings else CREAM)
+	_bases[path].add_theme_color_override("font_color", CREAM if brings else MUTED)
 
 
 func _paint_perks() -> void:
@@ -292,7 +311,7 @@ func _build() -> void:
 	_dress(_respec)
 	_respec.pressed.connect(_try_respec)
 	foot.add_child(_respec)
-	foot.add_child(_label("Gives back every spent point. Perks unlock from the top of each lane down.", 14, MUTED))
+	foot.add_child(_label("Gives back every spent point. Perks unlock from the top of each lane down. You bring one path to a base, so a second player with another one makes it stronger.", 14, MUTED))
 
 	_kept = _label("", 14, AMBER)
 	_kept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -358,6 +377,21 @@ func _make_branch(tree: Dictionary) -> PanelContainer:
 			if not first:
 				_links[String(perk["id"])] = link
 			first = false
+	var id := String(tree["id"])
+	var foot := HBoxContainer.new()
+	foot.custom_minimum_size.y = 62.0
+	foot.add_theme_constant_override("separation", 10)
+	col.add_child(foot)
+	_bases[id] = _label("", 13, MUTED)
+	_bases[id].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bases[id].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bases[id].size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(_bases[id])
+	_brings[id] = Button.new()
+	_brings[id].size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dress(_brings[id])
+	_brings[id].pressed.connect(func() -> void: trees.choose(id))
+	foot.add_child(_brings[id])
 	return card
 
 

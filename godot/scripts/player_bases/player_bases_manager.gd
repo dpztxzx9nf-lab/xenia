@@ -37,6 +37,10 @@ const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls
 const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
 const TELL_EVERY := 0.25
 const STRIKES_EVERY := 0.1
+const PATHS_EVERY := 0.5  # Seconds between two looks at who brings which skill path.
+const PATH_AGAIN := 6.0  # Before an owner who has not answered is told again.
+const WORK := 2.4  # Seconds of the key for a workout.
+const KICK_EVERY := 0.8
 const AWAY_LINES := 3  # Of what happened while the owner was away.
 const PARKED_CLEAR := 2.5  # Metres outside the walls that vehicles must keep from a new place.
 const STEP_BACK := 3.4  # From the core to where its owner stands once the base has come to them.
@@ -86,6 +90,9 @@ var _raid_told := -INF
 var _hint_wait := 0.0
 var _seed := 0  # What is planted next, as in Farm.CROPS.
 var _tends := 0.0
+var _paths_wait := 0.0
+var _path_told: Dictionary[int, float] = {}  # peer -> seconds until they are told of this player's path again
+var _worked := -1.0  # How long the training post has been worked, or -1.
 var bowls_open := false  # For checks. In play the bowls open once kept dogs eat, with `pack` in the wildlife.
 var _tended := 0  # When the weather was last looked at, for all that fell while nobody was here.
 
@@ -123,6 +130,7 @@ func _ready() -> void:
 	add_child(watch)
 	_who = _account()
 	owner_id = _who
+	owner_uid = ClanPass.uid()
 	load_state()
 	if _planted:
 		if _map_known < NewGround.NOW:
@@ -142,6 +150,7 @@ func _off_new_ground() -> void:
 
 
 func _exit_tree() -> void:
+	SkillTrees.bench_scale = 1.0
 	save_state()
 	super()
 	Look.clear()
@@ -162,6 +171,7 @@ func _process(delta: float) -> void:
 	_hold_bunk()
 	_show_preview()
 	_mind_farm(delta)
+	_mind_paths(delta)
 	_tick_shared(delta)
 	watch.tick(delta)
 
@@ -436,6 +446,9 @@ func _hits_solid(off: Vector3) -> bool:
 		return true
 	if flat.length() < 1.8 or Catalog.home_of(_bays) < 0 and flat.distance_to(Catalog.BUNK) < 1.8:
 		return true
+	for path in Talents.PATHS:
+		if talent(path) > 0 and flat.distance_to(Talents.SPOTS[path][0]) < 1.4:
+			return true
 	for i in Catalog.BAYS:
 		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < (3.0 if i < Catalog.RING else 3.9 if Catalog.is_lot(i) else 2.2):
 			return true
@@ -637,7 +650,10 @@ func toggle_banner() -> void:
 
 
 func toggle_share() -> void:
+	var stood := Talents.PATHS.map(talent)
 	shared = not shared
+	if stood != Talents.PATHS.map(talent):
+		_raise()
 	save_state()
 
 
@@ -659,6 +675,7 @@ func accept_wish(uid: String) -> void:
 
 
 func drop_mate(uid: String) -> void:
+	bring(uid, [])
 	crew.erase(uid)
 	wishes.erase(uid)
 	save_state()
@@ -723,6 +740,7 @@ func save_state() -> void:
 		"shut_down": shut_down,
 		"loose": [loose.x, loose.y],
 		"away": _heard_away,
+		"paths": paths,
 	})
 
 
@@ -767,6 +785,7 @@ func load_state() -> void:
 		for uid: Variant in data["crew"]:
 			if ClanPass.is_uid(uid):
 				crew[uid] = ClanPass.clean_name(data["crew"][uid])
+	paths = Talents.clean(data.get("paths"), owner_uid, crew)
 	_bays.clear()
 	var raw: Variant = data.get("bays", {})
 	if raw is Dictionary:
@@ -804,6 +823,7 @@ func wipe() -> void:
 	shared = false
 	banner = false
 	crew = {}
+	paths = {"who": {}, "shelf": 0}
 	Save.wipe()
 
 
@@ -890,6 +910,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
 			if pressed:
 				base.toggle_gate()
+		"talent":
+			_offer_talent(base, which, key, pressed)
 
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
@@ -961,7 +983,7 @@ func turret_damage() -> float:
 	var tier := tier_of("turret")
 	if tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult")
+	return Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale()
 
 
 func turret_range() -> float:
@@ -974,7 +996,7 @@ func turret_range() -> float:
 func wall_hp() -> float:
 	if walls_tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("walls", "hp", walls_tier) * SkillTrees.modifier("wall_hp_mult")
+	return Catalog.tier_stat("walls", "hp", walls_tier) * SkillTrees.modifier("wall_hp_mult") * wall_scale()
 
 
 ## What a home is good for. All of it is for whoever may build here.
@@ -1200,6 +1222,181 @@ func _mind_farm(delta: float) -> void:
 			changed = true
 	if changed:
 		save_state()
+
+
+# What everybody's skill path brings
+
+## Who brings what, and whether a tool wall is near. A mate tells the owner's game when they get to
+## the base, so a path comes to it with the one who has it.
+func _mind_paths(delta: float) -> void:
+	_paths_wait -= delta
+	if _paths_wait > 0.0 or _player == null:
+		return
+	_paths_wait = PATHS_EVERY
+	for peer: int in _path_told.keys():
+		_path_told[peer] -= PATHS_EVERY
+		if _path_told[peer] <= 0.0:
+			_path_told.erase(peer)
+	var here := _zone.to_local(_player.global_position)
+	var now := Talents.mine()
+	var bench := 0
+	if _planted:
+		bring(owner_uid, now)
+		if at_home(here):
+			bench = talent("gunsmith")
+	for guest: Guest in guests.values():
+		if not guest._planted or not guest.lets_me_in() or here.distance_to(guest._at) > Rules.REACH - 3.0:
+			continue
+		if guest.at_home(here):
+			bench = maxi(bench, guest.talent("gunsmith"))
+		if not guest.is_absent() and not _path_told.has(guest.peer) and (guest.paths["who"] as Dictionary).get(ClanPass.uid(), []) != now:
+			_path_told[guest.peer] = PATH_AGAIN
+			ask(guest.peer, "path", {"path": now})
+	SkillTrees.bench_scale = Talents.BENCH[bench]
+
+
+## Somebody who lives here brings a path, or none any more.
+func bring(uid: String, told: Array, title := "") -> void:
+	var who: Dictionary = paths.get_or_add("who", {})
+	if who.get(uid, []) == told:
+		return
+	var stood := Talents.PATHS.map(talent)
+	if told.is_empty():
+		who.erase(uid)
+	else:
+		who[uid] = told
+	var stands := Talents.PATHS.map(talent)
+	if stands != stood and _planted:
+		_raise()
+		for i in stands.size():
+			if stands[i] > stood[i]:
+				prompt.toast("%s %d stands in your base%s" % [Talents.TITLES[Talents.PATHS[i]], stands[i], ", thanks to %s" % title if title != "" else ""], GOOD)
+	save_state()
+
+
+## Bundles onto the shelf, or off it for less than nothing. Says how many that really were.
+func _stock(n: int) -> int:
+	var had := on_shelf()
+	n = clampi(n, -mini(had, 1), maxi(0, shelf_room() - had))
+	if n != 0:
+		paths["shelf"] = int(paths.get("shelf", 0)) + n  # There can be more than a smaller shelf shows.
+		_show_shelf()
+		save_state()
+	return n
+
+
+## Whoever breaks in takes some of what is on the shelf. Says how many were lost.
+func lose_shelf(n: int) -> int:
+	var lost := clampi(n, 0, int(paths.get("shelf", 0)))
+	if lost > 0:
+		paths["shelf"] -= lost
+		_show_shelf()
+		save_state()
+	return lost
+
+
+func fill_shelf(n: int) -> void:
+	_keep_bundles(n - _stock(n))
+
+
+func take_bundle() -> void:
+	if _stock(-1) < 0:
+		_open_bundle()
+
+
+func _pack() -> RefCounted:
+	return _world.logistics.pack if _world and is_instance_valid(_world.get("logistics")) else null
+
+
+## Back into the backpack, or in front of the player's feet if it is full by now.
+func _keep_bundles(n: int) -> void:
+	if n <= 0 or _pack() == null:
+		return
+	n -= _pack().add("bundle", n)
+	if n > 0:
+		_world.logistics.supplies.leave("bundle", n, _player.global_position)
+
+
+## What nobody has room for stays closed, in the backpack.
+func _open_bundle() -> void:
+	if _pack() and not _world.logistics.open_bundle():
+		_keep_bundles(1)
+		prompt.toast("Ammo and bandages are full. You keep the bundle", GOOD)
+
+
+func _offer_talent(base: Node3D, path: String, key: String, pressed: bool) -> void:
+	var rank: int = base.talent(path)
+	var title := "%s %d" % [Talents.TITLES[path], rank]
+	match path:
+		"gunsmith":
+			if base.wear.is_empty() or watch.fighting(base):
+				_held = -1.0
+				prompt.say(title, LootHud.GOLD, Talents.words(path, rank))
+				return
+			var price: Vector2i = base.mend_price()
+			prompt.offer(key, "Hold to Repair the Whole Base", LootHud.GOLD, "$%d and %d scrap. %s" % [price.x, price.y, title])
+			if _hold(pressed) == &"held":
+				if base.mend():
+					prompt.toast("Everything is repaired", GOOD)
+					Sounds.play("hammer", _player.global_position + Vector3.UP)
+				else:
+					prompt.toast(base.last_error, BAD)
+		"scavenger":
+			_offer_shelf(base, title, key, pressed)
+		"fighter":
+			_offer_workout(title, rank, key, pressed)
+
+
+func _offer_shelf(base: Node3D, title: String, key: String, pressed: bool) -> void:
+	var there: int = base.on_shelf()
+	var room: int = base.shelf_room() - there
+	var carried: int = _pack().count("bundle") if _pack() else 0
+	var about := "%s. %d of %d bundles" % [title, there, base.shelf_room()]
+	if base.is_absent():
+		prompt.say(title, LootHud.GOLD, "Only while %s is here" % base.owner_id)
+		return
+	if there == 0 and carried == 0:
+		prompt.say(title, LootHud.GOLD, "Empty. Bring Supply Bundles from padlocked lockers")
+		return
+	var stocks := carried > 0 and room > 0
+	if there > 0:
+		prompt.offer(key, "Take a Magazine and a Bandage", LootHud.GOLD, about + (". Hold to add your %d" % mini(carried, room) if stocks else ""))
+	elif stocks:
+		prompt.offer(key, "Put %d Bundle%s on the Shelf" % [mini(carried, room), "" if mini(carried, room) == 1 else "s"], LootHud.GOLD, about)
+	var done := _hold(pressed)
+	if done == &"held" and stocks or done == &"tap" and there == 0:
+		var n := mini(carried, room)
+		for i in n:
+			_pack().spend("bundle")
+		WorldSfx.play_pickup(_player.global_position)
+		base.fill_shelf(n)
+	elif done == &"tap" and there > 0:
+		base.take_bundle()
+
+
+## Three kicks at the post.
+func _offer_workout(title: String, rank: int, key: String, pressed: bool) -> void:
+	var left := SkillTrees.workout_left()
+	prompt.offer(key, "Hold to Work Out", LootHud.GOLD, "Warmed up for %d more min. %s" % [ceili(left / 60.0), title] if left > 0.0 else "+20%% stamina and +10%% melee damage for %d min. %s" % [int(Talents.WORKOUT[rank] / 60.0), title])
+	if pressed:
+		_worked = 0.0
+	elif not Input.is_action_pressed("interact"):
+		_worked = -1.0
+	if _worked < 0.0:
+		prompt.progress(-1.0)
+		return
+	var was := _worked
+	_worked += get_process_delta_time()
+	if was == 0.0 or floori(was / KICK_EVERY) != floori(_worked / KICK_EVERY) and _worked < WORK:
+		_player.brawl.kick()
+	prompt.progress(_worked / WORK)
+	if _worked >= WORK:
+		_worked = -1.0
+		prompt.progress(-1.0)
+		SkillTrees.work_out(Talents.WORKOUT[rank])
+		_player.brawl.refresh_pool()
+		_player.catch_breath(200.0)
+		prompt.toast("Warmed up: +20%% stamina and +10%% melee damage for %d min" % int(Talents.WORKOUT[rank] / 60.0), GOOD)
 
 
 func _rest(base: Node3D) -> void:
@@ -1456,7 +1653,7 @@ func _tick_turrets() -> void:
 
 func _fire_turret(bay: int, zombies: Dictionary) -> void:
 	var tier := int(bay_of(bay)["tier"])
-	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult")
+	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale()
 	var best := _nearest(zombies, bay_spot(bay), Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
 	if best == null or not best.has_method("take_hit"):
 		return
@@ -1520,7 +1717,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y],
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
 	})
 
 
@@ -1562,7 +1759,7 @@ func is_mate(id: int) -> bool:
 func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0, spent := "") -> void:
 	var number := _next_ask
 	_next_ask += 1
-	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
+	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
 	var words := about.duplicate()
 	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
 	_send_to(peer, words)
@@ -1728,6 +1925,7 @@ func _tick_shared(delta: float) -> void:
 			_refund(_asked[number]["cash"], _asked[number]["scrap"])
 			if _asked[number]["spent"] != "" and _kit():
 				_kit().give_back(_asked[number]["spent"])
+			_keep_bundles(_asked[number]["put"])
 			_asked.erase(number)
 	for uid: String in wishes.keys():
 		if not Net.peers.has(wishes[uid]["peer"]):
@@ -1869,6 +2067,13 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now()), true)
 				if reply["ok"]:
 					save_state()
+		"path":
+			bring(uid, Talents.brought(data.get("path")), title)
+			reply["ok"] = true
+		"shelf":
+			reply["put"] = _stock(int(data["put"]) if ClanPass.number(data.get("put")) else 0)
+			reply["ok"] = reply["put"] != 0
+			reply["why"] = "" if reply["ok"] else "The shelf is empty" if on_shelf() == 0 else "The shelf is full"
 		"mend":
 			var part: String = data["part"] if data.get("part") is String else "?"
 			if part == "" and not wear.is_empty() or wear.has(part):
@@ -1921,6 +2126,12 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			_refund(cash, scrap, "Raided" if asked["what"] == "loot" else "Stored")
 			if asked["what"] == "loot" and ok:
 				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
+		"shelf":
+			var moved := clampi(int(data["put"]), -1, Talents.SHELF[-1]) if ClanPass.number(data.get("put")) else 0
+			if asked["put"] > 0:
+				_keep_bundles(asked["put"] - clampi(moved, 0, asked["put"]))
+			elif ok and moved < 0:
+				_open_bundle()
 		"put":
 			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
 		"mend":

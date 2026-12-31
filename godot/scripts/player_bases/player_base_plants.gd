@@ -23,6 +23,10 @@ const WIDE := 1.36  # Half of the greenhouse, each way.
 const EAVE := 1.8
 const RIDGE := 2.42
 const DOOR := 0.52  # Half of the way in.
+const FLEECE := Color(0.90, 0.92, 0.90, 0.66)
+const FROSTED := Color("6E5A40")
+## How high the hoops stand over the soil, by what grows under them.
+const HOOPS := {"corn": [0.34, 0.8, 1.28], "tomato": [0.34, 0.66, 0.98]}
 const PUMP := Vector3(-1.02, 0.0, 0.3)
 
 
@@ -203,12 +207,16 @@ static func draw_growth(kit: Kit, kind: String, tier: int, row: Dictionary) -> v
 		var box := Farm.bed_box(kind, i)
 		var top := Vector3(box.get_center().x, SOIL_AT[kind], box.get_center().z)
 		var soil := WET_SOIL if beds[i][2] > 0.0 else SOIL
+		if kind == "garden" and not row.get("cloth", false):
+			soil = Surface.marked(soil, Surface.Kind.EARTH)  # Snow comes to lie on it.
+		if row.get("cloth", false):
+			_fleece(kit, box, i, 0 if beds[i][0] < 0 else Farm.stage(beds[i]), "" if beds[i][0] < 0 else Farm.CROPS[beds[i][0]])
 		kit.box(top - Vector3.UP * 0.04, Vector3(box.size.x - 0.12, 0.08, box.size.z - 0.12), soil, Basis.IDENTITY, 0.0)
 		var rows := 3 if box.size.x > 1.0 else 2
 		var room := box.size.x - 0.16
 		for k in rows:
 			# The ridges it was sown in.
-			kit.pillow(top + Vector3((k + 0.5) / rows * room - room * 0.5, 0.0, 0), Vector3(room / rows * 0.78, 0.09, box.size.z - 0.2), soil.lightened(0.05), Basis.IDENTITY, 8, 4)
+			kit.pillow(top + Vector3((k + 0.5) / rows * room - room * 0.5, 0.0, 0), Vector3(room / rows * 0.78, 0.09, box.size.z - 0.2), Color(soil.lightened(0.05), soil.a), Basis.IDENTITY, 8, 4)
 		if beds[i][0] < 0:
 			continue
 		var stage := Farm.stage(beds[i])
@@ -216,7 +224,60 @@ static func draw_growth(kit: Kit, kind: String, tier: int, row: Dictionary) -> v
 		for k in rows:
 			for n in many:
 				var at := top + Vector3((k + 0.5) / rows * room - room * 0.5, 0.03, ((n + 0.5) / many - 0.5) * (box.size.z - 0.22))
-				_plant(kit, Farm.CROPS[beds[i][0]], stage, at, k * 7 + n * 3 + i * 5)
+				_plant(kit, Farm.CROPS[beds[i][0]], stage, at, k * 7 + n * 3 + i * 5, Farm.nipped(row["nip"][i]) if row.has("nip") else 0)
+	if row.get("warm", false):
+		_heater(kit)
+
+
+## A cloth over three hoops, open at neither end, and held down by boards.
+static func _fleece(kit: Kit, box: AABB, i: int, stage: int, crop: String) -> void:
+	var mid := box.get_center()
+	var tall: float = (HOOPS[crop] as Array)[maxi(stage, 1) - 1] if HOOPS.has(crop) else [0.3, 0.3, 0.42, 0.56][stage]
+	var foot := box.size.y - 0.04
+	var half := Vector2(box.size.x * 0.5 + 0.015, box.size.z * 0.5 + 0.015)
+	var arc := func(t: float, z: float, grow: float) -> Vector3:
+		# Flatter on top than a circle, so tall plants have room at the sides too.
+		var a := PI * t
+		return Vector3(mid.x - signf(cos(a)) * pow(absf(cos(a)), 0.7) * (half.x + grow), foot + pow(sin(a), 0.7) * (tall + grow), mid.z + z)
+	for z: float in [-half.y, 0.0, half.y]:
+		for k in 10:
+			kit.tube(arc.call(k / 10.0, z, -0.012), arc.call((k + 1) / 10.0, z, -0.012), 0.009, _steel(), 5)
+	kit.batch = "glass"
+	var tint := Color(FLEECE.darkened(0.03 * (i % 2)), FLEECE.a)
+	for k in 12:
+		var t0 := k / 12.0
+		var t1 := (k + 1) / 12.0
+		for part in 4:
+			var z0 := lerpf(-half.y, half.y, part / 4.0)
+			var z1 := lerpf(-half.y, half.y, (part + 1) / 4.0)
+			# It hangs a little between two hoops.
+			var s0 := -0.03 if part % 2 == 1 else 0.0
+			var s1 := -0.03 if part % 2 == 0 else 0.0
+			var a: Vector3 = arc.call(t0, z0, s0)
+			var b: Vector3 = arc.call(t1, z0, s0)
+			var c: Vector3 = arc.call(t1, z1, s1)
+			var d: Vector3 = arc.call(t0, z1, s1)
+			kit.quad(a, b, c, d, ((a + b) * 0.5 - Vector3(mid.x, foot, mid.z + (z0 + z1) * 0.5)) * Vector3(1, 1, 0), tint)
+		for z: float in [-half.y, half.y]:
+			var low := Vector3(mid.x, foot, mid.z + z)
+			kit.quad(low, arc.call(t0, z, 0.0), arc.call(t1, z, 0.0), low, Vector3(0, 0, signf(z)), Color(tint.darkened(0.05), tint.a))
+	kit.batch = "main"
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(mid.x + side * (half.x + 0.012), foot + 0.01, mid.z), Vector3(0.035, 0.05, half.y * 2.0), _wood(OLD_WOOD), Basis.IDENTITY, 0.0)
+
+
+## An electric heater against the back wall, for as long as the base has power and it is cold out.
+static func _heater(kit: Kit) -> void:
+	var at := Vector3(0, 0, -WIDE + 0.16)
+	kit.box(at + Vector3(0, 0.3, 0), Vector3(0.42, 0.46, 0.15), _steel(STEEL_DARK), Basis.IDENTITY, 0.0)
+	for side: float in [-1.0, 1.0]:
+		kit.box(at + Vector3(side * 0.16, 0.04, 0.02), Vector3(0.05, 0.08, 0.24), _steel(), Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	for k in 3:
+		kit.box(at + Vector3(0, 0.18 + 0.11 * k, 0.08), Vector3(0.32, 0.022, 0.012), Color("FF7A30"), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	for k in 7:
+		kit.box(at + Vector3(-0.18 + 0.06 * k, 0.3, 0.095), Vector3(0.008, 0.4, 0.008), _steel(), Basis.IDENTITY, 0.0)
 
 
 ## A leaf that bends over, seen from both sides.
@@ -231,9 +292,11 @@ static func _leaf(kit: Kit, from: Vector3, way: float, long: float, wide: float,
 		kit.quad(mid - side, mid + side, tip + side * 0.12, tip - side * 0.12, (Vector3.UP + out * 0.3) * facing, tint.lightened(0.05))
 
 
-static func _plant(kit: Kit, crop: String, stage: int, at: Vector3, dice: int) -> void:
+static func _plant(kit: Kit, crop: String, stage: int, at: Vector3, dice: int, nip := 0) -> void:
 	var turn := dice * 1.7
-	var green := LEAF.lightened(0.05 * (dice % 3))
+	var green := LEAF.lightened(0.05 * (dice % 3)).lerp(FROSTED, 0.45 * nip)
+	if nip == 2 and dice % 2 == 1:
+		stage = maxi(stage - 1, 1)  # Half of them have gone down.
 	if stage == 1:
 		for k in 3:
 			_leaf(kit, at, turn + TAU * k / 3.0, 0.1, 0.05, 0.05, green.lightened(0.1))

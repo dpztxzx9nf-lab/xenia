@@ -90,6 +90,7 @@ func tick(delta: float) -> void:
 	errands.tick(delta)
 	_mind_stick(delta)
 	_mind_person(delta)
+	_mind_rod(delta)
 	_look_wait -= delta
 	if _look_wait > 0.0 or dogs.is_empty():
 		return
@@ -200,12 +201,53 @@ func _hand() -> Vector3:
 
 # At the water
 
+## Seconds that the dogs still take their person to be fishing, after the line has come in.
+const LINGERS := 14.0
+const GRIEVES := 4.5
+var fishing := 0.0
+var bait := Vector3.INF  # Where the line went in last.
+var tug := 0.0  # What line_out() says of the fish at the bait.
+var lost := 0.0  # Seconds left of looking for the one that got away.
+var _fought := false
+
+
+func _mind_rod(delta: float) -> void:
+	lost = maxf(0.0, lost - delta)
+	fishing = maxf(0.0, fishing - delta)
+	tug = 0.0
+	var rod: Variant = life.world.get("fishing")
+	if not is_instance_valid(rod) or dogs.is_empty():
+		return
+	var out: Array = rod.line_out()
+	if not out.is_empty():
+		bait = life.to_local(life.zone.to_global(out[0]))
+		tug = out[1]
+		fishing = LINGERS
+		lost = 0.0
+	var fights: bool = rod.phase == rod.Phase.FIGHT
+	if fights:
+		bait = life.to_local(life.zone.to_global(rod.lure))
+		fishing = LINGERS
+	elif rod.phase == rod.Phase.AWAY:
+		fishing = 0.0
+	elif _fought and rod.phase == rod.Phase.READY:
+		lost = GRIEVES
+	elif _fought and rod.phase == rod.Phase.SHOW:
+		fishing = LINGERS
+		for dog in dogs:
+			if dog.doing == &"angle":
+				dog.bond = minf(1.0, dog.bond + 0.008)
+	_fought = fights
+
+
 ## What fishing.gd says of the fish on the player's line, with the place as the dogs know places.
 func on_the_line() -> Array:
 	var rod: Variant = life.world.get("fishing")
 	var fish: Array = rod.on_the_line() if is_instance_valid(rod) else []
 	if not fish.is_empty():
-		fish[0] = life.to_local(life.zone.to_global(fish[0]))
+		fish[6] = life.to_local(life.zone.to_global(fish[0] + fish[6])) - life.to_local(life.zone.to_global(fish[0]))
+		for i: int in [0, 5]:
+			fish[i] = life.to_local(life.zone.to_global(fish[i]))
 	return fish
 
 

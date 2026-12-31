@@ -475,6 +475,8 @@ func _check_friends() -> void:
 	var seen: Node3D = w.guests.shown[77][0]
 	rows[0][1] += 1.0
 	rows[1][1] += 1.0
+	for row: Array in rows:
+		row[5] = 0.0  # One that walks is drawn further along than it was told.
 	w.guests.accept(77, {"d": rows})
 	for i in 30:
 		w.guests.tick(STEP)

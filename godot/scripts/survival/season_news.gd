@@ -4,9 +4,9 @@ extends Node
 const News := preload("res://scripts/world_gen/world_news.gd")
 const AFTER := 14.0
 const LINES := {
-	Climate.Season.SPRING: ["Spring is here", "The snow is melting. The mountains are still cold"],
-	Climate.Season.SUMMER: ["Summer is here", "The desert burns by day. Carry water"],
-	Climate.Season.AUTUMN: ["Autumn is here", "Nights are getting cold. Hunt for pelts before the snow"],
+	Climate.Season.SPRING: ["Spring is here", "The snow is melting. Plant potatoes, berries and greens"],
+	Climate.Season.SUMMER: ["Summer is here", "The desert burns by day. Corn and tomatoes grow best now"],
+	Climate.Season.AUTUMN: ["Autumn is here", "Nights are getting cold. Bring in the harvest before the frost"],
 	Climate.Season.WINTER: ["Winter is here", "Snow in the valley. Stay near a fire or a roof"],
 }
 

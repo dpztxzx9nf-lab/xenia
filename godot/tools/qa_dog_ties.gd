@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _check_attack()
 	await _check_fetch()
 	await _check_stick()
+	await _check_fishing()
 	await _check_close()
 	await _check_bandage()
 	await _check_names_and_saves()
@@ -236,6 +237,43 @@ func _check_stick() -> void:
 			seen[one.pose] = true
 			return not one.has_stick())
 		ok("a %s may %s with it, and gives it up in the end" % row, not one.has_stick() and seen.has(Dog.Pose.CHEW if row[1] == &"chew" else Dog.Pose.BOW), [seen.keys(), one.doing])
+
+
+## With a fish on the line it comes to look, barks when the fish jumps, and smells what is landed.
+func _check_fishing() -> void:
+	var dog: Dog = await fresh("lab", Vector3(5, 0, 3))
+	var rod: Node3D = p.fishing
+	live(1.0)
+	ok("without a fish the line is nothing to a dog", dog.doing != &"angle", dog.doing)
+	rod.set_process(false)
+	var way: Vector3 = w.player_view()
+	rod.lure = p.zone.to_local(w.to_global(w.here + way * 12.0))
+	rod.fight = rod.Fight.new("rainbow_trout", 1.2, 12.0)
+	rod.fight.mood = rod.Fight.Mood.RUN
+	rod.phase = rod.Phase.FIGHT
+	var came := live(6.0, func() -> bool: return dog.doing == &"angle" and dog.speed < 0.1 and dog.position.distance_to(w.here) < 2.6)
+	ok("a fish on the line brings it to the water", came > 0.0, [came, dog.doing, dog.position.distance_to(w.here)])
+	live(0.6)
+	ok("where it looks at the fish", dog.forward().dot(way) > 0.7, dog.forward().dot(way))
+	var barks := dog.barks
+	rod.fight.mood = rod.Fight.Mood.LEAP
+	live(3.5)
+	ok("and barks when that jumps", dog.barks > barks, dog.barks - barks)
+	rod.fight = null
+	rod.phase = rod.Phase.SHOW
+	rod._body = MeshInstance3D.new()
+	rod._stage.add_child(rod._body)
+	rod._body.position = p.zone.to_local(w.to_global(w.here + way * 1.5 + way.cross(Vector3.UP) * 1.2))
+	live(4.0)
+	ok("one that lies on the ground is smelled", dog.pose == Dog.Pose.TRACK and dog.flat_gap(w.to_local(rod._body.global_position)) < 1.3, [dog.pose, dog.flat_gap(w.to_local(rod._body.global_position))])
+	rod._body.position += Vector3.UP * 1.6
+	live(1.5)
+	ok("one held up is begged for", dog.pose == Dog.Pose.BEG, dog.pose)
+	rod._body.free()
+	rod.phase = rod.Phase.AWAY
+	live(1.0)
+	ok("and then it is over", dog.doing != &"angle", dog.doing)
+	rod.set_process(true)
 
 
 func _check_close() -> void:

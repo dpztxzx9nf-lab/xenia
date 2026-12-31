@@ -1467,6 +1467,9 @@ static func _numbers(row: Variant, count: int) -> bool:
 # Everyone else: draw what the keeper sends
 
 func _on_net_message(from: int, data: Dictionary) -> void:
+	if from == 0 and Net.using_dedicated and data.get("t") == "ow_base_flip" and clan_bases:
+		clan_bases.obey(data)
+		return
 	if not Net.peers.has(from):
 		return
 	match String(data.get("t", "")):

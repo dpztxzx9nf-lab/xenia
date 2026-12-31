@@ -567,7 +567,7 @@ func aim(zombie: CharacterBody3D, people: Array[Node3D]) -> Node3D:
 		best = last
 	zombie.way_by = Vector3.INF
 	zombie.holds = false
-	if zombie.variant == Variants.HOWLER and not zombie.crawling and not inside and least > Tactics.TURNS_ON:
+	if zombie.variant == Variants.HOWLER and not zombie.crawling and not inside and least > Tactics.TURNS_ON and not zombie.get_meta(&"alone", false):
 		return _stand_off(base, zombie, spot, last if last else best)
 	if best and base.walls_tier > 0 and base.walls_in(zone.to_local(best.global_position)) != inside:
 		zombie.way_by = _way_through(spot, inside, gaps)
@@ -603,9 +603,12 @@ func _at_gate(base: Node3D) -> Vector3:
 ## What a scream does: those who hear it go at it harder for a while, and a few more come.
 func _rally(whose: int, row: Dictionary, step: float) -> void:
 	row["rage"] = maxf(0.0, float(row.get("rage", 0.0)) - step)
+	# With nobody left to drive on they come themselves, or the night would never end.
+	var alone: bool = row["due"].is_empty() and draw.coming(whose) + siege.behind(whose) == 0 and row["held"].values().all(func(each: CharacterBody3D) -> bool: return each.variant == Variants.HOWLER)
 	for zombie: CharacterBody3D in row["held"].values():
 		if zombie.variant != Variants.HOWLER:
 			continue
+		zombie.set_meta(&"alone", alone)
 		var screams: bool = zombie._howl_left > 0.0 and zombie._howl_heard
 		if screams and not zombie.get_meta(&"rallied", false):
 			row["rage"] = Tactics.RAGE

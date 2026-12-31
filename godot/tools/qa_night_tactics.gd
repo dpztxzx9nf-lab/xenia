@@ -32,7 +32,7 @@ func _ready() -> void:
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:
 		ok("up goes %s" % each[0], bases.place_or_upgrade(each[0], each[1]), bases.last_error)
 	bases.nights_held = 4
-	for part: Array in [["climb", _check_climb], ["spikes", _check_spikes], ["brute", _check_brute], ["brace", _check_brace], ["pushes", _check_pushes], ["works", _check_works], ["gun", _check_gun]]:
+	for part: Array in [["climb", _check_climb], ["spikes", _check_spikes], ["brute", _check_brute], ["brace", _check_brace], ["last", _check_last], ["pushes", _check_pushes], ["works", _check_works], ["gun", _check_gun]]:
 		if only == "" or part[0] in only.split(","):
 			await part[1].call()
 	p.queue_free()
@@ -189,6 +189,20 @@ func _check_brace() -> void:
 	bases.mend()
 
 
+## One that screams keeps off while it has others to drive on, and comes itself when it has not.
+func _check_last() -> void:
+	await stand(bases._at + Vector3(2, 0, 5))
+	var other := put(10, 14.0)
+	other.set_physics_process(false)
+	var loud := put(17, 18.0, 0.0, Zombie.Kind.WALKER, Variants.HOWLER)
+	var gap := func() -> float: return Attacks._flat(p.zone.to_local(loud.global_position), bases.core_at())
+	await ticks(60 * 12)
+	ok("one that screams keeps off", gap.call() > 24.0, gap.call())
+	other.take_hit(999.0)
+	ok("and comes itself once it is the last", await until(func() -> bool: return gap.call() < 17.5, 60 * 40), gap.call())
+	await clear_all()
+
+
 func _check_pushes() -> void:
 	await stand(bases._at + Vector3(2, 0, 5))
 	bases.nights_held = 6
@@ -340,6 +354,16 @@ func _check_gun() -> void:
 	gun = bases._guns_up.values()[1]
 	var core: Vector3 = bases.core_at()
 	ok("both look outwards", bases._guns_up.values().all(func(each: Node3D) -> bool: return (-each.basis.z).dot((each.position - core).slide(Vector3.UP).normalized()) > 0.6))
+	# Somebody else's base, which is taken out of sight when another stands too near or one walks off.
+	var row: Dictionary = bases.pack().duplicate(true)
+	bases._follow_guest(77, row)
+	var theirs: Node3D = bases.guests[77]
+	theirs.stand(true)
+	ok("a guest's guns stand with their base", theirs._guns_up.size() == 2, [theirs._guns_up, theirs._planted, theirs._near])
+	theirs.stand(false)
+	ok("and go with it", theirs._guns_up.is_empty() and theirs._ladders.is_empty())
+	bases.guests.erase(77)
+	theirs.queue_free()
 	await clear_all()
 
 

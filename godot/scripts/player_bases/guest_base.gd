@@ -51,6 +51,7 @@ func stand(yes: bool) -> void:
 	if look == "":
 		_clear_view()
 		_hang_ladders()
+		_hang_guns()
 		_keep_bare(0.0)
 	else:
 		_raise()

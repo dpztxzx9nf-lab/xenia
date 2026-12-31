@@ -126,6 +126,11 @@ func take(key: String) -> void:
 		gone[key] = clock()
 
 
+## Whether somebody has it. A legend comes back after its rest.
+func is_gone(key: String) -> bool:
+	return gone.has(key) and (not Catalog.LEGENDS.has(key) or clock() - gone[key] < Catalog.REST_LEGEND and clock() >= gone[key])
+
+
 ## A fish that nobody has seen yet, for when none was in sight: the water is never empty for long.
 func unseen(spot: Vector2, bait: String, luck: RandomNumberGenerator) -> Dictionary:
 	var water := at(spot.x, spot.y)
@@ -140,7 +145,7 @@ func unseen(spot: Vector2, bait: String, luck: RandomNumberGenerator) -> Diction
 func legend(id: String) -> Dictionary:
 	var row: Dictionary = Catalog.LEGENDS[id]
 	var now := clock()
-	if not Catalog.in_hours(hour_at(now), row["hours"]) or gone.has(id) and now - gone[id] < Catalog.REST_LEGEND and now >= gone[id]:
+	if not Catalog.in_hours(hour_at(now), row["hours"]) or is_gone(id):
 		return {}
 	var home := lair(id)
 	var water := at(home.x, home.y)

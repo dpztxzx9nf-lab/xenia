@@ -219,7 +219,7 @@ func _cast() -> void:
 func _send(id: String, kilos: float, more := {}) -> void:
 	var spot := Vector2(f.lure.x, f.lure.z)
 	var water := f.waters.at(spot.x, spot.y)
-	var fish := {"key": "qa", "id": id, "kilos": kilos, "infected": false, "legend": "", "home": spot, "wide": 0.0, "pace": 0.1, "phase": 0.0, "level": water["level"], "deep": 0.3}
+	var fish := {"key": "qa%d" % Time.get_ticks_usec(), "id": id, "kilos": kilos, "infected": false, "legend": "", "home": spot, "wide": 0.0, "pace": 0.1, "phase": 0.0, "level": water["level"], "deep": 0.3}
 	fish.merge(more, true)
 	f.guest = Guest.new(fish, spot + Vector2(1.5, 0), f.bait)
 

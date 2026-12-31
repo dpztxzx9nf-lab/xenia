@@ -152,6 +152,17 @@ func _ours() -> void:
 	await _cast()
 	ok("and our line in the water", f.phase == Fishing.Phase.WAIT and await until(func() -> bool: return heard.call(0) == Fishing.Phase.WAIT and absf(heard.call(1) - f.lure.x) < 0.6), friend.row_of(Net.local_id).get("rod"))
 	_send("pike", 6.0)
+	ok("one bites", await _bite())
+	var same: String = f.guest.fish["key"]
+	friend.state = {"rod": [5, f.lure.x, f.lure.y, f.lure.z, 0.5, 0, Catalog.order().find("pike"), 6.0, same, 1, 0]}
+	var theirs := await until(func() -> bool: return f.waters.is_gone(same), 1.0)
+	await _tap("attack", 1)
+	ok("but nobody can hook what a friend has on already", theirs and f.phase == Fishing.Phase.WAIT and (f.guest == null or f.guest.fish["key"] != same), [theirs, f.phase])
+	friend.state = {}
+	await ticks(20)
+	if f.phase != Fishing.Phase.WAIT:
+		await _cast()
+	_send("pike", 6.0)
 	ok("a pike bites", await _bite())
 	await _tap("attack", 1)
 	friend.state = {"rod": [9, Net.local_id]}

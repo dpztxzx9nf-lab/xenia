@@ -551,6 +551,8 @@ func _tick_guest(delta: float) -> void:
 			_look_wait = 0.35
 			_invite(spot)
 		return
+	if _beaten_to_it():
+		return
 	var told := guest.tick(delta, spot, _pace, _twitched, 1.7 if guest.fish.get("boils", false) else 1.0)
 	match told:
 		Guest.Told.PECK:
@@ -581,6 +583,16 @@ func _tick_guest(delta: float) -> void:
 	hud.bite = clampf(guest.left / Guest.HOLDS, 0.0, 1.0) if guest.doing == Guest.Doing.BITES else 0.0
 
 
+## When somebody else has hooked the very fish that was on its way here, it turns off.
+func _beaten_to_it() -> bool:
+	if guest == null or guest.doing == Guest.Doing.LEAVES or not waters.is_gone(guest.fish["key"]):
+		return false
+	guest = null
+	_look_wait = 0.6
+	hud.bite = 0.0
+	return true
+
+
 ## Lets one of those nearby see the bait, by how much it cares for it and how near it is. If there is
 ## none, one comes up after a while that nobody had seen.
 func _invite(spot: Vector2) -> void:
@@ -609,7 +621,7 @@ func _invite(spot: Vector2) -> void:
 ## A sunken bag is hooked by drawing the line over it.
 func _hook_bag() -> bool:
 	for fish in _seen:
-		if fish["id"] == Catalog.SUNK and (fish["home"] as Vector2).distance_to(Vector2(lure.x, lure.z)) < 0.8:
+		if fish["id"] == Catalog.SUNK and not waters.is_gone(fish["key"]) and (fish["home"] as Vector2).distance_to(Vector2(lure.x, lure.z)) < 0.8:
 			guest = Guest.new(fish, fish["home"], bait)
 			_set_hook()
 			return true
@@ -619,6 +631,8 @@ func _hook_bag() -> bool:
 # The fight
 
 func _set_hook() -> void:
+	if _beaten_to_it():
+		return
 	_hooked = guest.fish
 	guest = null
 	hud.bite = 0.0

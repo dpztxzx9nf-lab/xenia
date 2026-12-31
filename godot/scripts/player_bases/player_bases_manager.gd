@@ -1284,9 +1284,6 @@ func _cook(base: Node3D) -> void:
 	var dish: String = kit.next_dish(stored)
 	if dish != "" and pantry_owes():
 		return
-	if dish != "" and kit.satchel.full() and base.larder.size() > 0 and Larder.fits(base.larder, base.tier_of("home"), dish) < 1:
-		prompt.toast("No room for it on you or in the fridge", AMBER)
-		return
 	if dish != "":
 		var wants := {}
 		var carried := {}
@@ -1299,9 +1296,14 @@ func _cook(base: Node3D) -> void:
 				if not there.is_empty():
 					wants[there[0]] = int(wants.get(there[0], 0)) - 1
 				else:
-					var mine: String = kinds.filter(func(id: String) -> bool: return kit.satchel.count(id) > 0)[0]
-					kit.satchel.take(mine)
+					var mine: String = kinds.filter(func(id: String) -> bool: return kit.satchel.count(id) > int(carried.get(id, 0)))[0]
 					carried[mine] = int(carried.get(mine, 0)) + 1
+		if not wants.is_empty() and kit.satchel.full() and Larder.fits(base.larder, base.tier_of("home"), dish) < 1:
+			prompt.toast("No room for it on you or in the fridge", AMBER)
+			return
+		for id: String in carried:
+			for i in int(carried[id]):
+				kit.satchel.take(id)
 		move_food(base, wants, dish, carried)
 	elif kit.satchel.count(kit.Catalog.RAW) > 0:
 		kit.satchel.larder.use_fire()

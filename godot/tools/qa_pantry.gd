@@ -244,6 +244,14 @@ func _stove() -> void:
 	bases.larder = {"potato": 2, "raw_meat": 2}
 	bases._offer_home(bases, "stove", "E", true)
 	ok("with a full pack the meal goes in the fridge", kit.satchel.count("meat_potatoes") == 0 and bases.larder == {"potato": 1, "raw_meat": 1, "meat_potatoes": 1}, [bases.larder, kit.satchel.words()])
+	kit.satchel.clear()
+	kit.satchel.add("corn", 50)
+	bases.larder = {"raw_meat": 150}
+	bases._offer_home(bases, "stove", "E", true)
+	ok("what is carried can be cooked with everything full", kit.satchel.count("roast_corn") == 1 and kit.satchel.count("corn") == 49 and bases.larder == {"raw_meat": 150}, kit.satchel.words())
+	bases.larder = {"raw_meat": 150, "potato": 1}
+	bases._offer_home(bases, "stove", "E", true)
+	ok("what is stored cannot, and nothing is lost", kit.satchel.count("corn") == 49 and bases.larder == {"raw_meat": 150, "potato": 1}, bases.larder)
 	bases._asked[999] = {"peer": -1, "what": "larder"}
 	bases.larder = {"potato": 5}
 	kit.satchel.clear()

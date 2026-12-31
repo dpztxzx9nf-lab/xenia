@@ -64,6 +64,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
+		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
 		"stash_cash": cash, "stash_scrap": scrap,
@@ -98,6 +99,16 @@ static func allow(purse: Dictionary, amount: float, blast: bool, clock: float) -
 
 static func bunk_of(row: Dictionary) -> Vector3:
 	return Catalog.bunk_stand(WorldNet.vec3(row["at"]), float(row["yaw"]), row["bays"])
+
+
+static func clean_works(raw: Variant) -> Dictionary:
+	var found := {}
+	if raw is Dictionary:
+		for kind: String in Catalog.WORKS:
+			var tier := _whole(raw.get(kind), Catalog.max_tier(kind))
+			if tier > 0:
+				found[kind] = tier
+	return found
 
 
 static func _whole(told: Variant, most: int) -> int:

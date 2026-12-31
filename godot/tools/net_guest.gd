@@ -1,5 +1,6 @@
 extends RefCounted
-## In a file of its own, because a check that extends another cannot use the classes inside it.
+## One guest of a world server, for the checks that run several on one machine.
+## In a file of its own: with it inside qa_coop_shared_net.gd nothing could extend that check.
 
 const Enet := preload("res://scripts/enet_link.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")

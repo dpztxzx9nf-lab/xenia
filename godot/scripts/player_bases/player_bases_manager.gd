@@ -202,7 +202,7 @@ func place_words() -> String:
 func _move_trouble() -> String:
 	if is_instance_valid(_player.ride_vehicle):
 		return "Get out of the vehicle first"
-	return "You cannot move your base while infected are coming for it" if watch.under_attack() else ""
+	return "You cannot move your base while infected are coming for it" if watch.under_attack() or watch.night.expects() else ""
 
 
 func stop_placing() -> void:
@@ -530,6 +530,8 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 func _set_station(kind: String, bay: int, tier: int) -> void:
 	if kind == "walls":
 		walls_tier = tier
+	elif Catalog.WORKS.has(kind):
+		fitted[kind] = tier
 	else:
 		var key := str(bay)
 		var fresh := {"kind": kind, "tier": tier}
@@ -719,6 +721,8 @@ func save_state() -> void:
 		"accent": accent_i,
 		"gate_locked": gate_locked,
 		"walls": walls_tier,
+		"held": nights_held,
+		"works": fitted,
 		"planted": _planted,
 		"at": Save.pack_vec(_at),
 		"yaw": _yaw,
@@ -753,6 +757,8 @@ func load_state() -> void:
 	accent_i = clampi(int(data.get("accent", 0)), 0, Catalog.ACCENT.size() - 1)
 	gate_locked = bool(data.get("gate_locked", true))
 	walls_tier = clampi(int(data.get("walls", 0)), 0, 3)
+	nights_held = maxi(0, int(data.get("held", 0)))
+	fitted = Rules.clean_works(data.get("works"))
 	_planted = bool(data.get("planted", false))
 	_at = Save.unpack_vec(data.get("at", []))
 	_yaw = float(data.get("yaw", 0.0))
@@ -806,6 +812,8 @@ func wipe() -> void:
 	_farm = {}
 	_bays.clear()
 	walls_tier = 0
+	nights_held = 0
+	fitted = {}
 	stash_cash = 0
 	stash_scrap = 0
 	rig_cash = 0.0
@@ -843,6 +851,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
 	var look := Aim.new(_player)
+	watch.night.weigh(look)
 	if _planted:
 		weigh(look, can_build())
 	for guest: Guest in guests.values():
@@ -879,6 +888,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 	match what:
 		"core":
 			_offer_core(base, key, pressed)
+		"relief":
+			watch.night.offer(which, key, pressed)
 		"repair":
 			_offer_repair(base, which, key, pressed)
 		"home":
@@ -905,7 +916,7 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
 	if base.can_build():
-		prompt.offer(key, "Open Base Builder")
+		prompt.offer(key, "Open Base Builder", LootHud.GOLD, watch.night.when_words(base))
 		if pressed:
 			builder.show_builder(base)
 			prompt.offer("", "")
@@ -1705,7 +1716,7 @@ func pack() -> Dictionary:
 		return {}
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
 		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
 	})
 
@@ -1763,6 +1774,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"hello":
 			if _planted:
 				_send_to(from, {"do": "row", "row": pack()})
+			watch.night.greet(from)
 		"ask":
 			# The server has turned their secret into a uid. On the relay it comes straight to us.
 			var uid: String = str(data.get("uid", "")) if Net.using_dedicated else ClanPass.uid_of(data.get("k"))
@@ -1781,7 +1793,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"away":
 			if Net.using_dedicated:
 				_hear_away(data)
-		"attacks", "bites", "due":
+		"attacks", "bites", "due", "siege", "relief":
 			watch.accept(from, data)
 
 

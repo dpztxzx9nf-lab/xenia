@@ -4,6 +4,7 @@ extends Node
 ## godot --headless --path godot res://tools/qa_coop_shared_net.tscn -- --insecure --port=7798
 
 const Guest := preload("res://tools/net_guest.gd")
+const Enet := preload("res://scripts/enet_link.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")

@@ -423,7 +423,7 @@ func bitten() -> void:
 		return
 	wounds.infect()
 	_stage = Wounds.Stage.BITTEN
-	_tell("[H] Take antibiotics" if satchel.antibiotics > 0 else "Bitten. Clinics and pharmacies have antibiotics, a bandage buys time")
+	_tell("" if satchel.antibiotics > 0 else "Bitten. Clinics and pharmacies have antibiotics, a bandage buys time")
 	save()
 
 
@@ -431,7 +431,7 @@ func break_leg() -> void:
 	wounds.break_leg()
 	player.bleed(Wounds.BREAK_HURTS)
 	player.feel_break()
-	_tell("[H] Splint your leg" if can_splint() else "Your leg is broken. A splint takes a bandage and %d scrap" % Wounds.SPLINT_SCRAP)
+	_tell("" if can_splint() else "Your leg is broken. A splint takes a bandage and %d scrap" % Wounds.SPLINT_SCRAP)
 	save()
 
 
@@ -816,7 +816,7 @@ func _tick_wounds(delta: float) -> void:
 		return
 	_stage = stage
 	if satchel.antibiotics > 0 and stage != Wounds.Stage.NONE:
-		_tell("[H] Take antibiotics")
+		_tell("")  # What to press is said beside the wound.
 	elif stage == Wounds.Stage.FEVER:
 		_tell("The bite is infected. Antibiotics cure it, herbal tea eases it")
 	elif stage == Wounds.Stage.BURNING:

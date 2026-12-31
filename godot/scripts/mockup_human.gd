@@ -510,7 +510,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 
 
 func _jogs(speed: float) -> bool:
-	return _player_stance and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
+	return _player_stance and limp < 0.7 and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
 
 
 func _play_attack() -> void:
@@ -2276,10 +2276,10 @@ func _land_leg(side: String, ankle: int, pose: Transform3D) -> void:
 	_rotate_bone_global(ankle, pose.basis.get_rotation_quaternion() * current.inverse())
 
 
-const LIMP_DROP := 0.05  # Metres that the hips sink as the bad leg takes the weight,
-const LIMP_LEAN := 0.13  # and how far the back leans over it.
+static var LIMP_DROP := 0.075  # Metres that the hips sink as the bad leg takes the weight,
+static var LIMP_LEAN := 0.32  # and how far the back leans over it.
 const LIMP_STANDS := 0.45  # Standing still, the weight is on the other leg by this much of it.
-const LIMP_HURRY := 0.30  # The step on the bad leg is so much shorter in time.
+const LIMP_HURRY := 0.38  # The step on the bad leg is so much shorter in time.
 ## How far this body limps, on its left leg: 0 is not at all.
 var limp := 0.0
 var _limp_shown := 0.0

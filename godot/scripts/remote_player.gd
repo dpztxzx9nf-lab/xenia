@@ -148,7 +148,7 @@ func _tick_wounds(delta: float) -> void:
 	_drip -= delta
 	var camera := get_viewport().get_camera_3d()
 	if _drip <= 0.0 and visible and camera and camera.global_position.distance_to(global_position) < DRIPS_SEEN:
-		_drip = randf_range(0.5, 1.0)
+		_drip = randf_range(0.35, 0.7)
 		CombatFx.bleed_drop(self, global_position + Vector3.UP * 0.9)
 
 

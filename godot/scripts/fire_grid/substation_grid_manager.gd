@@ -615,8 +615,12 @@ func follow(from: int, row: Variant) -> bool:
 	# A world server has seen to that already, and tells of all of them at once.
 	if from != 0 and row["on"] != station.online and now < int(_heard.get(from, 0)):
 		return false
+	# Hits here that nobody has been told of yet stay, unless it has been mended in the meantime.
+	var hit_here: bool = _worn.has(row["id"]) and health.any(func(left: Variant) -> bool: return float(left) < Station.COIL_HP)
+	if not hit_here:
+		_worn.erase(row["id"])
 	for k in health.size():
-		station.coils[k].set_health(float(health[k]))
+		station.coils[k].set_health(minf(float(health[k]), station.coils[k].health) if hit_here else float(health[k]))
 	if row["on"] == station.online:
 		return true
 	_heard[from] = now + HEAR_AGAIN

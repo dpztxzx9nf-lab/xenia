@@ -395,6 +395,19 @@ func _check_grid(stage: Node3D) -> void:
 		grid.stations["harbor_basin"].coils[0].wear(2.0)
 	pass_time.call(1.0)
 	ok("scorched coils are told, once", told.size() == 1 and told[0]["on"] and int(told[0]["hp"][0]) < 100, told)
+	grid.repair_substation("harbor_basin")
+	pass_time.call(1.0)
+	told.clear()
+	grid.stations["harbor_basin"].coils[1].wear(20.0)
+	var theirs := grid.row_of("harbor_basin")
+	theirs["hp"] = [60, 100, 100]
+	grid.follow(5, theirs)
+	pass_time.call(1.0)
+	ok("a friend's hits do not undo those not told yet", told.size() == 1 and told[0]["hp"] == [60, 80, 100], told)
+	grid.stations["harbor_basin"].coils[1].wear(20.0)
+	theirs["hp"] = [100, 100, 100]
+	grid.follow(5, theirs)
+	ok("but a repair does", not grid.needs_repair("harbor_basin"))
 	grid.tell = was
 	grid.repair_substation("harbor_basin")
 	# Off and on again before the first wave has arrived.

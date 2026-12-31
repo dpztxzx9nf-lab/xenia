@@ -48,7 +48,7 @@ func setup(who: Node3D, zone: Node3D) -> void:
 	scale_amount_curve = grows
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
-	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0)])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0)])
 	color_ramp = fade
 	var puff := QuadMesh.new()
 	puff.size = Vector2.ONE * 0.26

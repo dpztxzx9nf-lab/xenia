@@ -749,10 +749,13 @@ func note(spots: Array[Vector2], top: float, foot: float, is_floor: bool) -> voi
 
 
 ## A strip of paving laid over the ground along a line of (x, z). It is only paint: the
-## ground under it is what carries.
+## ground under it is what carries. What is no known paving is bare earth.
 func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
 	if not _drawn():
 		return
+	var was := _clad
+	if _clad == GUESS and Surface.of_landmark(tint) == Surface.Kind.PLAIN:
+		clad(Surface.Kind.EARTH)
 	var spots: Array[Vector2] = []
 	for i in line.size() - 1:
 		var steps := maxi(ceili(line[i].distance_to(line[i + 1]) / 2.0), 1)
@@ -773,3 +776,4 @@ func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
 		for k in lanes:
 			var a: Vector3 = rows[i][k]
 			face([a, rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]], a + Vector3.DOWN * 50.0, tint)
+	clad(was)

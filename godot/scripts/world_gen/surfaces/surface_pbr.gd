@@ -8,7 +8,7 @@ const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 ## What a face is made of, as its vertex alpha tells the shaders. Wood takes three numbers, one
 ## for each axis its grain can run along. From BRICK on nothing is guessed from a colour: whoever
 ## builds the wall or the roof says so, see PoiBuilder.clad().
-enum Kind { PLAIN, AGED, FORMED, ASPHALT, STEEL, WOOD, BRICK = 8, SIDING, SHINGLE, METAL_ROOF, SLABS, STUCCO, CANVAS, LEAVES, BARK }
+enum Kind { PLAIN, AGED, FORMED, ASPHALT, STEEL, WOOD, BRICK = 8, SIDING, SHINGLE, METAL_ROOF, SLABS, STUCCO, CANVAS, LEAVES, BARK, EARTH }
 
 const WEATHERED := Color("93704c")  # The boards of roadside_stops.gd.
 ## The landmarks' own colours. Lighter and darker shades of them count too.
@@ -23,7 +23,7 @@ static var _painted: ShaderMaterial
 
 
 static func marked(tint: Color, kind: int) -> Color:
-	return Color(tint, 1.0 - kind / 16.0)
+	return Color(tint, 1.0 - kind / 32.0)
 
 
 static func of_landmark(tint: Color) -> Kind:

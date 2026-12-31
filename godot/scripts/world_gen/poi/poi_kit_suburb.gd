@@ -138,7 +138,9 @@ static func _streets(b: PoiBuilder) -> void:
 		for side: float in [-1.0, 1.0]:
 			b.path(_beside(line_of(stops, street[3], street[4]), side * WALK), 1.7, P.CONCRETE, 0.06)
 			var was := b.use(Tier.DETAIL)
-			b.path(_beside(line, side * (HALF + 0.12)), 0.24, P.CONCRETE, 0.12)
+			# The kerbs stop short of the avenue they come from.
+			var kerb := line_of(stops, street[1] + 3.0, street[2] + 3.0 if street[2] > 0.0 else 0.0)
+			b.path(_beside(kerb, side * (HALF + 0.12)), 0.24, P.CONCRETE, 0.12)
 			b.use(was)
 		if street[2] == 0.0:
 			_bulb(b, stops[-1])

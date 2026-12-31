@@ -309,7 +309,7 @@ static func cut_wall(b: PoiBuilder, outline: Array[Vector2], open: Rect2, tint: 
 
 static func timber_lodge(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.yard(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.STONE, 0.4, 0.8)
+	b.crossing(6.4)
 	b.group(&"Lodge")
 	b.push(-36, 0, -6, 90)
 	a_frame(b, 17.0, 19.0, 14.5, P.GREEN, P.TIMBER, 6.0, "TIMBER LODGE")

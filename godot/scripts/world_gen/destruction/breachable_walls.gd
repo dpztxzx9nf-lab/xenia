@@ -159,6 +159,11 @@ func _plug(panel: BreachPanel, pad: StringName, at: Vector3) -> void:
 
 
 func _on_opened(panel: BreachPanel) -> void:
+	var others: Node = _world.get("no_fake")
+	if others:
+		others._tell(panel, others.Desk.Kind.WALL)
+		if others.quiet:
+			return
 	var at := panel.aim_center()
 	WorldStimuli.crash(at, NOISE, panel)
 	WorldSfx.play_3d("wall_slam", at, 0.0, 80.0, 12.0)

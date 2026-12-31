@@ -37,6 +37,8 @@ const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
+const ServerDoors := preload("res://scripts/coop/server_doors.gd")
+const PropDesk := preload("res://scripts/coop/prop_desk.gd")
 const BoatDesk := preload("res://scripts/water/boat_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
@@ -103,6 +105,8 @@ var tunnel_transit: Node3D
 var raids: CoopRaids
 var noise: SharedNoise
 var boats: BoatDesk
+var props := PropDesk.new()
+var doors: ServerDoors
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -239,6 +243,9 @@ func _build_world() -> void:
 	add_child(shared)
 	noise = SharedNoise.new(zone)
 	boats = BoatDesk.new(zone)
+	doors = ServerDoors.new()
+	doors.setup(zone, props, func(data: Dictionary) -> void: _link.broadcast(data, data["s"] != PropDesk.KNOCK), _standing_spots)
+	add_child(doors)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self
@@ -943,6 +950,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		SharedNoise.OP:
 			if rec.get("body") and not rec.get("downed", false):
 				noise.take(int(rec["id"]), rec["body"], data)
+		PropDesk.OP:
+			if rec.get("body") and props.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001):
+				_link.broadcast({"op": PropDesk.OP, "id": rec["id"], "k": data["k"], "p": data["p"], "s": data["s"]}, true, from)
+				doors.follow(data)
 		"ow_flare":
 			_accept_flare(from, rec, data)
 		"ow_boat":
@@ -1006,8 +1017,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 					if other != rec:
 						_link.send_to(from, {"op": "look", "id": other["id"], "look": other.get("look", {}), "name": other["name"]}, true)
 				_send_buggies(from)
-				for row: Dictionary in boats.rows_for_newcomer():
-					_link.send_to(from, row, true)
 				if forts:
 					_link.send_to(from, {"op": "fort_all", "rows": forts.pack_all()}, true)
 			var look = data.get("look", {})
@@ -1201,6 +1210,8 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
+		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer():
+			_link.send_to(rec["peer"], packet, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data
 	rec["pose_at"] = now
@@ -1444,6 +1455,7 @@ func _forget_player(rec: Dictionary) -> void:
 		_leave_buggy(id)
 		boats.leave(id)
 		noise.forget(id)
+		props.forget(id)
 		_by_id.erase(id)
 		shared.matches.gone(id)
 		tunnel_transit.gone(id)

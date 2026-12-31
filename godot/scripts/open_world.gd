@@ -27,6 +27,7 @@ const SquadDbno := preload("res://scripts/squad_dbno.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
+const SharedProps := preload("res://scripts/coop/shared_props.gd")
 const NoFakeProps := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
@@ -188,6 +189,7 @@ var night_lights: NightLights
 var loot: LootCrates
 var props: InteractiveProps
 var no_fake: NoFakeProps
+var shared_props: SharedProps
 var wrecks: SearchableWrecks
 var landmarks: Landmarks
 var stash: StashLockers
@@ -537,6 +539,9 @@ func _furnish() -> void:
 	tunnel_transit = TunnelTransit.boot(self, zone, player)
 	add_child(tunnel_transit)
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
+	shared_props = SharedProps.new()
+	shared_props.setup(self, zone)
+	add_child(shared_props)
 	supply_drops = preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading)
 	add_child(supply_drops)
 	Joining.beat(0.84)

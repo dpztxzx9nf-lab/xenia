@@ -15,7 +15,7 @@ const WARM := Color("FFE3A3")
 const DEAD := Color("2B2622")
 ## How far the rack moves from over the tail of the muscle car: over the truck's bed, and behind the
 ## buggy's seats.
-const RACK_AT := {"pickup_truck": Vector3(0, 0.02, 1.0), "dune_buggy": Vector3(0, -0.10, 0.72)}
+const RACK_AT := {"pickup_truck": Vector3(0, 0.74, -0.42), "dune_buggy": Vector3(0, -0.10, 0.72)}
 const PAD := Vector3(5.4, 0.16, 4.6)
 const LIFT := 0.42
 const LAMP_GLOW := 1.8

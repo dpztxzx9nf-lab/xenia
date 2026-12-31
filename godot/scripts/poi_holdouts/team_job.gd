@@ -15,6 +15,7 @@ enum Cell { RACKED, CARRIED, LYING, FITTED }
 
 const OF_WAVE := {2: Kind.CELL, 3: Kind.BREAKERS}
 const REACH := 3.0
+const LEAVE_RANGE := 52.0  # Whoever is further from the generator has left the holdout.
 const STAYS_UP := 5.0  # Seconds that a breaker holds before it trips again,
 const ALONE := 18.0  # and with nobody else there to throw the other one.
 const GIVES_UP := 200.0  # Then the generator gets by without. A holdout never gets stuck on this.
@@ -58,6 +59,7 @@ func act(what: String, who: int, spot: Vector3, alone: bool, slack := 0.0) -> bo
 				return false
 			cell = Cell.CARRIED
 			carrier = who
+			cell_at = at
 		[Kind.CELL, "drop"]:
 			if cell != Cell.CARRIED or carrier != who:
 				return false
@@ -93,7 +95,8 @@ func tick(delta: float, people: Dictionary) -> bool:
 	near_left = maxf(near_left - delta, 0.0)
 	if cell == Cell.CARRIED:
 		var who: Array = people.get(carrier, [])
-		if who.is_empty():
+		if who.is_empty() or Vector2(who[0].x - Sites.stand_of(site).x, who[0].z - Sites.stand_of(site).z).length() > LEAVE_RANGE:
+			# It stays behind, where the others can get at it.
 			_put_down(cell_at)
 		else:
 			cell_at = who[0]

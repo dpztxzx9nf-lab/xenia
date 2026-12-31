@@ -311,6 +311,8 @@ const WEAPON_SCALE := {
 var _hand_attach: BoneAttachment3D
 ## Lays both arms round something heavy once everything else is posed, see coop/carry_pose.gd.
 var burden: Callable
+## Somebody carries this body, and poses it too. See coop/lift_pose.gd.
+var lifted := false
 const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "deagle": 0.052, "revolver": 0.048}
 
 func _apply_weapon_scale() -> void:
@@ -1296,6 +1298,8 @@ var _posed := false  # The first pose never waits.
 
 
 func _process(delta: float) -> void:
+	if lifted:
+		return
 	_unposed += delta
 	if _posed and pose_every > 1 and (Engine.get_process_frames() + get_instance_id()) % pose_every != 0:
 		return

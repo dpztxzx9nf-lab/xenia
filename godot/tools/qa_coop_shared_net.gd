@@ -70,7 +70,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "holdout": _holdout, "drops": _drops, "boxes": _boxes}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -153,6 +153,93 @@ func _bases() -> void:
 	_friend.say("ow_base", {"do": "rest", "of": _owner.id})
 	await ticks(12)
 	ok("nor from across the yard", float(rec(_friend)["health"]) < 100.0, rec(_friend)["health"])
+
+## One carries another who is down. The server says where both are.
+func _lift() -> void:
+	var at := Places.stand([&"camp", 200.0, 60.0])
+	put(_owner, at)
+	put(_friend, at + Vector3(1.5, 0, 0))
+	put(_stranger, at + Vector3(20, 0, 0))
+	await ticks(6)
+	_owner.say("lift", {"id": _friend.id})
+	await ticks(8)
+	ok("nobody is picked up who stands", int(rec(_owner).get("lifting", 0)) == 0)
+	_server._put_down(rec(_friend))
+	_stranger.say("lift", {"id": _friend.id})
+	await ticks(8)
+	ok("nor from far away", int(rec(_stranger).get("lifting", 0)) == 0)
+	_owner.say("lift", {"id": _friend.id})
+	_stranger.say("lift", {"id": "x"})
+	await ticks(10)
+	ok("who is down can be, and everybody is told", int(_stranger.row_of(_owner.id).get("lf", 0)) == _friend.id and int(_owner.you.get("lf", 0)) == _friend.id, _stranger.row_of(_owner.id))
+	var left: float = rec(_friend)["down_left"]
+	for i in 60:
+		_owner.at = _owner.at + _server.zone.global_basis * Vector3(0.05, 0, 0)
+		await ticks(1)
+	ok("they come along, wherever they say they are", rec(_friend)["body"].global_position.distance_to(rec(_owner)["body"].global_position) < 0.3 and WorldNet.vec3(_stranger.row_of(_friend.id)["p"]).distance_to(_owner.at) < 0.8, _stranger.row_of(_friend.id).get("p"))
+	var bled: float = left - float(rec(_friend)["down_left"])
+	ok("and bleed half as fast", bled > 0.3 and bled < 0.7, bled)
+	_owner.say("lift", {"id": 0})
+	await ticks(8)
+	ok("set down, they lie there", int(rec(_friend).get("lifted_by", 0)) == 0 and rec(_friend)["body"].global_position.distance_to(_owner.at) < 0.3)
+	_friend.at = rec(_friend)["body"].global_position
+	_owner.say("reviving", {"id": _friend.id})
+	await ticks(60 * 5)
+	ok("and can be helped up", not rec(_friend)["downed"], rec(_friend)["health"])
+	_server._put_down(rec(_friend))
+	_owner.say("lift", {"id": _friend.id})
+	await ticks(8)
+	_server._put_down(rec(_owner))
+	await ticks(8)
+	ok("a carrier who goes down lets go", int(rec(_owner)["lifting"]) == 0 and int(rec(_friend)["lifted_by"]) == 0)
+	_stand(_owner)
+	_stand(_friend)
+
+
+## The seats of a pickup, asked for by number, and the gun in its bed.
+func _guns() -> void:
+	const ID := "town_hub"
+	var row: Dictionary = _server._buggies[ID]
+	var at := WorldNet.vec3(row["state"]["p"])
+	at = _server.zone.to_local(at)
+	put(_owner, at + Vector3(2, 0.3, 0))
+	put(_friend, at + Vector3(-2, 0.3, 0))
+	put(_stranger, at + Vector3(20, 0, 0))
+	await ticks(6)
+	var seats := func() -> Array: return (_server._buggies[ID]["state"]["o"] as Array).map(func(who: Variant) -> int: return int(who))
+	var ask := func(who: Guest, wish: String, words := {}) -> void: who.say("vehicle_ask", {"t": "vehicle_ask", "id": ID, "do": wish}.merged(words))
+	ask.call(_owner, "sit", {"seat": 1})
+	await ticks(8)
+	ok("alone, one can sit down beside the wheel", seats.call() == [0, _owner.id], seats.call())
+	ask.call(_stranger, "sit", {"seat": 0})
+	await ticks(8)
+	ok("nobody gets in from far away", seats.call() == [0, _owner.id], seats.call())
+	ask.call(_owner, "sit", {"seat": 0})
+	await ticks(8)
+	ok("and go across to it", seats.call() == [_owner.id, 0], seats.call())
+	ask.call(_friend, "sit", {"seat": 0})
+	await ticks(8)
+	ok("a taken seat stays theirs", seats.call() == [_owner.id, 0], seats.call())
+	ask.call(_friend, "sit")
+	await ticks(8)
+	ok("an older game still gets the free one", seats.call() == [_owner.id, _friend.id], seats.call())
+	ask.call(_friend, "sit", {"seat": "0"})
+	ask.call(_friend, "sit", {"seat": -1})
+	ask.call(_owner, "sit", {"seat": 1})
+	await ticks(8)
+	ok("nobody is pushed out", seats.call() == [_owner.id, _friend.id], seats.call())
+	_friend.state = {"mg": [1.2, 0.1, 0.0]}
+	await ticks(10)
+	ok("everybody hears where the gun points", _stranger.row_of(_friend.id).get("mg") == [1.2, 0.1, 0.0], _stranger.row_of(_friend.id))
+	ok("and its rounds count as a heavy gun's", _server._gun_of(rec(_friend)) == "cal50", _server._gun_of(rec(_friend)))
+	ask.call(_friend, "leave")
+	await ticks(8)
+	ok("on foot that is worth nothing", _server._gun_of(rec(_friend)) == "", _server._gun_of(rec(_friend)))
+	_friend.state = {}
+	ask.call(_owner, "leave")
+	await ticks(8)
+	ok("both are out again", seats.call() == [0, 0], seats.call())
+
 
 ## Two who take the same pod at once are given different places to step out to.
 func _pods() -> void:
@@ -307,6 +394,15 @@ func _cell(rules: Holdouts, site: int) -> void:
 	await ticks(20)
 	ok("it falls when they go down", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING, _friend.jobs)
 	_stand(_owner)
+	put(_owner, _server.zone.to_local(rec(_owner)["body"].global_position))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(12)
+	ok("they pick it up again", int(_friend.jobs[0][5]) == _owner.id, _friend.jobs)
+	put(_owner, Sites.stand_of(site) + Vector3(Holdouts.LEAVE_RANGE + 20.0, 0, 0))
+	await ticks(20)
+	ok("it stays behind when they leave", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING and int(_friend.jobs[0][5]) == 0, _friend.jobs)
+	put(_owner, Sites.stand_of(site) + Vector3(1.5, 0, 0))
 	put(_friend, Sites.rack_of(site) + Vector3(0, 0, 1))
 	await ticks(6)
 	_friend.say("ow_hold", {"do": "job", "i": site, "what": "take"})

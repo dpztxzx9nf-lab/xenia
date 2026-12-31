@@ -131,6 +131,10 @@ func _build() -> void:
 			if top.size() >= 2 and top[0] is Vector3 and top[1] is Vector3:
 				roof = (top[1] as Vector3).y + (top[0] as Vector3).y * 0.5 + 0.04
 	_bar = MeshKit.floodlight_bar(half, roof)
+	var ahead := 0.0
+	if _built == "dune_buggy":
+		ahead = -0.46  # In front of the gunner's ring.
+		_bar.position.z += ahead
 	add_child(_bar)
 	for child in _bar.get_children():
 		if child is MeshInstance3D and String(child.name).begins_with("Lens"):
@@ -138,7 +142,7 @@ func _build() -> void:
 	for x: float in [-half * 0.38, half * 0.38]:
 		var lamp := SpotLight3D.new()
 		lamp.name = "FloodL" if x < 0.0 else "FloodR"
-		lamp.position = Vector3(x, roof + 0.08, -0.12)
+		lamp.position = Vector3(x, roof + 0.08, -0.12 + ahead)
 		lamp.rotation = Vector3(-0.12, -signf(x) * 0.04, 0)
 		lamp.light_color = Color("FFF1C8")
 		lamp.light_energy = FLOOD_ENERGY

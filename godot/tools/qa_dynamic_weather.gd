@@ -421,11 +421,11 @@ func _check_picture() -> void:
 	var before := [sky.environment.ambient_light_energy, sky.rim_light.light_energy]
 	sky.climate.strike(400.0)
 	sky._paint(0.0)
-	ok("a flash lights the night", sky.environment.ambient_light_energy > before[0] * 1.5 and sky.rim_light.visible and sky.rim_light.light_energy > before[1] + 1.0, [before, sky.rim_light.light_energy])
+	ok("a flash lights the night", sky.environment.ambient_light_energy > before[0] * 1.5 and sky.rim_light.light_energy > before[1] + 1.0, [before, sky.rim_light.light_energy])
 	for i in 70:
 		sky.climate.advance(FRAME, sky._spell_seconds, sky.weather)
 	sky._paint(0.0)
-	ok("and then it is as dark as before", is_equal_approx(sky.environment.ambient_light_energy, before[0]) and not sky.rim_light.visible)
+	ok("and then it is as dark as before", is_equal_approx(sky.environment.ambient_light_energy, before[0]) and is_equal_approx(sky.rim_light.light_energy, before[1]))
 	sky.free()
 	region.free()
 	weather.free()

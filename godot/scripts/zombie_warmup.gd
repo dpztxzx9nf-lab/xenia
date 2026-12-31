@@ -3,13 +3,13 @@ extends SubViewport
 ## textures, shaders and meshes are then ready, so the first of each kind to walk in
 ## no longer stalls a frame. Nothing here can be seen, heard, hit or counted.
 ##
-## The Compatibility renderer also builds each shader again for whether an unshadowed sun and
-## whether a lamp reaches a piece. The first lightning, which borrows the rim light, used to build
-## them all in one frame, seconds into the game. Here every mix is drawn while the world opens.
+## The Compatibility renderer also builds each shader again for whether a lamp and whether a torch
+## reaches a piece. Here every mix is drawn while the world opens.
 
 const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
 const LIMBS := preload("res://scripts/zombie_limbs.gd")
+const WATCH := preload("res://scripts/paint_watch.gd")
 const HITS := preload("res://scripts/combat_vfx_pool.gd")
 const RUNNERS := [
 	HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN,
@@ -19,17 +19,17 @@ const ABREAST := 0.9  # Metres apart, so that every one of them is in the pictur
 const BELOW := 400.0
 
 const LAMP_REACH := 1000.0
-## Whether the rim light and the lamp are on, for each frame that is drawn.
-const MIXES: Array[Vector2i] = [Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 0)]
+## Whether the lamp and the torch are on, for each frame that is drawn.
+const MIXES: Array[Vector2i] = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0)]
 
-const SPECK := 0.0002  # Metres. Much less than a pixel.
 const TWIN := 0.4  # Metres. How large anything else is shown here.
 
 var raiders := false  # Whether raiders walk this world too.
-var rim: DirectionalLight3D  # The world's light without shadows, if it has one.
+var watch: WATCH  # Who readies what loads later, and has to know what is ready already.
 var lamp_on: Node3D  # Who holds the lamp that reaches everything. It gives no light.
 var _lamp: OmniLight3D
 var _specks: Node3D
+var _paints: Array[Array] = []  # Pairs of a paint and whether it is of a crowd.
 var _frames := 0
 
 
@@ -74,11 +74,14 @@ func _ready() -> void:
 		body.global_position = under + Vector3((RUNNERS.find(look) - (RUNNERS.size() - 1) * 0.5) * ABREAST, -2.2, 0)
 		body.setup(look, look, true)
 		GEAR.strap_pack(body._dst, look, true)
+	if watch:
+		watch.process_mode = Node.PROCESS_MODE_DISABLED  # Its lamp would reach the specks here.
 	if lamp_on:
 		_lamp = OmniLight3D.new()
 		_lamp.name = "WarmupLamp"
 		_lamp.omni_range = LAMP_REACH
 		_lamp.light_energy = 0.0
+		_lamp.visible = false
 		lamp_on.add_child(_lamp)
 	# And what a hit throws about and leaves behind. Standing still, it stays drawn for every mix.
 	var hits: Node3D = HITS.new()
@@ -105,7 +108,7 @@ func add_hidden(world: Node3D) -> void:
 			continue
 		var fresh := false
 		for i in piece.mesh.get_surface_count():
-			var key := _kind(piece.get_active_material(i))
+			var key := WATCH.kind(piece.get_active_material(i))
 			if not key.is_empty() and not seen.has(key):
 				seen[key] = true
 				fresh = true
@@ -122,83 +125,93 @@ func add_hidden(world: Node3D) -> void:
 		twin.global_position = under + Vector3((place % 16) * 0.5 - 4.0, 4.0 + (place / 16) * 0.5, 0) - twin.scale * piece.get_aabb().get_center()
 
 
-## What decides which shader a paint needs. Two of the same colours are two kinds only if that differs.
-static func _kind(coat: Material) -> Array:
-	if coat is ShaderMaterial:
-		return [(coat as ShaderMaterial).shader]
-	var plain := coat as BaseMaterial3D
-	if plain == null:
-		return []
-	return [plain.shading_mode, plain.transparency, plain.blend_mode, plain.cull_mode, plain.billboard_mode, plain.specular_mode, plain.texture_filter,
-		plain.vertex_color_use_as_albedo, plain.vertex_color_is_srgb, plain.emission_enabled, plain.normal_enabled, plain.rim_enabled, plain.clearcoat_enabled,
-		plain.no_depth_test, plain.fixed_size, plain.disable_receive_shadows, plain.uv1_triplanar, plain.grow, plain.distance_fade_mode, plain.next_pass != null]
-
-
 ## Every paint here once more, on specks too small to see in front of the player's own eyes. Only that
 ## view has the shadows of the sun, on things and from them, and the shaders for those are others.
 ## Without it the first bullet hole, the first bite and the first leg to come off each held the
 ## picture, in the middle of the first fight.
-func _show_specks() -> void:
+##
+## A light that goes out still counts for whatever it reached, so every mix gets specks of its own.
+func _show_specks(lit: Vector2i) -> void:
+	if is_instance_valid(_specks):
+		_specks.queue_free()
 	var camera := get_parent().get_viewport().get_camera_3d()
 	if camera == null:
 		return
 	_specks = Node3D.new()
 	_specks.name = "WarmupSpecks"
-	_specks.position = Vector3(0, 0, -1.0)
+	_specks.position = Vector3(0, 0, -WATCH.AHEAD)
 	camera.add_child(_specks)
-	var speck := BoxMesh.new()
-	speck.size = Vector3.ONE * SPECK
-	# What nobody wears at first: trousers with a leg gone, the red edge of a hit, the light of a find.
-	var rim_of_hit := ShaderMaterial.new()
-	rim_of_hit.shader = preload("res://scripts/mockup_human.gd").HIT_RIM
-	var find := preload("res://scripts/world_gen/rarity_glow.gd").light(2, 1.0)
-	var coats: Array[Material] = [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override]
-	find.free()
-	for piece: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		for i in piece.mesh.get_surface_count() if piece.mesh else 0:
-			coats.append(piece.get_active_material(i))
-	var seen: Dictionary[Array, bool] = {}
-	for coat in coats:
-		var key := _kind(coat)
-		if key.is_empty() or seen.has(key):
-			continue
-		seen[key] = true
-		var twin := MeshInstance3D.new()
-		twin.mesh = speck
-		twin.material_override = coat
-		twin.position = Vector3((seen.size() % 8 - 4) * SPECK, (seen.size() / 8) * SPECK, 0) * 2.0
+	for i in _paints.size():
+		var twin := WATCH.speck(_paints[i][0], _paints[i][1])
+		twin.position = Vector3((i % 8 - 4) * WATCH.SPECK, (i / 8) * WATCH.SPECK, 0) * 2.0
 		_specks.add_child(twin)
+	if lit.y == 1:
+		var torch := SpotLight3D.new()  # As the flashlight and the headlights are. It gives no light.
+		torch.light_energy = 0.0
+		torch.spot_range = 4.0
+		torch.spot_angle = 40.0
+		torch.position.z = 1.0
+		_specks.add_child(torch)
 	var hits: Node3D = HITS.new()
 	hits.process_mode = Node.PROCESS_MODE_DISABLED
 	hits.stays = true
 	hits.top_level = true
 	_specks.add_child(hits)
 	hits.global_transform = Transform3D.IDENTITY
-	hits.marks.lay(_specks.global_position, Vector3.UP, "metal", SPECK)
-	var track := MeshInstance3D.new()  # Only for a tracker, and then in the middle of a hunt.
-	track.mesh = PlaneMesh.new()
-	track.mesh.size = Vector2.ONE * SPECK
-	track.material_override = ShaderMaterial.new()
-	track.material_override.shader = preload("res://shaders/track_print.gdshader")
-	_specks.add_child(track)
-	hits.blood.lay(_specks.global_position, Vector3.UP, Vector3.RIGHT, Vector2.ONE * SPECK, hits.Blood.Form.DROP)
+	hits.marks.lay(_specks.global_position, Vector3.UP, "metal", WATCH.SPECK)
+	hits.blood.lay(_specks.global_position, Vector3.UP, Vector3.RIGHT, Vector2.ONE * WATCH.SPECK, hits.Blood.Form.DROP)
+
+
+## One paint of every kind that is worn here or stands in the world by now.
+func _gather() -> void:
+	# What nobody wears at first: trousers with a leg gone, the red edge of a hit, the light of a find.
+	var rim_of_hit := ShaderMaterial.new()
+	rim_of_hit.shader = preload("res://scripts/mockup_human.gd").HIT_RIM
+	var track := ShaderMaterial.new()  # Only for a tracker, and then in the middle of a hunt.
+	track.shader = preload("res://shaders/track_print.gdshader")
+	var find := preload("res://scripts/world_gen/rarity_glow.gd").light(2, 1.0)
+	var seen: Dictionary[Array, bool] = {}
+	for coat: Material in [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override, track]:
+		_add(coat, false, seen)
+	find.free()
+	for piece in find_children("*", "MeshInstance3D", true, false):
+		for coat in WATCH.paints(piece):
+			_add(coat, false, seen)
+	if watch == null:
+		return
+	var world := get_parent()
+	for piece in world.find_children("*", "GeometryInstance3D", true, false):
+		if piece.get_viewport() == world.get_viewport():
+			for coat in WATCH.paints(piece):
+				_add(coat, piece is MultiMeshInstance3D, seen)
+
+
+func _add(coat: Material, crowd: bool, seen: Dictionary[Array, bool]) -> void:
+	var key := [crowd] + WATCH.kind(coat)
+	if key.size() == 1 or seen.has(key):
+		return
+	seen[key] = true
+	_paints.append([coat, crowd])
+	if watch:
+		watch.note(coat, crowd)
 
 
 func _process(_delta: float) -> void:
 	if _frames == 0:
-		_show_specks()
+		_gather()
 	_frames += 1
 	if _frames > MIXES.size():
 		queue_free()
 		return
-	# After the sky has set its lights for this frame, and it sets them again on the next.
-	if is_instance_valid(rim):
-		rim.visible = MIXES[_frames - 1].x == 1
+	var lit := MIXES[_frames - 1]
 	if is_instance_valid(_lamp):
-		_lamp.visible = MIXES[_frames - 1].y == 1
+		_lamp.visible = lit.x == 1
+	_show_specks(lit)
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(watch):
+		watch.process_mode = Node.PROCESS_MODE_INHERIT
 	for thing: Variant in [_lamp, _specks]:
 		if is_instance_valid(thing):
 			(thing as Node).queue_free()

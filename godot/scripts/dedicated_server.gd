@@ -37,8 +37,10 @@ const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
+const ServerSolids := preload("res://scripts/coop/server_solids.gd")
 const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
+const GridDesk := preload("res://scripts/coop/grid_desk.gd")
 const BoatDesk := preload("res://scripts/water/boat_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
@@ -105,8 +107,10 @@ var tunnel_transit: Node3D
 var raids: CoopRaids
 var noise: SharedNoise
 var boats: BoatDesk
+var grid: GridDesk
 var props := PropDesk.new()
 var doors: ServerDoors
+var solids: ServerSolids
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -243,9 +247,13 @@ func _build_world() -> void:
 	add_child(shared)
 	noise = SharedNoise.new(zone)
 	boats = BoatDesk.new(zone)
+	grid = GridDesk.new(zone.field)
 	doors = ServerDoors.new()
 	doors.setup(zone, props, func(data: Dictionary) -> void: _link.broadcast(data, data["s"] != PropDesk.KNOCK), _standing_spots)
 	add_child(doors)
+	solids = ServerSolids.new()
+	solids.setup(zone, doors)
+	add_child(solids)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self
@@ -371,6 +379,8 @@ func _simulate(delta: float) -> void:
 	_tick_extract(delta)
 	for row: Dictionary in boats.tick(delta, _standing_spots()):
 		_pass_boat(row)
+	for row: Dictionary in grid.tick(delta, _standing_spots()):
+		_link.broadcast(row, true)
 	shared.tick(delta)
 	tunnel_transit.serve_tick(delta)
 	_pack_clock -= delta
@@ -954,6 +964,18 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			if rec.get("body") and props.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001):
 				_link.broadcast({"op": PropDesk.OP, "id": rec["id"], "k": data["k"], "p": data["p"], "s": data["s"]}, true, from)
 				doors.follow(data)
+		GridDesk.OP:
+			if rec.get("body") and grid.known(data.get("row")):
+				var word := grid.message(data["row"]["id"])
+				if not rec.get("downed", false) and grid.hear(zone.to_local(rec["body"].global_position), data["row"], Time.get_ticks_msec() * 0.001):
+					word = grid.message(data["row"]["id"])
+					# Others may have shot at it too, and then it is worse than its sender knows.
+					if word["row"]["on"] == data["row"]["on"] and word["row"]["hp"] == data["row"]["hp"].map(func(left: float) -> int: return roundi(left)):
+						_link.broadcast(word, true, from)
+					else:
+						_link.broadcast(word, true)
+				else:
+					_link.send_to(from, word, true)  # Nobody is left with one of their own.
 		"ow_flare":
 			_accept_flare(from, rec, data)
 		"ow_boat":
@@ -1210,7 +1232,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
-		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer():
+		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets():
 			_link.send_to(rec["peer"], packet, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data

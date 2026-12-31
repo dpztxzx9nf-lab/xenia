@@ -279,6 +279,8 @@ static func _sign(b: PoiBuilder, title: String, mid: Vector3, tint: Color) -> vo
 
 ## `spot` is on the floor in front of the wall, and the climber's side looks along `yaw`.
 static func _ladder(s: Stops, b: PoiBuilder, named: String, spot: Vector3, yaw: float, tall: float, land: Vector3) -> void:
+	if s.bare:
+		return
 	s._now["ladders"].append(s._landmarks.add_ladder(StringName("%s_%s" % [s._now["id"], named]), Transform3D(Basis(Vector3.UP, s._yaw(b, yaw)), s._world(b, spot)), tall, land))
 
 

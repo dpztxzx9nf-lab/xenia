@@ -21,6 +21,7 @@ var spots_of: Callable  # Where everybody is, in world metres.
 var things: Dictionary[String, Node3D] = {}  # Key, as in prop_desk.gd -> what stands there.
 
 var _built: Dictionary[StringName, int] = {}
+var _wanted: Array[Array] = []
 var _wait := 0.0
 var _look := 0.0
 var _knocked: Dictionary[Node3D, float] = {}
@@ -44,6 +45,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_wait = EVERY
 	_build(BUILD_EACH)
+	for i in mini(BUILD_EACH, _wanted.size()):
+		var row: Array = _wanted.pop_back()
+		_fit(row[0], row[1], row[2], row[3])
 	_look -= EVERY
 	if _look <= 0.0:
 		_look = 1.0
@@ -72,6 +76,11 @@ func _build(most: int) -> void:
 		_built[id] = done
 
 
+## One more to hang, of a place that is not among the towns.
+func want(id: StringName, row: Dictionary, at: Transform3D, number: int) -> void:
+	_wanted.append([id, row, at, number])
+
+
 func _fit(id: StringName, row: Dictionary, at: Transform3D, number: int) -> void:
 	var thing: StaticBody3D
 	var kind := Desk.Kind.PANE
@@ -79,23 +88,31 @@ func _fit(id: StringName, row: Dictionary, at: Transform3D, number: int) -> void
 		kind = Desk.Kind.DOOR
 		thing = Door.new()
 		thing.setup(id, row, id in Props.STEEL_PADS)
-		thing.bashed.connect(_on_bashed.bind(kind))
-		thing.burst.connect(func(_door: Node3D, _way: Vector3) -> void: _on_broken(thing, kind))
 	elif row["kind"] == &"sealed":
 		kind = Desk.Kind.BOARDED
 		thing = Boarded.new()
 		thing.setup(id, row)
-		thing.bashed.connect(_on_bashed.bind(kind))
-		thing.burst.connect(func(_door: Node3D, _way: Vector3) -> void: _on_broken(thing, kind))
 	else:
 		thing = Pane.new()
 		thing.setup(id, row, number)
-		thing.shattered.connect(func(_pane: Node3D, _at: Vector3, _way: Vector3) -> void: _on_broken(thing, kind))
 	thing.transform = at
 	add_child(thing)
-	var key := Desk.key_of(kind, Desk.spot_of(thing, zone))
-	things[key] = thing
-	var said := Desk.key_in(desk.rows, kind, Desk.spot_of(thing, zone))
+	adopt(thing, kind)
+
+
+## This one stands already. From now on it is what the players make of it.
+func adopt(thing: Node3D, kind: Desk.Kind) -> void:
+	if thing.has_signal(&"bashed"):
+		thing.bashed.connect(_on_bashed.bind(kind))
+	if thing.has_signal(&"burst"):
+		thing.burst.connect(func(_door: Node3D, _way: Vector3) -> void: _on_broken(thing, kind))
+	elif thing.has_signal(&"shattered"):
+		thing.shattered.connect(func(_pane: Node3D, _at: Vector3, _way: Vector3) -> void: _on_broken(thing, kind))
+	elif kind == Desk.Kind.WALL:
+		thing.opened.connect(func(_panel: Node3D) -> void: _on_broken(thing, kind))
+	var spot := Desk.spot_of(thing, zone)
+	things[Desk.key_of(kind, spot)] = thing
+	var said := Desk.key_in(desk.rows, kind, spot)
 	if desk.rows.has(said):
 		_put(thing, desk.rows[said][2])
 

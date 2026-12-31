@@ -39,7 +39,7 @@ static var _left := 0
 static var _shape: CapsuleShape3D
 static var _found_ways: Array[Array] = []  # Of anybody: [where it leads, its points, when], the newest first.
 static var _at_it: Array[Array] = []  # Who searches: [from, to, when it last did].
-static var _hard: Array[Array] = []  # Where the first, short look found nothing, in the same terms,
+static var _hard: Array[Array] = []  # Where the first, short look found nothing: the same, and the ground it covered,
 static var _none: Array[Array] = []  # and where the long one did not either.
 
 var points := PackedVector3Array()
@@ -169,7 +169,8 @@ func _search() -> void:
 		if _open.is_empty() or _known.size() > (MOST_YET if _yet else MOST):
 			if _yet:
 				_wait = NO_WAY
-			(_none if _yet else _hard).append([_from, _to, now])
+			(_none if _yet else _hard).append([_from, _to, now, _known])
+			_known = {}  # The row keeps the old one.
 			_yet = not _yet
 			forget()
 			return
@@ -282,8 +283,21 @@ func _any(rows: Array[Array], old: int) -> bool:
 		var row := rows[k]
 		if now - int(row[2]) > old:
 			rows.remove_at(k)
-		elif _flat(row[0], _from) < BESIDE and _to.distance_to(row[1]) < SAME:
+		elif _flat(row[0], _from) < BESIDE and absf(row[0].y - _from.y) < 1.5 and _to.distance_to(row[1]) < SAME and (row.size() < 4 or _covered(row)):
 			return true
+	return false
+
+
+## Whether a search that led nowhere came by here. What it says holds only for the ground it
+## reached, not for whoever stands behind the next wall or a floor higher.
+func _covered(row: Array) -> bool:
+	var off: Vector3 = _from - row[0]
+	var mid := Vector2i(roundi(off.x / CELL), roundi(off.z / CELL))
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			var there: Array = row[3].get(mid + Vector2i(x, y), [])
+			if not there.is_empty() and not is_inf(there[4]) and absf(there[2] - _from.y) < 1.0:
+				return true
 	return false
 
 

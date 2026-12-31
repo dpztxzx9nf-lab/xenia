@@ -30,6 +30,12 @@ const FRONTAGE: Array[Array] = [
 ]
 ## The corner before the diner, between the road and the highway east.
 const CORNER: Array[Vector2] = [Vector2(5.65, 5.72), Vector2(17.5, 6.75), Vector2(17.5, 15.0), Vector2(6.27, 15.0)]
+## The way from the pod stairs, round the back of the diner, to that corner.
+const STATION_WALK: Array[Array] = [
+	[[Vector2(38.2, 26.4), Vector2(43.5, 26.4), Vector2(43.5, 33.6), Vector2(38.2, 33.6)], P.PAVING],
+	[[Vector2(38.2, 13.4), Vector2(40.8, 13.4), Vector2(40.8, 26.5), Vector2(38.2, 26.5)], P.PAVING],
+	[[Vector2(17.4, 9.6), Vector2(40.8, 11.2), Vector2(40.8, 13.6), Vector2(17.4, 12.2)], P.PAVING],
+]
 const BANK := 0.8  # How far the edge of a pavement slopes out to the soil.
 const STALL := 3.1
 const STALL_DEEP := 5.2
@@ -37,7 +43,12 @@ const STALL_DEEP := 5.2
 
 ## How far over the pad the paving beside the road lies at a spot, 0 where there is none.
 static func paving_at(x: float, z: float) -> float:
-	if absf(x) > 18.0 or z < -78.5 or z > 62.0:
+	if x < -18.0 or x > 44.0 or z < -78.5 or z > 62.0:
+		return 0.0
+	if x > 17.5:
+		for part in STATION_WALK:
+			if z > 9.0 and z < 34.0 and Geometry2D.is_point_in_polygon(Vector2(x, z), PackedVector2Array(part[0])):
+				return FLOOR
 		return 0.0
 	for strip in FRONTAGE:
 		if z < strip[1] or z > strip[2] or signf(x - _middle(z)) != strip[0]:
@@ -103,7 +114,13 @@ static func main_street(b: PoiBuilder) -> void:
 	b.plinth(Rect2(26.1, 17, 11.4, 22), FLOOR, P.PAVING, P.CONCRETE)
 	b.push(30, FLOOR, 28, -90)
 	diner(b, "ROSIE'S DINER")
+	# Painted on its back, which is the first of the town that is seen from the pod stairs.
+	var was := b.use(Tier.DETAIL)
+	b.letter("WELCOME TO", Vector3(1.4, 2.56, -4.03), 0.46, P.NAVY, false, Basis(Vector3.UP, PI))
+	b.letter("MAIN TOWN", Vector3(1.4, 1.68, -4.03), 1.0, P.RED, false, Basis(Vector3.UP, PI))
+	b.use(was)
 	b.pop()
+	lots(b, STATION_WALK, FLOOR)
 	b.group(&"Motel")
 	b.push(40, 0, 78, -90)
 	motel(b, 6, P.TEAL, P.CREAM, P.ORANGE)
@@ -187,8 +204,8 @@ static func _slab(b: PoiBuilder, outline: Array[Vector2], top: float, tint: Colo
 	b.clad(was)
 
 
-## Lots and driveways of another place: [four corners in order, colour]. They lie LOT over its pad.
-static func lots(b: PoiBuilder, rows: Array[Array]) -> void:
+## Lots and driveways of another place: [four corners in order, colour]. They lie `top` over its pad.
+static func lots(b: PoiBuilder, rows: Array[Array], top := LOT) -> void:
 	b.group(&"Lots")
 	for row in rows:
 		var outline: Array[Vector2] = []
@@ -197,7 +214,7 @@ static func lots(b: PoiBuilder, rows: Array[Array]) -> void:
 		var spread: Array[Vector2] = []
 		for spot in outline:
 			spread.append((spot - middle).sign() * 0.5)
-		_slab(b, outline, LOT, row[1], spread)
+		_slab(b, outline, top, row[1], spread)
 
 
 ## The kerb: a row of pale stone along the edge of a pavement.

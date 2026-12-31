@@ -20,6 +20,7 @@ const BOOKS: Array[Color] = [P.BRICK, P.NAVY, P.MUSTARD, P.GREEN, P.CREAM, P.TEA
 static func furnish(kit: Kit, what: StringName, size: Vector3, tint: Color) -> Array[Array]:
 	match what:
 		&"bed": return _bed(kit, tint)
+		&"home_bed": return _home_bed(kit, tint)
 		&"bunk": return _bunk(kit, tint)
 		&"desk": return _reception(kit, size, tint) if size.y > 0.95 else _desk(kit, size, tint)
 		&"table": return _table(kit, size, tint)
@@ -48,6 +49,21 @@ static func furnish(kit: Kit, what: StringName, size: Vector3, tint: Color) -> A
 # Beds
 
 ## A clinic bed: tubes bent at both ends, wheels, a mattress, a pillow at -z and a turned-down blanket.
+## A double bed of wood, as people have at home. Its head is at -z.
+static func _home_bed(kit: Kit, tint: Color) -> Array[Array]:
+	var oak := P.TIMBER
+	for x: float in [-0.7, 0.7]:
+		kit.box(Vector3(x, 0.52, -0.99), Vector3(0.07, 1.04, 0.07), oak)
+		kit.box(Vector3(x, 0.26, 0.99), Vector3(0.07, 0.52, 0.07), oak)
+		kit.box(Vector3(x, 0.27, 0), Vector3(0.05, 0.16, 1.92), oak)
+	kit.box(Vector3(0, 0.72, -0.99), Vector3(1.34, 0.5, 0.035), oak.lightened(0.06))
+	kit.box(Vector3(0, 1.0, -0.99), Vector3(1.4, 0.07, 0.06), oak)
+	kit.box(Vector3(0, 0.32, 0.99), Vector3(1.34, 0.24, 0.035), oak.lightened(0.06))
+	kit.box(Vector3(0, 0.33, 0), Vector3(1.34, 0.04, 1.92), oak.darkened(0.2))
+	_bedding(kit, 0.35, Vector2(1.34, 1.9), tint)
+	return [[Vector3(0, 0.3, 0), Vector3(1.46, 0.6, 2.05)]]
+
+
 static func _bed(kit: Kit, tint: Color) -> Array[Array]:
 	for z: float in [-0.99, 0.99]:
 		var top := 0.98 if z < 0.0 else 0.78

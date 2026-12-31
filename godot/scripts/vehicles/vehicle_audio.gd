@@ -32,6 +32,7 @@ var _horn := AudioStreamPlayer3D.new()
 var _kind := ""
 var _rpm := 0.0
 var _load := 0.0
+var _hush := 1.0
 var _loose := 0.0  # 0 on asphalt, 1 on gravel, in between as the wheels cross the edge.
 var _rub := 0.0
 
@@ -121,15 +122,18 @@ func _engine(buggy: Node3D, delta: float) -> void:
 func _tyres(buggy: Node3D, delta: float) -> void:
 	var down: bool = buggy.grounded()
 	var speed := absf(buggy.speed)
-	var slide := maxf(smoothstep(1.8, 7.0, absf(buggy.slip)), (0.6 * float(buggy.body.skid) if not buggy.body.two_wheeled else 0.0)) if down else 0.0
+	var slide := maxf(smoothstep(1.8, 7.0, absf(buggy.slip)), 0.6 * float(buggy.body.skid)) if down else 0.0
 	if down and buggy.handbrake and speed > 3.0:
 		slide = maxf(slide, 0.6)
 	_loose = move_toward(_loose, 0.0 if buggy.paved else 1.0, delta * 5.0)
-	_level("skid", linear_to_db(maxf(slide * lerpf(0.45, 0.12, _loose), 0.001)), lerpf(0.9 + 0.2 * slide, 0.6, _loose))
+	_level("skid", linear_to_db(maxf(slide * lerpf(0.45, 0.12, _loose) * (1.0 - 0.6 * float(buggy.body.wet)), 0.001)), lerpf(0.9 + 0.2 * slide, 0.6, _loose))
 	var rolling := smoothstep(0.4, 24.0, speed) if down else 0.0
 	var weight: Array = TYRES[_kind]
 	var pitch := lerpf(0.72, 1.28, clampf(speed / 32.0, 0.0, 1.0)) * float(weight[1])
 	var heavy := db_to_linear(float(weight[0]))
+	# Snow swallows most of it.
+	_hush = move_toward(_hush, 0.35 if buggy.body.surface in ["snow", "packed"] else 1.0, delta * 3.0)
+	heavy *= _hush
 	_level("roll_asphalt", linear_to_db(maxf(rolling * 0.20 * heavy * (1.0 - _loose), 0.001)), pitch)
 	# Sliding wheels throw more stones than rolling ones.
 	_level("roll_gravel", linear_to_db(maxf((rolling * 0.10 + slide * 0.12) * heavy * _loose, 0.001)), pitch)

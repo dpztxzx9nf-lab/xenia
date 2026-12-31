@@ -3,14 +3,15 @@ extends CanvasLayer
 
 signal confirmed(base: int, emblem: String, primary: int, secondary: int)
 
+const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const Look := preload("res://scripts/world_gen/clan_base_props/flag_mesh.gd")
 
-const AMBER := Color("E2B02A")
-const INK := Color("FFF4D6")
-const DIM := Color("9AA7B8")
-const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+const AMBER := Glass.GOLD
+const INK := Glass.INK
+const DIM := Glass.SOFT
+const PLATE := Color(Glass.PANE, 0.94)
 
 var base := -1
 var emblem := "shield"
@@ -45,19 +46,13 @@ func _ready() -> void:
 	_panel.offset_right = 310
 	_panel.offset_top = -210
 	_panel.offset_bottom = 210
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(10)
-	skin.border_width_left = 5
-	skin.border_color = AMBER
-	skin.set_content_margin_all(18)
-	_panel.add_theme_stylebox_override("panel", skin)
+	_panel.add_theme_stylebox_override("panel", Glass.pane(PLATE, 28, Vector2(24, 20)))
 	add_child(_panel)
 	PadFocus.new().attach(_panel, close)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	_panel.add_child(column)
-	_title = _label(column, 26, AMBER)
+	_title = _label(column, 26, INK)
 	_note = _label(column, 15, DIM)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label(column, 16, INK).text = "Emblem"
@@ -79,14 +74,14 @@ func _ready() -> void:
 		swatch.custom_minimum_size = Vector2(36, 30)
 		_second.append(swatch)
 	var ending := _row(column)
-	_button(ending, "Save Flag", confirm)
+	_button(ending, "Save flag", confirm)
 	_button(ending, "Close", close)
 	_label(column, 13, DIM).text = "Esc or E closes the flagpole"
 
 
 func open_for(which: int, title: String, mark: String, one: int, two: int) -> void:
 	base = which
-	_title.text = title.to_upper()
+	_title.text = Glass.calm(title)
 	_note.text = "The compound flag, wall banners and map pin take these colours."
 	choose_emblem(mark)
 	choose_primary(one)
@@ -120,7 +115,7 @@ func is_open() -> bool:
 func choose_emblem(id: String) -> void:
 	emblem = id if Look.emblem_ok(id) else "shield"
 	for i in _emblems.size():
-		_paint(_emblems[i], Look.EMBLEMS[i] == emblem, Color("2C3A48"))
+		_paint(_emblems[i], Look.EMBLEMS[i] == emblem, Color(1, 1, 1, 0.1))
 
 
 func choose_primary(i: int) -> void:
@@ -147,7 +142,7 @@ func _paint(button: Button, on: bool, fill: Color) -> void:
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		var skin := StyleBoxFlat.new()
 		skin.bg_color = fill
-		skin.set_corner_radius_all(6)
+		skin.set_corner_radius_all(10)
 		skin.set_border_width_all(3 if on or state == "focus" else 0)
 		skin.border_color = INK if on else AMBER
 		button.add_theme_stylebox_override(state, skin)
@@ -162,6 +157,7 @@ func _row(into: Node) -> HBoxContainer:
 
 func _label(into: Node, size: int, tint: Color) -> Label:
 	var words := Label.new()
+	words.add_theme_font_override("font", Glass.font(700 if size > 20 else 600))
 	words.add_theme_font_size_override("font_size", size)
 	words.add_theme_color_override("font_color", tint)
 	into.add_child(words)
@@ -171,6 +167,9 @@ func _label(into: Node, size: int, tint: Color) -> Label:
 func _button(into: Node, text: String, call: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
+	button.add_theme_font_override("font", Glass.font(600))
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(state, Glass.pane(Color(1, 1, 1, 0.1 if state == "normal" else 0.2), 12, Vector2(16, 6)))
 	button.pressed.connect(call)
 	into.add_child(button)
 	return button

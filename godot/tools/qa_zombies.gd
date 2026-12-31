@@ -443,6 +443,7 @@ func reset_player() -> void:
 	p.player.global_position = p.zone.to_global(_strip)
 	p.player.velocity = Vector3.ZERO
 	p.player.health = 100.0
+	p.survival.bleeding = false  # Or a hit in one check goes on costing health in the next.
 	p.player.set_meta("crouching", false)
 	p.player.dying = false
 	look_at_street(true)

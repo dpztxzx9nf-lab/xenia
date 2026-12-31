@@ -4,51 +4,36 @@ extends CanvasLayer
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const GREEN := Color("6FE07F")
-const RED := Color("FF5A4A")
-const AMBER := Color("FFB03A")
-const SLATE := Color(0.06, 0.08, 0.11, 0.92)
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 
-var _panel: PanelContainer
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const GREEN := UiKit.GOOD
+const RED := UiKit.BAD
+
+var _panel: Control
 var _title: Label
 var _stage: Label
-var _note: Label
 var _banner: Control
 var _big: Label
 var _small: Label
 var _fade: Tween
 var _live := false
+var _said: Array[String] = ["", ""]  # The stage, and what is left of it.
 
 
 func _ready() -> void:
 	name = "RaidHud"
 	layer = 7
-	_panel = PanelContainer.new()
+	_panel = Control.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.visible = false
 	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_panel.offset_left = -188
-	_panel.offset_right = 188
-	_panel.offset_top = 128
-	_panel.offset_bottom = 236
-	var style := StyleBoxFlat.new()
-	style.bg_color = SLATE
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(10)
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.offset_top = 60.0
 	add_child(_panel)
-	TopBanners.join(_panel, TopBanners.Row.RAID, false)
-	var lines := VBoxContainer.new()
-	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(lines)
-	_title = _label(15, AMBER)
-	_stage = _label(22, INK)
-	_note = _label(13, INK)
-	lines.add_child(_title)
-	lines.add_child(_stage)
-	lines.add_child(_note)
+	_title = _line(_panel, 0.0, 14, GOLD)
+	_stage = _line(_panel, 18.0, 19, INK)
+	TopBanners.join(_panel, TopBanners.Row.RAID)
 	_banner = Control.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -56,16 +41,8 @@ func _ready() -> void:
 	_banner.modulate.a = 0.0
 	add_child(_banner)
 	TopBanners.join(_banner, TopBanners.Row.RAID_NEWS)
-	_big = _label(26, GOLD)
-	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_big.position = Vector2(-360, 0)
-	_big.size = Vector2(720, 32)
-	_banner.add_child(_big)
-	_small = _label(16, INK)
-	_small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_small.position = Vector2(-360, 30)
-	_small.size = Vector2(720, 24)
-	_banner.add_child(_small)
+	_big = _line(_banner, 0.0, 22, GOLD)
+	_small = _line(_banner, 27.0, 16, INK)
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
 
@@ -73,10 +50,10 @@ func _ready() -> void:
 func show_run(title: String, stage: String, note: String, alert := false) -> void:
 	_live = true
 	_panel.visible = not Boot.map_open
+	_said = [stage, note]
 	_title.text = title
-	_title.add_theme_color_override("font_color", RED if alert else AMBER)
-	_stage.text = stage
-	_note.text = note
+	_stage.text = "%s  ·  %s" % [stage, note]
+	_stage.add_theme_color_override("font_color", RED if alert else INK)
 
 
 func hide_run() -> void:
@@ -103,23 +80,27 @@ func showing() -> bool:
 
 
 func stage_text() -> String:
-	return _stage.text if _stage else ""
+	return _said[0]
 
 
 func note_text() -> String:
-	return _note.text if _note else ""
+	return _said[1]
 
 
 func banner_text() -> String:
 	return _big.text if _big else ""
 
 
-func _label(size: int, color: Color) -> Label:
+static func _line(into: Control, top: float, size: int, tint: Color) -> Label:
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.position = Vector2(-360, top)
+	label.size = Vector2(720, size + 6)
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_color", tint)
 	HUD_PREFS.contrast_label(label)
+	into.add_child(label)
 	return label
 
 
@@ -130,7 +111,6 @@ func _apply_settings() -> void:
 		_banner.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	HUD_PREFS.contrast_label(_title)
 	HUD_PREFS.contrast_label(_stage)
-	HUD_PREFS.contrast_label(_note)
 	HUD_PREFS.contrast_label(_big)
 	HUD_PREFS.contrast_label(_small)
 

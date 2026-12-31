@@ -58,7 +58,7 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 		"welcome":
 			id = int(data["id"])
 			at = WorldNet.vec3(data["spawn"])
-		"ow_wild", "ow_wild_do":
+		"ow_wild", "ow_wild_do", "coop_raid_state", "ow_flare", "ow_boat", "ow_prop", "ow_props", "ow_grid", "ow_bases", "ow_foundry", "ow_base_flip":
 			log.append(data)
 		"respawn", "correct":
 			at = WorldNet.vec3(data["p"])

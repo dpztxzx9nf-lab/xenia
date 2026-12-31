@@ -71,13 +71,17 @@ static func gull_cove(b: PoiBuilder) -> void:
 		var row := HOUSES[i]
 		b.group(StringName("House%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		Suburb.family(b, i + 2)
 		house(b, row[3], row[4], row[5])
+		Suburb.family(b, -1)
 		b.pop()
 	for i in COTTAGES.size():
 		var row := COTTAGES[i]
 		b.group(StringName("Cottage%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		Suburb.family(b, i + 3)
 		_cottage(b, i, row[3])
+		Suburb.family(b, -1)
 		b.pop()
 	for i in LOFTS.size():
 		var row := LOFTS[i]

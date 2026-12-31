@@ -27,6 +27,7 @@ const SquadDbno := preload("res://scripts/squad_dbno.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
+const SharedProps := preload("res://scripts/coop/shared_props.gd")
 const NoFakeProps := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
@@ -38,6 +39,7 @@ const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
+const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
 const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -187,6 +189,7 @@ var night_lights: NightLights
 var loot: LootCrates
 var props: InteractiveProps
 var no_fake: NoFakeProps
+var shared_props: SharedProps
 var wrecks: SearchableWrecks
 var landmarks: Landmarks
 var stash: StashLockers
@@ -231,6 +234,7 @@ var _had_screen := false
 var _urgent := false  # What the prompt says now is for reviving and the like, and nothing else gets the key.
 var _supply_table: Node3D
 var raids: Node
+var noise: SharedNoise
 var arenas: Node3D
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -535,6 +539,9 @@ func _furnish() -> void:
 	tunnel_transit = TunnelTransit.boot(self, zone, player)
 	add_child(tunnel_transit)
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
+	shared_props = SharedProps.new()
+	shared_props.setup(self, zone)
+	add_child(shared_props)
 	supply_drops = preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading)
 	add_child(supply_drops)
 	Joining.beat(0.84)
@@ -607,6 +614,10 @@ func _give_field_kit() -> void:
 	Zombie.Wits.Meals.reset()
 	WorldStimuli.hushed = zone.in_camp
 	# In a bunker or a drain it is dark at noon as well.
+	noise = SharedNoise.new(zone)
+	WorldStimuli.told = func(kind: int, at: Vector3, radius: float, seconds: float, id: int) -> void:
+		if Net.is_online() and not is_keeper:
+			noise.send(kind, at, radius, seconds, id, player)
 	WorldStimuli.buried = func(at: Vector3) -> bool:
 		var spot: Vector3 = zone.to_local(at)
 		return spot.y < zone.height_at(spot.x, spot.z) - 1.0
@@ -617,7 +628,7 @@ func _give_field_kit() -> void:
 		var spot: Vector3 = zone.to_local(at)
 		return zone.global_position.y + zone.height_at(spot.x, spot.z)
 	field_kit.flare_thrown.connect(func(from: Vector3, velocity: Vector3) -> void:
-		if Net.is_online() and not Net.using_dedicated:
+		if Net.is_online():
 			Net.send({"t": "ow_flare", "p": WorldNet.pack_vec3(from + _frame), "v": WorldNet.pack_vec3(velocity)}))
 	player.add_child(field_kit)
 
@@ -700,6 +711,8 @@ func _become_keeper() -> void:
 		_packs[live.get_meta("pack")]["awake"] = true
 	if holdouts:
 		holdouts.take_over()
+	if raids:
+		raids.take_over()
 	if supply_drops:
 		supply_drops.take_over()
 	if stock:
@@ -1454,6 +1467,9 @@ static func _numbers(row: Variant, count: int) -> bool:
 # Everyone else: draw what the keeper sends
 
 func _on_net_message(from: int, data: Dictionary) -> void:
+	if from == 0 and Net.using_dedicated and data.get("t") == "ow_base_flip" and clan_bases:
+		clan_bases.obey(data)
+		return
 	if not Net.peers.has(from):
 		return
 	match String(data.get("t", "")):
@@ -1556,8 +1572,10 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					mark["name"] = _survivor_name(from)
 				live_pings.accept(mark)
 		"ow_flare":
-			if not Net.using_dedicated:
-				_accept_flare(from, data)
+			_accept_flare(from, data)
+		SharedNoise.OP:
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
+				noise.take(from, remotes[from], data)
 		"ow_emote":
 			if player_emotes and not Net.using_dedicated:
 				var gesture := data.duplicate()
@@ -2005,6 +2023,8 @@ func _shift_world(by: Vector3) -> void:
 		zombie._lure += by
 		if zombie.wits:
 			zombie.wits.shift(by)
+		if zombie.way:
+			zombie.way.shift(by)
 		zombie._flank_from += by
 		zombie._enter_from += by
 		for i in zombie._path.size():
@@ -2982,6 +3002,9 @@ func _spawn_buggies() -> void:
 		buggy.seat_card_top = 84.0
 		buggy.frame = _frame
 		buggy.is_paved = _paved
+		if zone.has_method("tyre_ground"):
+			buggy.tyre_ground = zone.tyre_ground
+			buggy.road_wet = func() -> float: return zone.atmosphere.climate.wetness if zone.atmosphere.climate else 0.0
 		buggy.ground_like = func(at: Vector3) -> String:
 			var local: Vector3 = zone.to_local(at)
 			return Highway.variant_at(Vector2(local.x, local.z))

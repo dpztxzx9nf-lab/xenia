@@ -424,6 +424,7 @@ func _fill_cars() -> void:
 	_rows.add_child(row)
 	row.add_child(Sheet.button("Go to the track", gym.go_to.bind(gym.CAR_TRACK)))
 	row.add_child(Sheet.button("Go to the drift area", gym.go_to.bind(gym.CAR_TRACK + 1)))
+	_choice("The ground is", "weather", gym.course.track.WEATHER.keys(), gym.course.track.weather, gym.course.track.set_weather)
 	_heading("Start from")
 	var moods := HBoxContainer.new()
 	moods.add_theme_constant_override("separation", 6)

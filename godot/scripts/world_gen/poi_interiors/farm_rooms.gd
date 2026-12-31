@@ -21,8 +21,7 @@ static func shells() -> Array[Array]:
 			found.append([PAD, row[0], row[1], row[2], Farm.FLOOR, row[8]])
 	for i in Farm.HOUSES.size():
 		var row := Farm.HOUSES[i]
-		var plan := String(Suburb.HOMES[row[3]])
-		found.append([PAD, row[0], row[1], row[2], Farm.FLOOR, StringName(plan + "_armed" if i >= 4 else plan)])
+		found.append([PAD, row[0], row[1], row[2], Farm.FLOOR, Suburb.home_of(row[3], i >= 4, i + 1)])
 	for barn in Farm.BARNS:
 		found.append([PAD, barn.x, barn.y, barn.z, Farm.FLOOR, &"mill_barn"])
 	for row: Array in [[Farm.CHURCH, &"mill_church"], [Farm.ELEVATOR, &"mill_elevator"], [Farm.DEPOT, &"mill_depot"]]:

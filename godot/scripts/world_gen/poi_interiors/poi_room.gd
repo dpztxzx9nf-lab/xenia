@@ -4,6 +4,7 @@ extends Node3D
 ##
 ## It stands in its building's own frame. The shell round it belongs to somebody else.
 
+const Places := preload("res://scripts/world_gen/live_places.gd")
 const Plans := preload("res://scripts/world_gen/poi_interiors/room_plans.gd")
 const Box := preload("res://scripts/world_gen/poi_interiors/poi_container.gd")
 const Barrier := preload("res://scripts/world_gen/poi_interiors/wood_barrier.gd")
@@ -23,10 +24,17 @@ var barriers: Array[Barrier] = []
 var circuits: Array[Circuit] = []
 
 
+## Where the inside of a row of room_plans.gd's shells() stands, in world metres.
+static func stand_of(row: Array) -> Transform3D:
+	var ground: Dictionary = Places.field().poi(row[0])
+	var foot: float = Places.QUAY_TOP + 1.0 if is_nan(row[4]) else float(ground["height"]) + float(row[4])
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(row[3])), Vector3(ground["x"] + row[1], foot, ground["z"] + row[2]))
+
+
 func setup(what: StringName, place: StringName) -> void:
-	name = "Room" + String(what).to_pascal_case()
+	name = "Room" + String(what).get_slice(":", 0).to_pascal_case()
 	pad = place
-	archetype = what
+	archetype = StringName(String(what).get_slice(":", 0))
 	var plan := Plans.plan_of(what)
 	for row: Array in plan["boxes"]:
 		var made := Box.new()

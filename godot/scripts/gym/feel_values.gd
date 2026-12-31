@@ -100,6 +100,12 @@ const GROUPS := {
 		["Braking swings the tail", "vehicle_physics.gd", "BRAKE_TURN", 0.0, 1.4, 0.01, "x"],
 		["Weight shift when lifting off", "vehicle_physics.gd", "LIFT_DRAG", 0.0, 6.0, 0.05, "m/s²"],
 		["Swinging dies down", "vehicle_physics.gd", "SWING_CALM", 0.0, 4.0, 0.05, "/s"],
+		["Grip on a wet road", "vehicle_physics.gd", "WET_GRIP", 0.4, 1.0, 0.01, "x dry"],
+		["Grip on snow", "vehicle_physics.gd", "SNOW_GRIP", 0.5, 1.6, 0.01, "x"],
+		["Dirt bike: throttle digs in", "vehicle_physics.gd", "BIKE_DIG", 0.0, 0.3, 0.01, ""],
+		["Dirt bike: how far it slides", "vehicle_physics.gd", "BIKE_FAR", 0.2, 1.2, 0.01, "rad"],
+		["Dirt bike: rider steadies it", "vehicle_physics.gd", "RIDER_HOLD", 0.0, 1.0, 0.01, "x"],
+		["Dirt bike: countersteers itself", "vehicle_physics.gd", "RIDER_COUNTER", 0.0, 1.0, 0.01, "x"],
 	],
 }
 
@@ -149,6 +155,12 @@ const HINTS := {
 	"HAND_SLIP": "Higher swings the tail out faster on the handbrake.",
 	"BRAKE_TURN": "Higher swings the tail out when you brake hard into a bend.",
 	"LIFT_DRAG": "Higher tips the weight forward when you let go of the throttle.",
+	"BIKE_DIG": "Higher lets full throttle slide the bike sooner on dirt and snow.",
+	"BIKE_FAR": "Higher lets the tail swing further out before the rider catches it.",
+	"RIDER_HOLD": "Higher keeps a sliding bike calmer. Lower leaves more of it to you.",
+	"RIDER_COUNTER": "Higher straightens a slide by itself sooner.",
+	"WET_GRIP": "Lower slides more in the rain. Pick Rain above to feel it.",
+	"SNOW_GRIP": "Lower slides more in the snow. Pick Snow above to feel it.",
 	"SWING_CALM": "Higher settles the car sooner after a slide.",
 }
 

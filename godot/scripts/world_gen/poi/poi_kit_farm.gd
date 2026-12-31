@@ -69,10 +69,12 @@ static func millbrook(b: PoiBuilder) -> void:
 		var row := HOUSES[i]
 		b.group(StringName("House%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		Suburb.family(b, i + 1)
 		match row[3]:
 			Suburb.House.RANCH: Suburb.ranch(b, row[4], row[5], row[6])
 			Suburb.House.COLONIAL: Suburb.colonial(b, row[4], row[5], row[6])
 			Suburb.House.BUNGALOW: Suburb.bungalow(b, row[4], row[5], row[6])
+		Suburb.family(b, -1)
 		b.pop()
 		b.push(row[0], 0, row[1], row[2])
 		Suburb._yard(b, [4, 1, 7, 2, 4, 1][i], row[3])

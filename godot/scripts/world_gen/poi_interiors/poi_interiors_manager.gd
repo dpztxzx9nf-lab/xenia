@@ -123,11 +123,10 @@ func _ready() -> void:
 
 
 func _wire_door(door: Door) -> void:
-	door.opened.connect(func(which: Door) -> void:
-		WorldStimuli.sound(WorldStimuli.Kind.TOOLS, which.aim_center(), 10.0, which)
-		_play("door_open", which.aim_center()))
-	door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
+	door.opened.connect(func(which: Door) -> void: WorldStimuli.sound(WorldStimuli.Kind.TOOLS, which.aim_center(), 10.0, which))
 	if _no_fake:
+		door.opened.connect(_no_fake._on_door_swung.bind("door_open"))
+		door.shut.connect(_no_fake._on_door_swung.bind("door_shut"))
 		door.bashed.connect(_no_fake._on_door_bashed)
 		door.burst.connect(_no_fake._on_door_burst)
 
@@ -273,7 +272,7 @@ func _mend(step: float) -> void:
 func _wear_on(thing: Node3D, step: float) -> void:
 	thing.left -= step
 	if thing.left <= 0.0:
-		if _no_fake._nobody_near(thing.global_position):
+		if _no_fake.may_mend(thing):
 			thing.mend()
 		else:
 			thing.left = 5.0
@@ -390,12 +389,9 @@ func _raise_buildings() -> void:
 ## so what is inside them stands by the numbers and not by what is under it.
 func _raise_shells() -> void:
 	for row in Plans.shells():
-		var ground: Dictionary = Places.field().poi(row[0])
 		var room := Room.new()
 		room.setup(row[5], row[0])
-		var foot: float = Places.QUAY_TOP + 1.0 if is_nan(row[4]) else float(ground["height"]) + float(row[4])
-		room.position = Vector3(ground["x"] + row[1], foot, ground["z"] + row[2])
-		room.rotation.y = deg_to_rad(row[3])
+		room.transform = Room.stand_of(row)
 		add_child(room)
 		rooms.append(room)
 		var fake: Variant = get_parent().get("no_fake")

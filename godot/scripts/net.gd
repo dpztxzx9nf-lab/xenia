@@ -472,7 +472,7 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 				data["t"] = op
 			message.emit(int(data.get("from", 0)), data)
 			world_event.emit(data)
-		"ow_mark", "ow_emote", "ow_callout", "ow_jobs", "ow_dogs", "ow_walk", "ow_wild", "ow_wild_do", "coop_raid_state", "ow_flare", "ow_boat", "ow_prop", "ow_props", "ow_grid", "ow_bases", "ow_foundry", "ow_base_flip":
+		"ow_mark", "ow_emote", "ow_treat", "ow_callout", "ow_jobs", "ow_dogs", "ow_walk", "ow_wild", "ow_wild_do", "coop_raid_state", "ow_flare", "ow_boat", "ow_prop", "ow_props", "ow_grid", "ow_bases", "ow_foundry", "ow_base_flip":
 			if not data.has("t"):
 				data["t"] = op
 			message.emit(int(data.get("id", 0)), data)

@@ -35,9 +35,9 @@ const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaul
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
+const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
-const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34

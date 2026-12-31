@@ -331,6 +331,9 @@ func _check_gun() -> void:
 	bases._show_wear()
 	await ticks(5)
 	ok("it goes down with the wall, and lets go", bases._guns_up.is_empty() and player.gun_post == null and player.weapon == own and own != "", player.weapon)
+	bases._shown_wear = {}  # As when it has just been loaded.
+	bases._raise()
+	ok("nor does it hang there when a base is loaded like that", bases._guns_up.is_empty(), bases._guns_up)
 	bases.wear = {}
 	bases._show_wear()
 	ok("a second one stands at the back", bases.place_or_upgrade("gun", -1) and bases._guns_up.size() == 2, bases.last_error)
@@ -409,6 +412,13 @@ func _check_works() -> void:
 	await until(func() -> bool: return not is_instance_valid(burnt) or burnt.dead or burnt.health < whole - 1.5, 60 * 9)
 	ok("whoever goes through it burns", not is_instance_valid(burnt) or burnt.dead or burnt.health < whole - 1.5, burnt.health if is_instance_valid(burnt) else "dead")
 	ok("and nobody on the other sides", is_instance_valid(other) and other.health > whole - 1.0 and other.get_meta(&"sears", 0.0) <= 0.0)
+	other.set_physics_process(false)
+	other.global_position = p.zone.to_global(spot - out * 2.5)
+	var harm: float = other.health
+	for i in 20:
+		bases.watch.attacks._sear(0, bases, other, 0.1)
+	harm -= other.health
+	ok("and whoever stands in it burns no faster for that", harm > Works.SEARS * 3.0 and harm < Works.SEARS * 5.5, [harm, bases.burning_side(), other.dead, other.get_meta(&"sears", 0.0), (p.zone.to_local(other.global_position) - core).rotated(Vector3.UP, -bases._yaw)])
 	await until(func() -> bool: return bases.ditch == Works.SOAKING, 60 * 20)
 	ok("it burns out", bases.ditch == Works.SOAKING and bases.burning_side() < 0 and not bases.light_ditch(1))
 	bases._ditch_left = 0.1

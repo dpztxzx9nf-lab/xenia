@@ -466,9 +466,12 @@ func _sear(whose: int, base: Node3D, zombie: CharacterBody3D, step: float) -> vo
 	if left <= 0.0:
 		return
 	zombie.set_meta(&"sears", left - step)
-	# Whole beats of it, whatever a step is.
-	if floori(left / Works.SEAR_EVERY) != floori((left - step) / Works.SEAR_EVERY):
+	# A beat of its own: they burn no faster for standing in it.
+	var wait := float(zombie.get_meta(&"sear_wait", 0.0)) - step
+	if wait <= 0.0:
+		wait = Works.SEAR_EVERY
 		wound.call(zombie, Works.SEARS)
+	zombie.set_meta(&"sear_wait", wait)
 
 
 ## For everyone: [whose, phase, what drew them, which way they come from in eighths of a turn from the

@@ -348,9 +348,9 @@ func _raise() -> void:
 		_root.add_child(station)
 		_fit_out(i, held, station)
 		_add_ramp(i, held, station)
+	_shown_wear = _worn_parts()
 	_hang_ladders()
 	_hang_guns()
-	_shown_wear = _worn_parts()
 	_raise_walls()
 	if tier_of("wire") > 0:
 		_root.add_child(Look.raise_wire(_ground, tier_of("wire")))

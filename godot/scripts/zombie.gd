@@ -76,6 +76,7 @@ const AMBUSH_SPEED := 5.4
 const AMBUSH_TIME := 1.6  # At least. From further off it runs for as long as it takes.
 const DOORS_EVERY := 12  # Physics steps between looks at which doors are near.
 const DOORS_WITHIN := 6.0  # Three metres, and what the quickest covers in that time.
+const STEP := 0.3  # Metres. A kerb or a doorstep this low is only a step up.
 const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
 const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
@@ -1530,6 +1531,8 @@ func _physics_process(delta: float) -> void:
 	velocity = (_kept_off(tangent, up, delta) + up * radial) * _strides
 	move_and_slide()
 	velocity /= _strides
+	if is_on_wall() and speed > 0.0:
+		_step_up(wish, up)
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
@@ -1845,6 +1848,19 @@ func _watch_flank(delta: float) -> void:
 		_flank_flips += 1
 		_flank_done = _flank_flips > 1
 		_path_t = 0.0
+
+
+# Its round foot catches on the edge of a kerb, which nobody walking would even notice.
+func _step_up(wish: Vector3, up: Vector3) -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var high := (hit.get_position() - global_position).dot(up)
+		if high < 0.03 or high > STEP or hit.get_normal().dot(wish) > -0.2 or hit.get_collider() is CharacterBody3D:
+			continue
+		var raised := global_transform.translated(up * (high + 0.03))
+		if not test_move(global_transform, up * (high + 0.03)) and not test_move(raised, wish * 0.12):
+			global_position = raised.origin + wish * 0.02
+		return
 
 
 # One that has walked into something and stands there goes round it, one way and then the other.

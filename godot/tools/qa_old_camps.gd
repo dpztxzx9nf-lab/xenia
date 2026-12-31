@@ -6,6 +6,7 @@ extends "res://tools/qa_open_world.gd"
 const Old := preload("res://scripts/world_gen/old_camps.gd")
 const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
 const Tactical := preload("res://scripts/hud/tactical_hud.gd")
+const Lockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
 const Fittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
 
 
@@ -13,6 +14,7 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	Old.folder = "user://qa_old_camps_%d/" % OS.get_process_id()
 	Fittings.path = Old.folder + "fittings.json"
+	Lockers.first_path = Old.folder + "stash.json"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Old.folder))
 	_put(Old.CAMPS, {
 		"bases:local": {"farmhouse": {"tag": "WOLF", "tint": 1, "power": true}},
@@ -51,9 +53,6 @@ func _ready() -> void:
 	ok("others still have theirs coming", Old.found("someone")["guns"].size() == 1)
 	ok("the old file is kept as it was", FileAccess.file_exists(Old.folder + Old.CAMPS + Old.KEPT))
 	ok("no camp stands in the world", p.get_node_or_null(^"ClanBases") == null and p.get("clan_bases") == null)
-	p.stash.stash.clear()
-	p.stash.supplies = {"ammo": 0, "armor": 0, "meds": 0}
-	p.stash.save_stash()
 	p.trading.scrap = 0
 	p.trading.save()
 	p.queue_free()

@@ -49,7 +49,8 @@ var lockers: Array[Dictionary] = []
 var hud: LootHud
 var stash: Array[Dictionary] = []
 var supplies: Dictionary = {"ammo": 0, "armor": 0, "meds": 0}
-var stash_path := STASH_PATH
+static var first_path := STASH_PATH  # Tests put this elsewhere before the world is made.
+var stash_path := first_path
 ## When set, used instead of Account so a check can sign a name in.
 var owner_name := ""
 ## What the prompt and the panel call it.

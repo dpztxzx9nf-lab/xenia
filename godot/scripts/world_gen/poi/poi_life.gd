@@ -101,7 +101,7 @@ const THINGS: Array[Array] = [
 	[&"port", &"upturned_boat", -47.0, 31.0, 30.0, GROUND, P.RED],
 	[&"port", &"upturned_boat", -42.6, 32.6, 12.0, GROUND, P.TEAL],
 	[&"port", &"net_rack", -34.0, 33.4, 0.0, GROUND, 5.0],
-	[&"port", &"net_rack", -26.6, 34.0, 6.0, GROUND, 4.0, P.ORANGE],
+	[&"port", &"net_rack", -34.8, 37.0, 6.0, GROUND, 4.0, P.ORANGE],
 	[&"port", &"lobster_pots", -21.0, 33.8, 10.0, GROUND],
 	# The lighthouse keeper.
 	[&"keeper", &"vegetable_rows", -4.6, -14.6, 90.0, GROUND, 4, 5.6],

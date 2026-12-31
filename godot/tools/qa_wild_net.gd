@@ -149,6 +149,26 @@ func _share() -> void:
 	friend.log.clear()
 	await ticks(60)
 	ok("a herd whose first is dead is still told of after it changed hands", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 8001)))
+	# What is eaten, and what the infected bit to death, on both sides.
+	var buck: Node3D = herd(1, ["buck"], w.here + Vector3(20, 0, 0))[0]
+	buck.hit_from = w.to_global(w.here)
+	buck.take_hit(90.0)
+	say(WildNet.DEED, {"m": [[7001, 1, 1, 0, 0.4, 1]]})
+	await ticks(20)
+	ok("a friend's wolves eat of a body here, and it will turn if their infected killed it", is_equal_approx(buck.eaten, 0.4) and buck.has_meta(&"turns_at"), buck.eaten)
+	friend.log.clear()
+	await ticks(30)
+	ok("which the others hear", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 7001 and is_equal_approx(group[4][0][5], 0.4))))
+	for i in 5:
+		say(WildNet.STATE, {"g": [[8002, 2, 1, 0, [row(0, at, "buck", 0.0 if i > 2 else 2.0, 0, 0.3 if i > 2 else 0.0)]]]})
+		await ticks(8)
+	var far: Node3D = w._groups[Vector3i(8002, 2, 1)][0]
+	ok("and so with a body of theirs", far.dead and is_equal_approx(far.eaten, 0.3), far.eaten)
+	friend.log.clear()
+	far.eaten = 0.5
+	w.will_turn(far)
+	await wait_for(func() -> bool: return heard(WildNet.DEED).any(func(data: Dictionary) -> bool: return data["m"].any(func(mark: Array) -> bool: return is_equal_approx(mark[4], 0.5) and mark[5] == 1)), 3.0)
+	ok("they are told what happened to it here", heard(WildNet.DEED).any(func(data: Dictionary) -> bool: return data["m"].any(func(mark: Array) -> bool: return mark[0] == 8002 and mark[5] == 1)), heard(WildNet.DEED))
 	# A flood.
 	var other := {"id": 5}
 	var passed := 0

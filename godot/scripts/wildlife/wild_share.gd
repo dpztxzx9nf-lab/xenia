@@ -26,6 +26,9 @@ var _taken: Dictionary[String, float] = {}  # Bodies that somebody dressed, whic
 var _hits: Array = []
 var _dressed: Array = []
 var _bites: Array = []
+var _marks: Array = []
+var _marked: Dictionary[int, float] = {}  # How much of a friend's body was eaten when they were last told.
+var _mark_wait := 0.0
 
 
 func _init(manager: Node3D) -> void:
@@ -37,14 +40,19 @@ func together() -> bool:
 
 
 func tick(delta: float) -> void:
+	_mark_wait -= delta
+	if _mark_wait <= 0.0:
+		_mark_wait = 1.5
+		_mind_meals()
 	_deed_wait -= delta
-	if _deed_wait <= 0.0 and (not _hits.is_empty() or not _dressed.is_empty() or not _bites.is_empty()):
+	if _deed_wait <= 0.0 and (not _hits.is_empty() or not _dressed.is_empty() or not _bites.is_empty() or not _marks.is_empty()):
 		_deed_wait = 0.04
 		if together():
-			Net.send({"op": WildNet.DEED, "t": WildNet.DEED, "h": _hits.slice(0, WildNet.MOST_DEEDS), "d": _dressed.slice(0, WildNet.MOST_DEEDS), "b": _bites.slice(0, WildNet.MOST_DEEDS)})
+			Net.send({"op": WildNet.DEED, "t": WildNet.DEED, "h": _hits.slice(0, WildNet.MOST_DEEDS), "d": _dressed.slice(0, WildNet.MOST_DEEDS), "b": _bites.slice(0, WildNet.MOST_DEEDS), "m": _marks.slice(0, WildNet.MOST_DEEDS)})
 		_hits = _hits.slice(WildNet.MOST_DEEDS)
 		_dressed = _dressed.slice(WildNet.MOST_DEEDS)
 		_bites = _bites.slice(WildNet.MOST_DEEDS)
+		_marks = _marks.slice(WildNet.MOST_DEEDS)
 	_wait -= delta
 	if _wait > 0.0:
 		return
@@ -98,7 +106,7 @@ func _say() -> void:
 
 
 static func _row(one: Node3D) -> Array:
-	return [one.slot, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01), snappedf(one.speed, 0.1), one.holding(), snappedf(one.health, 0.01), one.calls, one.snaps, one.coat]
+	return [one.slot, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01), snappedf(one.eaten, 0.01) if one.dead else snappedf(one.speed, 0.1), one.holding(), snappedf(one.health, 0.01), one.calls, one.snaps, one.coat]
 
 
 func accept(from: int, data: Dictionary) -> void:
@@ -120,6 +128,12 @@ func accept(from: int, data: Dictionary) -> void:
 				var one := _find(row)
 				if one:
 					life.take_away(one)
+			for mark: Array in deeds[3]:
+				var one := _find(mark)
+				if one and one.dead:
+					one.eaten = maxf(one.eaten, clampf(mark[4], 0.0, 1.0))
+					if mark[5] > 0.5:
+						life.will_turn(one)
 			for bite: Array in deeds[2]:
 				if int(bite[0]) == Net.local_id and Vector3(bite[2], bite[3], bite[4]).distance_to(life.here) < 9.0 and _is_theirs(from, Vector3(bite[2], bite[3], bite[4])):
 					life.hurt_me(bite[1], Vector3(bite[2], bite[3], bite[4]))
@@ -185,6 +199,8 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 			if float(row[7]) <= 0.0:
 				one.hit_from = one.global_position
 				one.die()
+		if one.dead and float(row[7]) <= 0.0:
+			one.eaten = maxf(one.eaten, clampf(row[5], 0.0, 1.0))
 		kept.append(one)
 	for other: Node3D in mine:
 		if other not in kept and not other.dead:
@@ -226,6 +242,25 @@ func pass_dressed(one: Node3D) -> void:
 	_taken[str(_name_of(one))] = WorldStimuli.now()
 	if _known(one):
 		_dressed.append(_name_of(one))
+
+
+## The infected of this game killed a friend's animal.
+func pass_turning(one: Node3D) -> void:
+	if _known(one):
+		_marks.append(_name_of(one) + [snappedf(one.eaten, 0.01), 1])
+
+
+## What the animals of this game ate of a body that a friend's game looks after.
+func _mind_meals() -> void:
+	var now: Dictionary[int, float] = {}
+	for body: Variant in life.carcasses:
+		if is_instance_valid(body) and body.led_by != 0 and body.eaten > 0.0 and _known(body):
+			var id: int = body.get_instance_id()
+			now[id] = _marked.get(id, 0.0)
+			if body.eaten > now[id] + 0.05:
+				now[id] = body.eaten
+				_marks.append(_name_of(body) + [snappedf(body.eaten, 0.01), 0])
+	_marked = now
 
 
 ## An animal that this game thinks for has bitten a friend.

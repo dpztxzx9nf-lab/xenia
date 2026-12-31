@@ -580,7 +580,11 @@ func hurt_me(harm: float, from: Vector3) -> void:
 
 ## The infected bit it to death. Before long it gets up, unless somebody dresses it first.
 func will_turn(body: Node3D) -> void:
-	if Infected.BECOMES.get(body.coat, "") != "" and body.led_by == 0:
+	if Infected.BECOMES.get(body.coat, "") == "":
+		return
+	if body.led_by != 0:
+		share.pass_turning(body)
+	else:
 		body.set_meta(&"turns_at", WorldStimuli.now() + Infected.TURNS_AFTER * dice.randf_range(0.8, 1.4))
 
 

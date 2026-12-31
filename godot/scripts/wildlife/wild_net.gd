@@ -2,7 +2,9 @@ extends RefCounted
 ## What the games of several players tell each other of the wild animals, and what the server lets through.
 ## One game thinks for a herd and says how it goes: "g" holds rows of [sort x, y, z, 1 if that player is far off,
 ## [animals]], and an animal is [which, x, y, z, yaw, pace, how it holds itself, health, calls, snaps, coat].
-## "h", "d" and "b" in the other message are hits, bodies that were dressed, and bites.
+## Of a dead one the pace is how much of it has been eaten.
+## "h", "d", "b" and "m" in the other message are hits, bodies that were dressed, bites, and what else became
+## of a body: how much of it is eaten, and 1 if the infected killed it.
 
 const Shapes := preload("res://scripts/wildlife/wild_shapes.gd")
 const Birds := preload("res://scripts/wildlife/bird_body.gd")
@@ -43,14 +45,14 @@ static func clean_state(data: Dictionary) -> Array:
 	return good
 
 
-## [hits, dressed, bites], each as it may be used.
+## [hits, dressed, bites, marks], each as it may be used.
 static func clean_deeds(data: Dictionary) -> Array:
-	var made := [[], [], []]
-	for i in 3:
-		var list: Variant = data.get(["h", "d", "b"][i])
+	var made := [[], [], [], []]
+	for i in 4:
+		var list: Variant = data.get(["h", "d", "b", "m"][i])
 		if list is Array:
 			for row: Variant in list.slice(0, MOST_DEEDS):
-				if _numbers(row, [8, 4, 5][i]):
+				if _numbers(row, [8, 4, 5, 6][i]):
 					made[i].append(row)
 	for hit: Array in made[0]:
 		hit[4] = clampf(hit[4], 0.0, HARDEST_HIT)
@@ -73,7 +75,7 @@ static func server_accept(rec: Dictionary, data: Dictionary, now_ms: int) -> Dic
 		made["g"] = clean_state(data)
 		return made if not made["g"].is_empty() else {}
 	var deeds := clean_deeds(data)
-	made.merge({"h": deeds[0], "d": deeds[1], "b": deeds[2]})
+	made.merge({"h": deeds[0], "d": deeds[1], "b": deeds[2], "m": deeds[3]})
 	return made if deeds.any(func(list: Array) -> bool: return not list.is_empty()) else {}
 
 

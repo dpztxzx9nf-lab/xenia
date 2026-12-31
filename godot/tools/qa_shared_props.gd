@@ -111,5 +111,16 @@ func _ready() -> void:
 	for thing: Node3D in [kit.fences.filter(func(each: Node3D) -> bool: return each.grounded)[0]]:
 		shared._do(Desk.Kind.FENCE, shared.spot_of(thing), Desk.State.BROKEN, 0.0, false)
 		ok("a fence too", thing.broken)
+	var late: Node3D = kit.fences.filter(func(each: Node3D) -> bool: return each.grounded and not each.broken)[0]
+	late.grounded = false
+	shared._wait = 0.0
+	await ticks(3)
+	shared.desk.note(Desk.Kind.FENCE, shared.spot_of(late), Desk.State.BROKEN, Shared._now())
+	shared._do(Desk.Kind.FENCE, shared.spot_of(late), Desk.State.BROKEN, 0.0, false)
+	var whole: bool = not late.broken
+	late.grounded = true
+	shared._wait = 0.0
+	await ticks(3)
+	ok("one that was not on the ground yet breaks as soon as it is", whole and late.broken, [whole, late.broken])
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))

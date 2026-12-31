@@ -116,7 +116,9 @@ func _process(delta: float) -> void:
 		desk.tidy(_now())
 	var count := 0
 	for list: Array in _lists():
-		count += list.size()
+		for thing: Variant in list:
+			# Until it has been set down on the ground nothing breaks it.
+			count += int(is_instance_valid(thing) and thing.get(&"grounded") != false)
 	if count == _count:
 		return
 	_count = count

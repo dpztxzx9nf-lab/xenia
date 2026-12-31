@@ -22,6 +22,8 @@ const SPLITS := {
 	"scar": {"keep_box": AABB(Vector3(-0.0700, -1.0, -1.0), Vector3(0.2, 1.1000, 2.0)), "stock": -0.0415, "front": 0.2250, "muzzle": 0.6095},
 	"rattler": {"stock": -0.0540, "front": 0.2220, "muzzle": 0.3895},
 	"mpx": {"stock": -0.0620, "front": 0.2460, "muzzle": 0.3920},
+	"mp5": {"stock": -0.1125, "front": 0.1940, "muzzle": 0.3795},
+	"aug": {"front": 0.2101, "muzzle": 0.3560},
 	"uzi": {"stock_box": AABB(Vector3(-1.0, -1.0, -1.0), Vector3(0.9155, 1.0985, 2.0)), "front": 0.3050},
 	"glock": {"front_box": AABB(Vector3(0.050, 0.1590, -1.0), Vector3(2.0, 1.0, 2.0))},
 	"deagle": {"front_box": AABB(Vector3(0.050, 0.1580, -1.0), Vector3(2.0, 1.0, 2.0))},

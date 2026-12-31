@@ -181,7 +181,7 @@ func _charge() -> void:
 	var at := life.to_local(prey.global_position) as Vector3
 	var gap := position.distance_to(at)
 	head_for(at)
-	wanted_speed = (CHASE if _is_game(prey) else float(nature["charge"])) if gap > BITE_REACH else 1.0
+	wanted_speed = (float(nature.get("chase", CHASE)) if _is_game(prey) else float(nature["charge"])) if gap > BITE_REACH else 1.0
 	_hold(0.25, -0.35, -1.0)
 	rig.look = 0.0
 	if gap < BITE_REACH + 0.25 and _bite_wait <= 0.0:

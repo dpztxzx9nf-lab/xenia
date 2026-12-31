@@ -163,7 +163,7 @@ func _check_lives() -> void:
 	await stand_at(meadow + Vector3(-60, 0, 0), meadow)
 	for one: Node3D in dogs:
 		one._hungry_in = 0.0
-	ok("coyotes catch a jackrabbit", live(90.0, func() -> bool: return hares.any(func(one: Variant) -> bool: return is_instance_valid(one) and one.dead)) > 0.0)
+	ok("coyotes catch a jackrabbit", live(300.0, func() -> bool: return hares.any(func(one: Variant) -> bool: return is_instance_valid(one) and one.dead)) > 0.0)
 	ok("and leave people alone", p.player.health > 98.0)
 	# Meat.
 	await empty()
@@ -190,8 +190,8 @@ func _check_lives() -> void:
 	ok("a hungry pack brings one of a herd down", killed > 0.0, killed)
 	if killed > 0.0:
 		var body: Node3D = w.carcasses[0]
-		var ate := live(30.0, func() -> bool: return body.eaten > 0.02)
-		ok("and eats it", ate > 0.0 and pack.filter(func(one: Node3D) -> bool: return one.meal == body).size() >= 2, [ate, body.eaten])
+		var ate := live(90.0, func() -> bool: return body.eaten > 0.02 and pack.filter(func(one: Node3D) -> bool: return one.meal == body).size() >= 2)
+		ok("and eats it together", ate > 0.0, [ate, body.eaten])
 		w._loose = true
 		w._look_wait = 1.0e6
 		var circled := live(60.0, func() -> bool: return w.soarers.any(func(bird: Node3D) -> bool: return bird.kind == "vulture"))

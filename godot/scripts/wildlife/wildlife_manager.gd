@@ -430,7 +430,7 @@ func carcass_near(spot: Vector3, reach: float) -> Node3D:
 ## The rest of the pack comes to the table.
 func share_meal(by: Node3D, on: Node3D) -> void:
 	for other: Variant in herd_of(by):
-		if is_instance_valid(other) and other != by and not other.dead and other.led_by == 0 and other.meal != on and (other.prey == null or other.prey == on):
+		if is_instance_valid(other) and other != by and not other.dead and other.led_by == 0 and other.meal != on and not is_person(other.prey) and other.prey is not Zombie:
 			other.meal = on
 			other.prey = null
 			other.mood = Wolf.Mood.EAT

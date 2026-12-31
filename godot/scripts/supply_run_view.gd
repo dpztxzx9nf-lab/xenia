@@ -321,7 +321,7 @@ func follow(next: Dictionary) -> bool:
 		var info: Dictionary = Run.drop_info(int(next.get("site", 0)))
 		var cache := String(info.get("cache", "THE CACHE"))
 		var contract := String(info.get("contract", "SUPPLY RUN"))
-		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache, contract, _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
+		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache.capitalize(), contract.capitalize(), _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
 	elif not fresh and phase != _seen_phase:
 		match phase:
 			Run.Phase.CARRY:

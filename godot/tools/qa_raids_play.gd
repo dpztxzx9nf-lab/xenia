@@ -180,6 +180,33 @@ func _strike_guest() -> void:
 	await aim_at(base.part_spot("w3") + Vector3.UP * 1.1)
 	await click()
 	ok("a shot at their gate is told to them", base._blows.has(["w3", 0]), base._blows)
+	base._blows.clear()
+	var gate: Vector3 = base.part_spot("w3")
+	var out := (gate - at).slide(Vector3.UP).normalized()
+	ok("a stray shot at infected who are at their gate is not", not _strikes(base, gate + out * 1.5))
+	ok("nor one at infected beyond the wall, on the way it went", not _strikes(base, gate - out * 12.0))
+	ok("infected somewhere else are no excuse", _strikes(base, gate + out.cross(Vector3.UP) * 25.0) and _strikes(base, gate - out * 60.0))
+	ok("nor are dead ones", _strikes(base, gate + out * 1.5, true))
+
+
+class Infected extends Node3D:
+	var dead := false
+
+
+## Whether a shot at the gate counts while one of the infected stands at `spot`.
+func _strikes(base: Node3D, spot: Vector3, dead := false) -> bool:
+	var one := Infected.new()
+	one.dead = dead
+	p.zone.add_child(one)
+	one.position = spot
+	p._zombies[-7] = one
+	base._blows.clear()
+	base.struck("w3", 5.0, &"")
+	var counts: bool = not base._blows.is_empty()
+	base._blows.clear()
+	p._zombies.erase(-7)
+	one.free()
+	return counts
 
 
 ## The owner leaves, and this player breaks in with a rifle.

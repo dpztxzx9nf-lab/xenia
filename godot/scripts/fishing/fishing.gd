@@ -840,6 +840,16 @@ func _shore() -> Vector3:
 	return beside
 
 
+## For whoever watches: [where the fish is, how wild it is from 0 to 1, whether it is out of the
+## water]. Empty with nothing on the line.
+func on_the_line() -> Array:
+	if phase == Phase.FIGHT and fight:
+		return [lure, 1.0 if fight.mood in [Fight.Mood.LEAP, Fight.Mood.SHAKE] else 0.0 if fight.mood in [Fight.Mood.REST, Fight.Mood.SULK] else 0.5, false]
+	if phase == Phase.SHOW and is_instance_valid(_body):
+		return [_body.position, 0.0, true]
+	return []
+
+
 func _tick_show(delta: float) -> void:
 	_show_catch(_age, delta)
 	if _age > 0.7 and _just_pressed or _age > 9.0:

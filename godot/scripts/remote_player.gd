@@ -73,6 +73,10 @@ var pose_pace := Vector2(1, 0)
 var emote := ""
 var _emote_t := 0.0
 var _emote_rifle := true
+const Wounds := preload("res://scripts/survival/wounds.gd")
+const CombatFx := preload("res://scripts/combat_fx.gd")
+const DRIPS_SEEN := 40.0  # Metres.
+var _drip := 0.0
 var _walked := 0.0
 var _air_from := NAN  # The highest they have been since they left the ground.
 
@@ -128,6 +132,24 @@ func helping() -> int:
 ## The survivor who is down that this one carries, or 0.
 func lifting() -> int:
 	return 0 if _buf.is_empty() or not ClanPass.number(_buf[-1].get("lf", 0)) else int(_buf[-1].get("lf", 0))
+
+
+## What can be told of their wounds by looking, in the numbers of wounds.gd.
+func wounds_seen() -> int:
+	return 0 if _buf.is_empty() else Wounds.heard(_buf[-1].get("wd", 0))
+
+
+## They leave a trail for as long as a wound is open.
+func _tick_wounds(delta: float) -> void:
+	var seen := wounds_seen()
+	humanoid.limp = Wounds.limp_of(seen)
+	if not seen & Wounds.BLEEDING:
+		return
+	_drip -= delta
+	var camera := get_viewport().get_camera_3d()
+	if _drip <= 0.0 and visible and camera and camera.global_position.distance_to(global_position) < DRIPS_SEEN:
+		_drip = randf_range(0.5, 1.0)
+		CombatFx.bleed_drop(self, global_position + Vector3.UP * 0.9)
 
 
 ## What they do with their fishing rod, as fishing.gd wrote it. Empty without one.
@@ -387,6 +409,7 @@ func _process(delta: float) -> void:
 	net_sprinting = sprinting
 	net_prone = b.get("pr", false) == true
 	net_afoot = grounded and String(b.get("mt", "")) in ["", "prone"]
+	_tick_wounds(delta)
 	humanoid.set_player_stance(crouching, _smooth_stride, grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_apply_move_tech(a, b, w)

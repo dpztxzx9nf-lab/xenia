@@ -10,7 +10,7 @@ const HOLD := 0.34  # Seconds that the ping button is held before it means "go t
 const SIGHT := 110.0
 const WORDS := {&"get": "attacking", &"fetch": "fetching", &"go": "scouting"}
 ## What a dog can carry in its mouth.
-const LIGHT: Array[int] = [Pickup.Kind.AMMO, Pickup.Kind.MEDKIT, Pickup.Kind.CASH, Pickup.Kind.SCRAP, Pickup.Kind.BANDAGE, Pickup.Kind.FOOD]
+const LIGHT: Array[int] = [Pickup.Kind.AMMO, Pickup.Kind.MEDKIT, Pickup.Kind.CASH, Pickup.Kind.SCRAP, Pickup.Kind.BANDAGE, Pickup.Kind.FOOD, Pickup.Kind.ANTIBIOTICS]
 
 var life: Node3D
 var sent := 0

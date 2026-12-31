@@ -18,6 +18,7 @@ const CLOTH := Color("F2EFE6")
 const CLOTH_SHADE := Color("D8D2C2")
 const RED := Color("D0303A")
 const INK := Color("23262D")
+const PILL_GLASS := Color("C8641E")
 const PAPER := Color("EFE6D2")
 
 const DRINKS: Array[String] = ["bottled_water", "canteen"]
@@ -38,6 +39,7 @@ static func mesh_of(what: String, which := "", count := 1) -> Mesh:
 			"cash": _cash(kit, size + 1)
 			"scrap": _scrap(kit, size)
 			"bandage": _bandage(kit)
+			"antibiotics": _pills(kit)
 			"skin": _spray(kit)
 			_: _food(kit, which)
 		var holder := Node3D.new()
@@ -96,6 +98,20 @@ static func _bandage(kit: Kit) -> void:
 	kit.box(Vector3(0.12, 0.014, 0.03), Vector3(0.12, 0.028, 0.12), CLOTH, Basis(Vector3.UP, 0.35), 0.006)
 	kit.box(Vector3(0.12, 0.029, 0.03), Vector3(0.07, 0.003, 0.024), RED, Basis(Vector3.UP, 0.35), 0.0)
 	kit.box(Vector3(0.12, 0.029, 0.03), Vector3(0.024, 0.003, 0.07), RED, Basis(Vector3.UP, 0.35), 0.0)
+
+
+## An amber bottle with a white cap and a label, and a strip of tablets that lies against it.
+static func _pills(kit: Kit) -> void:
+	kit.tube(Vector3.ZERO, Vector3(0, 0.115, 0), 0.042, PILL_GLASS, 18)
+	kit.tube(Vector3(0, 0.022, 0), Vector3(0, 0.086, 0), 0.0435, CLOTH, 18)
+	kit.tube(Vector3(0, 0.062, 0), Vector3(0, 0.076, 0), 0.0442, RED, 18)
+	kit.tube(Vector3(0, 0.115, 0), Vector3(0, 0.15, 0), 0.046, CLOTH, 18)
+	kit.tube(Vector3(0, 0.15, 0), Vector3(0, 0.152, 0), 0.036, CLOTH_SHADE, 18)
+	var turn := Basis(Vector3.UP, 0.5)
+	kit.box(Vector3(0.11, 0.005, 0.03), Vector3(0.12, 0.006, 0.075), STEEL, turn, 0.0)
+	for i in 8:
+		var at := Vector3(0.11, 0.008, 0.03) + turn * Vector3((i % 4 - 1.5) * 0.027, 0, (i / 4 - 0.5) * 0.034)
+		kit.tube(at, at + Vector3.UP * 0.007, 0.0095, CLOTH, 10)
 
 
 static func _food(kit: Kit, which: String) -> void:

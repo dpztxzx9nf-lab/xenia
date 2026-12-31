@@ -291,6 +291,7 @@ func _process(delta: float) -> void:
 	if _slept_for > NIGHTFALL + ASLEEP * 0.5 and not _healed:
 		_healed = true
 		_player.heal(RESTS)
+		_host.survival.rested()
 		slept.emit(_sleeping)
 	if out >= WAKING:
 		_wake()

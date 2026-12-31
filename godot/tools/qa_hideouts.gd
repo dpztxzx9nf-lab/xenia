@@ -337,10 +337,15 @@ func _check_vault() -> void:
 	await at_it(Vector3(-3.2, 0.1, -8.9), scene(room.COT.get_center()))
 	ok("they can sleep on the cot", safe.offered().contains("Sleep"), safe.offered())
 	await shoot("va_cot")
-	p.player.health = 20.0
+	p.player.health = 60.0
+	p.survival.bleeding = true
+	p.survival.wounds.break_leg()
+	p.survival.wounds.infect()
 	await hold_key()
 	await ticks(270)
 	ok("and get up whole", p.player.health >= p.player.max_health - 0.1, p.player.health)
+	ok("with wounds closed and the leg mended, but still bitten", not p.survival.wants_rest() and p.survival.wounds.bite > 0.0)
+	p.survival.wounds.clear()
 	await at_it(Vector3(3.2, 0.1, -9.2), scene(room.DRAWER.get_center()))
 	ok("the drawer is the stash", safe.offered().contains("Stash"), safe.offered())
 	await shoot("vb_drawer")

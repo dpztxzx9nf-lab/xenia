@@ -3,14 +3,14 @@ extends Node3D
 # Shared gameplay camera. Both views stay upright relative to the planet surface.
 
 const GadgetWheel := preload("res://scripts/hud/gadget_wheel.gd")
-static var DISTANCE := 2.70
+static var DISTANCE := 2.05
 static var AIM_DISTANCE := 1.98
 static var HEIGHT := 1.63
-static var SHOULDER := 0.88
+static var SHOULDER := 0.75
 static var AIM_SHOULDER := 0.97
 const AIM_PIVOT_DROP := 0.02
 const TILT_MOST := 0.030  # radians
-static var FOLLOW_FLAT := 34.0
+static var FOLLOW_FLAT := 80.0
 static var FOLLOW_UP := 15.0
 const FOLLOW_SNAP := 2.6
 static var AIM_LAG := 10.0

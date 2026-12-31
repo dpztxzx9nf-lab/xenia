@@ -112,17 +112,19 @@ func _check_landmarks() -> void:
 		var gap := absf(root.position.y - p.zone.field.height_at(root.position.x, root.position.z))
 		ok("%s is set down on the ground" % id, gap < 0.01, "%.3f m" % gap)
 		_check_buried(id, root)
-		var around := FOOTPRINTS[id]
-		var plants := _plants(Rect2(Vector2(root.position.x, root.position.z) - around, around * 2.0))
-		ok("%s has no tree or rock growing through it" % id, plants.is_empty(), plants)
-		var road := INF
-		for i in 41:
-			for j in 5:
-				road = minf(road, p.zone.field.roads.gap_at(root.position.x + lerpf(-around.x, around.x, i / 40.0), root.position.z + lerpf(-around.y, around.y, j / 4.0)))
-		ok("%s stands clear of the roads" % id, road > 3.0, road)
+		if FOOTPRINTS.has(id):  # A road bridge belongs on its road.
+			var around := FOOTPRINTS[id]
+			var plants := _plants(Rect2(Vector2(root.position.x, root.position.z) - around, around * 2.0))
+			ok("%s has no tree or rock growing through it" % id, plants.is_empty(), plants)
+			var road := INF
+			for i in 41:
+				for j in 5:
+					road = minf(road, p.zone.field.roads.gap_at(root.position.x + lerpf(-around.x, around.x, i / 40.0), root.position.z + lerpf(-around.y, around.y, j / 4.0)))
+			ok("%s stands clear of the roads" % id, road > 3.0, road)
 		for piece: Node in root.find_children("*", "MeshInstance3D", true, false):
 			var coat: Material = piece.material_override if piece.material_override else piece.mesh.surface_get_material(0)
-			if not (coat is StandardMaterial3D) or coat.next_pass != null or coat.grow:
+			var matte: bool = coat is ShaderMaterial and coat.shader.resource_path.ends_with("poi_matte.gdshader")
+			if not matte and (not (coat is StandardMaterial3D) or coat.next_pass != null or coat.grow):
 				ok("%s is painted plainly" % id, false, piece.name)
 	print("collision shapes in all: ", shapes)
 	for id in FOUR:

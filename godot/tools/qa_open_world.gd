@@ -82,10 +82,11 @@ func _ready() -> void:
 	await ticks(240)
 	ok("walks across the crossing", here().x > 4.0, here())
 	put(town(-8.4, -5))
+	await ticks(5)
 	var street := here().y
 	face(Vector3.LEFT)
 	await ticks(60)
-	ok("steps up the kerb", here().x < -9.6 and here().y > street - 0.13, here())
+	ok("steps up the kerb", here().x < -9.6 and here().y > street - 0.13, [here(), street])
 	# Into the hardware store, whose door has to be opened first.
 	put(town(-16.0, -43.6, 0.4))
 	await ticks(20)

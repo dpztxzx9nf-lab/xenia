@@ -101,6 +101,24 @@ func fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: V
 	_grounding.append(made)
 
 
+## One that stands where it is told to, at once, and can be taken away again.
+func stand_fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: Vector3) -> Fence:
+	var made := Fence.new()
+	made.setup(id, style, paint, from, to, false)
+	add_child(made)
+	_fences.append(made)
+	made.ground(from, to)
+	adopt(made, Desk.Kind.FENCE)
+	return made
+
+
+## The desk still knows what became of it.
+func let_go(made: Fence) -> void:
+	_fences.erase(made)
+	_knocked.erase(made)
+	things.erase(Desk.key_of(Desk.Kind.FENCE, Desk.spot_of(made, zone)))
+
+
 ## Boards or a wooden rack inside a place, which give way as a fence does. `row` is as in room_plans.gd.
 func barrier(id: StringName, row: Array, room: Transform3D) -> void:
 	var made := Barrier.new()

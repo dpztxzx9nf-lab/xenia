@@ -33,7 +33,7 @@ const ABOUT := {
 	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Melt it down at a smelter", "steel": "For building at your base",
-	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names",
+	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it",
@@ -492,8 +492,15 @@ func _food_lines() -> PackedStringArray:
 	if kit == null:
 		return lines
 	var line := ""
+	var words: Array[String] = []
+	if kit.satchel.pounds() > 0.0:
+		# How much food is carried comes first, and what of it.
+		words.append("%s of %d lb%s" % [String.num(kit.satchel.pounds(), 1), roundi(kit.Catalog.CARRY), ", full" if kit.satchel.full() else ""])
 	for id: String in kit.satchel.have():
-		var word := "%s %d" % [kit.Catalog.label(id), kit.satchel.count(id)]
+		words.append("%s %d" % [kit.Catalog.label(id), kit.satchel.count(id)])
+	if kit.satchel.count(kit.Catalog.RAW) > 0:
+		words.append("%s %d" % [kit.Catalog.label(kit.Catalog.RAW), kit.satchel.count(kit.Catalog.RAW)])
+	for word in words:
 		var more := word if line == "" else line + "    " + word
 		if line != "" and Glass.font(500).get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > WIDE - PAD * 2.0:
 			if lines.size() == 1:

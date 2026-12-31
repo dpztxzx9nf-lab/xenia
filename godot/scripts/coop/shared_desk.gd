@@ -12,6 +12,7 @@ const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Events := preload("res://scripts/world_gen/event_rules.gd")
 const Jobs := preload("res://scripts/bounties/job_rules.gd")
 const Rescues := preload("res://scripts/survivors/rescue_rules.gd")
+const Stories := preload("res://scripts/missions/story_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
@@ -33,6 +34,7 @@ var drops := Drops.new()
 var events := Events.new()
 var jobs := Jobs.new()
 var rescues := Rescues.new()
+var stories := Stories.new()
 var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
@@ -53,6 +55,9 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.events.setup(server, ground, server.world_clock, func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot))
 	made.jobs.setup(server, ground, made.events.spill, func(site: int) -> bool: return made.holdouts.rows.get(site, {}).get("phase", 0) == Holdouts.Phase.DONE)
 	made.rescues.setup(server, ground)
+	made.stories.setup(server, ground, made.events.spill, func(at: Vector3, reach: float) -> void: WorldStimuli.crash(ground.to_global(at), reach), func(who: int, amount: float) -> void:
+		if server._by_id.has(who):
+			server.hurt_player(server._by_id[who], amount))
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
@@ -105,6 +110,7 @@ func tick(delta: float) -> void:
 			standing[int(rec["id"])] = _spot(rec)
 	_tell_jobs(jobs.tick(delta, standing))
 	_tell_rescues(rescues.tick(delta, spots))
+	_tell_stories(stories.tick(delta, _people()))
 	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
 	stock.tick(delta, spots)
 	for words in Stock.told_of(stock.news()):
@@ -203,6 +209,7 @@ func _tell_owed() -> void:
 func left(rec: Dictionary) -> void:
 	var id := int(rec["id"])
 	jobs.leave(id)
+	stories.leave(id)
 	raids.gone(id)
 	_owed.erase(id)
 	if not rec.has("base") or book.number_of(rec["uid"]) != id:
@@ -252,6 +259,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_event(rec, data)
 		"ow_folk":
 			_handle_rescue(rec, data)
+		"ow_story":
+			_handle_story(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
 		"ow_duel":
@@ -318,6 +327,9 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "rested"})
 		"strike":
 			raids.strike(rec, data)
+		"meddle":
+			if ClanPass.number(data.get("id")) and data.get("what") is String and not rec["downed"]:
+				attacks.siege.meddle(int(data["id"]), data["what"], _spot(rec), SLACK)
 		"relief":
 			if ClanPass.number(data.get("id")) and not rec["downed"]:
 				attacks.siege.open(int(data["id"]), _spot(rec), SLACK)
@@ -332,7 +344,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "answer", "id": other["id"], "n": data.get("n"), "ok": false, "why": "Too far from the base"})
 				return
 			var words := {"op": "ow_base", "do": "ask", "id": id, "uid": rec["uid"]}
-			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap", "part", "farm", "off", "path", "put"]:
+			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap", "part", "farm", "off", "path", "put", "food"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -341,7 +353,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			if other.is_empty():
 				return
 			var words := {"op": "ow_base", "do": "answer", "id": id}
-			for part: String in ["n", "ok", "why", "cash", "scrap", "got", "crop", "put"]:
+			for part: String in ["n", "ok", "why", "cash", "scrap", "got", "crop", "put", "food"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -519,6 +531,23 @@ func _tell_rescues(news: bool) -> void:
 	var freed := rescues.take_freed()
 	if news or not freed.is_empty():
 		_tell_all({"op": "ow_folk", "rows": rescues.pack(), "freed": freed})
+
+
+## Where everybody is in the missions with a story, and what is done of them, see story_rules.gd.
+func _handle_story(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"legs":
+			stories.hold(int(rec["id"]), data.get("held"))
+			_tell(rec, {"op": "ow_story", "legs": stories.pack(), "did": []})
+		"leg":
+			if not rec["downed"] and ClanPass.number(data.get("leg")) and ClanPass.number(data.get("part")) and stories.report(int(rec["id"]), int(data["leg"]), int(data["part"]), _spot(rec), SLACK):
+				_tell_stories(true)
+
+
+func _tell_stories(news: bool) -> void:
+	var done := stories.take_done()
+	if news or not done.is_empty():
+		_tell_all({"op": "ow_story", "legs": stories.pack(), "did": done})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

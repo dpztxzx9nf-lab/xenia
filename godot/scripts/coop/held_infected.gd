@@ -13,9 +13,9 @@ static func has_room(host: Node, at: Vector3) -> bool:
 	return host._zombies.size() < ROOM and host.hold_ready(at)
 
 
-static func raise(host: Node, at: Vector3, kind: int, near: Vector3) -> CharacterBody3D:
+static func raise(host: Node, at: Vector3, kind: int, near: Vector3, state := 0) -> CharacterBody3D:
 	var pack := pack_near(host, near)
-	var zombie: CharacterBody3D = host.raise_held(at, kind, pack)
+	var zombie: CharacterBody3D = host.raise_held(at, kind, pack, state)
 	host._packs[pack]["left"] += 1
 	return zombie
 

@@ -530,6 +530,12 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 				kit.frame = Transform3D.IDENTITY)
 			_solid(_body(root, "stone"), Vector3(1.9, 1.4, 1.0), Vector3(Rooms.DOOR.x, -0.7, Rooms.HALF + 0.5))
 			_raise_door(root, trim)
+			if t > 1 and not solids_only:
+				var fridge := Node3D.new()
+				fridge.name = "FridgeDoor"
+				fridge.position = Rooms.FRIDGE + Vector3(-Rooms.FRIDGE_SIZE.x * 0.5, 0.0, -Rooms.FRIDGE_SIZE.z * 0.5)
+				root.add_child(fridge)
+				_stand(fridge, "fridge_door", Rooms.draw_fridge_door)
 		"bunkhouse":
 			body.set_meta(&"surface", "wood")
 			_stand(root, key, func(kit: Kit) -> void: Rooms.draw_bunkhouse(kit, t, trim, accent))
@@ -826,6 +832,25 @@ static func _draw_vault_door(kit: Kit, t: int, trim: Color, accent: Color) -> vo
 	kit.batch = "lit"
 	kit.box(Vector3(0.44, mid + 0.46, 0.817), Vector3(0.18, 0.06, 0.01), accent, Basis.IDENTITY, 0.0)
 	kit.batch = "main"
+
+
+## What is on the shelves of the pantry and in the fridge, each 0 to 4.
+static func fill_larder(root: Node3D, goods: int, cold: int) -> void:
+	for part: Array in [["PantryGoods", goods, "goods", Rooms.draw_goods], ["FridgeGoods", cold, "cold", Rooms.draw_cold]]:
+		var held := root.get_node_or_null(NodePath(part[0])) as Node3D
+		if held and held.get_meta(&"level") == part[1]:
+			continue
+		if held:
+			root.remove_child(held)
+			held.queue_free()
+		held = Node3D.new()
+		held.name = part[0]
+		held.set_meta(&"level", part[1])
+		root.add_child(held)
+		if part[1] > 0:
+			_stand(held, "%s|%d" % [part[2], part[1]], (part[3] as Callable).bind(part[1]), false)
+			for vis: GeometryInstance3D in held.get_children():
+				vis.visibility_range_end = 45.0
 
 
 ## The door of a home, on its hinge. It opens for whoever comes, see player_base_compound.gd.

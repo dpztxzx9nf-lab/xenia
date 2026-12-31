@@ -20,6 +20,7 @@ const CREAM := Color("E4DAC3")
 const ROOF := Color("4A4F57")
 const SHINGLE := Color("6B4A3C")
 const RED := Color("C8443A")
+const FRIDGE_COAT := Color("D9E2DC")
 const CLOTH := Color("7A3B34")
 
 # A workshop
@@ -37,6 +38,11 @@ const TALL := 2.75
 const WALL := 0.16
 const DOOR := Vector3(-0.95, 1.05, 2.15)  # Its middle, how wide and how high.
 const PARAPET := 0.95
+const PANTRY := Vector3(2.03, 0, 1.76)  # Both stand along the right wall and open into the room.
+const PANTRY_SIZE := Vector3(0.5, 1.95, 0.96)
+const FRIDGE := Vector3(1.96, 0, -1.2)
+const FRIDGE_SIZE := Vector3(0.62, 1.72, 0.68)
+const SHELVES: Array[float] = [0.14, 0.6, 1.04, 1.48]
 const HATCH := Vector2(1.45, 2.45)  # The gap in the parapet for the ladder, from here to there.
 const LADDER_X := 1.95
 # The bunkhouse, in the same four walls
@@ -296,33 +302,35 @@ static func _parapet() -> Array[Array]:
 	return found
 
 
-## Bed, desk, kitchen and stand: what cannot be walked through in there, as [middle, size].
+## Bed, desk, pantry, kitchen, fridge and stand: what cannot be walked through in there, as [middle, size, name].
 static func _fittings(t: int) -> Array[Array]:
 	var found: Array[Array] = [
-		[Vector3(-1.25, 0.28, -1.8), Vector3(2.0, 0.55, 0.9)],
-		[Vector3(-1.95, 0.38, 0.75), Vector3(0.6, 0.76, 1.2)],
+		[Vector3(-1.25, 0.28, -1.8), Vector3(2.0, 0.55, 0.9), "bed"],
+		[Vector3(-1.95, 0.38, 0.75), Vector3(0.6, 0.76, 1.2), "desk"],
+		[PANTRY + Vector3.UP * PANTRY_SIZE.y * 0.5, PANTRY_SIZE, "pantry"],
 	]
 	if t > 1:
-		found.append([Vector3(1.35, 0.46, -1.95), Vector3(1.8, 0.92, 0.62)])
+		found.append([Vector3(1.35, 0.46, -1.95), Vector3(1.8, 0.92, 0.62), "stove"])
+		found.append([FRIDGE + Vector3.UP * FRIDGE_SIZE.y * 0.5, FRIDGE_SIZE, "fridge"])
 	if t > 2:
-		found.append([Vector3(2.0, 0.8, 0.85), Vector3(0.5, 1.6, 0.6)])
+		found.append([Vector3(2.0, 0.8, 0.85), Vector3(0.5, 1.6, 0.6), "armor"])
 	return found
 
 
 ## The same by what they are used for.
 static func fitting_boxes(t: int) -> Dictionary:
-	var parts := _fittings(t)
 	var found := {}
-	for k in parts.size():
-		found[["bed", "desk", "stove", "armor"][k]] = AABB(parts[k][0] - parts[k][1] * 0.5, parts[k][1])
+	for part in _fittings(t):
+		found[part[2]] = AABB(part[0] - part[1] * 0.5, part[1])
 	return found
 
 
 ## What somebody can do in a home of this tier, and where they stand for it.
 static func uses(t: int) -> Dictionary:
-	var found := {"bed": Vector3(-1.1, 0, -0.95), "desk": Vector3(-1.2, 0, 0.75)}
+	var found := {"bed": Vector3(-1.1, 0, -0.95), "desk": Vector3(-1.2, 0, 0.75), "pantry": Vector3(1.05, 0, 1.75)}
 	if t > 1:
-		found["stove"] = Vector3(1.3, 0, -1.2)
+		found["stove"] = Vector3(0.95, 0, -1.15)
+		found["fridge"] = Vector3(0.95, 0, -0.95)
 	if t > 2:
 		found["armor"] = Vector3(1.25, 0, 0.85)
 	return found
@@ -528,8 +536,10 @@ static func _furnish(kit: Kit, t: int, trim: Color, accent: Color) -> void:
 	kit.box(Vector3(-1.3, 1.62, -HALF + WALL + 0.045), Vector3(0.9, 0.58, 0.012), _paint(Color("2C5C86"), Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
 	for way: Array in [[0.0, 0.2, 0.44, 0.012], [0.0, -0.2, 0.44, 0.012], [0.22, 0.0, 0.012, 0.4], [-0.22, 0.0, 0.012, 0.4], [0.0, 0.0, 0.08, 0.08]]:
 		kit.box(Vector3(-1.3 + way[0], 1.62 + way[1], -HALF + WALL + 0.054), Vector3(way[2], way[3], 0.008), Color("DCE9F2"), Basis.IDENTITY, 0.0)
+	_pantry(kit, trim)
 	if t > 1:
 		_kitchen(kit, trim)
+		_fridge(kit)
 	if t > 2:
 		# A stand with a vest and a helmet on it.
 		kit.box(Vector3(2.0, 0.05, 0.85), Vector3(0.5, 0.1, 0.55), wood, Basis.IDENTITY, 0.0)
@@ -565,6 +575,125 @@ static func _kitchen(kit: Kit, trim: Color) -> void:
 	for k in 4:
 		kit.tube(Vector3(1.6, 0.92 + k * 0.022, z), Vector3(1.6, 0.94 + k * 0.022, z), 0.13, Color("EFE8D8"), 12)
 	kit.tube(Vector3(2.0, 0.92, z - 0.05), Vector3(2.0, 1.12, z - 0.05), 0.065, _paint(RED, Surface.Kind.PLAIN), 10)
+
+
+## Open shelves, so that everybody sees what there is.
+static func _pantry(kit: Kit, trim: Color) -> void:
+	var wood := _paint(WOOD, Surface.Kind.WOOD)
+	var s := PANTRY_SIZE
+	for side: float in [-1.0, 1.0]:
+		kit.box(PANTRY + Vector3(0, s.y * 0.5, side * (s.z * 0.5 - 0.02)), Vector3(s.x, s.y, 0.04), wood, Basis.IDENTITY, 0.0)
+	kit.box(PANTRY + Vector3(s.x * 0.5 - 0.012, s.y * 0.5, 0), Vector3(0.024, s.y, s.z - 0.06), wood.darkened(0.25), Basis.IDENTITY, 0.0)
+	for y in SHELVES + [s.y - 0.02]:
+		kit.box(PANTRY + Vector3(0, y - 0.018, 0), Vector3(s.x - 0.01, 0.036, s.z - 0.06), wood.lightened(0.06), Basis.IDENTITY, 0.0)
+		kit.box(PANTRY + Vector3(-s.x * 0.5 + 0.006, y - 0.018, 0), Vector3(0.018, 0.05, s.z - 0.06), trim.darkened(0.15), Basis.IDENTITY, 0.0)
+	kit.box(PANTRY + Vector3(0, 0.05, 0), Vector3(s.x - 0.08, 0.1, s.z - 0.08), wood.darkened(0.3), Basis.IDENTITY, 0.0)
+
+
+## What stands on the shelves, `n` of the four of them, from the top down to the sacks at the bottom.
+static func draw_goods(kit: Kit, n: int) -> void:
+	var tin := _paint(Color("B9BEC2"))
+	var glass := _paint(Color("BFD4D6"), Surface.Kind.PLAIN)
+	var wood := _paint(Color("B58A55"), Surface.Kind.WOOD)
+	for k in 5:
+		if n < 1:
+			break
+		# Cans with a paper label, some of them two high.
+		for row in 2:
+			for high in (2 if (k + row) % 3 == 0 else 1):
+				var at := PANTRY + Vector3(-0.12 + row * 0.18, SHELVES[2] + high * 0.125, -0.34 + k * 0.17)
+				kit.tube(at, at + Vector3.UP * 0.12, 0.052, tin, 12)
+				kit.tube(at + Vector3.UP * 0.02, at + Vector3.UP * 0.1, 0.054, _paint([Color("8F4236"), Color("A8823C"), Color("566F48")][(k + row) % 3], Surface.Kind.PLAIN), 12, -1.0, false)
+	for k in 5:
+		if n < 2:
+			break
+		# Jars of what was grown, with a lid.
+		var at := PANTRY + Vector3(-0.08 + 0.06 * (k % 2), SHELVES[3], -0.35 + k * 0.175)
+		var tall := 0.2 if k % 2 else 0.25
+		kit.tube(at, at + Vector3.UP * tall, 0.066, _paint([Color("96452F"), Color("B58A3A"), Color("66803F"), Color("8F5240"), Color("B9A470")][k], Surface.Kind.PLAIN), 12)
+		kit.tube(at + Vector3.UP * tall, at + Vector3.UP * (tall + 0.03), 0.05, glass, 12)
+		kit.tube(at + Vector3.UP * (tall + 0.03), at + Vector3.UP * (tall + 0.06), 0.06, _paint(HAZARD), 12)
+	for k in 2:
+		if n < 3:
+			break
+		# Crates of corn and potatoes.
+		var at := PANTRY + Vector3(-0.03, SHELVES[1], -0.22 + k * 0.44)
+		for side: float in [-1.0, 1.0]:
+			kit.box(at + Vector3(side * 0.18, 0.1, 0), Vector3(0.02, 0.16, 0.4), wood, Basis.IDENTITY, 0.0)
+			kit.box(at + Vector3(0, 0.1, side * 0.19), Vector3(0.36, 0.16, 0.02), wood.darkened(0.08), Basis.IDENTITY, 0.0)
+		kit.box(at + Vector3(0, 0.08, 0), Vector3(0.34, 0.14, 0.36), wood.darkened(0.4), Basis.IDENTITY, 0.0)
+		for each in 12:
+			var spot := at + Vector3(-0.11 + (each % 3) * 0.11, 0.18 + 0.02 * (each * 5 % 3), -0.135 + (each / 3) * 0.09)
+			if k == 0:
+				kit.pillow(spot, Vector3(0.11, 0.075, 0.085), Color("B98F55").darkened(0.06 * (each % 3)), Basis(Vector3.UP, each * 1.3), 8, 4)
+			else:
+				kit.tube(spot + Vector3(-0.07, 0, 0), spot + Vector3(0.07, 0, 0), 0.026, Color("E8BE46").darkened(0.05 * (each % 3)), 7, 0.014)
+	for k in 2:
+		if n < 4:
+			break
+		# Two sacks on the floor board.
+		kit.pillow(PANTRY + Vector3(-0.02, SHELVES[0] + 0.18, -0.22 + k * 0.44), Vector3(0.38, 0.38, 0.4), _paint(Color("C6AE82").darkened(0.08 * k), Surface.Kind.CANVAS), Basis(Vector3.UP, 0.2 - 0.4 * k), 10, 6)
+		kit.tube(PANTRY + Vector3(-0.02, SHELVES[0] + 0.34, -0.22 + k * 0.44), PANTRY + Vector3(-0.02, SHELVES[0] + 0.41, -0.22 + k * 0.44), 0.04, _paint(Color("B09566"), Surface.Kind.CANVAS), 8, 0.075)
+
+
+## The fridge without its door, see player_base_mesh.gd.
+static func _fridge(kit: Kit) -> void:
+	var coat := _paint(FRIDGE_COAT)
+	var inner := _paint(Color("E9EEF0"), Surface.Kind.PLAIN)
+	var s := FRIDGE_SIZE
+	for side: float in [-1.0, 1.0]:
+		kit.box(FRIDGE + Vector3(0, s.y * 0.5, side * (s.z * 0.5 - 0.025)), Vector3(s.x, s.y, 0.05), coat, Basis.IDENTITY, 0.012)
+	for y: float in [0.06, s.y - 0.03]:
+		kit.box(FRIDGE + Vector3(0, y, 0), Vector3(s.x, 0.12 if y < 1.0 else 0.06, s.z), coat, Basis.IDENTITY, 0.012)
+	kit.box(FRIDGE + Vector3(s.x * 0.5 - 0.03, s.y * 0.5, 0), Vector3(0.06, s.y - 0.1, s.z - 0.08), inner, Basis.IDENTITY, 0.0)
+	for y: float in [0.5, 0.86, 1.22]:
+		kit.box(FRIDGE + Vector3(0.02, y, 0), Vector3(s.x - 0.12, 0.018, s.z - 0.1), inner.darkened(0.12), Basis.IDENTITY, 0.0)
+	kit.box(FRIDGE + Vector3(-s.x * 0.5 + 0.02, 0.05, 0), Vector3(0.02, 0.07, s.z - 0.14), _paint(DARK), Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	kit.box(FRIDGE + Vector3(0.05, s.y - 0.075, 0), Vector3(0.3, 0.02, 0.3), Color("EAF6FF"), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+
+
+## On its hinge, which is at the counter.
+static func draw_fridge_door(kit: Kit) -> void:
+	var coat := _paint(FRIDGE_COAT)
+	var s := FRIDGE_SIZE
+	kit.box(Vector3(-0.025, s.y * 0.5 + 0.05, s.z * 0.5), Vector3(0.05, s.y - 0.12, s.z - 0.01), coat, Basis.IDENTITY, 0.014)
+	kit.box(Vector3(0.006, s.y * 0.5 + 0.05, s.z * 0.5), Vector3(0.012, s.y - 0.2, s.z - 0.1), _paint(Color("E9EEF0"), Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(-0.085, 0.85, s.z - 0.09), Vector3(-0.085, 1.3, s.z - 0.09), 0.013, _paint(Color("C6CCD0")), 8)
+	for y: float in [0.87, 1.28]:
+		kit.tube(Vector3(-0.05, y, s.z - 0.09), Vector3(-0.085, y, s.z - 0.09), 0.011, _paint(Color("C6CCD0")), 6)
+	# A note under two magnets.
+	kit.box(Vector3(-0.053, 1.32, 0.26), Vector3(0.004, 0.17, 0.13), Color("F2E9C9"), Basis(Vector3.RIGHT, 0.06), 0.0)
+	kit.box(Vector3(-0.058, 1.39, 0.26), Vector3(0.012, 0.03, 0.03), _paint(RED, Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-0.056, 1.12, 0.2), Vector3(0.012, 0.03, 0.05), _paint(Color("4C7FA8"), Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+
+
+## `n` of 4: how full it is.
+static func draw_cold(kit: Kit, n: int) -> void:
+	var steel := _paint(Color("AEB6BB"))
+	var inside := FRIDGE + Vector3(0.0, 0, 0)
+	if n > 0:
+		# Pots and a covered bowl.
+		for k in 2:
+			var at := inside + Vector3(-0.02, 0.87, -0.14 + k * 0.29)
+			kit.tube(at, at + Vector3.UP * 0.13, 0.115, steel if k == 0 else _paint(Color("4C7FA8"), Surface.Kind.PLAIN), 14)
+			kit.tube(at + Vector3.UP * 0.13, at + Vector3.UP * 0.155, 0.12, steel.lightened(0.2), 14, 0.03)
+	if n > 1:
+		# Meat on a tray.
+		kit.box(inside + Vector3(-0.02, 0.525, 0), Vector3(0.4, 0.02, 0.5), steel, Basis.IDENTITY, 0.0)
+		for k in 4:
+			kit.pillow(inside + Vector3(-0.1 + (k % 2) * 0.17, 0.575, -0.13 + (k / 2) * 0.24), Vector3(0.16, 0.08, 0.21), Color("86403A").darkened(0.08 * (k % 3)), Basis(Vector3.UP, 0.5 * k), 10, 5)
+	if n > 2:
+		# Boxes with a lid.
+		for k in 4:
+			var at := inside + Vector3(-0.02, 1.27 + (k / 2) * 0.1, -0.14 + (k % 2) * 0.28)
+			kit.box(at, Vector3(0.28, 0.08, 0.24), _paint([Color("D9C08A"), Color("B8643F"), Color("8AA05A"), Color("D88C4A")][k], Surface.Kind.PLAIN), Basis.IDENTITY, 0.012)
+			kit.box(at + Vector3.UP * 0.045, Vector3(0.3, 0.016, 0.26), _paint(Color("DDE8EE"), Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+	if n > 3:
+		# Wrapped joints at the bottom.
+		for k in 3:
+			kit.pillow(inside + Vector3(-0.04, 0.23, -0.19 + k * 0.19), Vector3(0.38, 0.18, 0.18), Color("D8CDB8").darkened(0.05 * k), Basis(Vector3.UP, 0.1 * k), 10, 5)
 
 
 # The watchtower

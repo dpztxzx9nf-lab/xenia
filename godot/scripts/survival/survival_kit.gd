@@ -20,6 +20,7 @@ const SeasonNews := preload("res://scripts/survival/season_news.gd")
 const BodyHeat := preload("res://scripts/survival/body_heat.gd")
 const Wounds := preload("res://scripts/survival/wounds.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
+const FULL_WORDS := "You carry all the food you can. Store some at home"
 const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
 const HINT_FOR := 6.0  # Seconds that the line about food stays when nothing is needed.
 
@@ -600,6 +601,7 @@ func on_death() -> void:
 
 # Food
 
+## It is given in any case. Whoever offers food to be taken asks satchel.full() first.
 func grant(id: String, n: int = 1) -> void:
 	satchel.add(id, n)
 	_hint_left = HINT_FOR
@@ -727,18 +729,20 @@ func give_food() -> float:
 	return Catalog.RAW_FEEDS if id == Catalog.RAW else Catalog.fills(id).x
 
 
-## What was given comes back, because it could not be used.
-func give_back(id: String) -> void:
+## What was given comes back, because it could not be used, or it comes out of a pantry.
+func give_back(id: String, n := 1) -> void:
+	if n <= 0:
+		return
 	if id == Catalog.RAW or id == Catalog.MEAT:
 		if is_instance_valid(satchel.larder):
-			satchel.larder.set(id, int(satchel.larder.get(id)) + 1)
+			satchel.larder.set(id, int(satchel.larder.get(id)) + n)
 			satchel.larder.save()
 	elif id == Catalog.FISH:
 		if satchel.creel:
-			satchel.creel.fillets += 1
+			satchel.creel.fillets += n
 			satchel.creel.save()
 	else:
-		satchel.add(id, 1)
+		satchel.add(id, n)
 
 
 ## A drink for a dog out of the canteen, or out of a bottle.
@@ -758,11 +762,16 @@ func cook(id: String) -> bool:
 	for raw: String in parts:
 		for i in int(parts[raw]):
 			satchel.take(raw)
+	serve(id)
+	return true
+
+
+## A meal is done. It is given however much somebody carries, since what went into it weighed as much.
+func serve(id: String) -> void:
 	satchel.add(id, 1)
 	_hint_left = HINT_FOR
 	_play(Sounds.cook())
 	save()
-	return true
 
 
 func use_field() -> bool:
@@ -1081,9 +1090,12 @@ func _can_cook_any() -> bool:
 	return next_dish() != ""
 
 
-## The best that can be cooked now.
-func next_dish() -> String:
+## The best that can be cooked now, `stored` being what is at hand besides.
+func next_dish(stored := {}) -> String:
 	var stock := satchel.stock()
+	for id: String in stored:
+		var part := Catalog.ANY_MEAT if id == Catalog.RAW or id == Catalog.MEAT else id
+		stock[part] = int(stock.get(part, 0)) + int(stored[id])
 	for id: String in Catalog.RECIPES:
 		if Catalog.recipe_ready(id, stock):
 			return id

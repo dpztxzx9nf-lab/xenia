@@ -398,6 +398,10 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 		for walker in walkers:
 			if walker.down and not walker.dead:
 				look.area(["up", walker], walker.global_transform, walker.folk.bulk(), Aim.REACH, walker)
+		for life: CampLife in lives.values():
+			for each: CampLife.Resident in life.people.values():
+				if each.folk.down:
+					look.area(["lift", each, life], each.folk.global_transform, each.folk.bulk(), Aim.REACH, each.folk)
 		# They are in the way of all sorts of things, so those go first.
 		look.exact = true
 		look.later = Aim.REACH
@@ -406,7 +410,9 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 				look.area(["walk", walker], walker.global_transform, walker.folk.bulk(), Aim.REACH, walker)
 		for life: CampLife in lives.values():
 			for each: CampLife.Resident in life.people.values():
-				look.area(["lift" if each.folk.down else "chat", each, life], each.folk.global_transform, each.folk.bulk(), Aim.REACH, each.folk)
+				if each.folk.down:
+					continue
+				look.area(["chat", each, life], each.folk.global_transform, each.folk.bulk(), Aim.REACH, each.folk)
 	var found: Variant = look.take()
 	if found == null:
 		_held = -1.0

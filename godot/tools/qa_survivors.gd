@@ -513,7 +513,6 @@ func _raid() -> void:
 	ok("they lie there", each.folk.down)
 	put(each.folk.position.move_toward(bases.bay_spot(10), 0.9) + Vector3.UP * 0.2)
 	await ticks(20)
-	print("      ", here(), " ", each.folk.position, " ", bases.bay_spot(10))
 	await turn_to(each.folk.global_position + Vector3.UP * 0.25)
 	ok("somebody can help them up", folk.offered().contains("Up"), folk.offered())
 	await _press(130)

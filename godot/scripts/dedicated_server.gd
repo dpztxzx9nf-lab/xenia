@@ -37,7 +37,9 @@ const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
+const RaiderDesk := preload("res://scripts/coop/raider_desk.gd")
 const ServerSolids := preload("res://scripts/coop/server_solids.gd")
+const ServerRoadside := preload("res://scripts/coop/server_roadside.gd")
 const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
 const OutpostDesk := preload("res://scripts/coop/outpost_desk.gd")
@@ -108,12 +110,14 @@ var drains: Node3D  # The tunnels under the street grates.
 var vaults: Node3D  # The hub that people arrive in.
 var tunnel_transit: Node3D
 var raids: CoopRaids
+var raiders: Node3D  # coop/raider_desk.gd
 var noise: SharedNoise
 var boats: BoatDesk
 var grid: GridDesk
 var props := PropDesk.new()
 var doors: ServerDoors
 var solids: ServerSolids
+var roadside: ServerRoadside
 var outposts: OutpostDesk
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
@@ -249,6 +253,9 @@ func _build_world() -> void:
 	add_child(tunnel_transit)
 	shared = SharedDesk.serve(self, zone)
 	add_child(shared)
+	raiders = RaiderDesk.serve(self, zone)
+	add_child(raiders)
+	shared.attacks.siege.raiders = raiders
 	noise = SharedNoise.new(zone)
 	boats = BoatDesk.new(zone)
 	grid = GridDesk.new(zone.field)
@@ -258,6 +265,9 @@ func _build_world() -> void:
 	solids = ServerSolids.new()
 	solids.setup(zone, doors)
 	add_child(solids)
+	roadside = ServerRoadside.new()
+	roadside.setup(zone, doors, _standing_spots)
+	add_child(roadside)
 	outposts = OutpostDesk.new()
 	outposts.setup(zone, solids.outposts, _tell_of_outposts)
 	add_child(outposts)
@@ -295,6 +305,8 @@ func _hold_ground() -> void:
 			spots.append(Vector2(pack["at"].x, pack["at"].z))
 	if _events.drop_live():
 		spots.append(Vector2(_events.drop_at.x, _events.drop_at.z))
+	if raiders:
+		spots.append_array(raiders.grounds())
 	if tunnel_transit:
 		spots.append_array(tunnel_transit.grounds())
 	zone.hold_solid(spots)
@@ -859,6 +871,7 @@ func _pick_targets() -> void:
 		pressed.append(body)
 	for rec in _by_id.values():
 		open.append_array(WalkNet.prey(rec, zone, Time.get_ticks_msec()))
+	var others: Array[Node3D] = raiders.prey()
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
 		var best_gap := INF
@@ -875,7 +888,8 @@ func _pick_targets() -> void:
 			continue
 		zombie.player = Variants.prey(zombie, prey, best)
 		if zombie.wits:
-			zombie.player = zombie.wits.think(prey, zombie.player, 0.2)
+			zombie.player = zombie.wits.think(prey + others, zombie.player, 0.2)
+	raiders.retarget(_zombies)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -891,7 +905,8 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 
 
 ## Whatever hurts somebody: infected, the guns of a base, or `by`, another player.
-func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
+## `from` is where it came from, if nobody in particular did it.
+func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}, from := Vector3.INF) -> void:
 	var left := damage
 	var shield := float(rec.get("shield", 0.0))
 	if shield > 0.0:
@@ -909,6 +924,8 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
 		words["plate"] = plate
 	if not by.is_empty():
 		words["at"] = WorldNet.pack_vec3(by["body"].global_position)
+	elif from.is_finite():
+		words["at"] = WorldNet.pack_vec3(from)
 	_link.send_to(rec["peer"], words, true)
 	if float(rec["health"]) <= 0.0:
 		_put_down(rec, by)
@@ -959,6 +976,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_link.broadcast({"op": "shot", "id": rec["id"], "swing": true}, true, from)
 		"ow_hits", "hits":
 			_accept_hits(rec, data)
+		"ow_raid_hit":
+			raiders.hear(rec, data)
 		"reviving", "revive", "ow_revive":
 			_handle_revive(rec, data)
 		"lift":
@@ -1013,7 +1032,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)

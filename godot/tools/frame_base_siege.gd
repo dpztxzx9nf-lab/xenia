@@ -24,6 +24,7 @@ func _ready() -> void:
 	add_child(p)
 	await _wait(90)
 	Engine.max_fps = 0
+	OS.low_processor_usage_mode_sleep_usec = 1  # Without a window it would sleep until 6.9 ms are over.
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Settings.values["dev_weather"] = "Clear"
 	for i in p._packs.size():

@@ -119,7 +119,7 @@ func clear_infected() -> void:
 
 func wipe_wildlife() -> void:
 	w._loose = false
-	for herd: Array in [w.deer, w.wolves, w.infected, w.strays, w.carcasses]:
+	for herd: Array in w.wild_herds() + [w.strays, w.carcasses, w.soarers]:
 		for one: Variant in herd:
 			if is_instance_valid(one):
 				one.queue_free()
@@ -132,8 +132,8 @@ func wipe_wildlife() -> void:
 
 
 func _check_bodies() -> void:
-	ok("blighted wolves and rabid hounds keep natural animal scale", Builder.plan("blight")["root"].y < 1.1 and Builder.plan("hound")["root"].y < 0.7)
-	ok("their coats are weathered charcoal and matted brown, not neon", Builder.COATS["blight"]["top"].g < 0.3 and Builder.COATS["hound"]["top"].g < 0.3 and Builder.COATS["blight"]["top"].s < 0.2)
+	ok("blighted wolves and rabid hounds keep natural animal scale", Builder.Wild.plan("blight")["root"].y < 1.1 and Builder.Wild.plan("hound")["root"].y < 0.7)
+	ok("their coats are weathered charcoal and matted brown, not neon", Wildlife.Shapes.COATS["blight"]["back"].g < 0.3 and Wildlife.Shapes.COATS["hound"]["back"].g < 0.3 and Wildlife.Shapes.COATS["blight"]["back"].s < 0.2)
 	ok("deer still roam in small groups of two or three", Spawns.herds_near(Vector2(700, -900), 1500.0).all(func(row: Dictionary) -> bool: return int(row["count"]) >= 2 and int(row["count"]) <= 3))
 	ok("the manager, the animal and the companion live in the wildlife folder", ResourceLoader.exists("res://scripts/wildlife/wildlife_manager.gd") and ResourceLoader.exists("res://scripts/wildlife/wild_animal.gd") and ResourceLoader.exists("res://scripts/wildlife/companion_dog.gd"))
 

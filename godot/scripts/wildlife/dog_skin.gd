@@ -13,6 +13,17 @@ var _faces := PackedInt32Array()
 
 
 func commit() -> ArrayMesh:
+	return of(arrays())
+
+
+static func of(rows: Array) -> ArrayMesh:
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rows)
+	return made
+
+
+## What it is made of, for a thread, which must not make a mesh itself.
+func arrays() -> Array:
 	var rows := []
 	rows.resize(Mesh.ARRAY_MAX)
 	rows[Mesh.ARRAY_VERTEX] = _spots
@@ -21,9 +32,7 @@ func commit() -> ArrayMesh:
 	rows[Mesh.ARRAY_BONES] = _bones
 	rows[Mesh.ARRAY_WEIGHTS] = _weights
 	rows[Mesh.ARRAY_INDEX] = _faces
-	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rows)
-	return made
+	return rows
 
 
 ## Round the rings, one after the other, with `between` more rings in every gap so that the back

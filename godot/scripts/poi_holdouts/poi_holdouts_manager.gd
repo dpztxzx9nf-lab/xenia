@@ -927,13 +927,14 @@ func _spawn_wave(number: int) -> void:
 	var count := _wave_count(number)
 	var home := sites[active]
 	for n in count:
-		var local := Ways.open(active, Sites.way_in(active, n, count), zone, _where_all())
+		var way := ways.from_afar(active, n, count, zone, _where_all(), [zone.to_local(player.global_position)] if player else [])
 		var kind := Zombie.Kind.WALKER
 		if number >= 4 and n == 0:
 			kind = Zombie.Kind.BRUTE
 		elif n % 3 == 0 and number >= 2:
 			kind = Zombie.Kind.RUNNER
-		_make_zombie(local, kind)
+		_make_zombie(way[0], kind)
+		Ways.set_out(pack.back(), way[1], zone)
 	if number >= 2:
 		_spawn_infected(home, number >= 3)
 

@@ -199,7 +199,7 @@ static func wave_of(i: int, number: int, people: int) -> Array:
 			kind = Zombie.Kind.BRUTE
 		elif n >= total - hounds or n % 3 == 0 and number >= 2:
 			kind = Zombie.Kind.RUNNER
-		wave.append([Sites.way_in(i, n, total), kind])
+		wave.append([Sites.way_in(i, n, total), kind, n, total])
 	return wave
 
 
@@ -211,6 +211,7 @@ func _send_wave(i: int, number: int, spots: Array) -> void:
 	row["secs"] = 0.0
 	row["due"] = wave_of(i, number, people)
 	row["held"] = {}
+	row["ways"].forget()
 	row["job"] = TeamJob.for_wave(i, number)
 
 
@@ -245,9 +246,13 @@ func _tend(i: int, step: float, spots: Array) -> void:
 		if Held.has_room(host, row["due"][0][0]):
 			var next: Array = row["due"].pop_front()
 			var others: Array = row["held"].values().map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
-			var zombie: CharacterBody3D = Held.raise(host, Ways.open(i, next[0], zone, others), next[1], at)
+			var way: Array = row["ways"].from_afar(i, next[2], next[3], zone, others, spots) if next.size() > 2 else [Ways.open(i, next[0], zone, others), Vector3.INF]
+			if not host.hold_ready(way[0]):
+				way = [Ways.open(i, next[0], zone, others), Vector3.INF]
+			var zombie: CharacterBody3D = Held.raise(host, way[0], next[1], at)
 			row["held"][zombie.arena_id] = zombie
 			_brief(i, zombie)
+			Ways.set_out(zombie, way[1], zone)
 		return
 	if not row["held"].is_empty():
 		row["ways"].tend(step, i, row["held"].values(), spots, zone)

@@ -294,6 +294,9 @@ static func nail_shut(b: PoiBuilder, r: Rect2, how: StringName) -> void:
 	b.use(was)
 
 
+const LIP := 0.012
+
+
 ## The casing round an opening. In brick it is a slim frame under a stone lintel with a keystone;
 ## in anything else, flat boards with a cap that sheds the rain.
 static func _surround(b: PoiBuilder, r: Rect2, trim: Color, sill: bool, made := PoiBuilder.GUESS) -> void:
@@ -302,15 +305,16 @@ static func _surround(b: PoiBuilder, r: Rect2, trim: Color, sill: bool, made := 
 	var brick := made == Surface.Kind.BRICK
 	var edge := 0.08 if brick else 0.13
 	var full := r.size.x + edge * 2.0
+	# It stands a little into the opening: flush with the cut wall, the two flicker.
 	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(mid.x + way * (r.size.x + edge) * 0.5, mid.y, 0.0 if not brick else -0.03), Vector3(edge, r.size.y, 0.14), trim)
+		b.box(Vector3(mid.x + way * (r.size.x + edge - LIP) * 0.5, mid.y, 0.0 if not brick else -0.03), Vector3(edge + LIP, r.size.y, 0.14), trim)
 	if brick:
-		b.box(Vector3(mid.x, r.end.y + 0.04, -0.03), Vector3(full, 0.08, 0.14), trim)
+		b.box(Vector3(mid.x, r.end.y + 0.04 - LIP * 0.5, -0.03), Vector3(full, 0.08 + LIP, 0.14), trim)
 		b.box(Vector3(mid.x, r.end.y + 0.22, 0.0), Vector3(full + 0.34, 0.28, 0.12), P.STONE_LIGHT)
 		if r.size.x < 1.8:
 			b.prism([Vector2(mid.x - 0.09, r.end.y + 0.06), Vector2(mid.x + 0.09, r.end.y + 0.06), Vector2(mid.x + 0.14, r.end.y + 0.42), Vector2(mid.x - 0.14, r.end.y + 0.42)], 0.0, 0.1, P.STONE_LIGHT, false)
 	else:
-		b.box(Vector3(mid.x, r.end.y + 0.08, 0.0), Vector3(full, 0.16, 0.16), trim)
+		b.box(Vector3(mid.x, r.end.y + 0.08 - LIP * 0.5, 0.0), Vector3(full, 0.16 + LIP, 0.16), trim)
 		moulding(b, Vector3(mid.x, r.end.y + 0.16, 0), full + 0.14, [Vector2(-0.02, 0), Vector2(0.11, 0), Vector2(0.15, 0.05), Vector2(-0.02, 0.1)] as Array[Vector2], trim)
 	if sill:
 		var stone := P.STONE_LIGHT if brick else trim

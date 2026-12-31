@@ -2,7 +2,8 @@ extends RefCounted
 ## Where a holdout's infected can really come in, and which of them nobody can get at any more.
 ##
 ## holdout_sites.gd says where they should come from. It knows nothing of walls, and the infected
-## walk straight at people, so each spot is tried against what is solid there. One of these also
+## walk straight at people, so each spot is tried against what is solid there. A wave sets out well
+## away and out of sight where it can, behind a building or round a corner, and walks in. One of these also
 ## watches a wave: an infected that no survivor has had in sight for a while, inside a wall or
 ## stuck behind a building, comes in again somewhere open. So a wave can always be finished.
 
@@ -21,7 +22,17 @@ const OUT_OF_SIGHT := 12.0  # Seconds before one is brought back.
 const AT_A_DOOR := 0.3  # How fast that counts for one that is breaking its way in.
 const SIGHT := 45.0
 const LOOK_EVERY := 0.5
+const AFAR: Array[float] = [31.0, 26.0, 21.0, 17.0]  # Inside HOLD_RANGE, or they would turn back.
+const CORNERS: Array[float] = [15.0, 10.0]
+const BEARINGS := 20
+const REACHED := 1.8  # Metres from its corner. Then it goes for people.
+const TURNS_ON := 6.0  # Somebody this near is worth more than a corner.
+const HEADWAY := 0.25  # Metres nearer its corner at each look, or it is held up.
+const HELD_UP := 3.0  # Seconds of that, and it goes for people from where it is.
 
+var _routes: Array = []  # [where one sets out, the corner it comes round or Vector3.INF].
+var _routes_of := -1
+var _coming: Dictionary[int, Vector2] = {}  # Instance -> how far to its corner, and how long held up.
 var _hidden: Dictionary[int, float] = {}  # Instance -> how long nobody has seen it.
 var _tries := 0
 var _wait := 0.0
@@ -62,6 +73,78 @@ static func open(i: int, wanted: Vector3, zone: Node3D, taken: Array = [], clear
 	return second if second.is_finite() else third if third.is_finite() else wanted
 
 
+## Where the `n`th of `total` sets out, and the corner that it comes round first, or Vector3.INF if
+## it can walk straight in. Nobody in `people` sees it there if that can be helped. All in world metres.
+func from_afar(i: int, n: int, total: int, zone: Node3D, taken: Array, people: Array) -> Array:
+	var wanted := Sites.way_in(i, n, total)
+	# The ways round a checkpoint's walls were laid out by hand.
+	if not Sites.is_post(i):
+		if _routes_of != i:
+			_routes = _lay_routes(i, zone)
+			_routes_of = i
+		var stand := Sites.stand_of(i)
+		var side := Vector2(wanted.x - stand.x, wanted.z - stand.z).angle()
+		var best: Array = []
+		var least := INF
+		for route: Array in _routes:
+			var spot: Vector3 = route[0]
+			if taken.any(func(other: Vector3) -> bool: return _flat(other, spot) < APART * 1.5) or people.any(func(other: Vector3) -> bool: return _flat(other, spot) < NOT_AT * 1.7):
+				continue
+			var off := absf(angle_difference(side, Vector2(spot.x - stand.x, spot.z - stand.z).angle()))
+			var cost := off * 4.0 + (31.0 - _flat(spot, stand)) * 0.3
+			if cost < least and people.any(func(other: Vector3) -> bool: return _in_view(other, spot, zone)):
+				cost += 25.0
+			if cost < least:
+				least = cost
+				best = route
+		if not best.is_empty():
+			return best
+	return [open(i, wanted, zone, taken), Vector3.INF]
+
+
+## Every way in from further off: open ground that leads straight to the generator, or to a corner
+## that does.
+static func _lay_routes(i: int, zone: Node3D) -> Array:
+	var stand := Sites.stand_of(i)
+	var corners: Array[Vector3] = []
+	for far in CORNERS:
+		for k in BEARINGS:
+			var spot := _ground(_out(stand, k, far), zone)
+			if spot.is_finite() and _lane(spot, stand, LANE_END, zone):
+				corners.append(spot)
+	var routes: Array = []
+	for far in AFAR:
+		for k in BEARINGS:
+			var spot := _ground(_out(stand, k, far), zone)
+			if not spot.is_finite():
+				continue
+			if _lane(spot, stand, LANE_END, zone):
+				routes.append([spot, Vector3.INF])
+				continue
+			var near := corners.filter(func(corner: Vector3) -> bool: return _flat(corner, spot) < far)
+			near.sort_custom(func(a: Vector3, b: Vector3) -> bool: return _flat(a, spot) < _flat(b, spot))
+			for corner: Vector3 in near.slice(0, 5):
+				if _lane(spot, corner, 0.0, zone):
+					routes.append([spot, corner])
+					break
+	return routes
+
+
+static func _out(stand: Vector3, k: int, far: float) -> Vector3:
+	var way := Vector2.from_angle(TAU * k / BEARINGS) * far
+	return stand + Vector3(way.x, 0.0, way.y)
+
+
+static func _in_view(person: Vector3, spot: Vector3, zone: Node3D) -> bool:
+	return zone.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(zone.to_global(person + Vector3.UP * 1.7), zone.to_global(spot + Vector3.UP * 1.5), 1)).is_empty()
+
+
+## Sends one that has just been raised on its way.
+static func set_out(zombie: Node3D, corner: Vector3, zone: Node3D) -> void:
+	zombie._chasing = true  # From out there it might not have noticed anybody yet.
+	zombie.way_by = zone.to_global(corner) if corner.is_finite() else Vector3.INF
+
+
 ## Open ground with room to stand and nothing overhead, or Vector3.INF.
 static func _ground(at: Vector3, zone: Node3D) -> Vector3:
 	var floor_y := Places.height_at(at.x, at.z)
@@ -98,6 +181,8 @@ static func _body_at(spot: Vector3, zone: Node3D) -> PhysicsShapeQueryParameters
 
 func forget() -> void:
 	_hidden.clear()
+	_coming.clear()
+	_routes_of = -1  # A door may be open by now, or a car in the way.
 	_wait = 0.0
 
 
@@ -108,11 +193,15 @@ func tend(delta: float, i: int, wave: Array, people: Array, zone: Node3D) -> voi
 		return
 	var step := LOOK_EVERY - _wait
 	_wait = LOOK_EVERY
+	for body: Node3D in wave:
+		_come_round(body, step, people, zone)
 	var near := people.filter(func(spot: Vector3) -> bool: return _flat(spot, Sites.stand_of(i)) < SIGHT)
 	if near.is_empty():
 		return
 	for body: Node3D in wave:
 		var id := body.get_instance_id()
+		if _coming.has(id):
+			continue  # Nobody is meant to see it yet.
 		if near.any(func(spot: Vector3) -> bool: return _sees(zone.to_global(spot), body)):
 			_hidden.erase(id)
 			continue
@@ -129,6 +218,22 @@ func tend(delta: float, i: int, wave: Array, people: Array, zone: Node3D) -> voi
 			body.velocity = Vector3.ZERO
 		body.reset_physics_interpolation()
 		return  # One at a time.
+
+
+# On the way to its corner. It turns to people once it is there, or gets no further, or meets one.
+func _come_round(body: Node3D, step: float, people: Array, zone: Node3D) -> void:
+	if not "way_by" in body or not body.way_by.is_finite():
+		return
+	var id := body.get_instance_id()
+	var spot := zone.to_local(body.global_position)
+	var gap := _flat(spot, zone.to_local(body.way_by))
+	var was: Vector2 = _coming.get(id, Vector2(INF, 0.0))
+	var held := 0.0 if was.x - gap > HEADWAY else was.y + step
+	_coming[id] = Vector2(gap, held)
+	if gap < REACHED or held > HELD_UP or people.any(func(other: Vector3) -> bool: return _flat(other, spot) < TURNS_ON):
+		body.way_by = Vector3.INF
+		_coming.erase(id)
+		_hidden[id] = held
 
 
 ## From where somebody stands, over whatever is solid.

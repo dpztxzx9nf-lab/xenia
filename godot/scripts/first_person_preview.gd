@@ -50,6 +50,7 @@ const DRAW_TIME := 0.24
 const LOWER_LEAST := 0.13  # seconds to bring the sights down again, however light the gun
 const TURN_BACK := 0.06  # seconds to turn the gun round when aiming stops or starts half way
 const RAISE_LEAD := 0.72  # Below 1 the sights leave the hip faster than they arrive.
+const TOUCH_REACH := 0.86  # metres from the shoulder to the wrist of a hand that strokes a dog
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
 
@@ -79,11 +80,16 @@ var _letting_go := 0.0  # seconds left of putting the hands back after one cut s
 var _hands: Array[MeshInstance3D] = []
 var _hand_joints: Array[Array] = []
 var _fist := PackedFloat32Array()
+var _open_hand := PackedFloat32Array()
 ## What is carried in both hands, held by its handles at its own middle, or null.
 var burden: Node3D
 var burden_apart := 0.2
 ## Or held in some other way: gives where it is, and the right and the left fist.
 var burden_pose: Callable
+## Where the left hand strokes something, in the scene, or INF. See wildlife/dog_hands.gd.
+var touch := Vector3.INF
+var _touching := 0.0
+var _touch_at := Vector3.ZERO
 var _kicks: Array[Vector2] = []  # age and side of each recent shot
 var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
 var _jolt_speed := Vector3.ZERO
@@ -105,6 +111,7 @@ func _ready() -> void:
 	add_child(_model)
 	_model.hide()
 	_fist = HandPose.from_curls(Avatar.FIST_FINGERS)
+	_open_hand = HandPose.from_curls(Avatar.RELAXED_FINGERS)
 	for i in 2:
 		var hand: Mesh = load(HANDS + ["hand_r", "hand_l"][i] + ".res")
 		_arms.append(_new_piece(null))
@@ -504,6 +511,39 @@ func _present_kick(player: CharacterBody3D) -> void:
 
 
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
+	_present(player, aim, tactical, delta)
+	_present_touch(delta)
+
+
+## The left hand reaches out and strokes, and whatever is held sinks out of its way.
+func _present_touch(delta: float) -> void:
+	_touching = move_toward(_touching, 1.0 if touch.is_finite() else 0.0, delta / 0.28)
+	if _touching <= 0.0:
+		return
+	if touch.is_finite():
+		_touch_at = global_transform.affine_inverse() * touch
+	var w := smoothstep(0.0, 1.0, _touching)
+	if _model.visible:
+		_model.position += Vector3(0.05, -0.16, 0.04) * w
+		_model.rotation.z -= 0.35 * w
+		_arms[0].position += Vector3(0.05, -0.16, 0.04) * w
+		_hands[0].position += Vector3(0.05, -0.16, 0.04) * w
+	var up := (global_basis.inverse() * Vector3.UP).normalized()
+	var along := Vector3.FORWARD.slide(up).normalized()
+	# The palm down, and the fingers bent a little over what they lie on.
+	along = along.rotated(along.cross(up).normalized(), -0.35)
+	var turn := Basis(-up.slide(along).normalized(), along, (-up.slide(along).normalized()).cross(along))
+	var wrist := _touch_at - along * 0.09 + up * 0.035
+	var from := SHOULDERS[1] + Vector3(-0.06, -0.10, 0.0)
+	# No further than an arm goes.
+	wrist = from + (wrist - from).limit_length(TOUCH_REACH)
+	_arms[1].show()
+	_hands[1].show()
+	_place_arm(1, Transform3D(turn, (from + Vector3(0.0, -0.12, -0.2)).lerp(wrist, w)), HandPose.mix(_fist, _open_hand, 0.9), from)
+	_hold_exactly()
+
+
+func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	_present_kick(player)
 	var equipped := String(player.get("weapon"))
 	if equipped != _kind or _build_rev != WeaponBuild.revision:

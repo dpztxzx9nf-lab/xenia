@@ -31,7 +31,9 @@ func _ready() -> void:
 	var kind: int = {"crash": Events.Kind.CRASH_SITE, "drop": Events.Kind.NIGHT_DROP, "sale": Events.Kind.FLASH_SALE, "horde": Events.Kind.MIGRATION, "map": Events.Kind.MIGRATION}[what]
 	var which: int = range(200, 400).filter(func(each: int) -> bool: return Events.kind_of_slot(each) == kind and absf(fposmod(each * Events.SLOT_SECONDS + 100.0, Events.DAY) / 120.0 - 12.5) < 4.2).front()
 	p.zone.atmosphere._seconds = which * Events.SLOT_SECONDS + (1.0 if what != "drop" else Events.LEAD - 9.0)
-	await _wait(4)
+	while events.slot != which:
+		await _wait(1)
+	await _wait(10)
 	match what:
 		"crash":
 			for i in 3:

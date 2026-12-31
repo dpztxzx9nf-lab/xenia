@@ -6,6 +6,7 @@ const Events := preload("res://scripts/world_gen/public_world_events.gd")
 const Rules := preload("res://scripts/world_gen/event_rules.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Dispatch := preload("res://scripts/radio/dispatch_voice.gd")
 const Sale := preload("res://scripts/black_market/flash_sale.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
@@ -129,6 +130,33 @@ func _news() -> void:
 	teller._busy = 0.0
 	await ticks(3)
 	ok("it goes off the map when it is over", not News.knows(&"test") and "raid_held" in teller.spoken, teller.spoken)
+	# In the middle of a holdout only the player's own base is worth a word.
+	var up := TopBanners._up
+	News.tell(&"far", {"title": "Far away", "at": at})
+	for i in 3:
+		TopBanners._up = 1 << TopBanners.Row.HOLDOUT
+		teller._busy = 0.0
+		teller._process(0.0)
+	ok("news from far away waits for the end of a holdout", "Far away" not in teller.spoken and News.knows(&"far"), teller.spoken)
+	News.tell(&"near", {"title": "Your base", "at": at, "urgent": true})
+	TopBanners._up = 1 << TopBanners.Row.HOLDOUT
+	teller._busy = 0.0
+	teller._process(0.0)
+	ok("and word of the own base does not", "Your base" in teller.spoken, teller.spoken)
+	News.over(&"near", "Your base stands", "They have gone")
+	News.tell(&"relief", {"title": "Relief", "at": at, "waits": false})
+	for i in 2:
+		TopBanners._up = 1 << TopBanners.Row.HOLDOUT
+		teller._busy = 0.0
+		teller._process(0.0)
+	ok("nor how it ended or what comes after, though others wait in front", "Your base stands" in teller.spoken and "Relief" in teller.spoken and "Far away" not in teller.spoken, teller.spoken)
+	News.forget(&"relief")
+	TopBanners._up = up & ~(1 << TopBanners.Row.HOLDOUT)
+	teller._busy = 0.0
+	teller._process(0.0)
+	ok("then it is told", "Far away" in teller.spoken, teller.spoken)
+	News.forget(&"far")
+	News.forget(&"near")
 
 
 func _drop() -> void:

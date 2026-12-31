@@ -71,9 +71,9 @@ static func speaking() -> bool:
 	return _up & ~1 != 0
 
 
-## And it is about what the player is in the middle of.
-static func pressing() -> bool:
-	return PRESSING.any(func(one: Row) -> bool: return _up & (1 << one) != 0)
+## And it is about what the player is in the middle of. `but` is a row that does not count.
+static func pressing(but := -1) -> bool:
+	return PRESSING.any(func(one: Row) -> bool: return one != but and _up & (1 << one) != 0)
 
 
 ## Give this message a row. Call it once, when the message is built. `plate` lays dark

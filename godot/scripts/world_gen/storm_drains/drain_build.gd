@@ -200,7 +200,9 @@ func _hewn(a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3, high
 				var two: Vector3 = corners[(half[1] + turn) % 4]
 				var three: Vector3 = corners[(half[2] + turn) % 4]
 				var normal := (two - one).cross(three - one).normalized()
-				kit._tri(one, two, three, normal if normal.dot(facing) > 0.0 else -normal, shades[mini(_dice.randi() % 4 + int(high) * 2, 5)])
+				# Much less steep to the light than it is, or every facet turned from a lamp is a black hole.
+				var lit := (facing + (normal if normal.dot(facing) > 0.0 else -normal) * 0.5).normalized()
+				kit._tri(one, two, three, lit, shades[mini(_dice.randi() % 4 + int(high) * 2, 5)])
 
 
 func _floor(x0: float, x1: float, z0: float, z1: float, tint: Color, y := 0.0, what := DRAW | SOLID) -> void:

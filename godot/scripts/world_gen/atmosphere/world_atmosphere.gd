@@ -401,6 +401,8 @@ func _make_light() -> void:
 	rim_light.name = "RimLight"
 	rim_light.shadow_enabled = false
 	rim_light.light_specular = 0.0
+	# It stays on by day without giving light. Switched on at nightfall or by lightning, it had the
+	# Compatibility renderer build the shader of everything in view again within one frame.
 	add_child(rim_light)
 
 
@@ -426,7 +428,6 @@ func _paint(delta: float) -> void:
 	rim_light.light_color = look.light
 	rim_light.light_energy = look.rim_energy
 	rim_light.light_specular = 0.0
-	rim_light.visible = look.rim_energy > 0.004
 	environment.ambient_light_color = look.ambient
 	environment.ambient_light_energy = look.ambient_energy
 	environment.fog_light_color = look.haze
@@ -501,7 +502,6 @@ func _paint_flash(look: Look, dark: float) -> float:
 	rim_light.light_color = look.light.lerp(WorldWeather.FLASH_TINT, clampf(flash * 4.0, 0.0, 1.0))
 	rim_light.light_energy = look.rim_energy + 1.5 * flash
 	rim_light.light_specular = 1.0
-	rim_light.visible = true
 	environment.ambient_light_color = look.ambient.lerp(WorldWeather.FLASH_TINT, 0.6 * flash)
 	environment.ambient_light_energy = look.ambient_energy + 0.35 * flash
 	environment.fog_light_color = look.haze.lerp(WorldWeather.FLASH_TINT, 0.35 * flash)

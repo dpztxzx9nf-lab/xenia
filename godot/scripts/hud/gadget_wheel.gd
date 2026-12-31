@@ -10,9 +10,9 @@ const RING := 233.0
 const CORE := 125.0
 const ICON := 38.0
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
-const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "whistle"]
-const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "whistle": "Whistle", "backpack": "Backpack"}
-const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "whistle": "", "backpack": "Tab"}
+const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "whistle", "send"]
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "whistle": "", "send": "", "backpack": "Tab"}
 
 ## True while it is up, so the view does not turn with it.
 static var is_open := false
@@ -192,6 +192,7 @@ func _read_states() -> void:
 	_states["food"] = meals.wheel_state() if is_instance_valid(meals) else ["Nothing to eat or drink", false]
 	var animals: Variant = world.get("wildlife")
 	_states["whistle"] = animals.crew.whistle_words() if is_instance_valid(animals) else ["No dogs yet", false]
+	_states["send"] = animals.crew.errands.words() if is_instance_valid(animals) else ["No dogs yet", false]
 	_states["backpack"] = ["Let go to open", not player.in_match]
 
 
@@ -217,8 +218,9 @@ func _do(what: String) -> void:
 		"food":
 			world.survival.use_field()
 		"whistle":
-			WorldSfx.play_ui(true)
 			world.wildlife.crew.whistle()
+		"send":
+			world.wildlife.crew.errands.send()
 		"backpack":
 			world.hud.kit._open_pack()
 

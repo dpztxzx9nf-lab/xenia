@@ -139,6 +139,8 @@ static func _ground(b: PoiBuilder) -> void:
 
 static func _pit(b: PoiBuilder) -> void:
 	b.use(Tier.SHELL)
+	# Some of these layers are as brown as timber, and would be taken for boards.
+	var guess := b.clad(Surface.Kind.PLAIN)
 	for ring in MinePit.RINGS.size() - 1:
 		for side in MinePit.SIDES:
 			var a := MinePit.spot(ring, side)
@@ -180,6 +182,7 @@ static func _pit(b: PoiBuilder) -> void:
 					b.boulder(foot, Vector3(1.0, 0.6, 0.9) * (0.8 + 0.5 * absf(sin(side * 3.0))), STRATA[side % 5], STRATA[side % 5].lightened(0.15), side + ring, 0)
 			if side % 2 == 0:
 				b.boulder(a + Vector3(0, 0.1, 0), Vector3(0.8, 0.45, 0.8), STRATA[(side + ring) % 5], BENCH.lightened(0.1), side * 3 + ring, 0)
+	b.clad(guess)
 
 
 static func _pit_gear(b: PoiBuilder) -> void:

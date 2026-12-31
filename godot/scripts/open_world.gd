@@ -273,8 +273,9 @@ func _ready() -> void:
 	player.net_shot.connect(_on_own_shot)
 	var warmup := preload("res://scripts/zombie_warmup.gd").new()
 	warmup.raiders = true
-	warmup.rim = zone.atmosphere.rim_light
 	warmup.lamp_on = player
+	warmup.watch = preload("res://scripts/paint_watch.gd").new()
+	add_child(warmup.watch)
 	add_child(warmup)
 	player.camera_rig.yaw = _arrival_yaw()
 	player.look_yaw = player.camera_rig.yaw

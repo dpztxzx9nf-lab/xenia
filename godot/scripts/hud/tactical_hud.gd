@@ -48,8 +48,8 @@ func _ready() -> void:
 	sheet.closed.connect(_close_pack)
 	dogs = DogCard.new()
 	dogs.setup(world)
-	add_child(dogs)
 	add_child(sheet)
+	add_child(dogs)  # Over it, since the sheet takes every click.
 	_core_btn = sheet.core_btn
 	_core_btn.pressed.connect(_place_core)
 	_hide_old_hud()
@@ -79,7 +79,7 @@ func _fit() -> void:
 
 func _process(delta: float) -> void:
 	var hide := player == null or Boot.map_open or bool(player.get("dying")) \
-			or bool(player.get("chat_controls_locked")) or bool(player.get("match_controls_locked"))
+			or bool(player.get("chat_controls_locked")) and not dogs.typing() or bool(player.get("match_controls_locked"))
 	visible = not hide
 	if hide:
 		if bag.open:
@@ -118,6 +118,8 @@ func _input(event: InputEvent) -> void:
 	if player == null or Boot.map_open or Settings.menu_open():
 		return
 	if world and world.get("hud") and world.hud.has_method("paused") and world.hud.paused():
+		return
+	if dogs.take_key(event):
 		return
 	if _emote_open():
 		return

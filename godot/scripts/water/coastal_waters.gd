@@ -7,6 +7,7 @@ extends Node3D
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Sea := preload("res://scripts/water/sea.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Swimmer := preload("res://scripts/water/swimmer.gd")
 const Skiff := preload("res://scripts/water/skiff.gd")
 const Marina := preload("res://scripts/water/marina.gd")
@@ -218,6 +219,8 @@ func _eyes_under() -> bool:
 	if camera == null or not swimmer.swimming():
 		return false
 	var eye := zone.to_local(camera.global_position) as Vector3
+	if not swimmer.flood.is_empty():
+		return eye.y < swimmer.top_at(eye)
 	return eye.y < Sea.top(eye.x, eye.z, clock) and Sea.depth(zone, eye.x, eye.z) > 0.0
 
 
@@ -325,6 +328,15 @@ func _tick_key(delta: float) -> void:
 				salvage.search(site)
 		return
 	if swimmer.swimming():
+		var drains: Node = world.get_node_or_null(^"StormDrains")
+		var rungs: Node3D = drains.ladder_in_reach() if drains and not swimmer.flood.is_empty() else null
+		if rungs:
+			offers.offer(key, "Climb Out of the Drain")
+			if pressed:
+				offers.offer("", "")
+				swimmer.leave()
+				drains.use(rungs.number)
+			return
 		for ladder in ladders:
 			if ladder.gap_to(player) < INF:
 				offers.offer(key, ladder.title())
@@ -531,6 +543,7 @@ func _pose_friends(delta: float) -> void:
 			continue
 		var spot: Vector3 = zone.to_local(friend.global_position)
 		var deep := spot.y < Sea.LEVEL - 0.95 and Sea.depth(zone, spot.x, spot.z) > Swimmer.ENTER_DEPTH and spot.y > Sea.LEVEL - Sea.depth(zone, spot.x, spot.z) + 0.1
+		deep = deep or Flood.over_feet(spot) > 0.95 and spot.y > float(Flood.at(spot)["floor"]) + 0.1
 		var going := friend.global_position.distance_to(_seen_at.get(who, friend.global_position)) / maxf(delta, 0.001)
 		_seen_at[who] = friend.global_position
 		Swimmer.show_on(friend.humanoid, ("Swim_Fwd_Loop" if going > 0.7 else "Swim_Idle_Loop") if deep else "", delta)

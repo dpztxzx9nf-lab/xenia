@@ -14,6 +14,7 @@ uniform float whole = 0.0;
 
 #include "res://scripts/world_gen/surfaces/style_paint.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/season.gdshaderinc"
+#include "res://scripts/wildfire/wildfire.gdshaderinc"
 
 varying float soft;
 varying float wander;
@@ -57,6 +58,13 @@ void vertex() {
 	// Snow lies on whatever looks up, and hangs in the tops of the pines.
 	float up = normalize(MODEL_NORMAL_MATRIX * NORMAL).y;
 	c = mix(c, SEASON_SNOW * mix(0.86, 1.0, own), season_here.x * smoothstep(0.30, 0.62, up) * (grows ? 0.88 : 0.95));
+	float age = wildfire_age((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz);
+	if (age > 0.0) {
+		// Scorched brown at first, then black, some of it more than the rest.
+		float burnt = wildfire_char(age, own) * (grey < 0.10 ? 0.5 : 1.0);
+		vec3 coal = mix(vec3(0.115, 0.055, 0.025), vec3(0.038, 0.033, 0.031), smoothstep(8.0, 50.0, age));
+		c = mix(c, coal * mix(0.8, 1.7, own), burnt);
+	}
 	COLOR.rgb = style_moonlit(c, day);
 	soft = 1.0;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

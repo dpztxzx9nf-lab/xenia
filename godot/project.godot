@@ -265,3 +265,11 @@ season_land={
 "type": "vec4",
 "value": Vector4(20, 20, 20, 20)
 }
+wildfire_at={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+wildfire_way={
+"type": "vec4",
+"value": Vector4(0.86, 0.51, 0, 0)
+}

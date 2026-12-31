@@ -281,6 +281,13 @@ func bolt(from: Vector3) -> void:
 	_stroll_left = 0.0
 
 
+## Whatever else startled it, now or before, it does not run into the flames.
+func run_from_fire(from: Vector3) -> void:
+	bolt(from)
+	if led_by == 0:
+		_bolt_way = ((position - from) * Vector3(1, 0, 1)).normalized()
+
+
 func hurt_by(from: Vector3) -> void:
 	_lame = minf(0.5, _lame + 0.18)
 	life.startle_herd(self, life.to_local(from))

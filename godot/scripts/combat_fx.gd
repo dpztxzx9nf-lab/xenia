@@ -93,7 +93,7 @@ static func bleed_drop(host: Node, at: Vector3) -> void:
 	if pool == null:
 		return
 	pool.piece(Kind.DROP, at, Vector3.ZERO, BLOOD, 0.012, 0.55, 9.8, 0.4, 0.6)
-	_lay(host, at, -_up(at), 2.4, Vector2.ONE * randf_range(0.06, 0.12), Pool.Blood.Form.DROP)
+	_lay(host, at, -_up(at), 2.4, Vector2.ONE * randf_range(0.22, 0.38), Pool.Blood.Form.TRAIL)
 
 
 ## Blood that flies this way and stays on what it meets.

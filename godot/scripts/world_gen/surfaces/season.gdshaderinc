@@ -1,7 +1,7 @@
 // What the season does to the land and to what grows on it. seasons_paint.gd sets all of it.
 // x: how much snow lies where the player is. y: autumn. z: winter. w: summer.
 global uniform vec4 season_here;
-// The mean of the season in degrees for valley, alpine, desert and coast, as climate.gd has it.
+// The mean of the season in degrees for valley, alpine, desert and coast, as climate.gd has it, less Climate.fresh_snow().
 global uniform vec4 season_land;
 
 const vec3 SEASON_SNOW = vec3(0.600, 0.625, 0.660);  // Linear. Dimmer than the peaks, because it fills the screen.

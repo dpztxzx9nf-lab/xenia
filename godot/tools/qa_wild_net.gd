@@ -129,6 +129,26 @@ func _share() -> void:
 	say(WildNet.DEED, {"h": [], "d": [[8000, 2, 11, 1]], "b": []})
 	await ticks(20)
 	ok("what a friend has dressed is gone here too", not is_instance_valid(theirs[1]) or theirs[1].is_queued_for_deletion())
+	say(WildNet.STATE, {"g": [[8000, 2, 11, 0, [row(0, theirs[0].position, "bison_bull"), row(1, at, "bison_cow", 0.0)]]]})
+	await ticks(10)
+	ok("and word from before does not bring it back", w._groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.slot == 1 and not one.is_queued_for_deletion()).is_empty())
+	# The last one of a herd, dead for a while.
+	var lone: Node3D = herd(4, ["bear"], w.here + Vector3(14, 0, 0))[0]
+	lone.hit_from = w.to_global(w.here)
+	lone.take_hit(90.0)
+	await ticks(90)
+	say(WildNet.DEED, {"h": [], "d": [[7004, 1, 4, 0]], "b": []})
+	await ticks(20)
+	ok("a lone bear that died a while ago can be dressed by a friend too", not is_instance_valid(lone) or lone.is_queued_for_deletion())
+	# The first of their herd is dead when they leave.
+	var third := Vector3i(8001, 2, 7)
+	for i in 6:
+		say(WildNet.STATE, {"g": [[8001, 2, 7, 0, [row(0, at, "elk_bull", 0.0 if i > 2 else 5.0), row(1, at + Vector3(5, 0, 0), "elk_cow", 4.0)]]]})
+		await ticks(8)
+	await wait_for(func() -> bool: return w._groups[third][1].led_by == 0, 6.0)
+	friend.log.clear()
+	await ticks(60)
+	ok("a herd whose first is dead is still told of after it changed hands", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 8001)))
 	# A flood.
 	var other := {"id": 5}
 	var passed := 0

@@ -840,12 +840,14 @@ func add_stray(i: int) -> Dog:
 ## No more than one herd or pack in a look, so that nobody sees a slow frame.
 func _raise_near() -> void:
 	for key: Vector3i in _groups.keys():
-		var left := _groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.dead)
+		# The dead ones keep their name for as long as they lie there, so that friends can say which they mean.
+		var left := _groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion())
 		var sleep := SMALL_WAKE + 60.0 if is_small_sort(key.z) else SLEEP
 		if left.any(func(one: Node3D) -> bool: return one.position.distance_to(here) < sleep):
 			continue
 		for one: Node3D in left:
-			one.queue_free()
+			if not one.dead:
+				one.queue_free()
 		_groups.erase(key)
 	for dog: Variant in strays:
 		if is_instance_valid(dog) and dog.position.distance_to(here) > STRAY_WAKE + 40.0:

@@ -12,6 +12,7 @@ const NEAR := 95.0  # As close as this to one of the others, a herd is told of o
 const SEEN_FROM := 250.0
 const FAR_OFF := 150.0  # Whoever is further away than this lets somebody closer think for it.
 const CLOSE := 110.0
+const FORGET_TAKEN := 60.0
 const AWAY_KEY := 99  # The sort of one that got up again.
 
 var life: Node3D
@@ -21,6 +22,7 @@ var _wait := 0.0
 var _deed_wait := 0.0
 var _parts: Array = []  # What is still to be said of this round.
 var _said: Dictionary[Vector3i, float] = {}
+var _taken: Dictionary[String, float] = {}  # Bodies that somebody dressed, which word from before must not bring back.
 var _hits: Array = []
 var _dressed: Array = []
 var _bites: Array = []
@@ -75,7 +77,7 @@ func _say() -> void:
 	var now := WorldStimuli.now()
 	var out: Array = []
 	for key: Vector3i in life._groups:
-		var all: Array = life._groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion() and one.slot >= 0)
+		var all: Array = life._groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion() and not one.dressed and one.slot >= 0)
 		if all.is_empty() or all[0].led_by != 0:
 			continue
 		var gap := INF
@@ -114,6 +116,7 @@ func accept(from: int, data: Dictionary) -> void:
 					one.hit_from = life.to_global(Vector3(hit[5], hit[6], hit[7]))
 					one.take_hit(hit[4])
 			for row: Array in deeds[1]:
+				_taken[str([int(row[0]), int(row[1]), int(row[2]), int(row[3])])] = WorldStimuli.now()
 				var one := _find(row)
 				if one:
 					life.take_away(one)
@@ -165,6 +168,8 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 			if other.slot == int(row[0]) and other.coat == row[10]:
 				one = other
 		if one == null:
+			if WorldStimuli.now() - float(_taken.get(str([key.x, key.y, key.z, int(row[0])]), -INF)) < FORGET_TAKEN:
+				continue
 			if float(row[7]) <= 0.0 and Vector3(row[1], row[2], row[3]).distance_to(life.here) > 140.0:
 				continue
 			one = life.raise_one(key, int(row[0]), row[10], Vector3(row[1], row[2], row[3]), row[4])
@@ -192,9 +197,11 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 ## From here on this game thinks for that herd.
 func take_over(one: Node3D) -> void:
 	for other: Variant in life.herd_of(one):
-		if is_instance_valid(other) and not other.dead:
+		if is_instance_valid(other):
 			other.led_by = 0
 			other._unheard = 0.0
+			if other.dead:
+				continue
 			if &"home" in other:
 				other.home = other.position
 			other._settle(true)
@@ -216,6 +223,7 @@ func pass_hit(one: Node3D, amount: float) -> void:
 
 
 func pass_dressed(one: Node3D) -> void:
+	_taken[str(_name_of(one))] = WorldStimuli.now()
 	if _known(one):
 		_dressed.append(_name_of(one))
 

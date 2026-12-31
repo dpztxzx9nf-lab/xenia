@@ -5,6 +5,7 @@ extends Node
 ## Add --shots=DIR (with a display) for pictures, and --part=watching for only that part.
 
 const Feel := preload("res://scripts/gym/feel_values.gd")
+const Legacy := preload("res://scripts/gym/legacy_feel.gd")
 const Presets := preload("res://scripts/gym/gym_presets.gd")
 const Course := preload("res://scripts/gym/gym_course.gd")
 
@@ -208,6 +209,8 @@ func _numbers(before: Dictionary) -> void:
 		await get_tree().process_frame
 		ok("looking at %s changes nothing" % title, _all_real() == before)
 		await _shot("panel_%s" % title.to_lower())
+	await _legacy(before)
+	gym.set_panel(true)
 	gym.panel.show_tab("Moving")
 	var slider: HSlider = gym.panel._sliders["player.gd WALK_SPEED"][0]
 	slider.value = 5.0
@@ -289,6 +292,35 @@ func _presets(before: Variant) -> void:
 	ok("and can be deleted", Presets.all.is_empty() and _all_real() == before)
 
 
+## What was live before is a preset too, and older presets still feel as they did.
+func _legacy(before: Variant) -> void:
+	var last: Dictionary = Legacy.ALL.back()
+	ok("the last live feel is a preset", Presets.all.has(last["name"]) and Presets.all.size() == Legacy.ALL.size(), Presets.all.keys())
+	Presets.load_up(last["name"])
+	var now := Feel.everything()
+	ok("and it is all there", now.keys().all(func(id: String) -> bool: return is_equal_approx(Feel.read(id), last["feel"].get(id, now[id]))))
+	gym.set_panel(true)
+	gym.panel.show_tab("Presets")
+	await _wait(0.1)
+	await _shot("panel_legacy")
+	gym.set_panel(false)
+	Presets.clear()
+	Presets.drop(last["name"])
+	await _close()
+	await _open()
+	ok("deleted is deleted", not Presets.all.has(last["name"]))
+	var file := FileAccess.open(Presets.SAVED, FileAccess.WRITE)
+	file.store_string(JSON.stringify({"active": "Old", "presets": [{"name": "Old", "tuned": {"player.gd WALK_SPEED": 5.0}}]}))
+	file.close()
+	Presets.fetch()
+	Presets.load_up("Old")
+	ok("one from before keeps the rest of the old feel", is_equal_approx(player.WALK_SPEED, 5.0) and is_equal_approx(player.JUMP_VELOCITY, Legacy.ALL[0]["feel"]["player.gd JUMP_VELOCITY"]), player.JUMP_VELOCITY)
+	Presets.clear()
+	for name: String in Presets.all.keys():
+		Presets.drop(name)
+	ok("and the real game is untouched", _all_real() == before and Feel.count() == 0)
+
+
 ## One key after another goes through the real game and all presets, or only the ticked ones.
 func _compare(before: Variant) -> void:
 	for name: String in Presets.all.keys():
@@ -364,7 +396,7 @@ func _moving() -> void:
 	ok("and so is a stop", gym.figures.stop_time > 0.02 and gym.figures.stop_time < 1.0, gym.figures.stop_time)
 	await _hold("jump", 0.08)
 	await _wait(1.2)
-	ok("a jump is measured", absf(gym.figures.jump.get("high", 0.0) - 1.6) < 0.35, gym.figures.jump)
+	ok("a jump is measured", absf(gym.figures.jump.get("high", 0.0) - player.JUMP_VELOCITY * player.JUMP_VELOCITY / (2.0 * player.GRAVITY)) < 0.2, gym.figures.jump)
 	ok("feet are measured", gym.foot_drag >= 0.0 and gym.foot_drag < 0.08, [gym.foot_drag, gym._probe.slides])
 	await _shot("lane")
 	await _key(KEY_N)

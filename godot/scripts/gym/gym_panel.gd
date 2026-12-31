@@ -561,8 +561,6 @@ func _slider(title: String, id: String, least: float, most: float, step: float, 
 	slider.accessibility_name = title
 	slider.set_value_no_signal(Feel.value(id))
 	slider.value_changed.connect(func(to: float) -> void:
-		if Feel.comparing:
-			Feel.compare(false)  # What is moved is felt.
 		Feel.tune(id, Feel.real(id) if absf(to - Feel.real(id)) < step * 0.5 else to)
 		refresh())
 	slider.scrollable = false  # The wheel is for the sheet.

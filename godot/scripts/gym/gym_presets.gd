@@ -3,6 +3,7 @@ extends RefCounted
 ## motion gym, together. Loading one puts all of it back the way it was when it was saved.
 
 const Feel := preload("res://scripts/gym/feel_values.gd")
+const Legacy := preload("res://scripts/gym/legacy_feel.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const SAVED := "user://gym_presets.json"
 const WORD := "preset"  # What one is called on the screen.
@@ -22,11 +23,10 @@ static func fetch() -> void:
 	active = ""
 	only_ticked = false
 	unticked.clear()
-	if not FileAccess.file_exists(SAVED):
-		return
-	var said: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVED))
+	var said: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVED)) if FileAccess.file_exists(SAVED) else null
 	if not said is Dictionary or not said.get("presets") is Array:
-		return
+		said = {"presets": []}
+	var base := int(said.get("base", 0))
 	for each: Variant in said["presets"]:
 		if not each is Dictionary or not each.get("tuned") is Dictionary:
 			continue
@@ -38,7 +38,10 @@ static func fetch() -> void:
 			var number: Variant = each["tuned"][id]
 			if number is float and is_finite(number):
 				tuned[id] = number
-		all[name] = tuned
+		all[name] = Feel.since(tuned, base)
+	# What the real game was like before is a preset too, from the first time the gym opens after the change.
+	for i in range(base, Legacy.ALL.size()):
+		all[tidy(Legacy.ALL[i]["name"])] = Feel.since({}, i)
 	var last := String(said.get("active", ""))
 	active = last if all.has(last) else ""
 	only_ticked = said.get("only_ticked") == true
@@ -47,6 +50,8 @@ static func fetch() -> void:
 		for name: Variant in left_out:
 			if name is String and (name == REAL or all.has(name)):
 				unticked.append(name)
+	if base < Legacy.ALL.size():
+		_put()
 
 
 static func tidy(name: String) -> String:
@@ -136,7 +141,7 @@ static func step() -> String:
 		return current()
 	var next := row[(row.find(current()) + 1) % row.size()]
 	if next == REAL:
-		Feel.compare(Feel.count() > 0)
+		Feel.compare(true)
 		return next
 	Feel.compare(false)
 	if next == UNSAVED:
@@ -185,4 +190,4 @@ static func _put() -> bool:
 	for name: String in all:
 		rows.append({"name": name, "tuned": all[name]})
 	Feel.save()
-	return QuietSave.put(SAVED, JSON.stringify({"active": active, "only_ticked": only_ticked, "unticked": unticked, "presets": rows}, "\t", true, true))
+	return QuietSave.put(SAVED, JSON.stringify({"base": Legacy.ALL.size(), "active": active, "only_ticked": only_ticked, "unticked": unticked, "presets": rows}, "\t", true, true))

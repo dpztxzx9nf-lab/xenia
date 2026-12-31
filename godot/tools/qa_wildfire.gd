@@ -47,6 +47,8 @@ func _ready() -> void:
 	_check_hordes()
 	await _check_player()
 	await _check_infected()
+	await _check_awake()
+	await _check_out()
 	await _check_animals()
 	Wildfire.release()
 	print("DONE fails=", fails)
@@ -215,6 +217,42 @@ func _check_infected() -> void:
 		each.remove_from_group(&"zombies")
 		each.queue_free()
 	p._packs[0]["left"] = 0
+
+
+# Those who are up go by where they are, wherever their pack is said to live.
+func _check_awake() -> void:
+	Wildfire.release()
+	Wildfire.hold(site, 600.0)
+	var spot := _by_front(30.0)
+	_go(_by_front(150.0))
+	var zombie: CharacterBody3D = p.raise_held(Vector3(spot.x, Places.height_at(spot.x, spot.y) + 0.1, spot.y), Zombie.Kind.WALKER, 0, 0)
+	await _wait(10)
+	zombie.wits.mood = Zombie.Wits.Mood.IDLE
+	p.hordes._flee_fire()
+	ok("one who is up walks out of its way", zombie.wits.march_to.is_finite() and Vector2(zombie.wits.march_to.x - zombie.global_position.x, zombie.wits.march_to.z - zombie.global_position.z).dot(Wildfire.WAY) > 40.0, zombie.wits.march_to)
+	zombie.wits.mood = Zombie.Wits.Mood.IDLE
+	Wildfire.hold(site, 1440.0 + Wildfire.DIES + 1.0)
+	p.hordes._flee_fire()
+	ok("and stops once it is out", not zombie.wits.march_to.is_finite())
+	p._zombies.erase(zombie.arena_id)
+	zombie.remove_from_group(&"zombies")
+	zombie.queue_free()
+	p._packs[0]["left"] = 0
+
+
+func _check_out() -> void:
+	if fire._voice == null:  # Without a display the game makes no sounds, so it gets one to look at.
+		fire._voice = AudioStreamPlayer3D.new()
+		fire._voice.stream = AudioStreamGenerator.new()
+		fire.add_child(fire._voice)
+	Wildfire.release()
+	Wildfire.hold(site, 600.0)
+	_go(_by_front(12.0))
+	await _wait(150)
+	var loud: bool = fire._voice.playing and fire._lights[0].visible
+	Wildfire.hold(site, 1440.0 + Wildfire.DIES + 1.0)
+	await _wait(3)
+	ok("a fire that is out is silent and dark", loud and not fire._voice.playing and not fire._lights.any(func(light: Node3D) -> bool: return light.visible), loud)
 
 
 func _check_animals() -> void:

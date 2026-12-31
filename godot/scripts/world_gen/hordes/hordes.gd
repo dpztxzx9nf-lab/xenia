@@ -286,20 +286,23 @@ func _flee_fire() -> void:
 		var due := Wildfire.due_at(here.x, here.y)
 		if due < -Wildfire.FLAMES or due > FLEES_FROM:
 			continue
-		if pack["awake"]:
-			_drive(index, away)
-		elif PackLife.living(pack) >= 1.0:
+		if not pack["awake"] and PackLife.living(pack) >= 1.0:
 			var many := floori(PackLife.living(pack) + 0.001)
 			if _run(here, many, away):
 				PackLife.take(pack, many)
+	_drive(away)
 
 
 ## Those who are up and not after anybody. Whoever hunts a player follows them into the flames.
-func _drive(index: int, away: Vector2) -> void:
-	for zombie: CharacterBody3D in _members(index):
-		if zombie.wits == null or zombie.wits.mood != Zombie.Wits.Mood.IDLE:
+## Each goes by where they are now, so they keep going until it cannot reach them.
+func _drive(away: Vector2) -> void:
+	for zombie: CharacterBody3D in host._zombies.values():
+		if zombie.dead or zombie.siege != null or not PackLife.settled(int(zombie.get_meta("pack"))) or zombie.wits == null or zombie.wits.mood != Zombie.Wits.Mood.IDLE:
 			continue
 		var here := _flat(zone.to_local(zombie.global_position))
+		var due := Wildfire.due_at(here.x, here.y)
+		if due < -Wildfire.FLAMES or due > FLEES_FROM:
+			continue
 		var spot := here + here.direction_to(away) * 60.0
 		zombie.wits.march_to = zone.to_global(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
 		zombie.home = zombie.wits.march_to

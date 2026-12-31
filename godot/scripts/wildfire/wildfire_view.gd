@@ -179,6 +179,7 @@ func _process(delta: float) -> void:
 				_draw_near(fire, here, eye)
 	else:
 		_haze_goal = 0.0
+		_hush()
 	_mind_light(fire, alive, eye)
 	_mind_haze(delta, _haze_goal * alive)
 	_feel_wait -= delta
@@ -207,13 +208,18 @@ func _forget() -> void:
 		many.visible_instance_count = 0
 	for part in _parts:
 		part.visible = false
-	for light in _lights:
-		light.visible = false
-	if _voice:
-		_voice.stop()
+	_hush()
 	if _told:
 		_told = false
 		News.forget(&"wildfire")
+
+
+## Neither light nor sound of it.
+func _hush() -> void:
+	for light in _lights:
+		light.visible = false
+	if _voice and _voice.playing:
+		_voice.stop()
 
 
 func _paint(fire: Dictionary) -> void:

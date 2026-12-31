@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Speaks the lines of the story missions: calls over the radio and what people left on tape.
+
+Needs what voices.py needs. Clips are kept in --work, so only new or changed lines are spoken.
+
+  python3 radio/story.py --model DIR --work DIR
+
+Writes godot/audio/story/story.ogg and godot/scripts/missions/story_clips.gd. To add a line, put it in
+LINES and run this again. Each line is a list of sentences, which are also what is shown on the screen.
+"""
+import argparse
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import soundfile
+
+GAME = Path(__file__).resolve().parent.parent / "godot"
+RATE = 24000
+SPACE = 0.35
+BREATH = 0.32  # Between two sentences.
+LOUD = 0.13
+RADIO = "highpass=f=330,lowpass=f=3300,acompressor=threshold=0.08:ratio=5:attack=4:release=90"
+TAPE = "highpass=f=180,lowpass=f=4600,vibrato=f=4.2:d=0.035,acompressor=threshold=0.1:ratio=3:attack=6:release=120"
+# Who speaks: voice, speed, and what it goes through.
+WHO = {
+    "Dispatch": ("af_kore", 1.04, RADIO),
+    "Sergeant Vega": ("af_bella", 0.9, TAPE),
+    "Dr. Reyes": ("bf_isabella", 0.95, RADIO),
+}
+LINES = {
+    "relief_call": ("Dispatch", [
+        "All stations.",
+        "The beacon of Relief Two is sending again, from Checkpoint One.",
+        "That convoy has been missing since the first week.",
+        "If anybody is near, have a look.",
+    ]),
+    "relief_tape": ("Sergeant Vega", [
+        "Sergeant Vega, Relief Two.",
+        "We got the fan going too late.",
+        "Marcus was bitten at the tunnel mouth, and he never said a word about it.",
+        "So was I.",
+        "The medicine is all right. It stayed cold down here.",
+        "It was meant for Doctor Reyes, at the hospital in Kelp Bay.",
+        "Somebody take it to her.",
+        "Please.",
+    ]),
+    "relief_reyes": ("Dr. Reyes", [
+        "Who is that in my basement?",
+        "Relief Two?",
+        "No. No, you are not.",
+        "But that is their case.",
+        "I moved my patients out of the city, and I kept this line open, in case.",
+        "I had stopped listening for it.",
+        "Leave it in the cabinet, and take what is in there. I have no more use for guns.",
+        "Thank you.",
+    ]),
+}
+
+
+def spoken(speaker, work, who, text):
+    voice, speed, through = WHO[who]
+    kept = work / (hashlib.sha1(f"{voice}{speed}{through}{text}".encode()).hexdigest()[:16] + ".wav")
+    if not kept.exists():
+        sound, rate = speaker.create(text, voice=voice, speed=speed, lang="en-gb" if voice[0] == "b" else "en-us")
+        assert rate == RATE
+        raw = kept.with_suffix(".raw.wav")
+        soundfile.write(raw, sound, RATE)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-af", through, "-ar", str(RATE), "-ac", "1", kept], check=True)
+        raw.unlink()
+    clip, _ = soundfile.read(kept, dtype="float32")
+    heard = np.abs(clip) > 0.01
+    clip = clip[max(0, heard.argmax() - 600):len(clip) - max(0, heard[::-1].argmax() - 1600)]
+    return clip * (LOUD / np.sqrt(np.mean(clip[np.abs(clip) > 0.01] ** 2)))
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--model", type=Path, required=True)
+    ask.add_argument("--work", type=Path, required=True)
+    args = ask.parse_args()
+    args.work.mkdir(parents=True, exist_ok=True)
+    from kokoro_onnx import Kokoro
+    speaker = Kokoro(str(args.model / "k1.onnx"), str(args.model / "v1.bin"))
+    parts, rows, at = [], [], 0.0
+    for name, (who, said) in LINES.items():
+        begun, words = at, []
+        for k, text in enumerate(said):
+            clip = spoken(speaker, args.work, who, text)
+            words.append(f"[{at - begun:.2f}, {json.dumps(text)}]")
+            pause = BREATH if k < len(said) - 1 else SPACE
+            parts += [clip, np.zeros(int(pause * RATE), dtype="float32")]
+            at += len(clip) / RATE + int(pause * RATE) / RATE
+        rows.append(f'\t"{name}": [{begun:.3f}, {at - SPACE - begun:.3f}, {json.dumps(who)}, [\n\t\t' + ",\n\t\t".join(words) + ",\n\t]],")
+    sound = np.clip(np.concatenate(parts), -0.98, 0.98)
+    whole = args.work / "story.wav"
+    soundfile.write(whole, sound, RATE)
+    out = GAME / "audio/story/story.ogg"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", whole, "-c:a", "libvorbis", "-q:a", "3", "-map_metadata", "-1", out], check=True)
+    (GAME / "scripts/missions/story_clips.gd").write_text(
+        "extends RefCounted\n## Where each line of the story missions is in res://audio/story/story.ogg, and what is said when.\n"
+        "## Written by radio/story.py.\n\n## Line -> [starts, seconds, who speaks, [[seconds into it, words]]].\nconst CLIPS := {\n" + "\n".join(rows) + "\n}\n")
+    print(f"{at:.1f} s in {len(LINES)} lines")
+
+
+if __name__ == "__main__":
+    main()

@@ -90,6 +90,7 @@ var burden_pose: Callable
 var touch := Vector3.INF
 var _touching := 0.0
 var _touch_at := Vector3.ZERO
+var _thrown: MeshInstance3D  # What the left hand is about to throw.
 var _kicks: Array[Vector2] = []  # age and side of each recent shot
 var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
 var _jolt_speed := Vector3.ZERO
@@ -513,6 +514,7 @@ func _present_kick(player: CharacterBody3D) -> void:
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	_present(player, aim, tactical, delta)
 	_present_touch(delta)
+	_present_throw(player)
 
 
 ## The left hand reaches out and strokes, and whatever is held sinks out of its way.
@@ -541,6 +543,49 @@ func _present_touch(delta: float) -> void:
 	_hands[1].show()
 	_place_arm(1, Transform3D(turn, (from + Vector3(0.0, -0.12, -0.2)).lerp(wrist, w)), HandPose.mix(_fist, _open_hand, 0.9), from)
 	_hold_exactly()
+
+
+## The left hand comes up beside the head with what is thrown, waits there while the key is held,
+## and whips forward and down. The gun sinks a little meanwhile.
+func _present_throw(player: CharacterBody3D) -> void:
+	var hold: Node3D = player.get("throw_hold")
+	var at: float = hold.age if hold else -1.0
+	if at < 0.0:
+		if _thrown:
+			_thrown.hide()
+		return
+	var low := Vector3(-0.30, -0.46, -0.30)
+	var back := Vector3(-0.31, -0.10, -0.42)
+	var ahead := Vector3(-0.10, -0.03, -0.66)
+	var past := Vector3(-0.02, -0.50, -0.58)
+	var up := smoothstep(0.0, hold.DRAWN, at)
+	var swing := smoothstep(hold.DRAWN, hold.GONE, at)
+	var after := smoothstep(hold.GONE, hold.FOLLOW, at)
+	var wrist := low.lerp(back, up).lerp(ahead, swing).lerp(past, after)
+	# An arm held back is never quite still.
+	wrist += Vector3(sin(float(hold.held) * 2.1), sin(float(hold.held) * 3.3), 0.0) * 0.003 * (1.0 - swing)
+	var tip := lerpf(lerpf(0.45, -0.75, swing), -1.9, after)
+	var turn := Basis(Vector3.RIGHT, tip) * Basis(Vector3.BACK, lerpf(0.75, 0.22, swing)) * Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT)
+	var w := up * (1.0 - after)
+	if _model.visible:
+		_model.position += Vector3(0.03, -0.07, 0.03) * w
+		for piece: MeshInstance3D in [_arms[0], _hands[0]]:
+			piece.position += Vector3(0.03, -0.07, 0.03) * w
+			(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * piece.transform))
+	_arms[1].show()
+	_hands[1].show()
+	var hand := Transform3D(turn, wrist)
+	_place_arm(1, hand, HandPose.mix(_fist, _open_hand, lerpf(0.2, 1.0, swing * swing * swing)), SHOULDERS[1] + Vector3(-0.18, -0.02, 0.06))
+	if hold.mesh:
+		if _thrown == null:
+			_thrown = MeshInstance3D.new()
+			_thrown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_thrown)
+		_thrown.mesh = hold.mesh
+		_thrown.material_override = hold.coat
+		_thrown.transform = hand * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(lerpf(0.04, 0.02, swing), 0.075, 0.0)) * Transform3D(Basis(), -hold.mesh.get_aabb().get_center())
+	if _thrown:
+		_thrown.visible = hold.mesh != null
 
 
 func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:

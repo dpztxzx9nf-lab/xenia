@@ -256,7 +256,7 @@ func _build_world() -> void:
 	doors.setup(zone, props, func(data: Dictionary) -> void: _link.broadcast(data, data["s"] != PropDesk.KNOCK), _standing_spots)
 	add_child(doors)
 	solids = ServerSolids.new()
-	solids.setup(zone, doors)
+	solids.setup(zone, doors, shared.stock)
 	add_child(solids)
 	roadside = ServerRoadside.new()
 	roadside.setup(zone, doors, _standing_spots)

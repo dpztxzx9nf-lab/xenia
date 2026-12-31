@@ -21,6 +21,7 @@ func _files() -> Array[String]:
 func _ready() -> void:
 	Engine.max_fps = 0
 	_clean_up()
+	Climate.hold(1.4)  # A mild day, whatever the date.
 	Career.use_qa_account(CAREER)
 	WeaponBuild._path = BUILDS
 	WeaponBuild._load()

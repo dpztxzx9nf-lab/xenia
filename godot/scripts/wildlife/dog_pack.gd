@@ -125,12 +125,11 @@ func _mind_weather() -> void:
 	if weather == null:
 		return
 	var part := RegionalWeather.Part
-	var warm := weather.part(part.WARMTH)
-	var snow := weather.part(part.SNOW)
 	rain = weather.part(part.RAIN)
 	wind = weather.wind()
-	heat = clampf(warm * (1.0 - night * 0.8), 0.0, 1.0)
-	cold = clampf(0.12 + snow * 0.75 + night * 0.22 + rain * 0.2 - warm * 0.5, 0.0, 1.0)
+	var air: float = Climate.temperature(life.here.x, life.here.z)
+	heat = clampf(inverse_lerp(18.0, 38.0, air), 0.0, 1.0)
+	cold = clampf(inverse_lerp(14.0, -16.0, air) + rain * 0.2, 0.0, 1.0)
 
 
 func under_roof(at: Vector3) -> bool:

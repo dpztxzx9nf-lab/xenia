@@ -9,6 +9,7 @@ const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 func _ready() -> void:
 	Engine.max_fps = 0
 	_clean_up()
+	Climate.hold(1.4)  # A mild day, whatever the date.
 	Career.use_qa_account("qa_wildlife_dogs")
 	Save.path = FILES[0]
 	TradeSave.path = FILES[1]
@@ -223,6 +224,13 @@ func _check_close() -> void:
 	live(2.0)
 	ok("at night it lies down against somebody who sits still", beside > 0.0 and dog.pose in [Dog.Pose.BESIDE, Dog.Pose.SLEEP] and dog.position.distance_to(w.here) < 1.1, [beside, dog.pose, dog.position.distance_to(w.here)])
 	p.zone.atmosphere.set_time_of_day(12.0)
+	Climate.hold(3.4)
+	dog = await fresh("lab")
+	var close := live(40.0, func() -> bool: return w.crew.warmth() > 0.0)
+	ok("on a winter's day as well, but later", close > 14.0, [close, w.crew.cold])
+	w.crew.stick_again = 0.0
+	ok("a stick is still worth getting up for", live(20.0, func() -> bool: return dog.doing == &"find_stick") > 0.0, dog.doing)
+	Climate.hold(1.4)
 	await begin()
 	dog = own("shepherd", Vector3(6, 0, 0))
 	live(1.0)

@@ -18,6 +18,7 @@ func _ready() -> void:
 			_breed = arg.trim_prefix("--breed=")
 	RenderingServer.render_loop_enabled = false
 	_clean_up()
+	Climate.hold(1.4)  # A mild day, whatever the date.
 	Career.use_qa_account("qa_wildlife_dogs")
 	Save.path = FILES[0]
 	TradeSave.path = FILES[1]

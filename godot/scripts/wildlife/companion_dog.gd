@@ -828,15 +828,14 @@ func keen() -> bool:
 
 func _weigh_leisure(rows: Array[Array], mine: Vector3, gap: float) -> void:
 	var tired := 1.0 - wind
-	if crew.still > 7.0 and gap < 14.0 and (doing == &"beside" or crew.beside(self) < 2):
-		# Somebody who sits still in the cold, in the dark or hurt has a dog against them. On a fine
-		# day only one that likes to be close comes, after a while, and anything else goes first.
-		var need: float = crew.cold * 0.9 + crew.night * 0.35 + (0.4 if life.player.health < 60.0 else 0.0)
-		var wants: float = need + (nature["close"] - 0.5) * 0.7 + minf(crew.still / 90.0, 0.3)
-		if need > 0.2 and wants > 0.42:
-			rows.append([&"beside", 0.55 + wants * 0.5, null, Vector3.INF])
-		elif crew.still > 40.0 and nature["close"] > 0.6:
-			rows.append([&"beside", 0.5, null, Vector3.INF])
+	if order == Order.FOLLOW and crew.still > 7.0 and gap < 14.0 and (doing == &"beside" or crew.beside(self) < 2):
+		# Somebody who sits still in the dark or hurt has a dog against them. In the cold it takes a little
+		# longer, and work and play still go first. On a mild day only one that likes to be close comes.
+		var hurt: bool = life.player.health < 60.0
+		if hurt or crew.night > 0.6 and crew.night + nature["close"] + crew.cold > 1.3:
+			rows.append([&"beside", 0.9 + crew.cold * 0.2, null, Vector3.INF])
+		elif crew.still > lerpf(60.0, 14.0, crew.cold) and nature["close"] + crew.cold > 0.6:
+			rows.append([&"beside", 0.5 + crew.cold * 0.1, null, Vector3.INF])
 	if order == Order.HOME and _gone_from_them > 60.0 and gap < 16.0:
 		rows.append([&"greet", 1.3, null, Vector3.INF])
 	if chill() > 0.1:

@@ -285,6 +285,21 @@ func _check_handover() -> void:
 	ok("they carry on for whoever runs them next", now != null and now.stage == Crew.Stage.WORK and now.squad.members.size() == ours.size() and ours.all(func(one: Node3D) -> bool: return one in now.squad.members and one.squad == now.squad), [told["crews"]])
 	ok("and those at another base stay there", stranger.squad == other and other.members == [stranger])
 	down(stranger)
+	var first: Node3D = now.squad.members[0]
+	now.carrier = first.raider_id
+	now._to_truck(bases, first, now.stop, 0.0)
+	told = siege.pack()
+	now.squad.leave()
+	siege.crews.clear()
+	siege.rows.clear()
+	siege.adopt(told["rows"], [], 0.0, told["crews"])
+	now = siege.crews[0]
+	ok("what is in the truck stays in it, with whoever sits there", now.loot and now._aboard == 1 and now._flees and now.squad.members.size() == ours.size() - 1, told["crews"])
+	ok("and they drive off with it", await follow(func() -> bool: return now.stage == Crew.Stage.OFF and now.loot, 60.0))
+	await _tidy()
+	crew = send()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
+	now = crew
 	ok("they still get to the wall", await follow(func() -> bool: return now.fuse > 0.0, 90.0))
 	for one: Node3D in living():
 		down(one)
@@ -293,3 +308,8 @@ func _check_handover() -> void:
 	siege.adopt([], [], 3.0, told["crews"])
 	now = siege.crews[0] if siege.crews.size() == 1 else null
 	ok("a truck that was left is still there for the next game", now != null and now.stage == Crew.Stage.STAYS and now.id == crew.id and siege.meddle(now.id, "search", now.stop))
+	now._solid = Crew.solid(p.zone, now.stop, now.side, now.hand)  # As on the server.
+	var block := now._solid
+	now.age = Crew.LIES
+	await ticks(30)
+	ok("nothing is left to walk into once the truck has gone", not is_instance_valid(block) and siege.crews.is_empty())

@@ -168,9 +168,9 @@ func tick(base: Node3D, step: float, people: Array, eta: float) -> void:
 			over = age > DRIVE
 		Stage.STAYS:
 			over = age > (LINGER if open else LIES)
-	if over and squad:
-		_dismiss()
-	var words := JSON.stringify([stage, section, fuse > 0.0, blasts, carrier, bag.is_finite(), loot, open, stop.is_finite()])
+	if over:
+		_dismiss()  # Also when only the truck was left, or the server keeps walking into it.
+	var words := JSON.stringify([stage, section, fuse > 0.0, blasts, carrier, bag.is_finite(), loot, _aboard, _flees, open, stop.is_finite()])
 	if words != _said:
 		_said = words
 		news = true
@@ -696,6 +696,7 @@ func _to_truck(base: Node3D, who: Node3D, at: Vector3, _step: float) -> bool:
 		loot = true
 		_flees = true  # That is all they came for.
 	_aboard += 1
+	_up = maxi(_up - 1, 0)
 	var n: int = squad.members.find(who)
 	squad.members.remove_at(n)
 	squad.roles.remove_at(n)
@@ -757,22 +758,23 @@ func stash() -> Array:
 
 ## [id, whose, stage, seconds in it, x and z of where the truck stands, from which side in thousandths,
 ## to which side it stands, section, seconds left on the charge, blasts, who has the bag, x, y and z of
-## where it lies, night, how many came, searched, how many are up, which squad]
+## where it lies, night, how many came, searched, how many are up, which squad, whether
+## the loot is in the truck, how many sit in it, whether they are making off]
 func pack() -> Array:
 	var lies := bag if bag.is_finite() else Vector3.ZERO
 	var at := stop if stop.is_finite() else Vector3.ZERO
 	return [id, whose, stage, snappedf(age, 0.1), snappedf(at.x, 0.01), snappedf(at.z, 0.01), roundi(side * 1000.0), int(hand), section if fuse > 0.0 else -1, snappedf(maxf(fuse, 0.0), 0.1), blasts,
-		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1]
+		carrier if carrier != 0 else -1 if bag.is_finite() else 0, snappedf(lies.x, 0.01), snappedf(lies.y, 0.01), snappedf(lies.z, 0.01), night, size, int(open), _up, squad.index if squad else -1, int(loot), _aboard, int(_flees)]
 
 
-const PARTS := 20
+const PARTS := 23
 
 
 static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return []
 	return (told as Array).slice(0, 8).filter(func(row: Variant) -> bool:
-		return row is Array and row.size() == PARTS and row.all(ClanPass.number) and int(row[2]) in Stage.values() and absf(row[4]) < 20000.0 and absf(row[5]) < 20000.0 and int(row[7]) in [-1, 1] and int(row[8]) in range(-1, Catalog.SECTIONS) and absf(row[12]) < 20000.0 and absf(row[13]) < 5000.0 and absf(row[14]) < 20000.0 and int(row[16]) in range(MOST + 1))
+		return row is Array and row.size() == PARTS and row.all(ClanPass.number) and int(row[2]) in Stage.values() and absf(row[4]) < 20000.0 and absf(row[5]) < 20000.0 and int(row[7]) in [-1, 1] and int(row[8]) in range(-1, Catalog.SECTIONS) and absf(row[12]) < 20000.0 and absf(row[13]) < 5000.0 and absf(row[14]) < 20000.0 and int(row[16]) in range(MOST + 1) and int(row[21]) in range(MOST + 1))
 
 
 ## One whose night is over, with only the truck still there, as the last game told of it.
@@ -800,6 +802,9 @@ func adopt(row: Array, gone: float) -> void:
 	blasts = int(row[10])
 	charges = maxi(0, CHARGES + int(size >= 5) - blasts)
 	_up = int(row[18])
+	loot = row[20] != 0
+	_aboard = int(row[21])
+	_flees = row[22] != 0
 	if row[9] - gone > 0.0:
 		section = int(row[8])
 		fuse = row[9] - gone

@@ -21,7 +21,7 @@ func tick(delta: float, x: float, z: float, shade: float) -> void:
 	_snow = target if _snow < 0.0 or delta <= 0.0 else lerpf(_snow, target, 1.0 - exp(-since / EASE))
 	var now := Climate.shares()
 	RenderingServer.global_shader_parameter_set(&"season_here", Vector4(_snow if shade < 0.5 else 0.0, now.z, now.w, now.y))
-	RenderingServer.global_shader_parameter_set(&"season_land", Climate.land_means(now))
+	RenderingServer.global_shader_parameter_set(&"season_land", Climate.land_means(now) - Vector4.ONE * Climate.fresh_snow())
 
 
 static func clear() -> void:

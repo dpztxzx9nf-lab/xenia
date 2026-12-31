@@ -7,6 +7,7 @@ extends RefCounted
 ## All of it is in the space of its area, see drain_sites.gd. Drawing can be done on a worker thread.
 
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Dress := preload("res://scripts/world_gen/storm_drains/drain_dress.gd")
@@ -823,11 +824,41 @@ static func water(which: StringName) -> ArrayMesh:
 			continue
 		var place := Sites.frame_in(run)
 		var long: float = run["long"]
-		# It runs down, wherever that is.
-		var flow: float = -1.0 if place.basis.z.y > 0.0 else 1.0
+		var flow := Flood.way_of(run)
 		var corners := [Vector3(-wide, WATER_AT, ends), Vector3(wide, WATER_AT, ends), Vector3(wide, WATER_AT, long - ends), Vector3(-wide, WATER_AT, long - ends)]
 		for k: int in [0, 1, 2, 0, 2, 3]:
 			var at: Vector3 = corners[k]
 			tool.set_uv(Vector2(at.z * flow, at.x))
 			tool.add_vertex(place * at)
 	return tool.commit()
+
+
+## The surface of a flood over all of an area, as one mesh that is lifted to where the water stands.
+static func flood(which: StringName) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	for run: Dictionary in Sites.areas()[which]["runs"]:
+		var place := Sites.frame_in(run)
+		var long: float = run["long"]
+		if Flood.is_climb(run):
+			place = Transform3D(Basis(place.basis.x, Vector3.UP, Vector3(run["way"].x, 0, run["way"].y)), place.origin)
+			long = minf(Flood.MOST / float(run["slope"]), long)
+		_sheet(tool, place, Vector2(-float(run["half"]), 0), Vector2(run["half"], long), Flood.way_of(run))
+	for room: StringName in Sites.areas()[which]["rooms"]:
+		var half: float = Plan.ROOMS[room]["half"]
+		var turn := Flood.flow_in(room)
+		_sheet(tool, Transform3D(Basis(Vector3.UP, atan2(turn.x, turn.z)) if turn.length() > 0.1 and absf(turn.x * turn.z) < 0.01 else Basis.IDENTITY, Sites.middle_of(room)), Vector2(-half, -half), Vector2(half, half), 1.0)
+	for i: int in Sites.areas()[which]["ways"]:
+		var way := Sites.ways()[i]
+		if way["kind"] == &"lid":
+			_sheet(tool, way["frame"], Vector2(-Sites.SHAFT.x * 0.5, -Sites.SHAFT.z), Vector2(Sites.SHAFT.x * 0.5, 0), 1.0)
+	return tool.commit()
+
+
+static func _sheet(tool: SurfaceTool, place: Transform3D, a: Vector2, b: Vector2, flow: float) -> void:
+	var corners := [Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(a.x, 0, b.y)]
+	for k: int in [0, 1, 2, 0, 2, 3]:
+		var at: Vector3 = corners[k]
+		tool.set_uv(Vector2(at.z * flow, at.x))
+		tool.add_vertex(place * at)

@@ -1,7 +1,11 @@
 class_name StormHazardManager
 extends Node3D
 ## Extreme storm hazards for the open world: rolling coastal fog, squalls, and physical
-## lightning with a fair warning. Weekly "Storm Front" raises how often storms arrive.
+## lightning with a fair warning.
+##
+## It has no timetable of its own. What passes over is WorldWeather's, the same for everybody: its
+## thunderstorm brings the lightning, its mist rolls the banks in from the sea, and a shower on the
+## coast is a squall. Over frozen land that storm is a blizzard, and none of this is in it.
 ##
 ##   add_child(StormHazardManager.boot(world, zone, player))
 
@@ -12,6 +16,7 @@ enum State { CLEAR, COASTAL_FOG, RAIN_SQUALL, EXTREME_STORM }
 
 const NAMES: Array[String] = ["Clear", "Coastal Fog", "Rain Squall", "Extreme Storm"]
 const EASE := 6.0
+const LOOK_EVERY := 1.0
 const BANK_COUNT := 3
 const BANK_RADIUS := 260.0
 const BANK_DRIFT := 12.0
@@ -61,7 +66,7 @@ var _from_storm := 0.0
 var _from_haze := HAZE_END[0]
 var _ease_time := EASE
 var _clock := 0.0
-var _hold := 48.0
+var _look := 0.0
 var _strike_wait := STRIKE_EVERY
 var _thunder_left := 0.0
 var _gust_age := 0.0
@@ -189,9 +194,12 @@ func storm_front() -> bool:
 func _step(delta: float) -> void:
 	_clock += delta
 	_gust_age += delta
-	_hold -= delta
-	if not forced and _hold <= 0.0:
-		_head_for(_next_state(), EASE)
+	_look -= delta
+	if not forced and _look <= 0.0:
+		_look = LOOK_EVERY
+		var wanted := _by_the_weather()
+		if wanted != target_state:
+			_head_for(wanted, EASE)
 	if transition < 1.0:
 		transition = minf(transition + delta / maxf(_ease_time, 0.001), 1.0)
 	_mix()
@@ -239,7 +247,6 @@ func _head_for(wanted: State, seconds: float) -> void:
 	_from_haze = visibility_radius
 	_ease_time = seconds
 	transition = 0.0 if seconds > 0.0 else 1.0
-	_hold = _hold_for(wanted)
 	if seconds <= 0.0:
 		_mix()
 
@@ -265,35 +272,19 @@ func _apply_profile(now: bool) -> void:
 	_head_for(state, 0.0 if now else EASE)
 
 
-func _next_state() -> State:
-	var coast := _on_coast()
-	var front := storm_front()
-	match state:
-		State.CLEAR:
-			if coast or front:
-				return State.COASTAL_FOG
-			return State.RAIN_SQUALL if randf() < (0.45 if front else 0.22) else State.CLEAR
-		State.COASTAL_FOG:
-			return State.RAIN_SQUALL if randf() < (0.7 if front else 0.4) else State.CLEAR
-		State.RAIN_SQUALL:
-			return State.EXTREME_STORM if randf() < (0.75 if front else 0.38) else State.COASTAL_FOG
-		State.EXTREME_STORM:
-			return State.RAIN_SQUALL
+func _by_the_weather() -> State:
+	_bind_world()
+	if _climate == null or _climate.blizzard_intensity > 0.1:
+		return State.CLEAR
+	match _climate.target_state:
+		WorldWeather.State.THUNDERSTORM:
+			return State.EXTREME_STORM
+		WorldWeather.State.MIST:
+			return State.COASTAL_FOG if _on_coast() else State.CLEAR
+	if _atmosphere and _atmosphere.weather and _on_coast() \
+			and _atmosphere.weather._now[RegionalWeather.Part.RAIN] > 0.5 and _atmosphere.weather._frost < 0.5:
+		return State.RAIN_SQUALL
 	return State.CLEAR
-
-
-func _hold_for(wanted: State) -> float:
-	var front := 0.62 if storm_front() else 1.0
-	match wanted:
-		State.CLEAR:
-			return 70.0 * front
-		State.COASTAL_FOG:
-			return 42.0 * front
-		State.RAIN_SQUALL:
-			return 36.0 * front
-		State.EXTREME_STORM:
-			return 28.0 * front
-	return 40.0
 
 
 func _tick_banks(delta: float) -> void:

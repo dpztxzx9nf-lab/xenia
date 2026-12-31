@@ -232,3 +232,11 @@ func yields() -> Dictionary:
 	if grizzly():
 		return {"venison": 9, "scrap": 40, "hide": "Grizzly Pelt", "pelt": "grizzly_pelt", "meat": "Bear Meat"}
 	return {"venison": 6, "scrap": 22, "hide": "Black Bear Pelt", "pelt": "bear_pelt", "meat": "Bear Meat"}
+
+
+## `from` is where the fire is, in the space of the wildlife.
+func run_from_fire(from: Vector3) -> void:
+	mood = Mood.LEAVE
+	hit_from = life.to_global(from)
+	prey = null
+	_left = 6.0

@@ -17,6 +17,11 @@ const Save := preload("res://scripts/survival/survival_save.gd")
 const Needs := preload("res://scripts/survival/needs.gd")
 const Breath := preload("res://scripts/survival/breath.gd")
 const SeasonNews := preload("res://scripts/survival/season_news.gd")
+const StormNews := preload("res://scripts/survival/storm_news.gd")
+const FIRE_HEAT := 35.0  # Degrees that a wildfire right beside somebody adds to the air.
+const BLOWN_OUT := 0.6  # How much of a fire's warmth a blizzard blows away, where no roof keeps it off.
+const HEAD_WIND := 0.22  # The share of a walk that a blizzard takes away against it,
+const TAIL_WIND := 0.05  # and with it.
 const BodyHeat := preload("res://scripts/survival/body_heat.gd")
 const Wounds := preload("res://scripts/survival/wounds.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
@@ -30,7 +35,7 @@ const HOLD := 0.38
 const WRAP_TIME := 2.5
 const AIDS := {"bandage": WRAP_TIME, "splint": 3.6, "pills": 1.4}  # Seconds each takes.
 const CombatFx := preload("res://scripts/combat_fx.gd")
-const DRIPS := Vector2(0.5, 1.0)  # Seconds from one drop of blood to the next.
+const DRIPS := Vector2(0.35, 0.7)  # Seconds from one drop of blood to the next.
 const AID_WORDS := {"bandage": "Field bandage", "splint": "Splint", "pills": "Antibiotics"}
 const FAINT := 40.0  # Under this much health a medkit comes before a splint or a pill.
 const NEWS_FOR := 9.0  # Seconds that the line about a new wound stays.
@@ -80,6 +85,7 @@ var burst_rate := 0.0
 var forced_rain := -1.0
 var forced_air := NAN
 var _around := BodyHeat.Around.new()
+var blizzard := 0.0  # Around the player now, 0 to 1.
 var _look_wait := 0.0
 var forced_shelter := -1
 var forced_campfire := -1
@@ -127,6 +133,9 @@ func _ready() -> void:
 		breath.setup(player, zone)
 		add_child(breath)
 		add_child(SeasonNews.new())
+		var storms := StormNews.new()
+		storms.setup(zone, player)
+		add_child(storms)
 
 
 func _exit_tree() -> void:
@@ -237,7 +246,16 @@ func move_scale(sprinting: bool) -> float:
 		scale *= 0.55
 	if sprinting:
 		scale *= lerpf(Needs.WEAK_RUN, 1.0, needs.strength())
-	return scale * body.pace(sprinting) * wounds.pace(sprinting, _calm())
+	return scale * body.pace(sprinting) * wounds.pace(sprinting, _calm()) * _against_wind()
+
+
+## Leaning into a blizzard is slow going, and with it at one's back it is no worse than the snow.
+func _against_wind() -> float:
+	if blizzard <= 0.05 or _around.roof or not is_nan(_around.room) or player == null:
+		return 1.0
+	var way := Vector2(player.velocity.x, player.velocity.z).normalized()
+	var blow := Vector2(RegionalWeather.WIND_WAY.x, RegionalWeather.WIND_WAY.z).normalized()
+	return 1.0 - blizzard * lerpf(TAIL_WIND, HEAD_WIND, 0.5 - 0.5 * way.dot(blow))
 
 
 ## Cold legs jump less high, and cold fingers fumble with a magazine.
@@ -954,7 +972,7 @@ func _tick_body(delta: float) -> void:
 ## A few times a second is enough: a roof does not come and go.
 func _look_around() -> void:
 	var spot := _spot()
-	_around.air = air_here()
+	_around.air = air_here() + FIRE_HEAT * Wildfire.glow_at(spot.x, spot.z)
 	_around.rain = _rain()
 	_around.fire = 1.0 if _near_campfire() else 0.0
 	_around.roof = _under_roof() if forced_shelter < 0 else forced_shelter == 1
@@ -963,6 +981,9 @@ func _look_around() -> void:
 	_around.dogs = 0.0
 	var sky: Node = _atmosphere
 	_around.wind = sky.weather.wind().length() if sky and sky.weather else 0.0
+	blizzard = _climate.blizzard_intensity if _climate else 0.0
+	if not _around.roof:
+		_around.fire *= 1.0 - BLOWN_OUT * blizzard
 	if _powered_base() if forced_powered < 0 else forced_powered == 1:
 		_around.room = HEATED
 	elif zone and zone.has_method("is_underground") and zone.is_underground(spot):

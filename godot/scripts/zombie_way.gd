@@ -4,29 +4,43 @@ extends RefCounted
 ## where it stands, a few steps in each frame and only once it has got stuck. What it can break
 ## counts as open, though it would rather walk some way round that.
 ##
+## A crowd at one wall does not search all at once: one of them does, and the others go after it.
+##
 ## All places are in world metres. `up` is always up there, as in zombie.gd.
 
 const CELL := 0.4  # Less than a body is wide, so no thin wall slips between two steps.
 const RADIUS := 0.3
 const LOW := 0.34  # What is lower it steps over.
 const TALL := 1.3
-const RISES := 0.4  # From one step to the next.
+const RISES := 0.65  # From one step to the next, as LEDGE in zombie.gd.
+const CLIMBS := 2.0  # Metres it would go round, rather than get up onto something.
 const DROPS := 0.9
 const BREAKS := 5.0  # Metres it would go round, rather than break something.
 const FURTHER := 12.0  # Than the straight way: no longer round than that.
 const MOST := 1600  # Steps tried, then there is no way.
+const FURTHER_YET := 40.0  # And both once more for a large hall with its door at the far end,
+const MOST_YET := 16000  # when that has found nothing.
+const HASTE := 1.5  # How much rather it looks towards there, on the long search.
 const EACH_FRAME := 40  # For all of them together.
 const STALE := 40  # Physics frames.
 const THERE := 0.35
 const MOVED := 2.5  # Metres somebody has gone from where the way leads.
 const LOOK_EVERY := 0.4
 const AGAIN := 1.0  # Seconds from one search to the next.
-const NO_WAY := 5.0  # The same, once there was none.
+const NO_WAY := 15.0  # The same, once there was none however far it looked.
+const BESIDE := 8.0  # Metres between two that may go the same way.
+const SAME := 1.5  # And between where two of them want to get to.
+const FRESH := 600  # Physics frames that a way is good for the others.
+const KEPT := 8  # Ways.
 const NEXT: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 static var _frame := -1
 static var _left := 0
 static var _shape: CapsuleShape3D
+static var _found_ways: Array[Array] = []  # Of anybody: [where it leads, its points, when], the newest first.
+static var _at_it: Array[Array] = []  # Who searches: [from, to, when it last did].
+static var _hard: Array[Array] = []  # Where the first, short look found nothing, in the same terms,
+static var _none: Array[Array] = []  # and where the long one did not either.
 
 var points := PackedVector3Array()
 var _at := 0
@@ -36,6 +50,9 @@ var _wait := 0.0
 var _asked := 0
 var _look := 0.0
 var _seeking := false
+var _yet := false  # It has to look further than it did.
+var _behind := false  # Another searches for the same, and this one waits for what it finds.
+var _mine: Array = []  # Its own row of those who search.
 var _from := Vector3.ZERO
 var _open: Array = []  # A heap of [cost, cell].
 var _known: Dictionary = {}  # Cell -> [way so far, the cell before, its height, done, what it costs].
@@ -60,6 +77,10 @@ func at() -> int:
 func shift(by: Vector3) -> void:
 	_to += by
 	_from += by
+	_found_ways.clear()
+	_at_it.clear()
+	_hard.clear()
+	_none.clear()
 	for i in points.size():
 		points[i] += by
 	for cell: Vector2i in _known:
@@ -70,6 +91,8 @@ func forget() -> void:
 	points.clear()
 	_at = 0
 	_seeking = false
+	_behind = false
+	_at_it.erase(_mine)
 	_open.clear()
 	_known.clear()
 
@@ -85,9 +108,17 @@ func seek(goal: Vector3) -> void:
 	_asked = Engine.get_physics_frames()
 	_from = _body.global_position
 	_to = goal
-	if _flat(_from, goal) > 40.0:
+	if _flat(_from, goal) > 40.0 or _follow(goal):
+		return
+	if _any(_none, int(NO_WAY * 60.0)):
+		return
+	if _any(_at_it, STALE):
+		_behind = true
 		return
 	_seeking = true
+	_yet = _yet or _any(_hard, FRESH)
+	_mine = [_from, _to, _asked]
+	_at_it.append(_mine)
 	_known[Vector2i.ZERO] = [0.0, Vector2i.ZERO, _from.y, false, 0.0]
 	_push([_flat(_from, goal), Vector2i.ZERO])
 
@@ -100,7 +131,15 @@ func next(goal: Vector3, delta: float) -> Vector3:
 		forget()  # It has been about something else since.
 	_asked = now
 	if _seeking:
+		_mine[2] = now
 		_search()
+	elif _behind and (now + _body.get_instance_id()) % 12 == 0:
+		if _follow(goal):
+			_behind = false
+		elif not _any(_at_it, STALE):
+			_behind = false
+			_wait = 0.0
+			seek(goal)
 	if not leads():
 		return goal
 	_look -= delta
@@ -113,7 +152,7 @@ func next(goal: Vector3, delta: float) -> Vector3:
 			var old := points
 			var at := _at
 			seek(goal)
-			if _seeking:
+			if _seeking or _behind:
 				points = old  # Until it knows better.
 				_at = at
 	while leads() and _flat(points[_at], _body.global_position) < THERE:
@@ -127,9 +166,12 @@ func _search() -> void:
 		_frame = now
 		_left = EACH_FRAME
 	while _left > 0:
-		if _open.is_empty() or _known.size() > MOST:
+		if _open.is_empty() or _known.size() > (MOST_YET if _yet else MOST):
+			if _yet:
+				_wait = NO_WAY
+			(_none if _yet else _hard).append([_from, _to, now])
+			_yet = not _yet
 			forget()
-			_wait = NO_WAY
 			return
 		_left -= 1
 		var cell: Vector2i = _pop()[1]
@@ -158,27 +200,27 @@ func _search() -> void:
 				continue
 			way += stand.y
 			var ahead := _flat(_place(other, 0.0), _to)
-			if way + ahead > _flat(_from, _to) + FURTHER + BREAKS * 2.0:
+			if way + ahead > _flat(_from, _to) + (FURTHER_YET if _yet else FURTHER) + BREAKS * 2.0:
 				continue
 			_known[other] = [way, cell, stand.x, false, stand.y]
-			_push([way + ahead, other])
+			_push([way + ahead * (HASTE if _yet else 1.0), other])
 
 
 ## The height of the ground there, and what it costs to stand on it: INF where nobody can.
 func _stands(at: Vector3) -> Vector2:
 	var space := _body.get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * (LOW + 0.2), at - Vector3.UP * DROPS, 1)
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * (RISES + 0.05), at - Vector3.UP * DROPS, 1)
 	ray.exclude = _apart()
 	var ground := space.intersect_ray(ray)
 	if ground.is_empty() or ground["position"].y - at.y > RISES:
 		return Vector2(0.0, INF)
 	var spot: Vector3 = ground["position"]
-	var cost := 0.0
+	var cost := CLIMBS if spot.y - at.y > 0.32 else 0.0
 	for hit in space.intersect_shape(_query(spot), 6):
 		var thing: Object = hit["collider"]
 		if not _gives_way(thing):
 			return Vector2(0.0, INF)
-		cost = BREAKS * 0.25  # It is about four steps through a door.
+		cost = maxf(cost, BREAKS * 0.25)  # It is about four steps through a door.
 	return Vector2(spot.y, cost)
 
 
@@ -210,6 +252,39 @@ func _found(cell: Vector2i) -> void:
 		here = way[far]
 		k = far + 1
 	_look = LOOK_EVERY
+	_yet = false
+	_found_ways.push_front([_to, points.duplicate(), Engine.get_physics_frames()])
+	if _found_ways.size() > KEPT:
+		_found_ways.resize(KEPT)
+
+
+## Take over a way to there that another has found, from the furthest point it can walk straight to.
+func _follow(goal: Vector3) -> bool:
+	var here := _body.global_position
+	for row in _found_ways:
+		var line: PackedVector3Array = row[1]
+		if Engine.get_physics_frames() - int(row[2]) > FRESH or goal.distance_to(row[0]) > SAME:
+			continue
+		for k in range(line.size() - 1, -1, -1):
+			if _flat(here, line[k]) < BESIDE and _flat(here, line[k]) > THERE and _clear(here, line[k]):
+				points = line.slice(k)
+				_at = 0
+				_to = row[0]
+				_look = LOOK_EVERY
+				return true
+	return false
+
+
+## Whether one of these rows is about the same way as its own. Old ones are dropped.
+func _any(rows: Array[Array], old: int) -> bool:
+	var now := Engine.get_physics_frames()
+	for k in range(rows.size() - 1, -1, -1):
+		var row := rows[k]
+		if now - int(row[2]) > old:
+			rows.remove_at(k)
+		elif _flat(row[0], _from) < BESIDE and _to.distance_to(row[1]) < SAME:
+			return true
+	return false
 
 
 func _clear(a: Vector3, b: Vector3) -> bool:

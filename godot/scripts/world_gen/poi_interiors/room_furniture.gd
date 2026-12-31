@@ -7,6 +7,7 @@ extends RefCounted
 const Kit := preload("res://scripts/map_kit.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Civic := preload("res://scripts/world_gen/poi_interiors/civic_furniture.gd")
+const Frontier := preload("res://scripts/world_gen/poi_interiors/frontier_furniture.gd")
 
 const CROSS := Color("d93a2f")
 const LINEN := Color("eee8da")
@@ -44,6 +45,8 @@ static func furnish(kit: Kit, what: StringName, size: Vector3, tint: Color) -> A
 		&"beam": return _beam(kit, size)
 		&"plaque": return _plaque(kit, tint)
 		&"rail": return _rail(kit, size, tint)
+		&"stove", &"barrel", &"sacks", &"cloth_bolts", &"smith_tools", &"trough", &"cart_wheel", &"grindstone", &"lumber", &"type_case", &"drying_line", &"news_piles", &"fish_crates", &"tins", &"rope_coil":
+			return Frontier.furnish(kit, what, size, tint)
 	return Civic.furnish(kit, what, size, tint)
 
 

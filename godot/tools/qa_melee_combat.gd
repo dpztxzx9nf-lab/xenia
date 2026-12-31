@@ -219,6 +219,22 @@ func _check_draw(body: Node) -> void:
 	attack(false)
 	await ticks(30)
 	ok("another weapon puts the swing away", _swings == swung and brawl._drawn < 0.0, _swings - swung)
+	# A press while it is still being drawn, in first person, from a gun and from another hand weapon.
+	p.player.camera_rig.set_first_person(true)
+	for from: String in ["m4", "crowbar"]:
+		p.player.equip_weapon(from)
+		await field()
+		await ticks(60)
+		p.player.equip_weapon("baseball_bat")
+		await ticks(2)
+		var late: bool = body._weapon != "baseball_bat"
+		p.player.camera_rig._view_preview._present_melee(p.player, false, 0.016)
+		attack(true)
+		await ticks(4)
+		ok("a press takes the bat in hand at once, after the %s" % from, late and body._weapon == "baseball_bat" and body.swing_phase() >= 0.0, [late, body._weapon, body.swing_phase()])
+		attack(false)
+		await ready_again()
+	p.player.camera_rig.set_first_person(false)
 	# From drawn back into a smash, nothing jumps.
 	p.player.equip_weapon("baseball_bat")
 	await field()

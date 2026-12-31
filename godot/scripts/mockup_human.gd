@@ -273,6 +273,15 @@ func put_away() -> void:
 		_commit_weapon("")
 
 
+## A swing does not wait for the hand weapon to have been drawn: it is in hand from here on.
+func _take_melee_now() -> void:
+	if _turn_equip and _turn_equip.pending and Melee.has(_swap_queued):
+		var queued := _swap_queued
+		_turn_equip.cancel_swap()
+		_swap_queued = ""
+		_commit_weapon(queued)
+
+
 func _commit_weapon(kind: String) -> void:
 	_begin_blend()
 	if _dst and not _shown_rot.is_empty():
@@ -324,6 +333,7 @@ func _apply_weapon_scale() -> void:
 
 func swing() -> void:
 	_hit_left = 0.0
+	_take_melee_now()
 	if Melee.has(_weapon):
 		# The next one comes back the other way, unless there was a pause.
 		_winding = false
@@ -2954,22 +2964,25 @@ func swing_side() -> int:
 	return _melee_side
 
 
-## Where the held hand weapon is, from the eye.
-func swing_place(run: float) -> Transform3D:
-	var tool := Melee.place(_weapon, swing_phase(), _melee_side, run)
+## Where the held hand weapon is, from the eye. The player's own view has a new one in hand before
+## the body does, so it says which.
+func swing_place(run: float, kind := _weapon) -> Transform3D:
+	var tool := Melee.place(kind, swing_phase(), _melee_side, run)
 	if _melee_ease >= 1.0:
 		return tool
 	return _ease_from.interpolate_with(tool, smoothstep(0.0, 1.0, _melee_ease))
 
 
 ## The point on the handle the right fist is on.
-func swing_grip(tool: Transform3D) -> Vector3:
-	return Melee.grip(_weapon, tool, swing_phase(), _melee_side)
+func swing_grip(tool: Transform3D, kind := _weapon) -> Vector3:
+	return Melee.grip(kind, tool, swing_phase(), _melee_side)
 
 
 ## The button is down: the next swing starts, and waits drawn back until it is let go or becomes a smash.
 func draw_back() -> void:
 	swing()
+	if not Melee.has(_weapon):
+		return
 	_melee_drawn = Melee.drawn_back(_weapon, _melee_side)
 
 
@@ -2980,6 +2993,7 @@ func swing_through() -> void:
 
 ## Draw the weapon back for a smash and hold it there. `charge` runs from 0 to 1.
 func wind_up(charge: float) -> void:
+	_take_melee_now()
 	if _melee_drawn >= 0.0:
 		# From one way of being drawn back into the other, not by way of the rest.
 		_ease_from = swing_place(0.0)

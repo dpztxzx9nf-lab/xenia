@@ -456,8 +456,8 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	_clock += delta * (2.5 + movement * 8.0)
 	var move_amount := lerpf(0.0025, 0.015, movement) * (0.4 if at >= 0.0 else 1.0)
 	var sway := Vector3(sin(_clock), sin(_clock * 2.0) * 0.6, 0.0) * move_amount
-	var tool: Transform3D = body.swing_place(_run)
-	var fist := Melee.fist(tool, body.swing_grip(tool))
+	var tool: Transform3D = body.swing_place(_run, _kind)
+	var fist := Melee.fist(tool, body.swing_grip(tool, _kind))
 	if body.is_winding():
 		# Drawn right back, the arms strain against the weight of it.
 		sway += Vector3(sin(_strain * 47.0), sin(_strain * 61.0), 0.0) * 0.0022 * float(player.brawl.charge)

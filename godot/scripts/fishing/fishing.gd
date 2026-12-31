@@ -359,9 +359,14 @@ func wheel() -> void:
 
 ## Every paint of a rod and a fish, for zombie_warmup.gd.
 static func coats() -> Array[Material]:
-	var made: Array[Material] = [FishMesh.coat("bluegill"), Shadows.coat(), Marine.wake_paint()]
+	var made: Array[Material] = [FishMesh.coat("bluegill")]
 	made.append_array(Rod.coats())
 	return made
+
+
+## And those that many are drawn in at once: the shadows and the rings on the water.
+static func school_coats() -> Array[Material]:
+	return [Shadows.coat(), Marine.wake_paint()]
 
 
 # Every frame

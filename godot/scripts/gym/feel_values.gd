@@ -100,6 +100,8 @@ const GROUPS := {
 		["Braking swings the tail", "vehicle_physics.gd", "BRAKE_TURN", 0.0, 1.4, 0.01, "x"],
 		["Weight shift when lifting off", "vehicle_physics.gd", "LIFT_DRAG", 0.0, 6.0, 0.05, "m/s²"],
 		["Swinging dies down", "vehicle_physics.gd", "SWING_CALM", 0.0, 4.0, 0.05, "/s"],
+		["Grip on a wet road", "vehicle_physics.gd", "WET_GRIP", 0.4, 1.0, 0.01, "x dry"],
+		["Grip on snow", "vehicle_physics.gd", "SNOW_GRIP", 0.5, 1.6, 0.01, "x"],
 	],
 }
 
@@ -149,6 +151,8 @@ const HINTS := {
 	"HAND_SLIP": "Higher swings the tail out faster on the handbrake.",
 	"BRAKE_TURN": "Higher swings the tail out when you brake hard into a bend.",
 	"LIFT_DRAG": "Higher tips the weight forward when you let go of the throttle.",
+	"WET_GRIP": "Lower slides more in the rain. Pick Rain above to feel it.",
+	"SNOW_GRIP": "Lower slides more in the snow. Pick Snow above to feel it.",
 	"SWING_CALM": "Higher settles the car sooner after a slide.",
 }
 

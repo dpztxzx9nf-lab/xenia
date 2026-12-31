@@ -36,7 +36,6 @@ const EDGE := 0.95  # The furthest a bike leans from the ground under it. Furthe
 const BACK_LEAN := 0.17  # On its side stand.
 const WHEEL_WEIGHT := 0.0013  # A car's wheel turns as heavily as this much of the car, for each square metre.
 const DRIVE_WEIGHT := 0.0011  # And a driven one carries this much of the engine as well.
-const WET_GRIP := 0.84  # What asphalt keeps of its grip in heavy rain. Loose ground is no worse for it.
 const LOAD_FADE := 0.16  # How much worse a tyre grips, for its load, with twice the load on it.
 const DIFF := 22.0  # How firmly the two driven wheels of a pair are held to one speed.
 const LAND_SOON := 0.65  # Seconds before touching down that the rider starts to match the ground.
@@ -54,6 +53,9 @@ static var SLIDE_POWER := 0.8  # How much harder the engine pulls once the tail 
 static var BRAKE_TURN := 0.8  # How far braking in a bend may loosen the tail. Higher swings it out sooner.
 static var LIFT_DRAG := 2.2  # Engine braking, in m/s2. More of it tips the weight forward when the throttle is let go.
 static var SWING_CALM := 0.9  # How quickly a swing of the nose dies down by itself.
+
+static var WET_GRIP := 0.84  # What asphalt keeps of its grip in heavy rain. Loose ground is no worse for it.
+static var SNOW_GRIP := 1.0  # Grip on snow, against what each class has there.
 
 ## Where one wheel's ray met the ground, relative to the body's own position.
 class Contact:
@@ -707,10 +709,12 @@ func _read_surface() -> void:
 	for i in count:
 		if not contacts[i].hit:
 			_grip[i] = float(profile["grip"][surface]) * _tire(i)
-	if wet > 0.0:
-		for i in count:
-			if (contacts[i].surface if contacts[i].hit else surface) == "asphalt":
-				_grip[i] *= lerpf(1.0, WET_GRIP, wet)
+	for i in count:
+		var under := contacts[i].surface if contacts[i].hit else surface
+		if under == "asphalt":
+			_grip[i] *= lerpf(1.0, WET_GRIP, wet)
+		elif under == "packed" or under == "snow":
+			_grip[i] *= SNOW_GRIP
 
 
 func _tire(i: int) -> float:

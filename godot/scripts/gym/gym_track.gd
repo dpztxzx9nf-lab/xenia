@@ -23,6 +23,14 @@ const PIT := Rect2(143, -205, 24, 50)
 const RUNG := 8.0  # Metres between the points that the road is looked up by.
 const KINDS: Array[String] = ["muscle_car", "dune_buggy", "pickup_truck", "dirt_bike"]
 
+## What the ground looks like: the road, the grass, and how rough the road is.
+const WEATHER := {
+	"Dry": [ASPHALT, GRASS, 0.9],
+	"Rain": [Color("2B2E37"), Color("55704A"), 0.25],
+	"Snow": [Color("6C7482"), Color("A9B1BE"), 0.9],
+}
+
+var weather := "Dry"
 var line := PackedVector2Array()  # The middle of the road, a point about every two metres.
 var cars: Array[Buggy] = []
 var laps: Array = [0.0, 0.0, 0.0]  # Last, best, and the one being driven.
@@ -89,6 +97,24 @@ func paved(at: Vector3) -> bool:
 	if at.z > -92.0:
 		return true
 	return off_line(spot) < HALF + 0.5 or spot.distance_to(PAD_AT) < PAD or PIT.has_point(spot) or _lane().has_point(spot)
+
+
+func set_weather(to: String) -> void:
+	weather = to
+	var look: Array = WEATHER[to]
+	_paints[ASPHALT].albedo_color = look[0]
+	_paints[ASPHALT].roughness = look[2]
+	_paints[GRASS].albedo_color = look[1]
+
+
+func _tyre_ground(_at: Vector3, _steep: float, hard: bool) -> String:
+	if weather == "Snow":
+		return "packed" if hard else "snow"
+	return "asphalt" if hard else "grass"
+
+
+func _wet() -> float:
+	return 1.0 if weather == "Rain" else 0.0
 
 
 ## Between the long straight and the drift area.
@@ -277,6 +303,8 @@ func park(player: Node3D) -> void:
 		car.has_key = true
 		car.local_player = player
 		car.is_paved = paved
+		car.tyre_ground = _tyre_ground
+		car.road_wet = _wet
 		add_child(car)
 		cars.append(car)
 	line_up(0, null)

@@ -273,6 +273,15 @@ func put_away() -> void:
 		_commit_weapon("")
 
 
+## A swing does not wait for the hand weapon to have been drawn: it is in hand from here on.
+func _take_melee_now() -> void:
+	if _turn_equip and _turn_equip.pending and Melee.has(_swap_queued):
+		var queued := _swap_queued
+		_turn_equip.cancel_swap()
+		_swap_queued = ""
+		_commit_weapon(queued)
+
+
 func _commit_weapon(kind: String) -> void:
 	_begin_blend()
 	if _dst and not _shown_rot.is_empty():
@@ -286,6 +295,8 @@ func _commit_weapon(kind: String) -> void:
 	_weapon = kind
 	_melee_at = -1.0
 	_winding = false
+	_melee_drawn = -1.0
+	_melee_ease = 1.0
 	_holding = Weapons.DEFS.has(kind)
 	_weapon_samples.erase(kind)
 	_weapon_clumps.erase(kind)
@@ -322,12 +333,15 @@ func _apply_weapon_scale() -> void:
 
 func swing() -> void:
 	_hit_left = 0.0
+	_take_melee_now()
 	if Melee.has(_weapon):
 		# The next one comes back the other way, unless there was a pause.
 		_winding = false
 		_melee_side = _melee_side + 1 if _melee_rest < 0.45 else 0
 		_melee_at = 0.0
 		_melee_caught = 0.0
+		_melee_drawn = -1.0
+		_melee_ease = 1.0
 		return
 	_play_attack()
 
@@ -523,10 +537,15 @@ func _play_attack() -> void:
 	_play_punch()
 
 
+var punch_side := 0  # Of the next one.
+
+
 func _play_punch() -> void:
-	var clip := _first_clip(["Punch_Jab", "Punch_Cross"])
+	# Left, then right.
+	var clip := _first_clip(["Punch_Jab", "Punch_Cross"] if punch_side == 0 else ["Punch_Cross", "Punch_Jab"])
 	if clip.is_empty():
 		clip = "Punch_Jab"
+	punch_side = 1 - punch_side
 	_swing_left = _clip_hold(clip, 0.42)
 	_play_clip(clip, false)
 
@@ -2931,6 +2950,11 @@ var _melee_side := 0
 var _melee_rest := 1.0  # seconds since the last swing ended
 var _melee_caught := 0.0  # seconds the blade is still held by what it hit
 var _winding := false  # Held back for a smash.
+var _eased_wind := false  # A smash that a drawn back swing has turned into.
+var _melee_drawn := -1.0  # Seconds into the swing at which it waits for the button, or below zero.
+var _melee_ease := 1.0  # From one place to another that it does not lead to by itself, 0 to 1.
+var _ease_from := Transform3D.IDENTITY
+const EASE_TIME := 0.12
 const KICK_TIME := 0.42
 var _kick_at := -1.0
 
@@ -2944,13 +2968,49 @@ func swing_side() -> int:
 	return _melee_side
 
 
+## Where the held hand weapon is, from the eye. The player's own view has a new one in hand before
+## the body does, so it says which.
+func swing_place(run: float, kind := _weapon) -> Transform3D:
+	var tool := Melee.place(kind, swing_phase(), _melee_side, run)
+	if _melee_ease >= 1.0:
+		return tool
+	return _ease_from.interpolate_with(tool, smoothstep(0.0, 1.0, _melee_ease))
+
+
+## The point on the handle the right fist is on.
+func swing_grip(tool: Transform3D, kind := _weapon) -> Vector3:
+	return Melee.grip(kind, tool, swing_phase(), _melee_side)
+
+
+## The button is down: the next swing starts, and waits drawn back until it is let go or becomes a smash.
+func draw_back() -> void:
+	swing()
+	if not Melee.has(_weapon):
+		return
+	_melee_drawn = Melee.drawn_back(_weapon, _melee_side)
+
+
+## Let it go from as far back as it got.
+func swing_through() -> void:
+	_melee_drawn = -1.0
+
+
 ## Draw the weapon back for a smash and hold it there. `charge` runs from 0 to 1.
 func wind_up(charge: float) -> void:
+	_take_melee_now()
+	if _melee_drawn >= 0.0:
+		# From one way of being drawn back into the other, not by way of the rest.
+		_ease_from = swing_place(0.0)
+		_melee_ease = 0.0
+		_eased_wind = true
+	elif not _winding:
+		_eased_wind = false
+	_melee_drawn = -1.0
 	_winding = true
 	_melee_side = Melee.HEAVY
 	_melee_caught = 0.0
 	# Most of the way back at once, then the last of it slowly.
-	_melee_at = Melee.COCKED * Melee.cycle(_weapon, Melee.HEAVY) * (1.0 - pow(1.0 - clampf(charge, 0.0, 1.0), 3.0))
+	_melee_at = Melee.COCKED * Melee.cycle(_weapon, Melee.HEAVY) * lerpf(0.85 if _eased_wind else 0.0, 1.0, 1.0 - pow(1.0 - clampf(charge, 0.0, 1.0), 3.0))
 
 
 func is_winding() -> bool:
@@ -2959,8 +3019,11 @@ func is_winding() -> bool:
 
 ## Think better of it.
 func unwind() -> void:
-	if _winding:
+	if _winding or _melee_drawn >= 0.0:
+		_ease_from = swing_place(0.0)
+		_melee_ease = 0.0
 		_winding = false
+		_melee_drawn = -1.0
 		_melee_at = -1.0
 		_melee_side = 0
 
@@ -3003,6 +3066,7 @@ func catch_swing(seconds: float) -> void:
 
 func _tick_swing(delta: float) -> void:
 	_melee_rest += delta
+	_melee_ease = minf(1.0, _melee_ease + delta / EASE_TIME)
 	if _melee_at < 0.0 or _winding:
 		return
 	if _melee_caught > 0.0:
@@ -3010,6 +3074,9 @@ func _tick_swing(delta: float) -> void:
 		return
 	var before := _melee_at
 	_melee_at += delta
+	if _melee_drawn >= 0.0:
+		_melee_at = minf(_melee_at, _melee_drawn)
+		return
 	# The rush of air peaks just as the swing comes through.
 	var heavy := _melee_side == Melee.HEAVY
 	var loud := maxf(Melee.contact(_weapon, _melee_side) - 0.09, Melee.COCKED * Melee.cycle(_weapon, _melee_side) if heavy else 0.0)
@@ -3026,8 +3093,8 @@ func _pose_melee() -> void:
 	var gun := Melee.of(_weapon)
 	var at := swing_phase()
 	var run := smoothstep(0.0, 1.0, maxf(_carry, _tac)) if at < 0.0 else 0.0
-	var tool := Melee.place(_weapon, at, _melee_side, run)
-	var held := Melee.grip(_weapon, tool, at, _melee_side)
+	var tool := swing_place(run)
+	var held := swing_grip(tool)
 	var body := global_basis.orthonormalized()
 	if _hit_left <= 0.0:
 		# Turn the chest with the arms: back for the windup, then through with the swing.

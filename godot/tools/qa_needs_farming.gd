@@ -150,6 +150,8 @@ func _seasons() -> void:
 	var farm := {"12": full.duplicate(true)}
 	ok("a cloth goes over them once", Farm.wants_cloth(full, valley) and Farm.act(farm, bays, {"do": "cover", "bay": 12}, 1000, valley)["ok"] and not Farm.act(farm, bays, {"do": "cover", "bay": 12}, 1100, valley)["ok"])
 	ok("and keeps the frost off", Farm.stand(farm["12"], plot, 1000 + 7200, valley)["nip"] == [0.0, 0.0, 0.0, 0.0] and not Farm.wants_cloth(farm["12"], valley), farm)
+	var late := Farm.stand({"at": 100000, "beds": [[2, 1.0, 0.0]], "nip": [0.0], "cover": 100000 + 300 - int(Farm.CLOTH_LASTS)}, {"kind": "garden", "tier": 1}, 100000 + 900, valley)
+	ok("until it is worn out, even if nobody is there", absf(late["nip"][0] - 0.5) < 0.02, late)
 	ok("it is saved and told", Farm.clean({"12": farm["12"]}, bays)["12"] == farm["12"], farm["12"])
 	Farm.act(farm, bays, {"do": "pick", "bay": 12, "bed": 0}, 1200, valley)
 	Farm.act(farm, bays, {"do": "plant", "bay": 12, "bed": 0, "crop": 2}, 1200, valley)
@@ -204,6 +206,27 @@ func _frost() -> void:
 	await _press()
 	await ticks(50)
 	ok("which costs scrap and lies over the beds", p.trading.within_reach().y == scrap - Farm.CLOTH_SCRAP and bases._farm["12"]["cover"] > 0 and bases.growth(12)["cover"] > 0, [scrap, p.trading.within_reach(), bases._farm["12"]])
+	Climate.hold(2.4)
+	bases._farm["12"] = {"at": Farm.now(), "beds": [[1, 0.5, 0.0], [-1, 0.0, 0.0]], "nip": [0.0, 0.0], "cover": 0}
+	await ticks(50)
+	ok("dry corn in autumn is watered before it is covered", bases.offered().contains("Water the Corn"), bases.offered())
+	Climate.hold(3.4)
+	bases._bays["0"] = {"kind": "generator", "tier": 1}
+	bases._mind_farm(0.1)
+	bases._farm["13"] = {"at": Farm.now() - 300, "beds": [[2, 0.1, 2700.0]], "nip": [0.0], "cover": 0}
+	bases._tends = 100.0
+	bases.toggle_power()
+	bases._mind_farm(0.1)
+	var grown: float = bases.growth(13)["beds"][0][1]
+	ok("what grew while it was heated stays when the power goes", grown > 0.5 and not bases.powered(), bases.growth(13))
+	bases._farm["13"]["at"] -= 300
+	bases.toggle_power()
+	bases._mind_farm(0.1)
+	ok("and the cold time does not count once it is back", absf(bases.growth(13)["beds"][0][1] - grown) < 0.02, bases.growth(13))
+	bases._bays.erase("0")
+	bases._mind_farm(0.1)
+	bases._farm["12"] = {"at": Farm.now(), "beds": [[2, 0.5, 900.0], [-1, 0.0, 0.0]], "nip": [0.0, 0.0], "cover": Farm.now()}
+	await ticks(50)
 	ok("then it says why nothing grows", bases.offered().contains("Too Cold"), bases.offered())
 	said = await _face(12, Vector3(0.72, 0.36, 0.72), Vector3(0.72, 0, 2.2))
 	ok("an empty bed says it is too cold for that seed", said.contains("Plant") , [said, bases._seed_words("garden", bases.growth(12), bases.farm_sky())])

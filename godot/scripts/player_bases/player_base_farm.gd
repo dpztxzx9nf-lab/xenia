@@ -140,6 +140,8 @@ static func stand(row: Dictionary, held: Dictionary, clock: int, sky := {}) -> D
 		if left > YEAR and beds.all(func(bed: Array) -> bool: return bed[2] <= 0.0):
 			left = YEAR  # Dry soil, so only the frost counts, and that is the same every year.
 		var step := left if fair else minf(left, Climate.steady_for(-left))
+		if not fair and covers(cover, clock - left):
+			step = minf(step, maxf(cover + CLOTH_LASTS - (clock - left), 1.0))
 		var air := NAN if fair else air_over(kind, Climate.day_mean(sky["land"], sky["tall"], -left), covers(cover, clock - left), sky["warm"])
 		var dries := drying(air)
 		for i in beds.size():

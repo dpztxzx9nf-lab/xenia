@@ -93,6 +93,7 @@ var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
 var _frost_told := false
+var _was_warm := false  # Whether the power was on when somebody last looked.
 var _seed := 0  # What is planted next, as in Farm.CROPS.
 var _tends := 0.0
 var _paths_wait := 0.0
@@ -845,6 +846,7 @@ func load_state() -> void:
 			if row is Dictionary and Catalog.KINDS.has(String(row.get("kind", ""))):
 				_bays[str(key)] = {"kind": String(row["kind"]), "tier": clampi(int(row.get("tier", 1)), 1, 3)}
 	_farm = Farm.clean(data.get("farm"), _bays)
+	_was_warm = powered()
 	_tended = int(data["tended"]) if ClanPass.number(data.get("tended")) else 0
 
 
@@ -1251,11 +1253,13 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 			_till(base, {"do": "pick", "bay": bay, "bed": i})
 		return
 	var sky: Dictionary = base.farm_sky()
-	if kind == "garden" and Farm.wants_cloth(row, sky):
-		_offer_cloth(base, bay, title, row, sky, key, pressed)
-		return
 	var air := Farm.air_in(kind, row, sky)
 	var pace := Farm.suits(bed[0], air)
+	# Dry soil comes first, unless there is frost to beat and scrap for the cloth.
+	var thirsty: bool = bed[2] <= 0.0 and pace > 0.0
+	if kind == "garden" and Farm.wants_cloth(row, sky) and not (thirsty and (Farm.frost_in(kind, row, sky) == INF or trade == null or trade.within_reach().y < Farm.CLOTH_SCRAP)):
+		_offer_cloth(base, bay, title, row, sky, key, pressed)
+		return
 	if pace <= 0.0:
 		var cold := air < 15.0
 		prompt.say("%s, %s" % [title, "Too Cold" if cold else "Too Hot"], BAD, "%d%% grown. Waits for %s" % [int(bed[1] * 100.0), ("warmer weather" if kind == "garden" else "warmth, or power for the heater") if cold else "cooler weather"])
@@ -1349,6 +1353,16 @@ func _reap(done: Dictionary, spent: String, what: String) -> void:
 ## Rain on the beds and in the barrels, and the drip lines. Only while the player is somewhere near
 ## does this game know the weather there. For the rest the barrels get a little of everything.
 func _mind_farm(delta: float) -> void:
+	if _planted and powered() != _was_warm:
+		# Until now the greenhouse was as warm as it was. From here on it is not.
+		var sky := farm_sky()
+		if sky:
+			sky["warm"] = _was_warm
+			for key: String in _farm:
+				if _bays.has(key):
+					_farm[key] = Farm.stand(_farm[key], _bays[key], Farm.now(), sky)
+			save_state()
+		_was_warm = not _was_warm
 	_tends -= delta
 	if _tends > 0.0 or not _planted or _player == null:
 		return

@@ -527,15 +527,15 @@ func _render_shot(data: Dictionary) -> void:
 		var visual_ends: Array = []
 		for at in ends:
 			visual_ends.append(_here(at))
-		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, _weapon not in ["rpg", "crossbow"])
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow"])
 	if _weapon == "crossbow" and not ends.is_empty() and get_parent():
 		var bolt := Bolt.new()
 		get_parent().add_child(bolt)
 		bolt.launch_remote(_visual_anchor().get("position", from), _here(ends[0]))
-	if _weapon == "rpg":
+	if String(Weapons.spec(_weapon).get("mode", "")) == "rocket":
 		if not ends.is_empty() and get_parent():
 			var rocket := Node3D.new()
-			rocket.set_script(load("res://scripts/rocket.gd"))
+			rocket.set_script(load("res://scripts/rocket.gd" if _weapon == "rpg" else "res://scripts/grenade_round.gd"))
 			get_parent().add_child(rocket)
 			var dir := (_here(ends[0]) - from).normalized()
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))

@@ -229,7 +229,7 @@ func open(row: Dictionary) -> void:
 
 
 func _gun(tier: int) -> String:
-	var choices: Array = _host.loot.GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon and (tier < Rarity.Tier.EPIC or gun in Pickup.RARE or gun in Pickup.HEAVY))
+	var choices: Array = (_host.loot.GUNS + (["mgl"] if tier >= Rarity.Tier.EPIC else [])).filter(func(gun: String) -> bool: return gun != _player.weapon and (tier < Rarity.Tier.EPIC or gun in Pickup.RARE or gun in Pickup.HEAVY))
 	return choices[dice.randi() % choices.size()]
 
 

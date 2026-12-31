@@ -188,19 +188,34 @@ static func place(x: float, z: float) -> Dictionary:
 ## What plants and soil go by: the mean of the day at a place, so many real seconds from now, or
 ## before now if negative. `land` is WorldField.biome_weights() and `height` its height there.
 static func day_mean(land: Vector4, height: float, ahead := 0.0) -> float:
-	return _mean(land, height, shares(_year_in(ahead)))
+	return _mean(land, height, shares(year_in(ahead)))
 
 
 ## For how many seconds from then on that mean stays as it is, or close enough.
 static func steady_for(ahead: float) -> float:
 	if held():
 		return INF
-	var into := fposmod(_year_in(ahead), 1.0)
+	var into := fposmod(year_in(ahead), 1.0)
 	return maxf((TURN_FROM - into) * SEASON_SECONDS, 1.0) if into < TURN_FROM else maxf(minf(1.0 - into, (1.0 - TURN_FROM) / 16.0) * SEASON_SECONDS, 1.0)
 
 
-static func _year_in(ahead: float) -> float:
+static func year_in(ahead: float) -> float:
 	return fposmod(year() + (0.0 if held() else ahead / SEASON_SECONDS), 4.0)
+
+
+## Which season since the calendar began it is so many seconds from now, for what is another one each time.
+static func season_number(ahead := 0.0) -> int:
+	return floori(_held) if held() else floori((Time.get_unix_time_from_system() + _ahead + ahead) / SEASON_SECONDS)
+
+
+## The weather's clock, which everybody shares.
+static func clock() -> float:
+	var air: WorldAtmosphere = _air.get_ref() if _air else null
+	return air._spell_seconds if air else 0.0
+
+
+static func day_mean_of(land: Vector4, height: float, seasons: Vector4) -> float:
+	return _mean(land, height, seasons)
 
 
 ## How much snow lies at a world place, 0 to 1. The peaks above the snow line always have some.

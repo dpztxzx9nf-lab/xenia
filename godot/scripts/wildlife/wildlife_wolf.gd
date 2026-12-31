@@ -385,3 +385,11 @@ func called() -> String:
 
 func yields() -> Dictionary:
 	return {"venison": 0, "scrap": nature["scrap"], "hide": nature["hide"], "pelt": nature["pelt"]}
+
+
+## `from` is where the fire is, in the space of the wildlife.
+func run_from_fire(from: Vector3) -> void:
+	mood = Mood.FLEE
+	hit_from = life.to_global(from)
+	prey = null
+	_mood_left = 6.0

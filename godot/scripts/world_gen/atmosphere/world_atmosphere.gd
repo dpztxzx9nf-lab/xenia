@@ -132,6 +132,8 @@ var _cloud_drift := Vector2.ZERO
 var _daylit: Array[ShaderMaterial] = []
 ## From 0 in the open to 1 deep underground, where no daylight reaches.
 var shade := 0.0
+## The smoke of a wildfire about the camera, 0 to 1. wildfire_view.gd says how much.
+var smoke := 0.0
 var _seasons := SeasonsPaint.new()
 ## How much lamplight bounces about down here, 0 to 1, so nobody is a black shape under the lamps.
 var bounce := 0.0
@@ -455,6 +457,8 @@ func _paint(delta: float) -> void:
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
 	if climate.blizzard_intensity > 0.0:
 		_whiten(dark)
+	if smoke > 0.0:
+		_smoke_up(dark)
 	var wind := weather.wind()
 	_cloud_drift += Vector2(wind.x, wind.z) * delta * -0.0011
 	_sky.set_shader_parameter("zenith", look.zenith)
@@ -502,6 +506,18 @@ func _whiten(dark: float) -> void:
 	var roof := weather.shelter() * white
 	environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 9.0, roof)
 	environment.fog_depth_end = lerpf(environment.fog_depth_end, maxf(environment.fog_depth_end, WorldWeather.BLIZZARD_END_INDOORS), roof)
+
+
+## Smoke is brown by day and red from below at night, and swallows everything past the next trees.
+func _smoke_up(dark: float) -> void:
+	var brown := Color(0.50, 0.36, 0.25).lerp(Color(0.16, 0.06, 0.03), dark)
+	environment.fog_light_color = environment.fog_light_color.lerp(brown, 0.9 * smoke)
+	environment.fog_sky_affect = maxf(environment.fog_sky_affect, 0.85 * smoke)
+	environment.fog_sun_scatter *= 1.0 - smoke
+	environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 2.0, smoke)
+	environment.fog_depth_end = exp(lerpf(log(environment.fog_depth_end), log(55.0), smoke))
+	key_light.light_energy *= 1.0 - 0.55 * smoke
+	key_light.light_color = key_light.light_color.lerp(Color(1.0, 0.55, 0.3), 0.6 * smoke)
 
 
 ## Under the ground neither the sky nor the haze gives any light.

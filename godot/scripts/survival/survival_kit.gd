@@ -16,6 +16,7 @@ const Needs := preload("res://scripts/survival/needs.gd")
 const Breath := preload("res://scripts/survival/breath.gd")
 const SeasonNews := preload("res://scripts/survival/season_news.gd")
 const StormNews := preload("res://scripts/survival/storm_news.gd")
+const FIRE_HEAT := 35.0  # Degrees that a wildfire right beside somebody adds to the air.
 const BLOWN_OUT := 0.6  # How much of a fire's warmth a blizzard blows away, where no roof keeps it off.
 const HEAD_WIND := 0.22  # The share of a walk that a blizzard takes away against it,
 const TAIL_WIND := 0.05  # and with it.
@@ -658,7 +659,7 @@ func _tick_body(delta: float) -> void:
 ## A few times a second is enough: a roof does not come and go.
 func _look_around() -> void:
 	var spot := _spot()
-	_around.air = air_here()
+	_around.air = air_here() + FIRE_HEAT * Wildfire.glow_at(spot.x, spot.z)
 	_around.rain = _rain()
 	_around.fire = 1.0 if _near_campfire() else 0.0
 	_around.roof = _under_roof() if forced_shelter < 0 else forced_shelter == 1

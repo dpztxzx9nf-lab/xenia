@@ -923,7 +923,7 @@ func _bear(row: Dictionary) -> void:
 
 func _raise_group(row: Dictionary, room: int) -> bool:
 	var key: Vector3i = row["key"]
-	if _groups.has(key):
+	if _groups.has(key) or Wildfire.empties(row["spot"].x, row["spot"].y):
 		return false
 	var gone: Array = _culled.get(key, [0, 0.0])
 	if gone[1] <= WorldStimuli.now():

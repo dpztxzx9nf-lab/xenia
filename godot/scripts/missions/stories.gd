@@ -57,6 +57,7 @@ var _next_call := CALL_AFTER
 var _say: Array[int] = []  # Missions whose next step is to be announced.
 var _health := 0.0
 var _choked := false
+var _aimed: Dictionary[int, int] = {}  # Mission -> the step that the map leads to.
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
@@ -105,6 +106,7 @@ func _process(delta: float) -> void:
 		_mind_foes()
 		_mind_air()
 		_mind_boards()
+		_mind_marks()
 		_think_of_calling(0.4)
 	if not _say.is_empty() and not ui.is_open():
 		_mark(_say.pop_front(), true)
@@ -202,8 +204,16 @@ func _mark(mission: int, say: bool) -> void:
 		News.forget(id)
 		return
 	var step := _aim_step(mission)
+	_aimed[mission] = step
 	var row := Plan.step_of(Plan.leg_of(mission, step))
 	News.tell(id, {"title": row["title"], "line": row["line"], "at": Plan.at_of(Plan.leg_of(mission, step)).origin, "tint": TINT, "say": say, "waits": false})
+
+
+## What has to be brought was dropped or put away, or is back in the pack.
+func _mind_marks() -> void:
+	for mission: int in steps:
+		if mission not in _say and not is_done(mission) and not hidden.has(mission) and _aimed.get(mission, -1) != _aim_step(mission):
+			_mark(mission, true)
 
 
 # The call

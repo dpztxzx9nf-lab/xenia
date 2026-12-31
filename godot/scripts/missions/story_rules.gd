@@ -170,7 +170,9 @@ func _finish(leg: int, who: int, at := Vector3.INF) -> void:
 			holders[leg].erase(id)
 	if holders.has(leg) and holders[leg].is_empty():
 		holders.erase(leg)
-	boards.erase(leg)
+	if boards.has(leg):
+		_release(boards[leg]["sent"])
+		boards.erase(leg)
 	if guards.has(leg):
 		_let_go(leg)
 
@@ -335,14 +337,19 @@ func _brief(zombie: CharacterBody3D, at: Vector3) -> void:
 
 ## Nobody is after them any more. Whoever is in the middle of a fight with them still is.
 func _let_go(leg: int) -> void:
-	for row: Dictionary in guards[leg]:
-		if row["id"] == 0 or not host._zombies.has(row["id"]):
-			continue
-		if host._zombies[row["id"]]._chasing:
-			host._zombies[row["id"]].remove_meta(&"on_guard")
-		else:
-			Held.put_away(host, [row["id"]])
+	_release(guards[leg].map(func(row: Dictionary) -> int: return row["id"]))
 	guards.erase(leg)
+
+
+## From here on they are like any others, and go to sleep with their pack.
+func _release(ids: Array) -> void:
+	for id: int in ids:
+		if not host._zombies.has(id):
+			continue
+		if host._zombies[id]._chasing:
+			host._zombies[id].remove_meta(&"on_guard")
+		else:
+			Held.put_away(host, [id])
 
 
 # Between games

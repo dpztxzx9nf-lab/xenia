@@ -215,6 +215,7 @@ func _check_fan() -> void:
 			break
 	ok("infected come for the noise, and get to the player", most >= 3 and near < 4.0, [most, near])
 	ok("holding on until the air is clear is the step", s.step_at(0) == 3 and not s.rules.boards.has(2), s.steps)
+	ok("those who are left of them guard nothing any more", p._zombies.values().all(func(body: Node3D) -> bool: return not body.has_meta(&"on_guard")))
 	await ticks(30)
 	ok("the fan goes on running", s.props[2].running and s.props[2].panel.running)
 	clear_all()
@@ -268,11 +269,13 @@ func _check_medicine() -> void:
 	ok("and the recorder plays", s.voice.spoken.back() == "relief_tape" and s.props[4]._plays > 0.0, s.voice.spoken)
 	ok("nobody takes two", "Take a" not in s.offered(), s.offered())
 	pack.take(pack.find("medicine"))
-	s._mark(0, false)
-	ok("lost, the map leads back to the others", s._aim_step(0) == 4)
-	await ticks(4)
+	await ticks(40)
+	var row: Array = Stories.News.rows().filter(func(each: Dictionary) -> bool: return each["id"] == &"story:0")
+	ok("lost, the map leads back to the others", row.size() == 1 and row[0]["title"] == "Take the medicine", row)
 	await press()
-	ok("and another one can be had", pack.count("medicine") == 1 and s.step_at(0) == 5)
+	await ticks(40)
+	row = Stories.News.rows().filter(func(each: Dictionary) -> bool: return each["id"] == &"story:0")
+	ok("and another one can be had, and brought to the hospital", pack.count("medicine") == 1 and s.step_at(0) == 5 and row[0]["title"].begins_with("Bring"), row)
 
 
 func _check_hospital() -> void:

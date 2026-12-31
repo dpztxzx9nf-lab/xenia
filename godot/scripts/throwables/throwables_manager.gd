@@ -25,6 +25,8 @@ const Hud := preload("res://scripts/throwables/throwables_hud.gd")
 const CrateMeshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const ThrowHold := preload("res://scripts/throwables/throw_hold.gd")
+const Meshes := preload("res://scripts/throwables/throwables_meshes.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 
@@ -70,6 +72,8 @@ var charges: Array[Charge] = []
 var wires: Array[Tripwire] = []
 var pickups: Array[GadgetPickup] = []
 var hud: Hud
+## The arm that is drawn back while the key is held.
+var hold: ThrowHold
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
 var wait := 0.0
@@ -108,6 +112,11 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.setup(self, _player)
 	add_child(hud)
+	hold = ThrowHold.new()
+	hold.player = _player
+	hold.ground = _ground_at
+	add_child(hold)
+	_player.throw_hold = hold
 	for i in BLASTS:
 		var blast := Blast.new()
 		add_child(blast)
@@ -139,7 +148,7 @@ func _warm_up() -> void:
 	var speck := QuadMesh.new()
 	speck.size = Vector2(0.004, 0.004)
 	var red := Color("FF2418")
-	for coat: Material in [Blast.Meshes.paint(), Blast.Meshes.flame(), Blast.Meshes.hot(red, 2.0), Blast.Meshes.halo(red, 2.0), _blasts[0]._coats[0]]:
+	for coat: Material in [Blast.Meshes.paint(), Blast.Meshes.flame(), Blast.Meshes.hot(red, 2.0), Blast.Meshes.halo(red, 2.0), _blasts[0]._coats[0], ThrowHold.arc_coat()]:
 		var shown := MeshInstance3D.new()
 		shown.mesh = speck
 		shown.material_override = coat
@@ -228,7 +237,10 @@ func _hands_free() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
-		if event.pressed and not event.echo and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and not _is_bound(event) and _press(event.physical_keycode):
+		if not event.pressed and event.physical_keycode == USE_KEY and hold.is_held():
+			hold.let_go()
+			get_viewport().set_input_as_handled()
+		elif event.pressed and not event.echo and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed) and not _is_bound(event) and _press(event.physical_keycode):
 			get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and _pad(event):
 		get_viewport().set_input_as_handled()
@@ -238,9 +250,12 @@ func _press(key: int) -> bool:
 	match key:
 		USE_KEY:
 			if total() > 0 and can_use():
-				use()
+				draw_back()
 				return true
 		CYCLE_KEY:
+			if hold.is_held():
+				hold.drop()
+				return true
 			if total() > 0 and can_use():
 				cycle()
 				_say("click")
@@ -254,6 +269,9 @@ func _press(key: int) -> bool:
 
 ## While aiming, the D-pad's light and flare are for gadgets, if there are any.
 func _pad(event: InputEventJoypadButton) -> bool:
+	if event.button_index == PAD_USE and not event.pressed and hold.is_held():
+		hold.let_go()
+		return true
 	if event.button_index == PAD_CYCLE and not event.pressed and _pad_held >= 0.0:
 		_pad_held = -1.0
 		if total() > 0 and can_use():
@@ -263,7 +281,7 @@ func _pad(event: InputEventJoypadButton) -> bool:
 	if not event.pressed or not Input.is_action_pressed("weapon_aim") or not can_use() or total() + armed() == 0:
 		return false
 	if event.button_index == PAD_USE and total() > 0:
-		use()
+		draw_back()
 		return true
 	if event.button_index == PAD_CYCLE and wants_pad_cycle():
 		_pad_held = 0.0
@@ -286,6 +304,28 @@ func _is_bound(event: InputEvent) -> bool:
 
 
 # Using them
+
+## The key is down: draw the arm back with the chosen gadget. It is thrown when the key comes up.
+## A tripwire is placed at once.
+func draw_back() -> void:
+	if wait > 0.0 or hold.busy():
+		return
+	if counts[selected] == 0:
+		cycle()
+	var flight: Array = {"molotov": [Molotov.SPEED, Molotov.LIFT], "frag": [Frag.SPEED, Frag.LIFT], "c4": [Charge.SPEED, Charge.LIFT]}.get(selected, [])
+	if flight.is_empty() or selected == "c4" and _live_charges().size() >= MOST_CHARGES:
+		use()
+		return
+	var id := selected
+	if hold.begin(Meshes.mesh_of(id), Meshes.paint(), flight[0], flight[1], func() -> void: _throw_drawn(id)) and id == "frag":
+		_play("pin", _hand())
+
+
+func _throw_drawn(id: String) -> void:
+	if counts[id] > 0 and can_use():
+		selected = id
+		use()
+
 
 ## Throws or places the chosen gadget, or the next kind there is. Returns it, or null.
 func use() -> Node3D:
@@ -315,7 +355,7 @@ func _aim() -> Vector3:
 
 
 func _hand() -> Vector3:
-	return _player.global_position + Vector3.UP * 1.45
+	return hold.hand_at()
 
 
 func _ground_at(at: Vector3) -> float:
@@ -330,7 +370,8 @@ func _launch(thing: Node3D, speed: float, lift: float, way: Vector3) -> void:
 	var aim := way if way != Vector3.ZERO else _aim()
 	thing.launch(_hand(), aim.normalized() * speed + Vector3.UP * lift + _player.velocity * 0.5, _ground_at, skip)
 	WorldSfx.play_3d("melee_swing_light", _hand(), -14.0, 20.0)
-	if _player and _player.has_method("act"):
+	# Thrown by the key, the arm is already on its way.
+	if hold.age < 0.0 and _player and _player.has_method("act"):
 		_player.act("throw")
 
 
@@ -349,7 +390,8 @@ func throw_frag(way := Vector3.ZERO) -> Frag:
 		WorldStimuli.sound(WorldStimuli.Kind.FOOTSTEP, at, 9.0, frag))
 	frag.went_off.connect(func(at: Vector3) -> void: explode(at, FRAG_BLAST))
 	_launch(frag, Frag.SPEED, Frag.LIFT, way)
-	_play("pin", _hand())
+	if hold.age < 0.0:
+		_play("pin", _hand())
 	return frag
 
 
@@ -803,6 +845,8 @@ func _toast(words: String, tint: Color) -> void:
 
 func _process(delta: float) -> void:
 	wait = maxf(0.0, wait - delta)
+	if hold.busy() and not (can_use() if hold.is_held() else _hands_free()):
+		hold.drop()
 	if _pad_held >= 0.0:
 		_pad_held += delta
 		if _pad_held >= PAD_HOLD:

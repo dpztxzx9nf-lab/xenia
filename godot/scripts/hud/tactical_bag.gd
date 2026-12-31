@@ -320,6 +320,11 @@ func mods_of(kind: String) -> Array[Dictionary]:
 
 
 func _apply_slot(again: bool) -> void:
+	var hold: Node3D = player.get("throw_hold") if player else null
+	if hold and hold.is_held():
+		hold.drop()  # An arm drawn back to throw comes down again, whichever slot it is for.
+		if active == 4:
+			return
 	match active:
 		0:
 			_equip_kind(primary)

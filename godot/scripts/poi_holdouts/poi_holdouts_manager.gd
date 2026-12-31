@@ -487,8 +487,9 @@ func _tick_team(delta: float) -> void:
 		own.tick(delta, _people())
 	if not Net.is_online():
 		# Nobody else is here to keep these.
-		for i: int in rules.doors.tick(delta, _people())[1]:
-			_open_store(i)
+		if rules.doors.rows:
+			for i: int in rules.doors.tick(delta, _people())[1]:
+				_open_store(i)
 	elif not _runs_world():
 		for each: TeamJob in jobs.values():
 			if each == own:

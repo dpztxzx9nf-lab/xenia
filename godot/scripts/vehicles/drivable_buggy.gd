@@ -481,7 +481,7 @@ func man_gun(player: Node3D) -> bool:
 	var record := _seats[PASSENGER]
 	if not record.get("local", false):
 		return false
-	Passenger.holster(player)
+	_stow(player, record)
 	_stand_up(player, record)
 	view.stand(true)
 	hud.show_seat(GUN)
@@ -569,9 +569,16 @@ func _apply_seat_role(player: Node3D, seat: int, record: Dictionary) -> void:
 		Passenger.arm(player, self)
 		record["passenger"] = true
 	else:
-		Passenger.holster(player)
+		_stow(player, record)
 		Passenger.lock_driver(player)
 		record["passenger"] = false
+
+
+## Their gun goes away. It is the one they get back, also when they picked another since they got in.
+func _stow(player: Node3D, record: Dictionary) -> void:
+	var held := Passenger.holster(player)
+	if held != "":
+		record["weapon"] = held
 
 
 func _take(player: Node3D, seat: int, id: int) -> void:

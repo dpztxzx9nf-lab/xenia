@@ -467,7 +467,7 @@ static func _shed(b: PoiBuilder, what: int, row: Array) -> void:
 		1: front = [Parts.doorway(0, 1.6, 2.5, P.GREEN), Parts.clear_window(-4.2, 0.9, 2.4, 1.6), Parts.clear_window(4.2, 0.9, 2.4, 1.6)]
 		2: front = [Parts.doorway(-5.0, 1.6, 2.5, P.TEAL), Parts.doorway(5.0, 1.6, 2.5, P.TEAL), Parts.clear_window(0, 2.0, 5.0, 1.0)]
 	Suburb._shell(b, wide, deep, tall, row[6], front, [Parts.doorway(half - 3.0, 1.3, 2.3, P.CHARCOAL), Parts.clear_window(-half + 3.0, 1.4, 2.4, 1.2)],
-		[Parts.clear_window(0, 1.4, 1.8, 1.2)], [Parts.clear_window(0, 1.4, 1.8, 1.2)], P.WHITE, P.STEEL if what == 0 else P.CREAM)
+		[Parts.clear_window(0, 1.4, 1.8, 1.2)], [Parts.clear_window(0, 1.4, 1.8, 1.2)], P.WHITE, P.CONCRETE if what == 0 else P.CREAM)
 	if what:
 		Suburb._lid(b, wide, deep, tall)
 	b.push(0, tall, 0)

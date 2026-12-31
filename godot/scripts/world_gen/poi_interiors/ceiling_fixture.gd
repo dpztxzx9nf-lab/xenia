@@ -18,7 +18,7 @@ const GLOW := 1.65  # Over where world_grade.gd starts to bloom.
 const LENS_FROM := 0.35  # Its glass looks lit from this much on.
 const HEARD := 22.0
 const FAR := 86.0
-const ROOMY := {&"strip": Vector3(1.3, 0.16, 0.34), &"bay": Vector3(1.0, 0.42, 1.0)}
+const ROOMY := {&"lantern": Vector3(0.48, 0.32, 0.48), &"strip": Vector3(1.3, 0.16, 0.34), &"bay": Vector3(1.0, 0.42, 1.0)}
 
 var style := &"strip"
 var tint := WARM

@@ -93,6 +93,8 @@ func _place_of(who: int, id: int, seconds: float) -> int:
 
 
 func forget(who: int) -> void:
+	for i in (_burning.get(who, []) as Array).size():
+		WorldStimuli.drop_lure(-(who * MOST + i + 1))
 	_burning.erase(who)
 	_allowed.erase(who)
 

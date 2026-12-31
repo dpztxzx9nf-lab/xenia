@@ -356,6 +356,8 @@ func _lure() -> void:
 		_owner.say("ow_noise", {"k": WorldStimuli.Kind.FLARE, "p": place, "r": 60.0, "s": 40.0, "n": i + 1})
 	await ticks(20)
 	ok("and nobody lights more than a few at once", WorldStimuli._lures.size() <= 6, WorldStimuli._lures.size())
+	_server.noise.forget(_owner.id)
+	ok("with whoever leaves their lights go too", WorldStimuli._lures.is_empty(), WorldStimuli._lures.size())
 	WorldStimuli._lures.clear()
 	# One that has nobody about goes for a flare that another machine says is burning.
 	put(_friend, at + Vector3(500, 0, 60))

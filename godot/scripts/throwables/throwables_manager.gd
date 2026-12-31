@@ -623,14 +623,7 @@ func explode(at: Vector3, plan: Dictionary) -> void:
 	plan["radius"] = float(plan["radius"]) * SkillTrees.modifier("blast_radius_mult")
 	plan["damage"] = float(plan["damage"]) * SkillTrees.modifier("blast_damage_mult")
 	var radius: float = plan["radius"]
-	var free: Blast = _blasts[0]
-	for blast in _blasts:
-		if not blast.busy:
-			free = blast
-			break
-	_blasts.erase(free)
-	_blasts.append(free)
-	free.fire(at + Vector3.UP * 0.25, radius)
+	_flash(at, radius)
 	_play(plan["cue"], at)
 	WorldStimuli.crash(at, float(plan["noise"]) * WorldStimuli.shot_scale())
 	_shake(at, radius)
@@ -643,6 +636,25 @@ func explode(at: Vector3, plan: Dictionary) -> void:
 	var wreck: Variant = _world.get_node_or_null("WorldDestruction") if _world else null
 	if is_instance_valid(wreck) and wreck.has_method("try_breach_at"):
 		wreck.try_breach_at(at, radius, float(plan["damage"]))
+
+
+## Only what is seen and heard of one that somebody else reckons up.
+func show_blast(at: Vector3, radius: float) -> void:
+	_flash(at, radius)
+	_play("boom", at)
+	_shake(at, radius)
+	BlastWave.push(self, at, radius)
+
+
+func _flash(at: Vector3, radius: float) -> void:
+	var free: Blast = _blasts[0]
+	for blast in _blasts:
+		if not blast.busy:
+			free = blast
+			break
+	_blasts.erase(free)
+	_blasts.append(free)
+	free.fire(at + Vector3.UP * 0.25, radius)
 
 
 func _break_near(at: Vector3, radius: float, damage: float) -> void:

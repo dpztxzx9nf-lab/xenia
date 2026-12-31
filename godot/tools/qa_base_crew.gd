@@ -1,0 +1,263 @@
+extends "res://tools/qa_base_siege.gd"
+## The nights on which people come for a base: when, how many, the truck, the charge on the wall, the
+## bag, and each way that it can end. Alone, in the player's own world.
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_crew.tscn -- --no-signin [--only=robbed,pulled,killed,beaten,bag,unseen,guns,schedule]
+
+const Crew := preload("res://scripts/player_bases/base_crew.gd")
+const Npc := preload("res://scripts/raiders/raider_npc.gd")
+
+var m: Node3D
+var trail := PackedStringArray()
+
+
+func _ready() -> void:
+	Engine.max_fps = 0
+	seed(7)
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=")
+	_wipe()
+	p = load("res://scenes/play.tscn").instantiate()
+	add_child(p)
+	await ticks(12)
+	bases = p.player_bases
+	siege = bases.watch.attacks.siege
+	m = p.get_node("Raiders")
+	for squad in m.squads:
+		squad.roles.clear()
+		squad.rest = 1e9
+	for pack: Dictionary in p._packs:
+		pack["rest"] = 1e9
+	_check_numbers()
+	var spot := _spot()
+	await stand(spot)
+	ok("a core stands", bases.plant_core(spot), bases.last_error)
+	p.trading.add_cash(9000, "QA")
+	p.trading.add_scrap(3000, "QA")
+	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:
+		ok("up goes %s" % each[0], bases.place_or_upgrade(each[0], each[1]), bases.last_error)
+	bases.gate_locked = true
+	bases._raise()
+	bases.nights_held = 3
+	for part: Array in [["schedule", _check_schedule], ["robbed", _check_robbed], ["pulled", _check_pulled], ["killed", _check_killed], ["beaten", _check_beaten], ["bag", _check_bag], ["unseen", _check_unseen], ["guns", _check_guns]]:
+		if only == "" or part[0] in only.split(","):
+			await _tidy()
+			await part[1].call()
+	p.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_wipe()
+	Save.path = Save.DEFAULT
+	SkillTrees.save_override = ""
+	print("DONE fails=", fails)
+	get_tree().quit(mini(fails, 1))
+
+
+func _tidy() -> void:
+	for crew: Crew in siege.crews.duplicate():
+		crew.quit()
+	await ticks(30)
+	siege.rows.clear()
+	for squad in m.squads:
+		m._put_away(squad)
+		if "busy" in squad:
+			squad.leave()
+	bases.wear = {}
+	bases._raise()
+	bases.stash_cash = 800
+	bases.stash_scrap = 200
+	await ticks(20)
+
+
+## They are this many seconds away.
+func send(seconds := 1.0) -> Crew:
+	var crew := siege.begin_crew(0, 3)
+	siege.rows[0]["eta"] = seconds
+	return crew
+
+
+## Out of their sight, but near enough that they come as people.
+func hide() -> void:
+	await stand(bases.core_at() + Vector3(0, 0, -150.0))
+
+
+func row() -> Dictionary:
+	return siege.rows.get(0, {})
+
+
+func living() -> Array:
+	return siege.crews[0].living() if not siege.crews.is_empty() else []
+
+
+func at(who: Node3D) -> Vector3:
+	return p.zone.to_local(who.global_position)
+
+
+## Until something is so, with a word on each new thing that they do.
+func follow(done: Callable, seconds: float) -> bool:
+	var last := ""
+	for i in int(seconds * 60.0):
+		if done.call():
+			return true
+		if not siege.crews.is_empty():
+			var crew := siege.crews[0]
+			var words := "%s up=%d sect=%d fuse=%s blasts=%d carrier=%d loot=%s flees=%s" % [Crew.Stage.keys()[crew.stage], crew.left(), crew.section, crew.fuse > 0.0, crew.blasts, crew.carrier, crew.loot, crew._flees]
+			if words != last:
+				last = words
+				print("  %5.1f %s" % [i / 60.0, words])
+		await ticks(1)
+	return done.call()
+
+
+func _check_numbers() -> void:
+	var core := Vector3(812.4, 10.0, -344.0)
+	var nights := range(30).filter(func(night: int) -> bool: return Crew.comes(core, night, 5))
+	ok("they come every third night", nights.size() == 10 and range(9).all(func(i: int) -> bool: return nights[i + 1] - nights[i] == Crew.EVERY), nights)
+	ok("but never to a base that has yet to hold two", not range(30).any(func(night: int) -> bool: return Crew.comes(core, night, 1)))
+	ok("more of them for a base that is known, and for more people", Crew.size_for(2, 1) == 3 and Crew.size_for(9, 1) == 5 and Crew.size_for(9, 4) == Crew.MOST)
+	var way := Crew.place(0.0, Vector3(100, 0, 100), 0.0, 1.0, false)
+	ok("the way in is as long as it is said to be", Crew._flat(way, Vector3(100, 0, 100)) > Crew.LANE)
+	ok("what another game says of them is checked", Crew.checked([[1, 2], "x", range(Crew.PARTS).map(func(_i: int) -> int: return 99999)]).is_empty())
+
+
+## By the clock: the third night is theirs, and the radio says so.
+func _check_schedule() -> void:
+	await stand(bases.core_at() + Vector3(2, 0, 5))
+	var core: Vector3 = bases.core_at()
+	var day: float = siege.day.call()
+	var night := floori(p.zone.atmosphere._seconds / day) + 1
+	while not Crew.comes(core, night, bases.nights_held):
+		night += 1
+	p.zone.atmosphere._seconds = Siege.arrives(core, night, day) - 900.0
+	await ticks(20)
+	ok("the board says who is expected", bases.watch.night.when_words(bases).begins_with("Raiders expected"), bases.watch.night.when_words(bases))
+	p.zone.atmosphere._seconds = Siege.arrives(core, night, day) - Siege.LEAD + 1.0
+	ok("a crew sets out in place of a horde", await until(func() -> bool: return not siege.crews.is_empty(), 300) and row()["slot"] == Siege.BY_ROAD, row())
+	ok("and the radio says so", await until(func() -> bool: return said("raid_raiders"), 1500), told())
+	var here := told()
+	ok("with how many and from where", not here.is_empty() and here[0]["line"].contains("in a truck, from the"), here)
+	ok("the next night is a horde's again", not Crew.comes(core, night + 1, bases.nights_held))
+
+
+## Nobody stops them.
+func _check_robbed() -> void:
+	await hide()
+	var crew := send(16.0)
+	var cash: int = bases.stash_cash
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK, 25.0)
+	ok("they park and get out", crew.stage == Crew.Stage.WORK, crew.stage)
+	ok("not in the yard and not far", Crew._flat(crew.stop, bases.core_at()) > 38.0 and Crew._flat(crew.stop, bases.core_at()) < 72.0, Crew._flat(crew.stop, bases.core_at()))
+	await ticks(200)
+	ok("all of them", living().size() == crew.size, living().size())
+	ok("a truck is there to be seen, and to stand behind", bases.watch.night.show.shown.size() == 1 and is_instance_valid(bases.watch.night.show.shown.values()[0].body))
+	ok("the charge goes on the wall", await follow(func() -> bool: return crew.fuse > 0.0, 60.0), crew.section)
+	var part := "w%d" % crew.section
+	ok("which takes a while to blow", await follow(func() -> bool: return bases.stage_of(part) == 2, 20.0), bases.wear)
+	ok("and leaves everything else standing", bases.gaps().size() == 1, bases.wear)
+	ok("somebody comes out with the bag", await follow(func() -> bool: return crew.carrier != 0, 90.0), living().map(func(one: Node3D) -> Vector3: return at(one) - bases.core_at()))
+	ok("nothing is lost yet", bases.stash_cash == cash, bases.stash_cash)
+	await ticks(20)
+	ok("the bag is on the back of whoever has it", bases.watch.night.show.shown.values()[0].bag != null)
+	ok("once the truck is gone it is", await follow(func() -> bool: return bases.stash_cash < cash, 90.0) and bases.stash_cash == cash - ceili(cash * 0.25), bases.stash_cash)
+	ok("and the night counts for nothing", bases.nights_held == 3)
+	ok("the truck drives off", await follow(func() -> bool: return siege.crews.is_empty(), 30.0) and bases.watch.night.show.shown.is_empty())
+	print("NEWS ", p.find_child("WorldNews", true, false).spoken)
+
+
+func _check_pulled() -> void:
+	await hide()
+	var crew := send()
+	await follow(func() -> bool: return crew.fuse > 0.0, 80.0)
+	var sect := crew.section
+	var spot := Crew.charge_at(bases, sect, 1.4)
+	ok("not from inside", not siege.meddle(crew.id, "pull", Crew.charge_at(bases, sect, -1.0)))
+	p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.1)
+	await ticks(2)
+	bases.watch.night.ask_crew(crew.id, "pull")
+	ok("somebody outside pulls it off", crew.fuse <= 0.0 and bases.stage_of("w%d" % sect) == 0, crew.fuse)
+	await hide()
+	ok("and they try elsewhere", await follow(func() -> bool: return crew.section >= 0 and crew.section != sect, 40.0), [sect, crew.section])
+
+
+func down(one: Node3D) -> void:
+	m._on_player_hit(one, 40.0, Zombie.Zone.BODY)
+
+
+func _check_killed() -> void:
+	await hide()
+	var crew := send()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
+	var nights: int = bases.nights_held
+	for one: Node3D in living():
+		down(one)
+	ok("with all of them down the night is held", await follow(func() -> bool: return bases.nights_held == nights + 1, 10.0), row())
+	ok("and the truck stays", crew.stage == Crew.Stage.STAYS and is_instance_valid(bases.watch.night.show.shown[crew.id].truck))
+	ok("nobody drops a crate as well", siege.crates.is_empty())
+	ok("it is not searched from afar", not siege.meddle(crew.id, "search", crew.stop + Vector3(20, 0, 0)))
+	await stand(crew.stop + Vector3(cos(crew.side), 0, sin(crew.side)) * 2.2)
+	var before: int = p.loot._all_pickups().size()
+	bases.watch.night.ask_crew(crew.id, "search")
+	await ticks(10)
+	ok("what is in it falls out", crew.open and p.loot._all_pickups().size() >= before + 6, [before, p.loot._all_pickups().size()])
+	ok("once", not siege.meddle(crew.id, "search", crew.stop))
+
+
+func _check_beaten() -> void:
+	await hide()
+	var crew := send()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
+	var nights: int = bases.nights_held
+	for one: Node3D in living().slice(1):
+		down(one)
+	ok("the last one gives up on it", await follow(func() -> bool: return crew._flees, 5.0))
+	ok("and drives off with nothing", await follow(func() -> bool: return crew.stage == Crew.Stage.OFF, 40.0) and not crew.loot and bases.stash_cash == 800, crew.loot)
+	await ticks(30)
+	ok("which counts as a night held", bases.nights_held == nights + 1)
+
+
+func _check_bag() -> void:
+	await hide()
+	var crew := send()
+	await follow(func() -> bool: return crew.carrier != 0, 180.0)
+	await ticks(90)
+	var who: Node3D = m._find(crew.carrier)
+	down(who)
+	ok("the bag falls where its bearer does", await follow(func() -> bool: return crew.bag.is_finite(), 3.0) and crew.bag.distance_to(at(who)) < 2.0, crew.bag)
+	ok("somebody else goes for it", await follow(func() -> bool: return crew.carrier != 0, 40.0), crew.bag)
+	for one: Node3D in living():
+		down(one)
+	ok("with nobody left all of it is safe", await follow(func() -> bool: return crew.stage == Crew.Stage.STAYS, 5.0) and bases.stash_cash == 800, bases.stash_cash)
+	# And once more, for somebody who takes it back.
+	await _tidy()
+	crew = send()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK, 30.0)
+	crew.bag = Crew._on_ground(bases.core_at() + Vector3(0, 0, 30))
+	ok("the owner can have it back", not siege.meddle(crew.id, "bag", crew.bag + Vector3(9, 0, 0)) and siege.meddle(crew.id, "bag", crew.bag + Vector3(1, 0, 0)) and not crew.bag.is_finite())
+
+
+func _check_unseen() -> void:
+	await stand(bases.core_at() + Vector3(-300, 0, -260))
+	var crew := send()
+	ok("with nobody near they take it all the same", await follow(func() -> bool: return crew.stage == Crew.Stage.OFF, 120.0) and crew.loot, crew._alone)
+	ok("after about as long as it takes them otherwise", crew._alone > 60.0, crew._alone)
+	ok("and nobody was ever in the scene", m.raiders.is_empty(), m.raiders.size())
+	await _tidy()
+	crew = send()
+	await follow(func() -> bool: return crew._alone > 20.0, 60.0)
+	await hide()
+	ok("whoever hurries home still finds them at it", await follow(func() -> bool: return living().size() == crew.size, 20.0), living().size())
+
+
+func _check_guns() -> void:
+	bases._bays["2"] = {"kind": "turret", "tier": 1}
+	bases._raise()
+	await ticks(10)
+	await hide()
+	var crew := send()
+	ok("the gun has power", bases.live_turrets() == [2], bases.live_turrets())
+	ok("they shoot at the gun on its mast", await follow(func() -> bool: return float(bases.wear.get("b2", 0.0)) > 0.0, 60.0), [bases.wear, living().map(func(one: Node3D) -> Array: return [one.role, at(one) - bases.core_at(), one.mark - one.global_position, one._stuck, one._go.is_finite(), one.shots, one.has_target()])])
+	var hurt := await follow(func() -> bool: return living().any(func(one: Node3D) -> bool: return one.health < one.max_health) or crew.left() < crew.size, 90.0)
+	ok("and it at them", hurt)
+	await stand(bases.core_at() + Vector3(3, 0, 6))
+	bases._bays.erase("2")

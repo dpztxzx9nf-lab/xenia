@@ -940,6 +940,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			_offer_core(base, key, pressed)
 		"relief":
 			watch.night.offer(which, key, pressed)
+		"crew":
+			watch.night.show.offer(which, key, pressed)
 		"repair":
 			_offer_repair(base, which, key, pressed)
 		"home":
@@ -1751,7 +1753,18 @@ func _tick_turrets() -> void:
 	if zombies is not Dictionary:
 		return
 	for bay in live_turrets():
-		_fire_turret(bay, zombies)
+		if not _fire_at_raider(bay):
+			_fire_turret(bay, zombies)
+
+
+## Raiders who come within its reach go first: they shoot back.
+func _fire_at_raider(bay: int) -> bool:
+	var tier := int(bay_of(bay)["tier"])
+	var best := _raider_near(bay_spot(bay), Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
+	if best == null:
+		return false
+	best.manager.gun_hit(best, Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale() * Watch.VEST)
+	return true
 
 
 func _fire_turret(bay: int, zombies: Dictionary) -> void:
@@ -1896,7 +1909,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"away":
 			if Net.using_dedicated:
 				_hear_away(data)
-		"attacks", "bites", "due", "siege", "relief":
+		"attacks", "bites", "due", "siege", "relief", "meddle":
 			watch.accept(from, data)
 
 

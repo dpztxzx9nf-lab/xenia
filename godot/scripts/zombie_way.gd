@@ -239,8 +239,9 @@ func _query(at: Vector3) -> PhysicsShapeQueryParameters3D:
 
 func _apart() -> Array[RID]:
 	var out: Array[RID] = [_body.get_rid()]
-	if _body.player is CollisionObject3D:
-		out.append(_body.player.get_rid())
+	var prey: Variant = _body.get("player")
+	if is_instance_valid(prey) and prey is CollisionObject3D:
+		out.append(prey.get_rid())
 	return out
 
 

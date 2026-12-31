@@ -14,12 +14,15 @@ const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Meshes := preload("res://scripts/raiders/raider_mesh.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
+const Crew := preload("res://scripts/raiders/raider_crew.gd")
 const Sounds := preload("res://scripts/raiders/raider_sounds.gd")
+const Way := preload("res://scripts/zombie_way.gd")
 const Torch := preload("res://scripts/tactical_flashlight.gd")
 
 const Role := Meshes.Role
 const HEIGHT := 1.8
 const GRAVITY := 18.0
+const STEP := 0.42  # As high as they step without a jump.
 const EYE := 1.58
 const CROUCHED_EYE := 1.12
 const THINK := 0.2
@@ -61,6 +64,8 @@ var number := 0
 var replica := false
 var dead := false
 var spare_left := 0.0  # Down, but able to be spared or bought.
+var bare := false  # On the world server nobody sees or hears it, so there is only the body that is hit.
+var told_at := 0  # When the game that runs it last spoke of it, in milliseconds.
 var asleep := false  # Never. Whatever goes through the "zombies" group may ask.
 var health := 6.5
 var max_health := 6.5
@@ -79,6 +84,9 @@ var fired_for := 0.0  # Seconds left that a shot gives it away on the map.
 var fired_from := Vector3.ZERO
 var retreat_left := 0.0
 var in_cover := false
+var busy_hands := false  # On its knees over something, with the gun on its back.
+var mark := Vector3.INF  # A thing in the scene to shoot at while there is nobody,
+var mark_part := ""  # and what part of a base that is.
 
 # What others are told, and what a replica is told.
 var target_position := Vector3.ZERO
@@ -110,6 +118,12 @@ var _detour := 0.0
 var _feel_in := 0.0
 var _turned := 0.0
 var _stuck := 0.0
+var _was_at := Vector3.ZERO
+var _goal_was := Vector3.INF
+var _least := INF  # Metres to where it is going, at best so far.
+var _here_for := 0.0  # Seconds without getting any nearer.
+var _lift := 0.0  # Metres that the body has yet to rise after a step up.
+var _way: Way  # Round what it is stuck at.
 var _hurt_wait := 0.0
 var _lean := HitLean.new()
 var _upright := Basis.IDENTITY
@@ -122,6 +136,7 @@ var _swing := 0.0
 var _hull: CollisionShape3D
 var _lens: MeshInstance3D
 var _lamp: SpotLight3D
+var _throws := false  # Whether its lamp is one of those that light the ground.
 var _audio: Node3D
 var _shots: Shots
 var _line: Label3D
@@ -160,6 +175,14 @@ func _ready() -> void:
 	add_child(_hull)
 	add_to_group("zombies")
 	add_to_group("raiders")
+	_look = -global_basis.z
+	target_position = global_position
+	target_yaw = rotation.y
+	if not bare:
+		_dress()
+
+
+func _dress() -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(Human)
 	add_child(humanoid)
@@ -204,13 +227,11 @@ func _ready() -> void:
 	_line.position.y = 2.08
 	_line.visible = false
 	add_child(_line)
-	_look = -global_basis.z
-	target_position = global_position
-	target_yaw = rotation.y
 
 
 func _exit_tree() -> void:
 	WorldStimuli.end_beam(get_instance_id())
+	manager.raiders.erase(self)
 	manager.forget(self)
 
 
@@ -222,6 +243,11 @@ func shift(by: Vector3) -> void:
 	seen_at += by
 	fired_from += by
 	_go += by
+	mark += by
+	if _way:
+		_way.shift(by)
+	_was_at += by
+	_goal_was += by
 
 
 # What others ask of it
@@ -247,6 +273,8 @@ func aim_center() -> Vector3:
 
 
 func head_position() -> Vector3:
+	if humanoid == null:
+		return eye() + Vector3.UP * 0.09
 	var bones: Skeleton3D = humanoid._dst
 	return bones.global_transform * bones.get_bone_global_pose(bones.find_bone("Head")).origin + Vector3.UP * 0.09
 
@@ -297,7 +325,8 @@ func show_hit(zone: int = 0) -> void:
 	# A steady stream of hits must not freeze it in one flinch after another.
 	if _hurt_wait <= 0.0 and not dead:
 		_hurt_wait = 1.3
-		humanoid.react_hit()
+		if humanoid:
+			humanoid.react_hit()
 
 
 func die() -> void:
@@ -311,10 +340,12 @@ func die() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	_hull.set_deferred("disabled", true)
+	WorldStimuli.end_beam(get_instance_id())
+	if humanoid == null:
+		return
 	_shots.clear()
 	_line.visible = false
 	set_lamp(false)
-	WorldStimuli.end_beam(get_instance_id())
 	_lean.clear()
 	humanoid.basis = _upright
 	humanoid.set_downed(true)
@@ -330,6 +361,8 @@ func _ends() -> Array:
 
 ## Down for good as a fighter, but not gone yet.
 func give_up() -> void:
+	if humanoid == null:
+		return
 	spare_left = SPARE_FOR
 	_line.text = "Don't shoot. I'm done."
 	_line.position.y = 0.85
@@ -337,6 +370,10 @@ func give_up() -> void:
 
 func _tick_body(delta: float) -> void:
 	_dead_for += delta
+	if humanoid == null:
+		if _dead_for > 2.0:
+			queue_free()
+		return
 	spare_left = maxf(0.0, spare_left - delta)
 	_line.visible = spare_left > 0.0 and manager.gap_to_player(global_position) < 18.0
 	# Those who fall on a slope or off a ledge come to rest on the ground.
@@ -355,6 +392,10 @@ func _tick_body(delta: float) -> void:
 func speak(bark: int, which: int, tell := true) -> void:
 	var lines: Array = Sounds.LINES[bark]
 	bark_shown = bark
+	if tell:
+		manager.told_bark(self, bark, which)
+	if humanoid == null:
+		return
 	_line.text = lines[posmod(which, lines.size())]
 	_line_left = LINE_FOR
 	# One line at a time over the whole squad, so they never lie across each other.
@@ -362,11 +403,11 @@ func speak(bark: int, which: int, tell := true) -> void:
 		if other != self and other.squad == squad:
 			other._line_left = 0.0
 	Sounds.play(Sounds.voice_of(bark), global_position + Vector3.UP * 1.6)
-	if tell:
-		manager.told_bark(self, bark, which)
 
 
 func _tick_line(delta: float) -> void:
+	if humanoid == null:
+		return
 	_line_left = maxf(0.0, _line_left - delta)
 	var near: bool = _line_left > 0.0 and manager.gap_to_player(global_position) < LINE_RANGE
 	_line.visible = near
@@ -380,6 +421,9 @@ func _tick_line(delta: float) -> void:
 ## Everybody's lens glows, but only two in a squad throw a real light: each one costs.
 func set_lamp(lit: bool, throws := true) -> void:
 	lamp_on = lit
+	_throws = lit and throws
+	if humanoid == null:
+		return
 	_lens.visible = lit
 	_lamp.visible = lit and throws
 
@@ -390,6 +434,10 @@ func _tick_lamp(delta: float) -> void:
 	# It wanders with the head while nothing holds the eye.
 	_swing += delta
 	var calm := not aiming
+	if humanoid == null:
+		if _throws:
+			WorldStimuli.beam(get_instance_id(), eye(), _look, LAMP_REACH, deg_to_rad(LAMP_CONE), [get_rid()] as Array[RID])
+		return
 	_lamp.rotation = Vector3(pitch - (0.16 if calm else 0.09), sin(_swing * 0.7 + number) * (0.42 if calm else 0.0), 0)
 	if not replica and _lamp.visible:
 		var skip: Array[RID] = [get_rid()]
@@ -436,6 +484,8 @@ func _follow(delta: float) -> void:
 
 
 func _pose(delta: float, stride: Vector3, grounded: bool) -> void:
+	if humanoid == null:
+		return
 	var pace := stride.slide(Vector3.UP).length()
 	var left := 1.0 - _reload_left / _reload_whole if _reload_left > 0.0 else -1.0
 	humanoid.set_sprint_style(false, aiming and _reload_left <= 0.0)
@@ -443,6 +493,9 @@ func _pose(delta: float, stride: Vector3, grounded: bool) -> void:
 	humanoid.set_reload(left >= 0.0)
 	humanoid.set_weapon_pose(left, pitch)
 	humanoid.animate(delta, pace, pace > 4.0 and not aiming, grounded, crouched, true)
+	if _lift > 0.0:
+		_lift = maxf(0.0, _lift - 1.7 * delta)
+		humanoid.position.y = -_lift
 	if _lean.advance(delta):
 		humanoid.basis = _lean.turn() * _upright
 
@@ -476,7 +529,12 @@ static func is_infected(body: Node3D) -> bool:
 static func chest_of(body: Node3D) -> Vector3:
 	if body.has_method("aim_center"):
 		return body.aim_center()
-	return body.global_position + Vector3.UP * (0.9 if body.get("net_crouching") == true else 1.25)
+	return body.global_position + Vector3.UP * (0.9 if is_low(body) else 1.25)
+
+
+## Crouched or lying. The world server only has what they said of it last.
+static func is_low(body: Node3D) -> bool:
+	return body.get("net_crouching") == true or body.get_meta(&"crouching", false) == true or body.get_meta(&"prone", false) == true
 
 
 func can_see(body: Node3D) -> bool:
@@ -493,7 +551,7 @@ func _sight_of(body: Node3D) -> float:
 	var reach := lerpf(SIGHT, NIGHT_SIGHT, dark) * WorldStimuli.sight
 	if dark > 0.3 and (manager.carries_light(body) or manager.lit(chest_of(body))):
 		reach = SIGHT * 0.9 * WorldStimuli.sight
-	if body.get("net_crouching") == true:
+	if is_low(body):
 		reach *= 0.65
 	return reach / maxf(1.0, 1.0 / float(body.get_meta(&"exposure", 1.0)))
 
@@ -556,7 +614,9 @@ func _think(step: float) -> void:
 		_forget -= step
 		if _forget <= 0.0:
 			target = null
-	if swarm >= SWARM or (health < max_health * 0.3 and has_target() and retreat_left <= -9.0):
+	if squad is Crew and squad.set_on(self):
+		pass  # Whoever has the bag or is on the run does not stop for them.
+	elif swarm >= SWARM or (health < max_health * 0.3 and has_target() and retreat_left <= -9.0):
 		_fall_back(swarm_at / swarm if swarm > 0 else seen_at)
 	_decide(step)
 
@@ -620,6 +680,9 @@ func _decide(step: float) -> void:
 			retreat_left = -0.01
 		return
 	retreat_left -= step
+	if squad is Crew and squad.order(self, step):
+		in_cover = false
+		return
 	if has_target():
 		aiming = true
 		if is_infected(target):
@@ -842,7 +905,12 @@ func _move(delta: float) -> void:
 	if _go.is_finite():
 		var out := (_go - global_position).slide(Vector3.UP)
 		if out.length() > 0.45:
-			wish = _around(out, delta)
+			if _stuck > 0.7:
+				if _way == null:
+					_way = Way.new(self)
+				_way.seek(_go)
+			var next := _way.next(_go, delta) if _way else _go
+			wish = (next - global_position).slide(Vector3.UP).normalized() if _way and _way.leads() else _around(out, delta)
 	for other: Node3D in squad.members:
 		if other == self:
 			continue
@@ -854,14 +922,26 @@ func _move(delta: float) -> void:
 	if wish.length() > 0.1 and manager.in_camp(global_position + wish * 3.0):
 		wish = Vector3.ZERO
 	var speed := _pace * (0.5 if crouched else 1.0)
-	if humanoid.is_reacting():
+	if _hurt_wait > 0.9 if humanoid == null else humanoid.is_reacting():
 		speed *= 0.45
 	var planar := velocity.slide(Vector3.UP).move_toward(wish * speed, (16.0 if is_on_floor() else 4.0) * delta)
 	var fall := minf(velocity.y, 0.0) if is_on_floor() and velocity.y < 0.5 else velocity.y - GRAVITY * delta
 	velocity = planar + Vector3.UP * fall
 	move_and_slide()
+	if wish.length() > 0.3 and is_on_floor():
+		_step_up(wish.normalized())
 	var stride := get_real_velocity().slide(Vector3.UP)
-	_stuck = _stuck + delta if wish.length() > 0.5 and stride.length() < 0.4 else maxf(0.0, _stuck - delta * 2.0)
+	# By what it gains: one that sways to and fro before a wall looks as if it walked.
+	var gap := (_go - global_position).slide(Vector3.UP).length() if _go.is_finite() else 0.0
+	var led := _way != null and _way.leads()
+	if wish.length() < 0.5 or not _go.is_finite() or _go.distance_to(_goal_was) > 1.5 or (global_position.distance_to(_was_at) > 0.6 if led else gap < _least - 0.4):
+		_goal_was = _go
+		_was_at = global_position
+		_least = gap
+		_here_for = 0.0
+	else:
+		_here_for += delta
+	_stuck = _stuck + delta if wish.length() > 0.5 and (stride.length() < 0.4 or _here_for > 1.4) else maxf(0.0, _stuck - delta * 2.0)
 	if _stuck > 4.0 and squad.leader() == self and squad.mood == Patrol.Mood.PATROL:
 		# Something is in the way for good: on to the next point.
 		_stuck = 0.0
@@ -873,6 +953,9 @@ func _move(delta: float) -> void:
 		var to := (chest_of(target) if target_seen else seen_at + Vector3.UP * 1.2) - eye()
 		facing = to
 		pitch = clampf(atan2(to.y, to.slide(Vector3.UP).length()), -0.8, 0.8)
+	elif _marks():
+		facing = mark - eye()
+		pitch = clampf(atan2(facing.y, facing.slide(Vector3.UP).length()), -0.8, 0.8)
 	elif stride.length() > 0.4:
 		facing = stride
 	var flat := facing.slide(Vector3.UP)
@@ -883,6 +966,28 @@ func _move(delta: float) -> void:
 		Boot.face_direction(self, Vector3.UP, now.rotated(Vector3.UP, turn))
 		_look = -global_basis.z if has_target() or stride.length() > 0.4 else _look
 	_pose(delta, stride, is_on_floor())
+
+
+## Onto a kerb, a door step or the slab of a building.
+func _step_up(way: Vector3) -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var high := hit.get_position().y - global_position.y
+		if high < 0.03 or high > STEP or hit.get_normal().dot(way) > -0.2 or hit.get_collider() is CharacterBody3D:
+			continue
+		var over := -hit.get_normal().slide(Vector3.UP).normalized()  # Straight at it, for there may be a wall ahead.
+		for rise: float in [high + 0.03, STEP]:  # Its round foot meets a high one below the edge.
+			var raised := global_transform.translated(Vector3.UP * rise)
+			if test_move(global_transform, Vector3.UP * rise) or test_move(raised, over * 0.12):
+				continue
+			var down := KinematicCollision3D.new()
+			raised.origin += over * 0.12
+			if not test_move(raised, Vector3.DOWN * rise, down) or down.get_normal().y < 0.7:
+				continue
+			_lift += raised.origin.y + down.get_travel().y - global_position.y
+			global_position = raised.origin + down.get_travel()
+			return
+		return
 
 
 ## The way there, or the nearest way to that with nothing in it.
@@ -926,11 +1031,12 @@ func _tick_gun(delta: float) -> void:
 	if _reload_left > 0.0:
 		var before := 1.0 - _reload_left / _reload_whole
 		_reload_left = maxf(0.0, _reload_left - delta)
-		_audio.follow_reload(_weapon, before, 1.0 - _reload_left / _reload_whole, true)
+		if _audio:
+			_audio.follow_reload(_weapon, before, 1.0 - _reload_left / _reload_whole, true)
 		if _reload_left <= 0.0:
 			_rounds = int(_gun["mag"])
 		return
-	if not has_target() or not target_seen:
+	if busy_hands or (not has_target() or not target_seen) and not _marks():
 		_track = maxf(0.0, _track - delta)
 		_burst = 0
 		return
@@ -938,24 +1044,33 @@ func _tick_gun(delta: float) -> void:
 	if _rounds <= 0:
 		_reload_left = _reload_whole
 		_burst = 0
-		_audio.follow_reload(_weapon, -0.01, 0.0, true)
+		if _audio:
+			_audio.follow_reload(_weapon, -0.01, 0.0, true)
 		squad.say(Sounds.Bark.RELOAD, self)
 		return
 	if _shot_wait > 0.0 or _track < _react or absf(_turned) > 0.2 or crouched and in_cover:
 		return
-	if chest_of(target).distance_to(global_position) > float(trait_row["reach"]):
+	if _aim_at().distance_to(global_position) > float(trait_row["reach"]):
 		return
 	if _burst <= 0:
-		if not is_infected(target) and squad.firing_at(target, self) >= Patrol.MOST_FIRING or _friend_in_line():
+		if has_target() and not is_infected(target) and squad.firing_at(target, self) >= Patrol.MOST_FIRING or _friend_in_line():
 			_shot_wait = 0.3
 			return
 		_burst = randi_range(trait_row["burst"][0], trait_row["burst"][1])
 	fire()
 
 
+func _marks() -> bool:
+	return mark.is_finite() and not (has_target() and target_seen)
+
+
+func _aim_at() -> Vector3:
+	return mark if _marks() else chest_of(target)
+
+
 func _friend_in_line() -> bool:
 	var from := eye()
-	var to := chest_of(target)
+	var to := _aim_at()
 	for other: Node3D in manager.raiders:
 		if other != self and not other.dead and Geometry3D.get_closest_point_to_segment(other.aim_center(), from, to).distance_to(other.aim_center()) < 0.55:
 			return true
@@ -974,7 +1089,7 @@ func spread() -> float:
 		wide *= 0.85
 	if is_instance_valid(target) and not is_infected(target):
 		var moves: Variant = target.get("velocity")
-		var pace: float = (moves as Vector3).length() if moves is Vector3 else 0.0
+		var pace: float = (moves as Vector3).length() if moves is Vector3 else float(target.get_meta(&"pace", 0.0))
 		wide *= 1.0 + 0.11 * minf(pace, 8.0)
 		wide *= 1.0 + 0.5 * WorldStimuli.darkness
 	return wide
@@ -982,11 +1097,11 @@ func spread() -> float:
 
 ## One shot at the target, from the muzzle that is drawn. Rounds hit whoever is in their way.
 func fire() -> void:
-	var muzzle: Vector3 = humanoid.muzzle_position()
+	var muzzle: Vector3 = humanoid.muzzle_position() if humanoid else eye() - Vector3.UP * 0.14 - global_basis.z * 0.5
 	# A barrel poked through a wall shoots nobody on the other side.
 	if not _ray(eye(), muzzle).is_empty():
 		muzzle = eye()
-	var aim := (chest_of(target) - muzzle).normalized()
+	var aim := (_aim_at() - muzzle).normalized()
 	var side := aim.cross(Vector3.UP).normalized()
 	var over := side.cross(aim)
 	var wide := spread()
@@ -1001,7 +1116,9 @@ func fire() -> void:
 	_burst -= 1
 	_shot_wait = Weapons.cycle_time(_weapon)
 	if _burst <= 0:
-		_shot_wait = maxf(_shot_wait, randf_range(trait_row["gap"][0], trait_row["gap"][1]) * (0.55 if is_infected(target) else 1.0))
+		_shot_wait = maxf(_shot_wait, randf_range(trait_row["gap"][0], trait_row["gap"][1]) * (0.55 if has_target() and is_infected(target) else 1.0))
+	if _marks() and squad is Crew and squad.plan and ends[0].distance_to(mark) < 1.8:
+		squad.plan.struck(mark_part)
 	show_shot(ends)
 	manager.raider_fired(self, ends)
 
@@ -1009,6 +1126,8 @@ func fire() -> void:
 func show_shot(ends: Array) -> void:
 	fired_for = manager.SHOWN_FOR
 	fired_from = global_position
+	if humanoid == null:
+		return
 	_audio.play_shot(_weapon)
 	humanoid.fire()
 	humanoid.kick(float(_gun["kick"]))
@@ -1029,7 +1148,7 @@ func set_replica(on: bool) -> void:
 
 func pack() -> Array:
 	var at: Vector3 = manager.shared(global_position)
-	var flags := int(crouched) | int(aiming) << 1 | int(lamp_on) << 2 | int(_reload_left > 0.0) << 3 | int(_lamp.visible) << 4
+	var flags := int(crouched) | int(aiming) << 1 | int(lamp_on) << 2 | int(_reload_left > 0.0) << 3 | int(_throws) << 4
 	return [raider_id, role, number, snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), snappedf(rotation.y, 0.01), snappedf(pitch, 0.01), snappedf(health, 0.1), flags]
 
 

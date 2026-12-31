@@ -16,6 +16,7 @@ const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const HIDE := 0.15  # What a turret's shot does to an attacker, against any other zombie.
+const VEST := 0.09  # And to a raider, who wears a vest and keeps moving.
 const Draw := preload("res://scripts/player_bases/base_draw.gd")
 const Night := preload("res://scripts/player_bases/base_siege_watch.gd")
 
@@ -115,7 +116,7 @@ func accept(from: int, data: Dictionary) -> void:
 			if _trusted(from):
 				_hush = 0.0
 				_hear(data.get("rows"))
-		"siege", "relief":
+		"siege", "relief", "meddle":
 			night.accept(from, data)
 		"bites":
 			if _trusted(from) and data.get("rows") is Array:

@@ -87,6 +87,8 @@ const GROUPS := {
 		["Changing guns", "mockup_human.gd", "SWAP_FADE", 0.04, 0.6, 0.01, "s"],
 		["Hips bounce", "mockup_human.gd", "HIP_BOB", 0.0, 1.2, 0.01, "x"],
 		["Lean into hills", "mockup_human.gd", "HILL_LEAN", 0.0, 0.8, 0.01, "rad"],
+		["Limp, hips sink", "mockup_human.gd", "LIMP_DROP", 0.0, 0.2, 0.005, "m"],
+		["Limp, back leans", "mockup_human.gd", "LIMP_LEAN", 0.0, 0.8, 0.01, "rad"],
 	],
 	"Cars": [
 		["Steering at speed", "vehicle_physics.gd", "STEER_BITE", 0.5, 1.6, 0.01, "x"],

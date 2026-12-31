@@ -203,6 +203,7 @@ var field_kit: FieldKit
 var radio: RadioSystem
 var survival: SurvivalKit
 var water_spots: Node3D
+var friend_aid: Node
 var dropped_kits: DroppedKits
 var acoustics: AcousticsManager
 var callouts: TacticalCallouts
@@ -527,6 +528,9 @@ func _furnish() -> void:
 	water_spots = preload("res://scripts/survival/water_spots.gd").new()
 	water_spots.setup(self, player, zone)
 	add_child(water_spots)
+	friend_aid = preload("res://scripts/survival/friend_aid.gd").new()
+	friend_aid.setup(self, player)
+	add_child(friend_aid)
 	dropped_kits = DroppedKits.boot(self, zone, player)
 	add_child(dropped_kits)
 	stealth = StealthKit.install(self, zone, player)
@@ -1486,6 +1490,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 			if player.dying and remotes.has(from) and not remotes[from].is_down() and remotes[from].global_position.distance_to(player.global_position) < REVIVE_RANGE + 1.5:
 				player.revive(REVIVE_HEALTH)
 				_run_view.announce("BACK ON YOUR FEET", "%s revived you" % _survivor_name(from), SupplyView.HOME, "revive")
+		"ow_treat":
+			if friend_aid:
+				friend_aid.hear(from, data)
 		"ow_run":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_run(from, String(data.get("do", "")), zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -2361,7 +2368,7 @@ func _refill() -> void:
 func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
-	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
+	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
 	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
@@ -2392,6 +2399,8 @@ func _add_to_state(st: Dictionary) -> void:
 		st["mg"] = player.gun_post.told()
 	if player_emotes and player_emotes.current != "":
 		st["em"] = player_emotes.current
+	if survival and survival.told() != 0:
+		st["wd"] = survival.told()
 	if fishing:
 		var rod: Array = fishing.told()
 		if not rod.is_empty():

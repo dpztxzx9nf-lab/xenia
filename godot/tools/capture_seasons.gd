@@ -76,6 +76,7 @@ func _ready() -> void:
 			var name := "%s-%s%s" % [shot, year, "-storm" if storm else ""]
 			get_viewport().get_texture().get_image().save_jpg(out.path_join("%s.jpg" % name), 0.9)
 			RenderingServer.render_loop_enabled = false
+			get_tree().paused = false
 			print("WROTE ", name, "  ", Climate.words(p.survival.air_here()), "  ", p.zone.ground_kind(p.player.global_position))
 	get_tree().quit()
 
@@ -83,9 +84,10 @@ func _ready() -> void:
 func _breathe_out() -> void:
 	var rig: Node3D = p.player.camera_rig
 	var puffs: CPUParticles3D = p.survival.get_node(^"Breath")
+	RenderingServer.render_loop_enabled = true  # Particles only reach the picture in frames that are drawn.
 	puffs._wait = 0.0
 	await _wait(22)
-	rig.process_mode = Node.PROCESS_MODE_DISABLED
+	get_tree().paused = true
 	var eye: Camera3D = rig.camera
 	var body: Node3D = p.player.humanoid
 	var mouth: Vector3 = body.head_position()

@@ -48,14 +48,13 @@ func setup(who: Node3D, zone: Node3D) -> void:
 	scale_amount_curve = grows
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
-	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0)])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0)])
 	color_ramp = fade
 	var puff := QuadMesh.new()
 	puff.size = Vector2.ONE * 0.26
 	puff.material = paint()
 	mesh = puff
 	cast_shadow = SHADOW_CASTING_SETTING_OFF
-	visibility_range_end = SEEN
 
 
 static func paint() -> StandardMaterial3D:
@@ -98,6 +97,11 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0:
 		return
+	var eyes := get_viewport().get_camera_3d()
+	# Not visibility_range_end: particles that keep to the world count as lying in the middle of the planet.
+	if eyes == null or eyes.global_position.distance_to(here) > SEEN:
+		_wait = LOOK_EVERY
+		return
 	_wait = lerpf(RESTS, RUNS, clampf(_pace / 6.0, 0.0, 1.0)) * randf_range(0.85, 1.15)
 	_exhale()
 
@@ -125,10 +129,12 @@ func _exhale() -> void:
 		if body is Node3D and is_instance_valid(body):
 			way = -(body as Node3D).global_basis.z
 		var mouth: Vector3 = body.head_position() if body is Node3D and body.has_method("head_position") else _who.global_position + Vector3.UP * 1.56
-		global_transform = Transform3D(Basis.looking_at(way.normalized() if way.length() > 0.1 else Vector3.FORWARD, Vector3.UP), mouth + way * 0.14)
+		global_transform = Transform3D(Basis.looking_at(way.normalized() if way.length() > 0.1 else Vector3.FORWARD, Vector3.UP), mouth + way * 0.13 - Vector3.UP * 0.07)
 	modulate_alpha(lerpf(0.35, 1.0, _cold) * (0.55 if eye else 1.0))
 	restart()
 
 
 func modulate_alpha(share: float) -> void:
-	color = Color(1, 1, 1, share)
+	# It gives no light of its own: grey by night.
+	var lit := lerpf(1.0, 0.72, float(WorldAtmosphere.light_trigger_at(_zone.atmosphere.time_of_day)))
+	color = Color(lit, lit, lit * 1.03, share)

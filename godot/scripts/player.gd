@@ -114,6 +114,7 @@ var _body_frame: BodyFrame
 var camera_rig: Node3D
 var movement_tech: Node
 var brawl: Brawl  # Stamina, the smash and the kick.
+var throw_hold: Node3D  # The throw under way, where there is something to throw (throw_hold.gd).
 ## Open-world food, bleeding, bandages and weather. Matches and practice leave this empty.
 var survival: Node = null
 var grapple: GrappleWinch

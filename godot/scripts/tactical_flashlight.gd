@@ -146,7 +146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pad_held = 0.0
 		_pad_device = event.device
 	elif key == SPARE_FLARE_KEY or key == flare_key() or pad == JOY_BUTTON_DPAD_LEFT:
-		throw_flare()
+		start_flare()
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -165,7 +165,7 @@ func _tick_pad(delta: float) -> void:
 	if not Input.is_joy_button_pressed(_pad_device, JOY_BUTTON_DPAD_LEFT):
 		_pad_held = -1.0
 		if can_use():
-			throw_flare()
+			start_flare()
 		return
 	_pad_held += delta
 	if _pad_held >= Wheel.HOLD:
@@ -204,6 +204,18 @@ func toggle() -> void:
 	_follow()
 
 
+## A key was pressed: the flare leaves once the arm has come forward.
+func start_flare() -> void:
+	if flare_wait > 0.0 or player == null:
+		return
+	var hold: Node3D = player.get("throw_hold")
+	if hold == null:
+		throw_flare()
+		return
+	RoadFlare.warm()
+	hold.quick(RoadFlare._mesh, null, throw_flare)
+
+
 ## Throws a flare where the player is looking. Returns null while the next one is not ready.
 func throw_flare() -> RoadFlare:
 	if flare_wait > 0.0 or player == null:
@@ -211,12 +223,14 @@ func throw_flare() -> RoadFlare:
 	flare_wait = RoadFlare.COOLDOWN
 	var up := player.up_direction
 	var aim := _view().basis.z * -1.0
-	var from := player.global_position + up * 1.45
+	var hold: Node3D = player.get("throw_hold")
+	var drawn: bool = hold != null and hold.age >= 0.0  # The arm is already on its way.
+	var from: Vector3 = hold.hand_at() if drawn else player.global_position + up * 1.45
 	var velocity := aim * RoadFlare.THROW_SPEED + up * RoadFlare.THROW_LIFT + player.velocity * 0.5
 	var flare := put_flare(from, velocity)
 	WorldSfx.play_3d("melee_swing_light", from, -14.0, 20.0)
 	flare_thrown.emit(from, velocity)
-	if player and player.has_method("act"):
+	if not drawn and player.has_method("act"):
 		player.act("throw")
 	return flare
 

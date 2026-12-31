@@ -196,7 +196,7 @@ func _check_lives() -> void:
 		w._look_wait = 1.0e6
 		var circled := live(60.0, func() -> bool: return w.soarers.any(func(bird: Node3D) -> bool: return bird.kind == "vulture"))
 		w._loose = false
-		ok("vultures circle over it before long", circled > 0.0, circled)
+		ok("vultures circle over it before long", circled > 0.0, [circled, body.eaten if is_instance_valid(body) else 9.0, WorldStimuli.darkness, w.soarers.map(func(bird: Node3D) -> String: return bird.kind)])
 		w._look_wait = 0.0
 
 func _check_birds() -> void:

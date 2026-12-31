@@ -125,6 +125,10 @@ func tick(delta: float) -> void:
 	_skipped = 0.0
 	if dead:
 		_lie(delta)
+		if led_by != 0:
+			_unheard += delta
+			if _unheard > FORGET_OWNER:
+				life.share.take_over(self)
 		return
 	var from := rotation.y
 	if led_by != 0:

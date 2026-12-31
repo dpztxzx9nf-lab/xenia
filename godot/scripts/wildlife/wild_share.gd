@@ -216,6 +216,8 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 			other.queue_free()
 		elif other not in kept:
 			kept.append(other)
+	for one: Node3D in kept:
+		one._unheard = 0.0
 	life._groups[key] = kept
 
 

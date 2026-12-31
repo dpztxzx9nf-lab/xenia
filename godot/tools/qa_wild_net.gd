@@ -173,6 +173,10 @@ func _share() -> void:
 	say(WildNet.DEED, {"m": [[8002, 2, 1, 0, 0.9, 1, 0, 0, 0, 0]]})
 	await ticks(60)
 	ok("word of a body that somebody else looks after is not passed around in circles", heard(WildNet.DEED).is_empty() and is_equal_approx(far.eaten, 0.5) and not far.has_meta(&"turns_at"), heard(WildNet.DEED))
+	await wait_for(func() -> bool: return far.led_by == 0, 6.0)
+	friend.log.clear()
+	await ticks(60)
+	ok("once they are silent, this game looks after a herd that is all dead too", far.led_by == 0 and heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 8002)), far.led_by)
 	# What a dog carries away, on both sides.
 	var hare: Node3D = herd(6, ["rabbit"], w.here + Vector3(12, 0, 0))[0]
 	hare.hit_from = w.to_global(w.here)

@@ -25,7 +25,8 @@ const CHASE := 13.6  # After game, and not for long.
 const POUNCE := 15.0  # How close it creeps before it runs.
 const HUNGRY_AFTER := Vector2(50.0, 170.0)
 const SMELLS := 90.0
-const EATS := 0.012  # The share of a carcass in a second.
+const EATS := 0.004  # The share of a carcass in a second: a pack is busy with an elk for about a minute.
+const EATS_SMALL := 0.012
 const GREY := {"name": "Wolf", "health": 3.4, "sight": SIGHT, "ring": RING, "charge": CHARGE, "bite": PLAYER_BITE, "zombie_bite": ZOMBIE_BITE, "hunts": &"large", "scraps": true, "timid": 0.0, "bold": true, "call": "howl", "voice": 0.8, "scrap": 9, "hide": "Wolf Pelt", "pelt": "wolf_pelt"}
 const LOOKED_AT := 0.75  # The cosine of how close to the middle of somebody's view.
 
@@ -257,7 +258,7 @@ func _eat(delta: float) -> void:
 	wanted_speed = 0.0
 	_hold(0.15, 0.0, -0.2)
 	wild.graze = 1.0
-	meal.eaten += EATS * delta
+	meal.eaten += (EATS_SMALL if life.is_small(meal) else EATS) * delta
 	_chew_wait -= delta
 	if _chew_wait <= 0.0:
 		_chew_wait = life.dice.randf_range(2.0, 5.0)

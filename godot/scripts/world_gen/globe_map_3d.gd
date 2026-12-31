@@ -1085,7 +1085,7 @@ func _draw_signs() -> void:
 	var news := News.rows()
 	for i in mini(news.size(), _news.size()):
 		if _seen(_news[i]):
-			_plate(_news[i], News.words(news[i]).to_upper(), "", Pins.SLATE, news[i]["tint"], "", false)
+			_plate(_news[i], News.words(news[i]), "", Pins.SLATE, news[i]["tint"], "", false)
 	var held := map.base_marks()
 	for i in mini(_bases.size(), held.size()):
 		if held[i]["claimed"] and _seen(_bases[i]):

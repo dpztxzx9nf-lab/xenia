@@ -20,6 +20,7 @@ const TONE := 0.62  # Seconds of it before the voice.
 const SHOWN := 6.5
 const FADES := 0.5
 const MOST := 4  # Waiting to be said. Older ones are let go.
+const STALE := 25.0
 const MIX := 22050
 
 static var _known: Dictionary[StringName, Dictionary] = {}
@@ -51,14 +52,14 @@ static func tell(id: StringName, what: Dictionary) -> void:
 		row["until"] = _now() + float(what["ends"])
 	_known[id] = row
 	if what.get("say", fresh):
-		_say(row["title"], row["line"], what.get("voice", ""), row["tint"], row["urgent"], id)
+		_say(row["title"], row["line"], what.get("voice", ""), row["tint"], row["urgent"], not row["urgent"], id)
 
 
 ## It has ended, and that is news too.
 static func over(id: StringName, title: String, line: String, voice := "") -> void:
 	var row: Dictionary = _known.get(id, {})
 	forget(id)
-	_say(title, line, voice, row.get("tint", UiKit.AMBER), false)
+	_say(title, line, voice, row.get("tint", UiKit.AMBER), false, not row.get("urgent", false))
 
 
 ## It has ended and nobody needs to be told.
@@ -90,8 +91,8 @@ static func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-static func _say(title: String, line: String, voice: String, tint: Color, urgent: bool, of := &"") -> void:
-	var said := {"of": of, "title": title, "line": line, "voice": voice, "tint": tint, "urgent": urgent}
+static func _say(title: String, line: String, voice: String, tint: Color, urgent: bool, waits: bool, of := &"") -> void:
+	var said := {"of": of, "title": title, "line": line, "voice": voice, "tint": tint, "urgent": urgent, "waits": waits, "since": _now()}
 	if urgent:
 		_queue.push_front(said)
 	else:
@@ -124,7 +125,8 @@ func _process(delta: float) -> void:
 		if _then[0] <= 0.0:
 			_speak(_then[1])
 			_then = []
-	if _busy <= 0.0 and not _queue.is_empty():
+	# What is not about their own base waits until the player is through with what they are in the middle of.
+	if _busy <= 0.0 and not _queue.is_empty() and (not _queue[0]["waits"] or not TopBanners.pressing(TopBanners.Row.BASE_NEWS)):
 		_put_out(_queue.pop_front())
 	_banner.modulate.a = clampf(_left / FADES, 0.0, 1.0)
 	_layer.visible = not Boot.map_open
@@ -137,7 +139,8 @@ func _put_out(what: Dictionary) -> void:
 	_small.add_theme_color_override(&"font_color", UiKit.INK)
 	# What is urgent is about this player's own base, and their first steps wait for it.
 	_place.row = TopBanners.Row.BASE_NEWS if what["urgent"] else TopBanners.Row.EVENT
-	var line: String = what["voice"]
+	# A voice says how far off it is, which is no longer so when this had to wait.
+	var line: String = what["voice"] if not what["waits"] or _now() - what["since"] < STALE else ""
 	var lasts := TONE
 	if Dispatch.CLIPS.has(line):
 		lasts += float(Dispatch.CLIPS[line][1])

@@ -9,6 +9,7 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
 
 const INK := Glass.INK
 const GOLD := UiKit.AMBER
@@ -87,6 +88,9 @@ func _init() -> void:
 	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_notes.position = Vector2(0, NOTES_AT)
 	_low.add_child(_notes)
+	# An arrow at the foot of the screen goes above them.
+	_notes.set_meta(Waypoint.HUD_BLOCK, func() -> Rect2: return _notes.get_global_rect() if _notes.get_child_count() > 0 else Rect2())
+	_notes.add_to_group(Waypoint.HUD_BLOCK)
 
 
 func _ready() -> void:

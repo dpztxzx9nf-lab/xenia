@@ -7,7 +7,7 @@ extends CanvasLayer
 const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
-const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
+const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 
 const INK := Glass.INK
 const MUTED := Glass.SOFT
@@ -380,18 +380,18 @@ func _build_clan() -> VBoxContainer:
 	own.add_child(naming)
 	_tag = LineEdit.new()
 	_tag.placeholder_text = "Tag"
-	_tag.max_length = Terminal.LONGEST
+	_tag.max_length = ClanTag.LONGEST
 	_tag.add_theme_stylebox_override("normal", Glass.pane(Color(0, 0, 0, 0.25), 14, Vector2(14, 6)))
 	_tag.add_theme_stylebox_override("focus", Glass.pane(Glass.CELL_ON, 14, Vector2(14, 6)))
 	_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tag.text_submitted.connect(func(_words: String) -> void: _set_tag())
 	_tag.focus_exited.connect(func() -> void:
-		if open and keeper == host and Terminal.clean_tag(_tag.text) != String(host.clan_tag):
+		if open and keeper == host and ClanTag.clean_tag(_tag.text) != String(host.clan_tag):
 			host.set_clan(_tag.text)
 			refresh.call_deferred())
 	naming.add_child(_tag)
 	# A controller has no keys to type one with.
-	naming.add_child(_action("Next name", func() -> void: _tag.text = Terminal.READY_MADE[(Terminal.READY_MADE.find(_tag.text) + 1) % Terminal.READY_MADE.size()]; _set_tag()))
+	naming.add_child(_action("Next name", func() -> void: _tag.text = ClanTag.READY_MADE[(ClanTag.READY_MADE.find(_tag.text) + 1) % ClanTag.READY_MADE.size()]; _set_tag()))
 	_share = _action("Share with clan", func() -> void: keeper.toggle_share(); refresh())
 	own.add_child(_share)
 	var scroll := ScrollContainer.new()

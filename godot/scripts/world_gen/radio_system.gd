@@ -457,7 +457,6 @@ func scan_alerts() -> Array[Dictionary]:
 	_add_air_drop(rows, here)
 	_add_public(rows, here)
 	_add_extracts(rows, here)
-	_add_night_siege(rows, here)
 	return rows
 
 
@@ -737,23 +736,6 @@ func _is_night() -> bool:
 	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night"):
 		return zone.atmosphere.is_night()
 	return PublicEvents.get_night_loot_bonus() > 1.0
-
-
-func _add_night_siege(rows: Array[Dictionary], here: Vector3) -> void:
-	if not _is_night():
-		return
-	var bases: Variant = world.get("clan_bases") if world else null
-	if bases == null or not bases.has_method("powered"):
-		return
-	var count := int(bases.call("base_count")) if bases.has_method("base_count") else 0
-	for i in count:
-		if not bool(bases.call("powered", i)):
-			continue
-		var pack: Array = bases.get("bases") if bases.get("bases") is Array else []
-		if i >= pack.size():
-			continue
-		var at: Vector3 = pack[i].get("at", Vector3.ZERO)
-		rows.append(alert_row("NIGHT SIEGE / HIGH-THREAT", here, at, String(pack[i].get("name", "Clan base"))))
 
 
 func _weather_now() -> Dictionary:

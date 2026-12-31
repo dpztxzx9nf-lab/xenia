@@ -253,7 +253,6 @@ func _check_bench() -> void:
 	ui.open_for(p.player)
 	ok("a gun without a box magazine takes no drum", not Registry.fits("mossberg", Registry.DRUM) and ui.offer(Registry.DRUM)[1] == false and Registry.fits("mossberg", Registry.CAN), ui.offer(Registry.DRUM))
 	ui.close()
-	ok("the benches of the clan bases have it too", p.clan_bases.benches.mod_bench != null)
 
 
 # On hand weapons

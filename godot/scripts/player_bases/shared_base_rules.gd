@@ -10,9 +10,9 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
+const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
-const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 
 const MOST_CREW := 11
 const MOST_CASH := 1000000
@@ -64,7 +64,7 @@ static func clean(raw: Variant) -> Dictionary:
 	return {
 		"wear": wear, "loose": [_whole(told[0], cash), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
-		"clan": Terminal.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
+		"clan": ClanTag.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),

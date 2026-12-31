@@ -4,6 +4,7 @@ extends CanvasLayer
 ## with keys, the mouse and a controller.
 
 signal tried(number: int)  # The shackle of the lock was pulled at this number.
+signal dialled(numbers: Array[int])  # The wheel of a strongroom was tried after these.
 signal closed
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
@@ -12,7 +13,7 @@ const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
-enum Mode { SHUT, NOTE, RING, DIAL }
+enum Mode { SHUT, NOTE, RING, DIAL, SAFE }
 
 const PAPER := Color("e8dfc6")
 const PENCIL := Color("3a3a40")
@@ -23,11 +24,16 @@ const RANGE := 5700.0  # Metres from the middle of the ring's map to its rim.
 const TURN := 38.0  # Degrees a second with the keys,
 const TURN_FAST := 110.0  # and once they have been held a while.
 const REPEAT := 0.17
+const MARKS := 100  # Round the dial of a strongroom.
+const BACKLASH := 2.0  # Marks that it has to go back before that counts as turning the other way.
 
 var mode := Mode.SHUT
 var bearing := 0.0  # Where the sight points, in degrees from north.
 var digits: Array[int] = [0, 0, 0]
 var wheel := 0
+## The strongroom's dial: where it stands, and the numbers at which it was turned back.
+var stand := 0.0
+var caught: Array[int] = []
 
 var _player: CharacterBody3D
 var _page: Control
@@ -42,6 +48,9 @@ var _turning := 0.0
 var _slack := 0.0  # The shackle jumps and falls back.
 var _voice: AudioStreamPlayer
 var _dragging := false
+var _way := 0.0  # Which way the dial goes, and
+var _furthest := 0.0  # how far it got that way.
+var _gone := 0.0
 
 
 func setup(player: CharacterBody3D) -> void:
@@ -91,6 +100,51 @@ func show_dial() -> void:
 	_sound("clink")
 
 
+func show_safe() -> void:
+	clear_safe()
+	stand = 0.0
+	_open(Mode.SAFE)
+	_sound("click")
+
+
+func clear_safe() -> void:
+	caught.clear()
+	_way = 0.0
+	_gone = 0.0
+	_furthest = 0.0
+
+
+## So many marks, up if it is more than none: that is the dial turned to the left. Turning back catches the number it stood at.
+func roll(marks: float) -> void:
+	var was := roundi(stand)
+	stand = fposmod(stand + marks, MARKS)
+	_gone += marks
+	if roundi(stand) != was:
+		_sound("tick", -16.0)
+	if _way == 0.0:
+		if absf(_gone) >= BACKLASH:
+			_way = signf(_gone)
+			_furthest = _gone
+	elif (_gone - _furthest) * _way >= 0.0:
+		_furthest = _gone
+	elif absf(_gone - _furthest) >= BACKLASH:
+		if caught.size() >= 2:
+			caught.clear()  # Once too often. It starts from the beginning.
+		else:
+			caught.append(posmod(roundi(stand - (_gone - _furthest)), MARKS))
+			_sound("latch", -12.0)
+		_way = -_way
+		_furthest = _gone
+	_page.queue_redraw()
+
+
+## The numbers so far, with the one that it stands at last.
+func numbers() -> Array[int]:
+	var all := caught.duplicate()
+	all.append(roundi(stand) % MARKS)
+	return all
+
+
 func _open(as_what: Mode) -> void:
 	if mode == Mode.SHUT:
 		_mouse_before = Input.mouse_mode
@@ -129,6 +183,10 @@ func press() -> void:
 		return
 	if mode == Mode.DIAL:
 		pull()
+	elif mode == Mode.SAFE:
+		_slack = 1.0
+		_sound("can")
+		dialled.emit(numbers())
 	else:
 		close()
 
@@ -171,6 +229,13 @@ func _process(delta: float) -> void:
 				turn(way.x * delta * lerpf(TURN * 0.25, TURN_FAST, clampf(_turning / 1.6, 0.0, 1.0)))
 			else:
 				_turning = 0.0
+		Mode.SAFE:
+			if absf(way.x) > 0.3:
+				_turning += delta
+				roll(-way.x * delta * lerpf(5.0, 45.0, clampf((_turning - 0.2) / 1.6, 0.0, 1.0)))
+			elif _turning > 0.0:
+				_turning = 0.0
+				roll(roundf(stand) - stand)  # It comes to rest on a mark.
 		Mode.DIAL:
 			_wait -= delta
 			if way.length() < 0.35:
@@ -200,7 +265,18 @@ func turn(degrees: float) -> void:
 
 func _on_mouse(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_dragging = event.pressed and mode == Mode.RING
+		_dragging = event.pressed and mode in [Mode.RING, Mode.SAFE]
+		if not event.pressed and mode == Mode.SAFE:
+			roll(roundf(stand) - stand)
+	if mode == Mode.SAFE:
+		if event is InputEventMouseMotion and _dragging:
+			var now: Vector2 = event.position - _heart()
+			var before: Vector2 = now - event.relative
+			if now.length() > 20.0 and before.length() > 20.0:
+				roll(now.angle_to(before) / TAU * MARKS)
+		elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			roll(1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0)
+		return
 	if mode == Mode.RING:
 		var from: Vector2 = event.position - _heart() if event is InputEventMouse else Vector2.ZERO
 		if (_dragging and event is InputEventMouse) and from.length() > 20.0:
@@ -253,6 +329,8 @@ func _draw_page() -> void:
 			_draw_ring()
 		Mode.DIAL:
 			_draw_dial()
+		Mode.SAFE:
+			_draw_safe()
 
 
 func _hint(words: String) -> void:
@@ -378,6 +456,38 @@ func _draw_dial() -> void:
 		var tip := c + Vector2(side * 128, 28) * s
 		_page.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(side * 13, -8) * s, tip + Vector2(side * 13, 8) * s]), Color("3a2d10"))
 	_hint("%s pulls the lock    %s lets go of it" % [_use_key(), _back_key()])
+
+
+func _draw_safe() -> void:
+	var s := _size()
+	var c := _heart()
+	var r := 205.0 * s
+	_page.draw_circle(c + Vector2(4, 8) * s, r + 46 * s, Color(0, 0, 0, 0.4), true, -1.0, true)
+	_page.draw_circle(c, r + 44 * s, STEEL.darkened(0.45), true, -1.0, true)
+	_page.draw_circle(c, r + 36 * s, STEEL.darkened(0.15), true, -1.0, true)
+	_page.draw_circle(c, r, Color("191b1e"), true, -1.0, true)
+	# Turned to the right, the numbers under the mark go down.
+	for k in MARKS:
+		var out := Vector2.from_angle((k - stand) / MARKS * TAU - PI * 0.5)
+		var long := 24.0 if k % 10 == 0 else 17.0 if k % 5 == 0 else 10.0
+		_page.draw_line(c + out * (r - 5 * s), c + out * (r - (5 + long) * s), PAPER, (2.4 if k % 10 == 0 else 1.4) * s, true)
+		if k % 10 == 0:
+			_write_on(c + out * (r - 48 * s), str(k), 22, PAPER)
+	_page.draw_circle(c, 112 * s, STEEL.darkened(0.3), true, -1.0, true)
+	for k in 30:
+		var out := Vector2.from_angle((k / 30.0 - stand / MARKS) * TAU)
+		_page.draw_line(c + out * 98 * s, c + out * 112 * s, STEEL.darkened(0.6), 5 * s, true)
+	_page.draw_circle(c, 96 * s, STEEL.lightened(0.08), true, -1.0, true)
+	_page.draw_circle(c, 88 * s, STEEL.darkened(0.12), true, -1.0, true)
+	_page.draw_colored_polygon(PackedVector2Array([c + Vector2(-13, -r / s - 34) * s, c + Vector2(13, -r / s - 34) * s, c + Vector2(0, -r / s - 4) * s]), Color("d7452f"))
+	_write_on(c, str(roundi(stand) % MARKS), 46, UiKit.INK)
+	# What it has caught, beside it.
+	for k in 3:
+		var area := Rect2(c + Vector2(r / s + 80, -92 + k * 64) * s, Vector2(92, 54) * s)
+		Glass.fill(_page, area, Color("1f2326"), 8 * s)
+		var known := k < caught.size()
+		_write_on(area.get_center(), "%02d" % caught[k] if known else "–", 26, UiKit.AMBER if known else UiKit.FAINT)
+	_hint("%s    Turning back keeps a number    %s tries the wheel    %s steps away" % ["Left stick turns it" if Controller.in_hand() else "%s and %s, or the mouse, turn it" % [Settings.binding_label("move_left", Settings.values), Settings.binding_label("move_right", Settings.values)], _use_key(), _back_key()])
 
 
 func _write_on(middle: Vector2, words: String, size: int, tint: Color) -> void:

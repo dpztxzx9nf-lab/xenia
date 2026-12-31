@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://scripts/hideouts/hideout_room.gd"
 ## The cab on the fire lookout. The ranger who held out up here left a note by the door: the bar for it
 ## is in the footlocker, and the padlock opens at the bearing of some place that they looked at every day.
 ## The firefinder in the middle of the room tells bearings, as it always has. With the bar across the
@@ -6,11 +6,6 @@ extends Node3D
 ##
 ## The room itself is built by PoiLodges.lookout() and PoiKitMountain._cab(). Only what moves is here.
 ## This node lies on the floor in the middle of the room, and the door is in its +z wall.
-
-const Kit := preload("res://scripts/map_kit.gd")
-const Places := preload("res://scripts/world_gen/live_places.gd")
-const Sites := preload("res://scripts/hideouts/hideout_sites.gd")
-const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 
 enum Bar { IN_CHEST, IN_HAND, BY_DOOR, ACROSS }
 
@@ -22,7 +17,6 @@ const BED := AABB(Vector3(1.22, 0.3, -2.12), Vector3(0.96, 0.35, 1.95))
 const ACROSS := AABB(Vector3(-1.5, 0.66, 2.02), Vector3(1.1, 0.42, 0.16))
 const LEANS := AABB(Vector3(-2.26, 0.0, 1.98), Vector3(0.2, 1.4, 0.22))
 const LID_OPEN := deg_to_rad(-104.0)
-const SEEN_FROM := 45.0
 const OFF_BY := 1  # Degrees. A ring is read by eye.
 
 ## [place, how the note speaks of it]. Which of them it is differs from player to player.
@@ -33,26 +27,19 @@ const SIGHTS: Array[Array] = [
 	[&"main_street", ["Main Town. My sister's", "street was the last one with lights on."]],
 ]
 
-var index := 0
 var bar := Bar.IN_CHEST
 var opened := false  # The footlocker.
 
-var _hideouts: Node3D
-var _kept: Dictionary
 var _sight: Array
 var _lid: Node3D
 var _lock: Node3D
 var _rod: Node3D
 var _roll: Node3D
 var _moving: Tween
-var _look := 0.0
 
 
 func setup(hideouts: Node3D, i: int, kept: Dictionary) -> void:
-	name = "LookoutCab"
-	_hideouts = hideouts
-	index = i
-	_kept = kept
+	super(hideouts, i, kept)
 	opened = kept.get("open", false) == true
 	if opened:
 		bar = Bar.BY_DOOR
@@ -60,11 +47,7 @@ func setup(hideouts: Node3D, i: int, kept: Dictionary) -> void:
 
 
 func _ready() -> void:
-	_piece(func(kit: Kit) -> void:
-		kit.box(Vector3.ZERO, Vector3(0.24, 0.31, 0.004), Color("e8dfc6"))
-		for k in 7:
-			kit.box(Vector3(-0.01 - 0.012 * (k % 3), 0.1 - k * 0.032, -0.003), Vector3(0.17 - 0.02 * (k % 3), 0.006, 0.001), Color("55555c"))
-		kit.box(Vector3(0, 0.14, -0.006), Vector3(0.016, 0.016, 0.01), Color("9c3b2a")), NOTE).rotation.z = 0.05
+	_paper(NOTE).rotation.z = 0.05
 	var paint := Color("33513c")
 	_lid = _piece(func(kit: Kit) -> void:
 		kit.box(Vector3(-0.24, 0.03, 0), Vector3(0.49, 0.05, 1.23), paint)
@@ -91,19 +74,6 @@ func _ready() -> void:
 	_show()
 
 
-func _piece(draw: Callable, at: Vector3) -> Node3D:
-	var root := Node3D.new()
-	root.position = at
-	add_child(root)
-	var kit := Kit.new()
-	kit.ground_shade = false
-	draw.call(kit)
-	kit.commit(root, Kit.painted())
-	for piece: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
-		piece.visibility_range_end = SEEN_FROM
-	return root
-
-
 func _show() -> void:
 	_lock.visible = not opened
 	_rod.visible = bar != Bar.IN_HAND and (opened or bar != Bar.IN_CHEST)
@@ -116,17 +86,14 @@ func _show() -> void:
 			_rod.transform = Transform3D(Basis.IDENTITY, Vector3(-0.95, 0.84, 2.165))
 
 
-# A door that somebody else opens, or that is beaten down, throws the bar off.
-func _process(delta: float) -> void:
-	_look -= delta
-	if _look > 0.0 or bar != Bar.ACROSS:
-		return
-	_look = 0.2
-	var door: Door = _hideouts.door_of(index)
-	if door and door.state != Door.State.SHUT:
-		bar = Bar.BY_DOOR
-		_show()
-		_hideouts.sound("clang", to_global(Vector3(-0.95, 0.2, 1.9)))
+func fast() -> bool:
+	return bar == Bar.ACROSS
+
+
+func _on_forced() -> void:
+	bar = Bar.BY_DOOR
+	_show()
+	_hideouts.sound("clang", to_global(Vector3(-0.95, 0.2, 1.9)))
 
 
 ## What the padlock opens at: the bearing of the place in the note.
@@ -157,8 +124,7 @@ func weigh(look: RefCounted) -> void:
 	look.area("bed", global_transform, BED, look.REACH)
 	if bar == Bar.BY_DOOR:
 		look.area("bar", global_transform, LEANS, look.REACH)
-	var door: Door = _hideouts.door_of(index)
-	if bar != Bar.IN_CHEST and _hideouts.is_inside(index) and door and door.state == Door.State.SHUT:
+	if bar != Bar.IN_CHEST and shut_inside():
 		look.area("across", global_transform, ACROSS, look.REACH)
 
 
@@ -177,34 +143,14 @@ func offer(what: String) -> Dictionary:
 				return {"no": true, "line": "Bar the door before you settle in"}
 			return {"line": "Open Hideout Stash"}
 		"bed":
-			var why := _why_awake()
+			var why := why_awake("Bar the door before you sleep")
 			return {"no": true, "line": why} if why != "" else {"line": "Sleep", "hold": true}
 		"bar", "across":
 			if bar == Bar.ACROSS:
 				return {"line": "Lift the Bar"}
-			var why := _why_open()
+			var why := why_open()
 			return {"no": true, "line": why} if why != "" else {"line": "Bar the Door", "hold": true}
 	return {}
-
-
-## Why the door cannot be barred now, or "".
-func _why_open() -> String:
-	var door: Door = _hideouts.door_of(index)
-	if door == null or door.state == Door.State.BROKEN:
-		return "The door is broken down"
-	if door.state != Door.State.SHUT:
-		return "Shut the door first"
-	if not _hideouts.is_inside(index):
-		return "The bar goes on from the inside"
-	return "Not with infected in here" if _hideouts.infected_in(index) > 0 else ""
-
-
-func _why_awake() -> String:
-	if not _hideouts.mine(index):
-		return "Not safe to sleep here yet"
-	if bar != Bar.ACROSS:
-		return "Bar the door before you sleep"
-	return "Infected too close to sleep" if _hideouts.infected_in(index, _hideouts.QUIET) > 0 else ""
 
 
 func use(what: String) -> void:
@@ -234,7 +180,7 @@ func use(what: String) -> void:
 			if bar == Bar.ACROSS:
 				bar = Bar.BY_DOOR
 				_hideouts.sound("steel", _rod.global_position)
-			elif _why_open() == "":
+			elif why_open() == "":
 				bar = Bar.ACROSS
 				_hideouts.sound("latch", to_global(Vector3(-0.95, 0.84, 2.1)))
 				_hideouts.claim(index)

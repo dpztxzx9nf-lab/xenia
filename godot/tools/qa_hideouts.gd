@@ -13,6 +13,8 @@ const Zombie := preload("res://scripts/zombie.gd")
 var safe: Hideouts
 var shots := ""
 var finished := false
+var only := ""
+var site := 0
 
 
 func _ready() -> void:
@@ -21,6 +23,8 @@ func _ready() -> void:
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("--shots="):
 			shots = word.trim_prefix("--shots=")
+		if word.begins_with("--only="):
+			only = word.trim_prefix("--only=")
 	Save.path = "user://qa_hideouts_%d.json" % OS.get_process_id()
 	Career.use_qa_account("qa_hideouts")
 	Boot.player_skin = "drift"
@@ -34,7 +38,12 @@ func _ready() -> void:
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(30)
 	safe = p.hideouts
-	await _check_lookout()
+	if only == "" or only == "lookout":
+		await _check_lookout()
+	if only == "" or only == "vault":
+		finished = false
+		site = 1
+		await _check_vault()
 	ok("all of it was gone through", finished)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://xenia_hideout_fire_lookout.json"))
@@ -43,7 +52,7 @@ func _ready() -> void:
 
 
 func inside(at: Vector3) -> Vector3:
-	return Sites.frame_of(0) * at
+	return Sites.frame_of(site) * at
 
 
 func scene(at: Vector3) -> Vector3:
@@ -166,14 +175,14 @@ func _check_lookout() -> void:
 	if door.state == Door.State.SHUT:
 		door.open(scene(Vector3(-0.95, 0, 0)))
 		await ticks(40)
-	ok("an open door is not barred", room._why_open() == "Shut the door first", room._why_open())
+	ok("an open door is not barred", room.why_open() == "Shut the door first", room.why_open())
 	door.close()
 	await ticks(40)
 	var intruder: Node3D = Node3D.new()
 	intruder.add_to_group(&"zombies")
 	add_child(intruder)
 	intruder.global_position = scene(Vector3(1, 0.1, 1))
-	ok("nor with infected in the room", room._why_open().contains("infected"), room._why_open())
+	ok("nor with infected in the room", room.why_open().contains("infected"), room.why_open())
 	intruder.remove_from_group(&"zombies")
 	put(inside(Vector3(-0.9, 0.1, 0.9)))
 	await ticks(20)
@@ -194,7 +203,7 @@ func _check_lookout() -> void:
 	await shoot("8_bed")
 	intruder.add_to_group(&"zombies")
 	intruder.global_position = scene(Vector3(0, 0.1, 6))
-	ok("not with infected at the door", room._why_awake() != "")
+	ok("not with infected at the door", room.why_awake("") != "")
 	intruder.queue_free()
 	await ticks(2)
 	p.player.health = 30.0
@@ -251,3 +260,105 @@ func _check_lookout() -> void:
 	ok("and nowhere for nonsense", int(rec["home"]["i"]) == 0)
 	server.free()
 	finished = true
+
+
+## Stand there, inside the site's own space, and look at something.
+func at_it(stand: Vector3, what: Vector3) -> void:
+	put(inside(stand))
+	await ticks(20)
+	await turn_to(what)
+	await ticks(4)
+
+
+func _check_vault() -> void:
+	var room: Node3D = safe.rooms[1]
+	put(inside(Vector3(0, 0.1, -9.6)))
+	await ticks(200)
+	ok("the vault carries a player", p.player.is_on_floor() and safe.is_inside(1), here() - Sites.frame_of(1).origin)
+	var door: Door = room.door()
+	ok("its door hangs, one leaf and thick", door != null and door.vault and door._leaves.size() == 1 and door.health > 3000.0)
+	if door == null:
+		return
+	await shoot("v0_inside")
+	await at_it(Vector3(2.4, 0.1, -8.9), scene(room.NOTE))
+	ok("the guard's note can be read", safe.offered().contains("Read Note"), safe.offered())
+	await use()
+	await shoot("v1_note")
+	await use()
+	await at_it(Vector3(-0.2, 0.1, -8.9), room._on_leaf(room.WHEEL))
+	ok("the wheel says that it is locked", safe.offered().contains("locked"), safe.offered())
+	await shoot("v2_wheel_locked")
+	await at_it(Vector3(-0.2, 0.1, -8.9), room._on_leaf(Vector3(0.35, 0.6, -0.1)))
+	ok("nobody gets shut in", p.no_fake.offered().contains("Open Door"), p.no_fake.offered())
+	door.open(p.player.global_position)
+	await ticks(50)
+	ok("it swings outward, away from the inside", door.state == Door.State.OPEN and door.went > 0.0)
+	door.close()
+	await ticks(40)
+	door.open(scene(Vector3(0, 0, -4)))
+	await ticks(50)
+	ok("and outward too for somebody outside", door.went > 0.0)
+	await at_it(Vector3(1.8, 0.1, -2.2), scene(Vector3(-0.4, 1.4, -6.4)))
+	await shoot("v3_open")
+	door.close()
+	await ticks(40)
+	await at_it(Vector3(-9.6, 0.1, -7.0) + Vector3(0.9, 0, 0), scene(room.MANAGER))
+	ok("the manager's card lies on a desk", safe.offered().contains("Read Card"), safe.offered())
+	await shoot("v4_manager")
+	await use()
+	await shoot("v5_card")
+	await use()
+	await at_it(Vector3(8.6, 0.1, -6.9), scene(room.TELLER))
+	ok("the head teller's too", safe.offered().contains("Read Card"), safe.offered())
+	await shoot("v6_teller")
+	await at_it(Vector3(0.2, 0.1, -5.3), room._on_leaf(room.DIAL))
+	ok("the dial can be turned", safe.offered().contains("Dial"), safe.offered())
+	await shoot("v7_door")
+	await use()
+	ok("it comes up", safe.panel.mode == safe.Closeup.Mode.SAFE)
+	var right: Array[int] = room.combination()
+	ok("three numbers, well apart", right.size() == 3 and absi(right[0] - right[1]) >= 8 and right[2] == 38, right)
+	# Wrong way first: the numbers in another order.
+	_dial([right[1], right[0], right[2]])
+	await use()
+	ok("the wrong order does nothing", not room.opened and safe.panel.is_open(), safe.panel.numbers())
+	safe.panel.show_safe()
+	_dial(right)
+	ok("the dial has them", safe.panel.numbers() == right, [safe.panel.numbers(), right])
+	await shoot("v8_dial")
+	await ticks(4)
+	await use()
+	ok("and the bolts are free", room.opened and not safe.panel.is_open())
+	await at_it(Vector3(-0.2, 0.1, -8.9), room._on_leaf(room.WHEEL))
+	ok("the wheel throws the bolts now", safe.offered().contains("Throw the Bolts"), safe.offered())
+	await hold_key()
+	ok("the vault is this player's", room.bolted and safe.mine(1))
+	await shoot("v9_bolted")
+	await at_it(Vector3(-3.2, 0.1, -8.9), scene(room.COT.get_center()))
+	ok("they can sleep on the cot", safe.offered().contains("Sleep"), safe.offered())
+	await shoot("va_cot")
+	p.player.health = 20.0
+	await hold_key()
+	await ticks(270)
+	ok("and get up whole", p.player.health >= p.player.max_health - 0.1, p.player.health)
+	await at_it(Vector3(3.2, 0.1, -9.2), scene(room.DRAWER.get_center()))
+	ok("the drawer is the stash", safe.offered().contains("Stash"), safe.offered())
+	await shoot("vb_drawer")
+	door.open(p.player.global_position)
+	await ticks(30)
+	ok("an opened door has its bolts back", not room.bolted and safe.mine(1))
+	put(Sites.wake_of(1))
+	await ticks(40)
+	ok("there is room to wake up", p.player.is_on_floor() and safe.is_inside(1) and here().distance_to(Sites.wake_of(1)) < 0.4, here() - Sites.wake_of(1))
+	finished = true
+
+
+func _dial(to: Array[int]) -> void:
+	var way := -1.0
+	for number in to:
+		var gap := fposmod((number - safe.panel.stand) * way, 100.0)
+		if gap < 4.0:
+			gap += 100.0
+		for k in int(roundf(gap)):
+			safe.panel.roll(way)
+		way = -way

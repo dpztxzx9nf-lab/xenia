@@ -21,9 +21,9 @@ const Box := preload("res://scripts/audio/sound_box.gd")
 
 const KINDS := {
 	&"lookout": preload("res://scripts/hideouts/lookout_hideout.gd"),
+	&"vault": preload("res://scripts/hideouts/vault_hideout.gd"),
 }
 const GUNS := 4  # What the stash of one holds.
-const NEAR := 14.0  # Metres to the middle of a room, for anything in it to be aimed at.
 const HOLD := 0.9
 const QUIET := 7.0  # Metres round the room without infected, or nobody can sleep.
 const NIGHTFALL := 1.1  # Seconds until the eyes are shut,
@@ -235,7 +235,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func _room_here() -> Node3D:
 	for room in rooms:
-		if room.global_position.distance_squared_to(_player.global_position) < NEAR * NEAR:
+		if room.global_position.distance_to(_player.global_position) < float(Sites.SITES[room.index]["reach"]):
 			return room
 	return null
 

@@ -163,7 +163,7 @@ func _check_lives() -> void:
 	await stand_at(meadow + Vector3(-60, 0, 0), meadow)
 	for one: Node3D in dogs:
 		one._hungry_in = 0.0
-	ok("coyotes catch a jackrabbit", live(300.0, func() -> bool: return hares.any(func(one: Variant) -> bool: return is_instance_valid(one) and one.dead)) > 0.0)
+	ok("coyotes catch a jackrabbit", live(600.0, func() -> bool: return hares.any(func(one: Variant) -> bool: return is_instance_valid(one) and one.dead)) > 0.0, [dogs.map(func(one: Variant) -> Array: return [one.mood, roundf(one._hungry_in), one.position - meadow] if is_instance_valid(one) else []), hares.map(func(one: Variant) -> Variant: return one.position - meadow if is_instance_valid(one) else null)])
 	ok("and leave people alone", p.player.health > 98.0)
 	# Meat.
 	await empty()

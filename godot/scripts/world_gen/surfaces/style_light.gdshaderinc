@@ -11,6 +11,10 @@
 #define STYLE_TO 0.18
 #endif
 
+float lamp_shows(float bright) {
+	return bright > 0.25 ? 0.25 + 0.2 * (1.0 - exp((0.25 - bright) / 0.2)) : bright;
+}
+
 void light() {
 	float facing = dot(NORMAL, LIGHT);
 	// A lamp in the hand shines along the ground. With the sun's edge it would stop ten steps ahead.
@@ -23,8 +27,10 @@ void light() {
 	vec3 falls = side * (LIGHT_IS_DIRECTIONAL ? reach : reach + 0.4 * ATTENUATION) * LIGHT_COLOR / PI;
 	if (!LIGHT_IS_DIRECTIONAL) {
 		// Pale concrete close to a strong lamp keeps its look, and dark tarmac gets all of it.
-		float shown = dot(falls * ALBEDO, vec3(0.3, 0.59, 0.11));
-		falls *= shown > 0.25 ? (0.25 + 0.2 * (1.0 - exp((0.25 - shown) / 0.2))) / shown : 1.0;
+		// What other lamps already gave counts, or two headlights would bleach it together.
+		float had = dot(DIFFUSE_LIGHT * ALBEDO, vec3(0.3, 0.59, 0.11));
+		float adds = dot(falls * ALBEDO, vec3(0.3, 0.59, 0.11));
+		falls *= adds > 0.0001 ? clamp((lamp_shows(had + adds) - lamp_shows(had)) / adds, 0.0, 1.0) : 1.0;
 	}
 	DIFFUSE_LIGHT += falls;
 #ifdef STYLE_RIM

@@ -121,6 +121,7 @@ func pose_dash(_rim_turn: float, speed: float, fuel: float) -> void:
 
 
 func show_parked(on: bool) -> void:
+	super.show_parked(on)
 	_stand.visible = on
 
 

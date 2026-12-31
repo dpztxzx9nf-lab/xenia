@@ -131,9 +131,9 @@ static func kelp_bay_city(b: PoiBuilder) -> void:
 
 static func _streets(b: PoiBuilder) -> void:
 	b.group(&"Streets")
-	b.plinth(STREETS, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.yard(STREETS, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	for stub in STUBS:
-		b.plinth(stub, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+		b.yard(stub, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	b.group(&"Pavements")
 	# The corners beyond the ring were never built on.
 	for x: float in [-111.0, 111.0]:
@@ -142,7 +142,7 @@ static func _streets(b: PoiBuilder) -> void:
 				var spot := Vector2(x, z) + Vector2.from_angle(k * 2.4 + x) * (4.0 + k * 2.6)
 				Parts.tree(b, spot.x, spot.y, 0.9 + 0.12 * k)
 	for block in BLOCKS:
-		b.plinth(block, KERB, P.PAVING, P.CONCRETE, 0.4, 0.22)
+		b.yard(block, KERB, P.PAVING, P.CONCRETE, 0.4, 0.22)
 	var was := b.use(Tier.DETAIL)
 	var y := ROAD + 0.012
 	# Lane lines, a stop line and a crossing at every arm of every junction.

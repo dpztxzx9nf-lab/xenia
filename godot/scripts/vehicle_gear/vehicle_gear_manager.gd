@@ -455,8 +455,8 @@ func _raise_world_gear() -> void:
 	if zone == null:
 		return
 	var spots: Array[Vector3] = [
-		Vector3(18, 0, -42), Vector3(-26, 0, -38), Vector3(42, 0, 12),
-		Vector3(-14, 0, 36), Vector3(8, 0, 58), Vector3(-48, 0, -8),
+		Vector3(18, 0, -42), Vector3(-12, 0, -48.4), Vector3(42, 0, 12),
+		Vector3(-14, 0, 36), Vector3(14, 0, 58), Vector3(-48, 0, -8),
 	]
 	for i in mini(ANCHOR_COUNT, spots.size()):
 		var anchor := MeshKit.winch_anchor()

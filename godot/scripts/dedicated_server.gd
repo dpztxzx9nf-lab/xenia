@@ -831,7 +831,7 @@ func _leave_traces() -> void:
 		if rec.get("downed", false) or not is_instance_valid(rec.get("body")):
 			continue
 		var body: Node3D = rec["body"]
-		body.set_meta(&"bleeding", float(rec["health"]) < Zombie.Wits.BLEEDING)
+		body.set_meta(&"bleeding", float(rec["health"]) < Zombie.Wits.BLEEDING or Mends.is_bleeding(rec, Time.get_ticks_msec() / 1000.0))
 		var ride := _buggy_of(int(rec["id"]))
 		if ride != "":
 			var state: Dictionary = _buggies[ride]["state"]

@@ -2,10 +2,12 @@ extends Node3D
 ## Hunger and thirst, food buffs, bleeding, field bandages, hard-fall recovery, and the cold and the
 ## heat of the open world (see body_heat.gd).
 ##
+## What stays after a fight or a fall is in wounds.gd: an open wound, a broken leg, a bite.
+##
 ## [F] eats or drinks what is needed most, or cooks what is carried at a lit campfire.
 ## That is only while the hint says so. Otherwise a tap on [F] is for the flashlight, as ever.
-## Hold [F] to pick something else instead. [H] wraps a Field Bandage when bleeding, or when no medkit
-## is in the pack. A medkit still uses [H] while the player is not bleeding.
+## Hold [F] to pick something else instead. [H] does what is most urgent for a wound, see next_aid():
+## a bandage, a splint or antibiotics. With nothing to treat it is for a medkit, if there is one.
 
 const Catalog := preload("res://scripts/survival/food_catalog.gd")
 const Satchel := preload("res://scripts/survival/food_satchel.gd")
@@ -16,6 +18,7 @@ const Needs := preload("res://scripts/survival/needs.gd")
 const Breath := preload("res://scripts/survival/breath.gd")
 const SeasonNews := preload("res://scripts/survival/season_news.gd")
 const BodyHeat := preload("res://scripts/survival/body_heat.gd")
+const Wounds := preload("res://scripts/survival/wounds.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
 const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
 const HINT_FOR := 6.0  # Seconds that the line about food stays when nothing is needed.
@@ -24,9 +27,12 @@ const EAT_KEY := KEY_F
 const WRAP_KEY := KEY_H
 const HOLD := 0.38
 const WRAP_TIME := 2.5
+const AIDS := {"bandage": WRAP_TIME, "splint": 3.6, "pills": 1.4}  # Seconds each takes.
+const AID_WORDS := {"bandage": "Field bandage", "splint": "Splint", "pills": "Antibiotics"}
+const FAINT := 40.0  # Under this much health a medkit comes before a splint or a pill.
+const NEWS_FOR := 9.0  # Seconds that the line about a new wound stays.
 const WRAP_HEAL := 28.0
 const BLEED_FROM := 16.0
-const BLEED_TICK := 1.6
 const HARD_FALL := 11.0
 const FALL_SLOW := 3.4
 const FALL_SCALE := 0.62
@@ -35,7 +41,7 @@ const HEATED := 20.0  # In a base with power, and in a cab.
 const CAB := 17.0
 const DEEP := 13.0  # Under the ground, all year round.
 const CABS: Array[String] = ["pickup_truck", "muscle_car"]
-## The cold stays mild for this many seconds of a new player's first play.
+## The cold stays mild, no leg breaks and no bite takes for this many seconds of a new player's first play.
 const EASY_FOR := 1500.0
 const EASY_CHILL := 0.2
 const COOK_REACH := 3.4
@@ -51,6 +57,10 @@ var needs := Needs.new()
 ## Seconds left of each food buff.
 var buffs: Dictionary[String, float] = {}
 var bleeding := false
+var wounds := Wounds.new()
+var aid := ""  # What is being done while wrap_left counts down, one of AIDS.
+var aid_time := WRAP_TIME
+var bite_chance := Wounds.BITE_CHANCE
 var body := BodyHeat.new()
 var chill: float:
 	get:
@@ -78,6 +88,9 @@ var _held := false
 var _cycled := false
 var _save_wait := SAVE_EVERY
 var _hint_left := 0.0
+var _news := ""  # What to do about the latest wound.
+var _news_left := 0.0
+var _stage := Wounds.Stage.NONE
 var _picked: Dictionary = {}  # Where they have picked -> when, in seconds of the real clock.
 var _stew_on := false
 var _voice: AudioStreamPlayer
@@ -146,8 +159,10 @@ func tick(delta: float) -> void:
 	played += delta
 	needs.tick(delta, _running(), body.hunger(), body.thirst())
 	_hint_left = maxf(_hint_left - delta, 0.0)
+	_news_left = maxf(_news_left - delta, 0.0)
 	_tick_buffs(delta)
 	_tick_bleed(delta)
+	_tick_wounds(delta)
 	_tick_wrap(delta)
 	_tick_fall(delta)
 	_tick_burst(delta)
@@ -218,12 +233,34 @@ func move_scale(sprinting: bool) -> float:
 		scale *= 0.55
 	if sprinting:
 		scale *= lerpf(Needs.WEAK_RUN, 1.0, needs.strength())
-	return scale * body.pace(sprinting)
+	return scale * body.pace(sprinting) * wounds.pace(sprinting, _calm())
 
 
 ## Cold legs jump less high, and cold fingers fumble with a magazine.
 func jump_scale() -> float:
-	return 1.0 if _paused() else body.jump()
+	return 1.0 if _paused() else body.jump() * wounds.jump()
+
+
+## Nobody runs on a broken leg.
+func blocks_sprint() -> bool:
+	return not _paused() and not wounds.can_run()
+
+
+## How far they limp: 0 is not at all.
+func limp() -> float:
+	return 0.0 if _paused() else wounds.limp()
+
+
+## 0 to 1, for the edge of the screen.
+func fever() -> float:
+	if _paused() or _calm():
+		return 0.0
+	return [0.0, 0.0, 0.4, 0.8, 1.0][wounds.stage()]
+
+
+## Herbal tea holds a fever down for as long as it lasts.
+func _calm() -> bool:
+	return buffs["herbal_tea"] > 0.0
 
 
 func hand_scale() -> float:
@@ -244,13 +281,13 @@ func stamina_regen() -> float:
 		return scale
 	if buffs["hearty_stew"] > 0.0:
 		scale *= float(Catalog.FOOD["hearty_stew"]["stamina_regen"])
-	return scale * body.breath() * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
+	return scale * body.breath() * wounds.breath(_calm()) * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
 
 
 func aim_sway() -> float:
 	if _paused():
 		return 1.0
-	var sway := body.sway()
+	var sway := body.sway() + wounds.shakes(_calm())
 	if buffs["herbal_tea"] > 0.0:
 		sway *= float(Catalog.FOOD["herbal_tea"]["aim_sway"])
 	return sway
@@ -275,6 +312,22 @@ func need_rows() -> Array:
 	return rows
 
 
+## What is wrong with them, worst first: [words, how bad from 0 to 2].
+func wound_rows() -> Array:
+	var rows: Array = []
+	if _paused():
+		return rows
+	if bleeding:
+		var cure := "    [H] bandage" if satchel.bandages > 0 else "    crouch and keep still"
+		rows.append(["Pressing on the wound" if wounds.pressed > 0.0 and wrap_left <= 0.0 else "Bleeding" + cure, 2])
+	if wounds.lame():
+		rows.append(["Splinted leg" if wounds.splint else "Broken leg" + ("    [H] splint" if can_splint() else ""), 0 if wounds.splint else 1])
+	var stage := wounds.stage()
+	if stage != Wounds.Stage.NONE:
+		rows.append([Wounds.WORDS[stage] + ("    [H] antibiotics" if satchel.antibiotics > 0 else ""), 2 if stage >= Wounds.Stage.BURNING else 1])
+	return rows
+
+
 ## How they feel, in a word, or "".
 func body_words() -> String:
 	return "" if _paused() else body.words()
@@ -284,9 +337,11 @@ func hint_words() -> String:
 	if _paused():
 		return ""
 	if wrap_left > 0.0:
-		return "Wrapping  ·  sprint or fire to cancel"
+		return "Sprint or fire to stop"
 	if bleeding and satchel.bandages > 0:
 		return "[H] Field Bandage    %d left" % satchel.bandages
+	if _news_left > 0.0 and _news != "":
+		return _news
 	if _near_campfire() and _can_cook_any():
 		return "[F] Cook %s    hold to pick a meal" % Catalog.label(next_dish())
 	if can_sew():
@@ -300,11 +355,37 @@ func hint_words() -> String:
 
 
 func wants_wrap_key() -> bool:
-	if wrap_left > 0.0 or satchel.bandages < 1:
+	if wrap_left > 0.0:
 		return false
-	if bleeding or fall_left > 0.0:
-		return true
-	return _medkits() < 1
+	match next_aid():
+		"": return false
+		"bandage": return bleeding or fall_left > 0.0 or _medkits() < 1 or player.health >= player.max_health
+	return player.health >= FAINT or _medkits() < 1
+
+
+## What a wound needs most of what they have: one of AIDS, or "".
+func next_aid() -> String:
+	if bleeding and satchel.bandages > 0:
+		return "bandage"
+	if can_splint():
+		return "splint"
+	if wounds.bite > 0.0 and satchel.antibiotics > 0:
+		return "pills"
+	return "bandage" if satchel.bandages > 0 else ""
+
+
+## A splint is a bandage and some straight scrap.
+func can_splint() -> bool:
+	return wounds.lame() and not wounds.splint and satchel.bandages > 0 and _scrap() >= Wounds.SPLINT_SCRAP
+
+
+func _purse() -> Node:
+	var purse: Variant = world.get("trading") if world else null
+	return purse if is_instance_valid(purse) else null
+
+
+func _scrap() -> int:
+	return _purse().scrap if _purse() else 0
 
 
 # Hits, landings and combat
@@ -312,8 +393,12 @@ func wants_wrap_key() -> bool:
 func on_hurt(amount: float) -> void:
 	if amount >= BLEED_FROM and player and player.health > 0.0:
 		bleeding = true
+		wounds.stop_bleeding()
 	if wrap_left > 0.0:
 		cancel_wrap()
+	if player and player.health > 0.0 and not _paused() and played >= EASY_FOR and wounds.spared <= 0.0 and wounds.bite <= 0.0 \
+			and randf() < bite_chance and player.hit_by_infected():
+		bitten()
 	# Somebody frozen stiff is hurt worse. It goes the way of bleeding, which a server counts too.
 	if player and player.health > 0.0 and body.frail() > 0.0 and not _paused():
 		player.bleed(amount * body.frail())
@@ -324,6 +409,120 @@ func on_land(approach: float) -> void:
 		return
 	if approach >= HARD_FALL:
 		fall_left = FALL_SLOW
+	# Soft Landing, the skill, is worth some height as well.
+	if played >= EASY_FOR and approach >= Wounds.BREAKS_AT / sqrt(maxf(SkillTrees.modifier("fall_slow_mult"), 0.25)):
+		break_leg()
+	elif approach >= HARD_FALL and wounds.lame():
+		player.bleed(Wounds.BREAK_HURTS * 0.5)
+		_play(Sounds.wrap())
+
+
+## Something infected has got its teeth into them.
+func bitten() -> void:
+	if wounds.bite > 0.0:
+		return
+	wounds.infect()
+	_stage = Wounds.Stage.BITTEN
+	_tell("[H] Take antibiotics" if satchel.antibiotics > 0 else "Bitten. Clinics and pharmacies have antibiotics, a bandage buys time")
+	save()
+
+
+func break_leg() -> void:
+	wounds.break_leg()
+	player.bleed(Wounds.BREAK_HURTS)
+	player.feel_break()
+	_tell("[H] Splint your leg" if can_splint() else "Your leg is broken. A splint takes a bandage and %d scrap" % Wounds.SPLINT_SCRAP)
+	save()
+
+
+func _tell(words: String) -> void:
+	_news = words
+	_news_left = NEWS_FOR
+
+
+# Treating, for whoever does it: the player, a friend, a bed, or somebody at a base who knows how
+
+## "bleeding", "leg" or "bite", worst first. A leg in a splint and a bite that is only dressed count
+## too, since a bed or a medic can do more for them.
+func injuries() -> Array[String]:
+	var found: Array[String] = []
+	if bleeding:
+		found.append("bleeding")
+	if wounds.bite > 0.0:
+		found.append("bite")
+	if wounds.lame():
+		found.append("leg")
+	return found
+
+
+## What it takes to treat one of them by hand: {"bandage", "scrap", "antibiotics"}.
+static func treatment(injury: String) -> Dictionary:
+	match injury:
+		"bleeding": return {"bandage": 1}
+		"leg": return {"bandage": 1, "scrap": Wounds.SPLINT_SCRAP}
+		"bite": return {"antibiotics": 1}
+	return {}
+
+
+## Treat it, whoever pays. A leg gets a splint, or with `fully` it is mended. False with no such injury.
+func treat(injury: String, fully := false) -> bool:
+	if injury not in injuries():
+		return false
+	match injury:
+		"bleeding":
+			_close_wound()
+		"leg":
+			if fully:
+				wounds.mend_leg()
+			elif wounds.splint:
+				return false
+			else:
+				wounds.splint = true
+		"bite":
+			wounds.cure()
+			_stage = Wounds.Stage.NONE
+	_news_left = 0.0
+	_play(Sounds.wrap_done())
+	save()
+	return true
+
+
+## A night's rest: wounds close and bones mend. It does nothing for a bite.
+func rested() -> void:
+	bleeding = false
+	fall_left = 0.0
+	wounds.stop_bleeding()
+	wounds.mend_leg()
+	save()
+
+
+func wants_rest() -> bool:
+	return bleeding or wounds.lame()
+
+
+## A medkit has what a bandage has, and more.
+func on_medkit() -> void:
+	_close_wound()
+
+
+## The bleeding stops, and a bite under the same bandage is dressed with it.
+func _close_wound() -> void:
+	bleeding = false
+	fall_left = 0.0
+	wounds.stop_bleeding()
+	wounds.dressed = wounds.bite > 0.0
+
+
+func on_respawn() -> void:
+	bleeding = false
+	wounds.clear()
+	_stage = Wounds.Stage.NONE
+	_news_left = 0.0
+
+
+func on_revived() -> void:
+	wounds.helped_up()
+	_stage = wounds.stage()
 
 
 func on_sprint_or_fire() -> void:
@@ -347,6 +546,10 @@ func grant(id: String, n: int = 1) -> void:
 
 func grant_bandage(n: int = 1) -> int:
 	return satchel.add_bandages(n)
+
+
+func grant_antibiotics(n: int = 1) -> int:
+	return satchel.add_antibiotics(n)
 
 
 func eat(id: String) -> bool:
@@ -566,16 +769,17 @@ func _clear_stew() -> void:
 func start_wrap() -> bool:
 	if wrap_left > 0.0 or player == null or player.dying or player.in_match:
 		return false
-	if satchel.bandages < 1:
+	var next := next_aid()
+	var idle: bool = not bleeding and fall_left <= 0.0 and player.health >= player.max_health and (wounds.bite <= 0.0 or wounds.dressed)
+	if next == "" or next == "bandage" and idle:
 		_play(Sounds.deny())
 		return false
-	if not bleeding and fall_left <= 0.0 and player.health >= player.max_health:
-		_play(Sounds.deny())
-		return false
-	wrap_left = WRAP_TIME / maxf(SkillTrees.modifier("heal_mult"), 0.05)
+	aid = next
+	aid_time = float(AIDS[aid]) / maxf(SkillTrees.modifier("heal_mult"), 0.05)
+	wrap_left = aid_time
 	_play(Sounds.wrap())
 	if player and player.has_method("act"):
-		player.act("wrap", wrap_left)
+		player.act("consume" if aid == "pills" else "wrap", wrap_left)
 	return true
 
 
@@ -584,14 +788,41 @@ func cancel_wrap() -> void:
 		return
 	wrap_left = 0.0
 	if player and player.get("humanoid") and player.humanoid.get("actions"):
-		player.humanoid.actions.cancel("wrap")
+		player.humanoid.actions.cancel("consume" if aid == "pills" else "wrap")
 	_play(Sounds.deny())
 
 
 func _tick_bleed(delta: float) -> void:
 	if not bleeding or player == null:
 		return
-	player.bleed(BLEED_TICK * delta)
+	if wounds.clot(delta, _keeps_still(), _running()):
+		bleeding = false
+		wounds.stop_bleeding()
+		return
+	player.bleed(Wounds.BLEEDS * delta)
+
+
+## Low, not moving, and with both hands to spare.
+func _keeps_still() -> bool:
+	return wrap_left <= 0.0 and not _firing() and (player.net_crouching or player.net_prone) and player.is_on_floor() and player.velocity.length() < 0.4
+
+
+func _tick_wounds(delta: float) -> void:
+	wounds.tick(delta)
+	var stage := wounds.stage()
+	if stage == Wounds.Stage.DYING:
+		player.bleed(Wounds.EBBS * delta)
+	if stage == _stage:
+		return
+	_stage = stage
+	if satchel.antibiotics > 0 and stage != Wounds.Stage.NONE:
+		_tell("[H] Take antibiotics")
+	elif stage == Wounds.Stage.FEVER:
+		_tell("The bite is infected. Antibiotics cure it, herbal tea eases it")
+	elif stage == Wounds.Stage.BURNING:
+		_tell("You are burning up. Find antibiotics at a clinic or pharmacy")
+	elif stage == Wounds.Stage.DYING:
+		_tell("You are dying of the bite. Only antibiotics help now")
 
 
 func _tick_wrap(delta: float) -> void:
@@ -603,13 +834,21 @@ func _tick_wrap(delta: float) -> void:
 	wrap_left = maxf(wrap_left - delta, 0.0)
 	if wrap_left > 0.0:
 		return
-	if not satchel.take_bandage():
-		return
-	bleeding = false
-	fall_left = 0.0
-	player.heal(WRAP_HEAL)
-	_play(Sounds.wrap_done())
-	save()
+	match aid:
+		"splint":
+			if can_splint() and _purse().spend_scrap(Wounds.SPLINT_SCRAP) and satchel.take_bandage():
+				treat("leg")
+		"pills":
+			if satchel.take_antibiotics():
+				treat("bite")
+				_tell("That will do it. The fever goes down")
+		_:
+			if not satchel.take_bandage():
+				return
+			_close_wound()
+			player.heal(WRAP_HEAL)
+			_play(Sounds.wrap_done())
+			save()
 
 
 func _tick_fall(delta: float) -> void:
@@ -759,6 +998,8 @@ func _apply_body() -> void:
 		player.brawl.regen_scale = stamina_regen()
 	if player.camera_rig:
 		player.camera_rig.aim_sway = aim_sway()
+	if player.humanoid:
+		player.humanoid.limp = limp()
 
 
 func _drop_combat_states() -> void:
@@ -816,12 +1057,15 @@ func _play(stream: AudioStreamWAV) -> void:
 
 
 func pack_state() -> Dictionary:
-	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
+	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "wounds": wounds.pack_state(), "bleeding": bleeding, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
 
 
 func load_state(data: Dictionary) -> void:
 	satchel.load_state(data.get("satchel"))
 	needs.load_state(data.get("needs"))
+	wounds.load_state(data.get("wounds"))
+	bleeding = data.get("bleeding") == true
+	_stage = wounds.stage()
 	_picked = {}
 	if data.get("picked") is Dictionary:
 		for where: Variant in data["picked"]:

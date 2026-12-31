@@ -431,6 +431,30 @@ func note_attacker(at: Vector3) -> void:
 	_attacker_ms = Time.get_ticks_msec()
 
 
+## Whether what has just hurt this player is one of the infected, a person or an animal, close by.
+func hit_by_infected() -> bool:
+	var noted := Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS
+	for node in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("infected_predators"):
+		if node is not Node3D or node is Zombie and (node.dead or node.asleep) or node is not Zombie and not node.is_in_group("infected_predators"):
+			continue
+		if node.global_position.distance_to(global_position) > ATTACKER_REACH:
+			continue
+		if noted and node.global_position.distance_to(_attacker_at) < 1.2:
+			return true
+		if not noted and (node is not Zombie or node.humanoid.is_attacking()):
+			return true
+	return false
+
+
+## Something in the leg gives way.
+func feel_break() -> void:
+	hurt_flash = 0.25
+	tactical = false
+	if camera_rig:
+		camera_rig.add_shake(0.040, 0.016, 7.0)
+	WorldSfx.play_3d("splinter", global_position, -4.0, 20.0, 4.0)
+
+
 func _report_hurt(amount: float) -> void:
 	if Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS:
 		hurt_from.emit(_attacker_at, amount)
@@ -513,6 +537,8 @@ func revive(amount: float) -> void:
 	dying = false
 	_die_left = 0.0
 	health = clampf(amount, 1.0, max_health)
+	if survival and survival.has_method("on_revived"):
+		survival.on_revived()
 	hurt_flash = 0.0
 	if humanoid:
 		humanoid.set_downed(false)
@@ -526,6 +552,8 @@ func respawn() -> void:
 	dying = false
 	_die_left = 0.0
 	health = max_health
+	if survival and survival.has_method("on_respawn"):
+		survival.on_respawn()
 	world_shield = 0.0
 	hurt_flash = 0.0
 	if humanoid:
@@ -550,9 +578,11 @@ func _clear_landing() -> void:
 		camera_rig.clear_landing()
 
 
-func _on_foot_contact(_left: bool) -> void:
+func _on_foot_contact(left: bool) -> void:
 	# Footstep audio follows grounded travel cadence in _tick_footsteps.
-	pass
+	# The left leg is the one that breaks, and the view sinks as it takes the weight.
+	if left and camera_rig and humanoid.limp > 0.0:
+		camera_rig.land(0.16 * humanoid.limp, false)
 
 
 # A curb, a doorstep or a stair stops a capsule dead. Walk up onto it, if there is room on top.
@@ -2380,7 +2410,7 @@ func _physics_process(delta: float) -> void:
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
 		tactical = false
-	if hands_full or stealth and stealth.blocks_sprint():
+	if hands_full or stealth and stealth.blocks_sprint() or survival and survival.has_method("blocks_sprint") and survival.blocks_sprint():
 		sprinting = false
 		tactical = false
 	var speed := WALK_SPEED

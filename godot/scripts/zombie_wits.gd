@@ -452,6 +452,9 @@ static func bleeds(body: Node3D) -> bool:
 		return body.get_meta(&"bleeding") == true
 	if not body.has_method("health_now") and body.get("camera_rig") == null:
 		return false  # A raider's health is on another scale.
+	var kit: Variant = body.get("survival")
+	if kit is Object and is_instance_valid(kit) and kit.get("bleeding") == true:
+		return true  # An open wound, however strong they still are.
 	var health: Variant = body.health_now() if body.has_method("health_now") else body.get("health")
 	return health is float and health > 0.0 and health < BLEEDING
 

@@ -204,7 +204,7 @@ func _do(what: String) -> void:
 		"flashlight":
 			world.field_kit.toggle()
 		"flare":
-			world.field_kit.throw_flare()
+			world.field_kit.start_flare()
 		"grapple":
 			player.grapple.press()
 		"drone":
@@ -216,7 +216,7 @@ func _do(what: String) -> void:
 			if decoys._first_held() == "":
 				decoys.craft()
 			else:
-				decoys.throw_now()
+				decoys.start_throw()
 		"food":
 			world.survival.use_field()
 		"rod":

@@ -26,6 +26,7 @@ const int SURFACE_CANVAS = 14;
 const int SURFACE_LEAVES = 15;
 const int SURFACE_BARK = 16;
 const int SURFACE_EARTH = 17;
+const int SURFACE_LAWN = 18;
 const float SURFACE_FADE_FROM = 45.0;
 const float SURFACE_FADE_TO = 80.0;
 // Bumps are too fine to be seen from further off than this.
@@ -130,14 +131,19 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 	if (kind == SURFACE_PLAIN || near <= 0.0) {
 		return 1.0;
 	}
-	if (kind == SURFACE_EARTH) {
+	if (kind == SURFACE_EARTH || kind == SURFACE_LAWN) {
 		if (n.y < 0.5) {
 			return 1.0;  // The cut edge of a yard.
 		}
 		// Trodden ground: the grit and pebbles of the land around it, in patches packed harder and softer.
 		vec2 lay = spot.xz;
+		float px = max(length(max(abs(spot_x), abs(spot_y))), 0.0008);
+		if (kind == SURFACE_LAWN) {
+			paint *= mix(1.0, land_turf(lay, px), near);
+			return 1.0;
+		}
 		float worn = surface_grain(lay * 0.22) * 0.6 + surface_grain(lay * 0.9 + 31.0) * 0.4;
-		paint *= mix(1.0, (1.0 + worn * 0.24) * land_earth(lay, max(length(max(abs(spot_x), abs(spot_y))), 0.0008)), near);
+		paint *= mix(1.0, (1.0 + worn * 0.24) * land_earth(lay, px), near);
 		return 1.0;
 	}
 	float made_rough = 1.0;

@@ -339,6 +339,7 @@ static func _ridge(b: PoiBuilder) -> void:
 				var one: Array[Vector3] = [top[part[0]], top[part[1]], top[part[2]]]
 				var flat := absf((one[1] - one[0]).cross(one[2] - one[0]).normalized().y)
 				var shade: float = 0.06 * ((i * 5 + j * 3 + part[1]) % 4)
+				b.clad(Surface.Kind.LAWN if flat > 0.86 else Surface.Kind.PLAIN)
 				b.face(one, under, TURF.darkened(shade) if flat > 0.86 else ROCK.darkened(shade) if (i + j) % 3 else STRATA[3].darkened(shade))
 			var foot := CEILING if hollow(i, j) else -3.0
 			var points := PackedVector3Array(top)
@@ -694,9 +695,11 @@ static func _magazine(b: PoiBuilder) -> void:
 	b.box(Vector3(0, 2.95, 4.08), Vector3(4.6, 0.5, 0.08), P.RED)
 	b.letter("DANGER  EXPLOSIVES", Vector3(0, 2.95, 4.14), 0.34, P.WHITE)
 	b.push(0, -FLOOR, 0)
+	var was := b.clad(Surface.Kind.LAWN)
 	for side: float in [-1.0, 1.0]:
 		b.hull(PoiBuilder.corners_of(Rect2(side * 9.0 - 3.4, -8.4, 6.8, 14.8), -0.3, Rect2(side * 9.0 - 0.7, -6.4, 1.4, 10.8), 2.9), TURF.darkened(0.08))
 	b.hull(PoiBuilder.corners_of(Rect2(-12.4, -11.4, 24.8, 6.6), -0.3, Rect2(-9.6, -8.8, 19.2, 1.4), 2.9), TURF.darkened(0.12))
+	b.clad(was)
 	b.pop()
 	b.shaded(false)
 	b.block(Vector3(-3.6, 0.9, -1.0), Vector3(1.0, 1.8, 4.6), P.TIMBER)

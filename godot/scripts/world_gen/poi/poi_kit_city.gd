@@ -1068,8 +1068,10 @@ static func _park(b: PoiBuilder) -> void:
 	var top := KERB + 0.05
 	for lawn: Rect2 in [Rect2(-73, 13, 26, 26), Rect2(-39, 13, 26, 26), Rect2(-73, 47, 26, 26), Rect2(-39, 47, 26, 26)]:
 		b.push(0, 0, 0)
-		var plain := b.clad(Surface.Kind.PLAIN)
+		var plain := b.clad(Surface.Kind.LAWN)
+		b.tread = &"grass"
 		b.block(Vector3(lawn.get_center().x, top - 0.1, lawn.get_center().y), Vector3(lawn.size.x, 0.24, lawn.size.y), Color("5d7a3c"))
+		b.tread = &""
 		b.clad(plain)
 		b.pop()
 	b.push(-43, KERB, 43)

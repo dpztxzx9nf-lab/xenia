@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _stew()
 	await _limits()
 	await _blood()
+	await _bite()
 	await _down()
 	friend = null
 	p.queue_free()
@@ -154,6 +155,44 @@ func _blood() -> void:
 	ok("nobody bleeds themselves healthy", rec["health"] == 50.0, rec)
 
 
+## One of the infected that the server moves gets hold of the player.
+func _bite() -> void:
+	var kit: Node = p.survival
+	kit.played = kit.EASY_FOR + 1.0
+	kit.wounds.clear()
+	kit.wounds.spared = 0.0
+	kit.bite_chance = 1.0
+	await hurt(5.0)
+	ok("harm without anybody near is no bite", kit.wounds.bite == 0.0)
+	var spot := _surface()  # Nobody is hurt in the Vault, nor in the camp.
+	place(spot + Vector3.UP * 0.1)
+	await ticks(90)
+	spot = _server.zone.to_local(entry["body"].global_position)
+	var foe: Node3D = _server.raise_held(spot + Vector3(1.3, 0.2, 0), 0, 0)
+	foe.wits = null
+	foe.notice_range = 200.0
+	foe.lose_range = 400.0
+	var got: bool = await wait_for(func() -> bool:
+		entry["health"] = maxf(entry["health"], 60.0)
+		entry["armor"] = 0.0
+		return kit.wounds.bite > 0.0, 25.0)
+	ok("one that the server moves bites", got, [entry["health"], foe.global_position.distance_to(entry["body"].global_position) if is_instance_valid(foe) else -1.0, spot])
+	kit.break_leg()
+	await ticks(60)
+	ok("a broken leg costs the same there", absf(p.player.health - float(entry["health"])) < 25.0 and kit.blocks_sprint(), [p.player.health, entry["health"]])
+	kit.bleeding = true
+	await get_tree().create_timer(1.5).timeout
+	ok("the infected there smell an open wound", Mends.is_bleeding(entry, Time.get_ticks_msec() / 1000.0))
+	kit.bite_chance = 0.0
+	if is_instance_valid(foe):
+		_server._zombies.erase(foe.arena_id)
+		foe.queue_free()
+	entry["health"] = 100.0
+	entry["downed"] = false
+	kit.bleeding = false
+	await ticks(60)
+
+
 func _down() -> void:
 	p.player.add_armor(40.0)
 	await ticks(20)
@@ -161,4 +200,5 @@ func _down() -> void:
 	ok("goes down", p.player.dying and entry["downed"])
 	_server._respawn_player(entry)
 	await ticks(60)
+	ok("with no wound left", p.survival.injuries().is_empty(), p.survival.injuries())
 	ok("and wakes up whole, with nothing on", not p.player.dying and p.player.armor == 0.0 and entry["armor"] == 0.0 and absf(p.player.health - entry["health"]) < 0.6, [p.player.health, entry["health"], p.player.armor])

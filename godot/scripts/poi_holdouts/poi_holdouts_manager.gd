@@ -43,7 +43,7 @@ const ME_ALONE := 1  # This player's number where there are no others.
 const REACH := 3.4
 const CRATE_REACH := 3.4
 const HOLD_RANGE := 38.0
-const LEAVE_RANGE := 52.0
+const LEAVE_RANGE := TeamJob.LEAVE_RANGE
 const WARN_AT := 0.75  # Of that. From here the screen says to turn back.
 const STAND_EVERY := 0.15
 const BETWEEN := 8.0
@@ -481,22 +481,24 @@ func _offer_team(what: Array, key: String, pressed: bool) -> void:
 func _tick_team(delta: float) -> void:
 	if player == null or zone == null:
 		return
+	# A holdout of this game's own, also in a world whose keeper knows nothing of holdouts.
+	var own: TeamJob = jobs.get(active) if not _following and phase == Phase.LIVE else null
+	if own:
+		own.tick(delta, _people())
 	if not Net.is_online():
 		# Nobody else is here to keep these.
-		if not _following and jobs.has(active) and phase == Phase.LIVE:
-			jobs[active].tick(delta, _people())
 		for i: int in rules.doors.tick(delta, _people())[1]:
 			_open_store(i)
 	elif not _runs_world():
 		for each: TeamJob in jobs.values():
+			if each == own:
+				continue
 			each.far_left = maxf(each.far_left - delta, 0.0)
 			each.near_left = maxf(each.near_left - delta, 0.0)
 		for row: Dictionary in rules.doors.rows.values():
 			if not row["open"]:
 				PryDoors.work(row, delta)
 				row["work"] = minf(row["work"], 0.99)
-	elif not _following and jobs.has(active) and phase == Phase.LIVE:
-		jobs[active].tick(delta, _people())
 	if _prying >= 0 and (not Input.is_action_pressed("interact") or player.dying or Boot.map_open or not rules.doors.rows.has(_prying) or rules.doors.rows[_prying]["open"] or not _before_doors(_prying)):
 		pry(_prying, false)
 	_show_team()

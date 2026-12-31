@@ -103,4 +103,4 @@ func _draw()->void:
 		return
 	var gap:=Style.gap_of(_style,radius_pixels,_bloom*(1.0-_sights))
 	# Bare hands and blades have no spread to show, so they get the dot alone.
-	Style.paint(self,size*0.5,_style,gap,_ink_alpha*(1.0-_sights),not player.weapon.is_empty() and radius_pixels>0.0001)
+	Style.paint(self,size*0.5,_style,gap,_ink_alpha*(1.0-_sights),(not player.weapon.is_empty() or player.get("gun_post")!=null) and radius_pixels>0.0001)

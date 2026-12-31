@@ -4,6 +4,7 @@ extends Node3D
 
 const RadioDial := preload("res://scripts/radio/radio_wheel.gd")
 const Hands := preload("res://scripts/vehicles/vehicle_hands.gd")
+const OWN_BODY := preload("res://scripts/orbit_camera.gd").LOCAL_AVATAR_OCCLUDED_LAYER
 const REST_PITCH := -0.13
 const MOUSE_SENSITIVITY := 0.0025  # As in orbit_camera.gd.
 const PAD_SPEED := 220.0 * PI / 180.0
@@ -35,6 +36,7 @@ const BIKE_LEAN := 0.13  # Share of a bike's lean that the chase view leans with
 const GLIDE := 0.34  # Seconds from where the view was on foot into the seat.
 const GLIDE_FAR := 9.0  # Metres. From further off it is a cut.
 const GLIDE_IN := 0.62  # Of the way: from there the view is inside, and the hands take over from the body.
+const BEHIND_GUN := Vector3(0.62, 0.38, 1.9)  # From the gunner's eye, over the shoulder.
 const LOOKING_AT_DASH := 0.30  # Radians from the middle of the dashboard.
 
 var buggy: Node3D
@@ -42,6 +44,9 @@ var camera := Camera3D.new()
 var player: Node3D
 var seat := 0
 var driving := true
+var at_gun := false  # The view is the gunner's, and turns the gun.
+var _nose := Vector3.ZERO  # Which way the vehicle pointed a frame ago.
+var _bump := 0.0  # The gun shaking the view.
 var first_person := true
 var _hands: Hands
 var _yaw := 0.0
@@ -104,6 +109,8 @@ func begin(who: Node3D, at: int) -> void:
 	var before := get_viewport().get_camera_3d()
 	if before and before != camera:
 		camera.cull_mask = before.cull_mask
+		# On foot in first person the own body is on a layer of its own. Here it is shown or not.
+		camera.set_cull_mask_value(OWN_BODY, true)
 		camera.far = before.far
 		camera.environment = before.environment
 		camera.attributes = before.attributes
@@ -125,7 +132,41 @@ func begin(who: Node3D, at: int) -> void:
 	finish_frame()
 
 
+## Up to the gun, or down from it. The view goes there as it goes into a seat.
+func stand(on: bool) -> void:
+	_glide = 0.0
+	_glide_from = buggy.model.global_transform.orthonormalized().affine_inverse() * camera.global_transform.orthonormalized()
+	_glide_fov = camera.fov
+	_glide_body = false
+	at_gun = on
+	_nose = Vector3.ZERO
+	_yaw = buggy.model.mount.yaw if on else 0.0
+	_pitch = -0.06 if on else _rest_pitch()
+	_untouched = 0.0
+	_calm()
+	buggy.model.let_go()
+	_show_body()
+
+
+## The gunner keeps their aim while the vehicle turns under them.
+func _hold_aim() -> void:
+	var up: Vector3 = buggy.up_way()
+	var nose: Vector3 = (-buggy.model.global_basis.z).slide(up).normalized()
+	if _nose != Vector3.ZERO:
+		_yaw = wrapf(_yaw - _nose.signed_angle_to(nose, up), -PI, PI)
+	_nose = nose
+	var mount: Node3D = buggy.model.mount
+	_pitch = clampf(_pitch, mount.lowest(_yaw), float(mount.gun["high"]))
+	mount.point(_yaw, _pitch)
+
+
+func bump(amount: float) -> void:
+	_bump = minf(_bump + amount, 0.03)
+	_jolt_way = Vector2([-1.0, 1.0].pick_random(), 1.0)
+
+
 func end() -> void:
+	at_gun = false
 	set_process_input(false)
 	_hands.hide()
 	buggy.model.let_go()
@@ -245,7 +286,7 @@ func land(speed: float) -> void:
 
 
 func looking_at_dash() -> bool:
-	if not first_person or player == null:
+	if not first_person or player == null or at_gun:
 		return false
 	var to_dash: Vector3 = dash_point() - camera.global_position
 	return (-camera.global_basis.z).angle_to(to_dash) < LOOKING_AT_DASH
@@ -264,8 +305,9 @@ func toggle_view() -> void:
 	_glide = 1.0
 	_glide_body = false
 	first_person = not first_person
-	_yaw = 0.0
-	_pitch = _rest_pitch()
+	if not at_gun:
+		_yaw = 0.0
+		_pitch = _rest_pitch()
 	_chase = -buggy.global_basis.z
 	_chase_reach = 0.0
 	_fov = 0.0
@@ -334,8 +376,12 @@ func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
 		_want_seat(0)
 	elif key in [KEY_2, KEY_KP_2]:
 		_want_seat(1)
+	elif key in [KEY_3, KEY_KP_3] and buggy.model.mount:
+		_want_seat(2)
 	elif pad == JOY_BUTTON_Y:
-		_want_seat(1 - seat)
+		# Round and round: the wheel, the other seat, the gun.
+		var free: bool = buggy.seat_free(0)
+		_want_seat((1 if seat == 0 else (2 if not at_gun and buggy.model.mount else (0 if free else 1))))
 	elif key == KEY_C and buggy.velocity.length() <= 4.0:
 		_want_seat(1 - seat)
 	elif event.is_action_pressed("toggle_camera_view"):
@@ -358,7 +404,12 @@ func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
 
 
 func _want_seat(wanted: int) -> void:
-	if wanted >= buggy.seat_count():
+	if wanted == 2:
+		if not at_gun and not buggy.man_gun(player):
+			buggy.hud.note("SEAT 2 IS TAKEN")
+	elif at_gun and wanted == 1:
+		buggy.leave_gun(player)
+	elif wanted >= buggy.seat_count():
 		buggy.hud.note("ONE SEAT ONLY")
 	elif wanted != seat and not buggy.swap_seat(player):
 		buggy.hud.note("SEAT %d IS TAKEN" % (wanted + 1))
@@ -366,7 +417,7 @@ func _want_seat(wanted: int) -> void:
 
 func _look(yaw: float, pitch: float) -> void:
 	var yaw_limit := 2.85 if not driving else YAW_LIMIT
-	_yaw = clampf(_yaw + yaw, -yaw_limit, yaw_limit) if first_person else wrapf(_yaw + yaw, -PI, PI)
+	_yaw = clampf(_yaw + yaw, -yaw_limit, yaw_limit) if first_person and not at_gun else wrapf(_yaw + yaw, -PI, PI)
 	_pitch = clampf(_pitch + pitch, PITCH_LOW, PITCH_HIGH)
 	_untouched = 0.0
 
@@ -398,7 +449,7 @@ func finish_frame() -> void:
 	_look_with_pad(delta)
 	_untouched += delta
 	var pace: float = buggy.top_speed_share()
-	if _untouched > RECENTRE_AFTER and pace > 0.12 and not buggy.hud.is_open:
+	if _untouched > RECENTRE_AFTER and not at_gun and pace > 0.12 and not buggy.hud.is_open:
 		var ease_back := 1.0 - exp(-delta * 1.8)
 		_yaw = lerpf(_yaw, 0.0, ease_back)
 		_pitch = lerpf(_pitch, _rest_pitch(), ease_back)
@@ -406,7 +457,7 @@ func finish_frame() -> void:
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 5.0))
 	_catch = lerpf(_catch, 0.0, 1.0 - exp(-delta * 11.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
-	var aiming: bool = not driving and player != null and player.has_method("is_aiming") and player.is_aiming()
+	var aiming: bool = not driving and player != null and player.has_method("is_aiming") and (Input.is_action_pressed("weapon_aim") and controls_free() if at_gun else player.is_aiming())
 	var want := clampf(wide + SPEED_FOV_NEW * smoothstep(0.22, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
 	if aiming:
 		want *= 0.72
@@ -421,7 +472,13 @@ func finish_frame() -> void:
 			_glide_body = false
 			_show_body()
 	_hands.visible = first_person and driving and (_glide >= GLIDE_IN)
-	if first_person:
+	_bump *= exp(-delta * 14.0)
+	if at_gun:
+		_hold_aim()
+		buggy.model.mount.show_hands(first_person and _glide >= GLIDE_IN)
+	if at_gun:
+		_sight()
+	elif first_person:
 		_sit()
 	else:
 		_follow(delta)
@@ -430,7 +487,7 @@ func finish_frame() -> void:
 		var from: Transform3D = buggy.model.global_transform.orthonormalized() * _glide_from
 		camera.global_transform = from.interpolate_with(camera.global_transform, w)
 		camera.fov = lerpf(_glide_fov, camera.fov, w)
-		if first_person:
+		if first_person and not at_gun:
 			# The cabin is drawn from the eye, so it has to know where that is on the way.
 			buggy.model.hold(buggy.model.global_transform.affine_inverse() * camera.global_transform)
 
@@ -443,6 +500,24 @@ func _soak_bumps(delta: float) -> void:
 	_heave = clampf((_heave - (rising - _climb) * delta) * exp(-delta * SOAK), -SOAK_MOST, SOAK_MOST)
 	_dip_rate += (-_dip * 170.0 - _dip_rate * 18.0) * delta
 	_dip = clampf(_dip + _dip_rate * delta, -0.35, 0.10)
+
+
+## Behind the gun, looking along it.
+func _sight() -> void:
+	var shake := float(Settings.get_value("shake"))
+	var place: Transform3D = buggy.model.mount.eye()
+	place.basis = place.basis * Basis(Vector3.RIGHT, _bump * shake * 0.55) * Basis(Vector3.UP, _bump * shake * 0.20 * _jolt_way.x)
+	place.origin.y += _dip * 0.18 * float(Settings.get_value("bob"))
+	place = buggy.model.global_transform * buggy.model.hub.transform * place
+	if not first_person:
+		# From behind it is over their right shoulder, and closer where a wall is in the way.
+		var pivot := place.origin + place.basis.y * BEHIND_GUN.y
+		_sweep.transform = Transform3D(Basis.IDENTITY, pivot)
+		_sweep.motion = place.basis * Vector3(BEHIND_GUN.x, 0.0, BEHIND_GUN.z)
+		var reach := get_world_3d().direct_space_state.cast_motion(_sweep)[0]
+		_chase_reach = minf(reach, lerpf(_chase_reach, reach, 1.0 - exp(-get_process_delta_time() * 10.0)))
+		place.origin = pivot + _sweep.motion * _chase_reach
+	camera.global_transform = place
 
 
 func _sit() -> void:

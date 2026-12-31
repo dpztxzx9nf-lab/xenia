@@ -17,7 +17,7 @@ const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
 
 const REACH := 3.4
 const HOLD_RANGE := 38.0
-const LEAVE_RANGE := 52.0
+const LEAVE_RANGE := TeamJob.LEAVE_RANGE
 const BETWEEN := 8.0
 const WAVES := 4
 const MOST_IN_WAVE := 14
@@ -71,11 +71,13 @@ func tick(delta: float, spots: Array, people := {}) -> bool:
 		return false
 	var step := THINK - _wait
 	_wait = THINK
+	var stirred := false
 	for i: int in rows.keys():
-		if rows[i]["phase"] == Phase.LIVE:
-			rows[i]["job"].tick(step, people)
+		# What somebody just did was told right away, so a job says itself when that is undone.
+		if rows[i]["phase"] == Phase.LIVE and rows[i]["job"].tick(step, people):
+			stirred = true
 		_tend(i, step, spots)
-	var stirred := _tend_doors(step, people)
+	stirred = _tend_doors(step, people) or stirred
 	# Who they are counts as news too, for whoever may have to carry on from here.
 	var now := JSON.stringify(rows.keys().map(func(i: int) -> Array: return [i, rows[i]["phase"], rows[i]["wave"], left_of(i), rows[i]["held"].keys(), _stage_of(rows[i]["job"])]))
 	if rows.is_empty():

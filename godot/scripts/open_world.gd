@@ -99,6 +99,7 @@ const MAX_BITE := 60.0
 const REVIVE_TIME := WorldNet.REVIVE_TIME
 const REVIVE_RANGE := 2.2
 const REVIVE_HEALTH := 40.0
+const Lift := preload("res://scripts/coop/lift.gd")
 const HELP_RANGE := WorldNet.HELP_RANGE
 const BLEED_TIME := WorldNet.DOWNED_RESPAWN
 const GIVE_UP_AFTER := 1.5
@@ -154,6 +155,7 @@ var vaults: TunnelVaults  # Where everybody arrives.
 var tunnel_transit: TunnelTransit  # Public pod rides between stations.
 var _runs_done := 0
 var _travel_wait := 0.0
+var lift: Lift  # Carrying each other when down.
 var _reviving := 0  # Who this player is helping up.
 var _set_down_left := 0.0
 var _carried_for := 0.0
@@ -285,6 +287,9 @@ func _ready() -> void:
 	_run_view.player = player
 	_run_view.body_of = func(id: int) -> Node3D: return remotes.get(id)
 	_run_view.name_of = _survivor_name
+	lift = Lift.new()
+	lift.setup(self, player)
+	add_child(lift)
 	_furnish()
 	add_child(_run_view)
 	_waypoints = Waypoints.new()
@@ -841,7 +846,7 @@ func _process(delta: float) -> void:
 ## to the eye.
 func _key_due(riding: bool) -> bool:
 	var held := Input.is_action_pressed("interact")
-	var due := held or _key_held or Input.is_action_just_pressed("interact") or riding != _ride_lock or _key_wait >= KEY_EVERY \
+	var due := held or _key_held or Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("reload") or riding != _ride_lock or _key_wait >= KEY_EVERY \
 			or player.global_position.distance_squared_to(_key_at) > 1.0
 	_key_held = held
 	if due:
@@ -2122,7 +2127,7 @@ func _tick_own_life(delta: float) -> void:
 		# With nobody close enough to help, there is only where to wake up to settle.
 		_bleed_left = minf(_bleed_left, TunnelVaults.CHOOSE_TIME if vaults.has_choice() else 2.0)
 	if _helper() == 0:
-		_bleed_left -= delta
+		_bleed_left -= delta * (WorldNet.LIFTED_BLEEDS if lift.bearer() else 1.0)
 	_died_label.text = "YOU ARE DOWN\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "YOU DIED"
 	if not Net.using_dedicated and (_bleed_left <= 0.0 or give_up):
 		_go_home()
@@ -2145,7 +2150,9 @@ func _tick_interact(delta: float) -> void:
 		_carried_for = 0.0
 	if player.dying:
 		var helper := _helper()
-		if helper != 0:
+		if lift.bearer():
+			text = "%s is carrying you" % _survivor_name(lift.carrier_of(Net.local_id))
+		elif helper != 0:
 			text = "%s is reviving you" % _survivor_name(helper)
 		elif _bleed_left > 2.0:
 			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
@@ -2153,8 +2160,17 @@ func _tick_interact(delta: float) -> void:
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
-		if friend >= 0 and _revive_wait <= 0.0:
+		if lift.carrying != 0:
+			text = "%s  Set %s down" % [key, _survivor_name(lift.carrying)]
+			if pressed:
+				lift.put_down()
+				_revive_wait = 0.4  # The same press does not start on a revive.
+		elif friend >= 0 and _revive_wait <= 0.0:
 			text = "%s  Revive %s" % [key, _survivor_name(friend)]
+			if lift.can_lift() and not _carrying():
+				text += "    /    %s  Carry" % _key_name("reload")
+				if Input.is_action_just_pressed("reload"):
+					lift.lift(friend)
 			if Input.is_action_pressed("interact"):
 				helping = friend
 				_revive_left -= delta
@@ -2333,6 +2349,10 @@ func _add_to_state(st: Dictionary) -> void:
 	st["kills"] = player.kills
 	if _reviving != 0:
 		st["rv"] = _reviving
+	if lift.carrying != 0:
+		st["lf"] = lift.carrying
+	if is_instance_valid(player.gun_post):
+		st["mg"] = player.gun_post.told()
 	if player_emotes and player_emotes.current != "":
 		st["em"] = player_emotes.current
 
@@ -2724,6 +2744,8 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 		player.kills = int(you.get("kills", player.kills))
 		if you.has("sh"):
 			player.world_shield = maxf(0.0, float(you.get("sh", 0.0)))
+		if ClanPass.number(you.get("lf", 0)):
+			lift.hear(int(you.get("lf", 0)))
 		if player.dying and you.has("left"):
 			_bleed_left = float(you["left"])
 	var rows = data.get("players", [])
@@ -3033,15 +3055,15 @@ func _accept_roadkill(from: int, data: Dictionary) -> void:
 
 func _downed_near() -> int:
 	for id: int in remotes:
-		if remotes[id].is_down() and remotes[id].global_position.distance_to(player.global_position) < REVIVE_RANGE:
+		if remotes[id].is_down() and lift.carrier_of(id) == 0 and remotes[id].global_position.distance_to(player.global_position) < REVIVE_RANGE:
 			return id
 	return -1
 
 
-func _key_name() -> String:
+func _key_name(action := "interact") -> String:
 	if Controller.in_hand():
-		return Settings.pad_binding_label("interact", Settings.values)
-	return Settings.binding_label("interact", Settings.values)
+		return Settings.pad_binding_label(action, Settings.values)
+	return Settings.binding_label(action, Settings.values)
 
 
 func _build_prompt() -> void:

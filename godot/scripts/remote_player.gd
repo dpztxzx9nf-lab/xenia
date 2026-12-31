@@ -27,6 +27,7 @@ var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
 var _look_applied := false
+const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Climb := preload("res://scripts/anim_climb.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
@@ -53,6 +54,7 @@ var frame := Vector3.ZERO
 ## The pod that they ride in and their place in it, while it is under way. See tunnel_transit.gd.
 var pod: Node3D
 var pod_seat := Vector3.ZERO
+var ride_vehicle: Node3D = null  # The one they ride in beside the driver. See passenger_combat.gd.
 var pod_pull := 0.0  # How hard it speeds up, along it.
 var _cab := {}  # Where they are in it and whether they sit, if their game says so.
 var _posed_sit := false
@@ -120,6 +122,27 @@ func is_down() -> bool:
 ## The survivor this one is helping up, or 0.
 func helping() -> int:
 	return 0 if _buf.is_empty() else int(_buf[-1].get("rv", 0))
+
+
+## The survivor who is down that this one carries, or 0.
+func lifting() -> int:
+	return 0 if _buf.is_empty() or not ClanPass.number(_buf[-1].get("lf", 0)) else int(_buf[-1].get("lf", 0))
+
+
+## Where they point the gun on a vehicle, and how far a new belt has come. Nothing without one.
+func at_gun() -> Array:
+	return [] if _buf.is_empty() else Mount.heard(_buf[-1].get("mg"))
+
+
+## In a seat the vehicle moves them, so only their shots and their name are left to do.
+func tick_seated() -> void:
+	_render_queued_shots(Time.get_ticks_msec() / 1000.0 - INTERP_DELAY)
+	refresh_tag()
+
+
+func _post() -> Node3D:
+	var ride: Variant = get("ride_vehicle")
+	return ride.model.mount if is_instance_valid(ride) and ride.has_method("gunner") and ride.gunner() == self else null
 
 
 func set_tag(text: String, tint: Color) -> void:
@@ -438,6 +461,9 @@ func _render_queued_shots(now: float) -> void:
 
 
 func _visual_anchor() -> Dictionary:
+	var post := _post()
+	if post:
+		return post.anchor()
 	if not is_instance_valid(humanoid) or _weapon.is_empty():
 		return {}
 	return VISUAL_SHOTS.model_anchor(humanoid._rifle, _weapon)
@@ -451,6 +477,13 @@ func _render_shot(data: Dictionary) -> void:
 			humanoid.kick_out()
 		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
+		return
+	var post := _post()
+	if post:
+		post.kick()
+		_audio.play_shot(String(post.gun["sound"]))
+		WorldSfx.far_shots(global_position, false)
+		_visual_shots.enqueue(ends.map(_here), WeaponHandling.flash_size(post.gun["like"]), post.gun["like"], true)
 		return
 	if humanoid and humanoid.has_method("fire"):
 		humanoid.fire()

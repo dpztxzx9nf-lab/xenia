@@ -38,7 +38,12 @@ void vertex() {
 	}
 	vec3 shown = style_to_srgb(COLOR.rgb);
 	bool icy = kind == SURFACE_EARTH && cool > 0.0;  // Trodden snow, which the palette would turn to sand.
-	COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, steel > 0.5 ? 0.30 : icy ? 0.0 : 0.88, 150.0, 0.75));
+	if (kind == SURFACE_LAWN) {
+		// The green of the land around it, as in world_ground.gdshader.
+		COLOR.rgb = style_to_linear(mix(shown, vec3(0.96, 1.08, 0.56) * (0.30 + 0.52 * dot(shown, vec3(0.3, 0.59, 0.11))), 0.87));
+	} else {
+		COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, steel > 0.5 ? 0.30 : icy ? 0.0 : 0.88, 150.0, 0.75));
+	}
 }
 
 void fragment() {

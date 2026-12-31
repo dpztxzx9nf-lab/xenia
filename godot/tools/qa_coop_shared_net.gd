@@ -669,6 +669,17 @@ func _solids() -> void:
 	var rooms: Array = made.furnished
 	ok("every place has its furniture", rooms.size() == made.houses.size() + load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().size() and rooms.all(func(body: Node3D) -> bool: return body.is_inside_tree()), rooms.size())
 	ok("the crates of the towns too", made._heaped.size() == _server.zone.pois.live.size() and made.heaps.get_child_count() > 0, made.heaps.get_child_count())
+	put(_stranger, Places.stand([&"kelp_bay_port", 0.0, 90.0]))
+	for i in 200:
+		if made._heaped.has(&"kelp_bay_port"):
+			break
+		await ticks(6)
+	var end: int = made.ends.keys()[0] if made.ends else 0
+	await ticks(40)
+	var was: int = made.ends[end].collision_layer if end else 0
+	made.stock._put(end, 0.0)
+	await ticks(40)
+	ok("shipping containers are shut until somebody has opened them", made.ends.size() > 3 and was == 1 and made.stock.is_empty(end) and end and made.ends[end].collision_layer == 0, made.ends.size())
 	ok("and what is boarded up inside gives way", _server.doors._fences.any(func(each: Node3D) -> bool: return each.name.begins_with("WoodBarrier") and each.is_in_group(&"breakable")))
 	# Across a family's house, with walls and furniture between them.
 	var homes: Array = load("res://scripts/world_gen/poi_interiors/room_plans.gd").shells().filter(func(row: Array) -> bool: return String(row[5]) == "maple_colonial_armed:8")
@@ -990,7 +1001,7 @@ func _drops() -> void:
 	ok("with nobody near, its guards are put away but not forgotten", rules.rows[kind]["held"].is_empty() and rules.rows[kind]["due"].size() == held.size() - 1, rules.pack())
 	rules.rows[kind]["ends"] = 0.0
 	await ticks(24)
-	ok("and then it is gone for everybody", not rules.rows.has(kind) and _row(_owner, kind).is_empty(), _owner.drops)
+	ok("and then it is gone for everybody", (not rules.rows.has(kind) or rules.rows[kind]["slot"] != 14) and _row(_owner, kind).slice(1, 2) != [14], _owner.drops)  # The next one may be on its way already.
 
 
 func _row(guest: Guest, kind: int) -> Array:

@@ -15,8 +15,10 @@ const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
 const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Desk := preload("res://scripts/coop/prop_desk.gd")
 const Doors := preload("res://scripts/coop/server_doors.gd")
+const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 
 const STAYS: Array[StringName] = [&"crate", &"ice_chest"]
+const LOOK_EVERY := 0.5
 
 var zone: Node3D
 var doors: Doors
@@ -26,11 +28,16 @@ var wrecks: StaticBody3D
 var heaps: StaticBody3D  # Crates and ice chests.
 var furnished: Array[StaticBody3D] = []  # One for the inside of each place.
 
+var stock: Stock  # What has been opened, and so stands open.
+var ends: Dictionary[int, StaticBody3D] = {}  # The doors of the shipping containers, by their number in there.
+
+var _wait := 0.0
 var _heaped: Dictionary[StringName, bool] = {}
 
 
-func setup(ground: Node3D, hung: Doors) -> void:
+func setup(ground: Node3D, hung: Doors, kept: Stock = null) -> void:
 	name = "ServerSolids"
+	stock = kept
 	zone = ground
 	doors = hung
 
@@ -69,7 +76,12 @@ func _ready() -> void:
 
 
 ## The towns are worked out one after another.
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_wait -= delta
+	if _wait <= 0.0:
+		_wait = LOOK_EVERY
+		for key in ends:
+			ends[key].collision_layer = 0 if stock and stock.is_empty(key) else 1
 	for id: StringName in zone.pois.live:
 		if not _heaped.has(id):
 			_heaped[id] = true
@@ -81,6 +93,14 @@ func _physics_process(_delta: float) -> void:
 ## Crates and the like that stay where they are, whatever is done to them.
 func _heap(base: Transform3D, rows: Array) -> void:
 	for row: Dictionary in rows:
+		if row["kind"] == &"shipping":
+			var stand := base * (row["xf"] as Transform3D)
+			var end := StaticBody3D.new()
+			end.collision_mask = 0
+			for part: Array in row["solids"]:
+				_block(end, stand * Transform3D(Basis.IDENTITY, part[0]), part[1])
+			add_child(end)
+			ends[Stock.key_of(stand.origin)] = end
 		if row["kind"] in STAYS:
 			for part: Array in row["solids"]:
 				_block(heaps, base * (row["xf"] as Transform3D) * Transform3D(Basis.IDENTITY, part[0]), part[1])

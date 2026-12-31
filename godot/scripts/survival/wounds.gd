@@ -41,6 +41,13 @@ const FEVER_SWAY := 0.22
 const BURNING_SWAY := 0.55
 const BURNING_RUN := 0.90
 
+## What others are told of it, in one number.
+const BLEEDING := 1
+const LAME := 2
+const SPLINTED := 4
+const BITTEN := 8
+const SEEN := {"bleeding": "is bleeding", "leg": "has a broken leg", "bite": "was bitten"}
+
 const WORDS: Array[String] = ["", "Bitten", "Fever", "Burning up", "Dying"]
 
 var leg := 0.0  # 1 when it has just broken, 0 when it carries again.
@@ -158,6 +165,31 @@ func shakes(calm := false) -> float:
 ## How far they limp, for the pose.
 func limp() -> float:
 	return 0.0 if leg <= 0.0 else (0.4 if splint else 1.0)
+
+
+func told(bleeding: bool) -> int:
+	return int(bleeding) * BLEEDING | int(leg > 0.0) * LAME | int(splint) * SPLINTED | int(bite > 0.0) * BITTEN
+
+
+## What another game sent, or 0 if that is nonsense.
+static func heard(said: Variant) -> int:
+	return int(said) & 15 if (said is int or said is float) and is_finite(float(said)) and absf(float(said)) < 1000.0 else 0
+
+
+static func limp_of(seen: int) -> float:
+	return 0.0 if not seen & LAME else (0.4 if seen & SPLINTED else 1.0)
+
+
+## What somebody else can do something about, worst first.
+static func open_injuries(seen: int) -> Array[String]:
+	var found: Array[String] = []
+	if seen & BLEEDING:
+		found.append("bleeding")
+	if seen & BITTEN:
+		found.append("bite")
+	if seen & LAME and not seen & SPLINTED:
+		found.append("leg")
+	return found
 
 
 func pack_state() -> Dictionary:

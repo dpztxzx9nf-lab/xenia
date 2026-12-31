@@ -28,6 +28,8 @@ const WRAP_KEY := KEY_H
 const HOLD := 0.38
 const WRAP_TIME := 2.5
 const AIDS := {"bandage": WRAP_TIME, "splint": 3.6, "pills": 1.4}  # Seconds each takes.
+const CombatFx := preload("res://scripts/combat_fx.gd")
+const DRIPS := Vector2(0.5, 1.0)  # Seconds from one drop of blood to the next.
 const AID_WORDS := {"bandage": "Field bandage", "splint": "Splint", "pills": "Antibiotics"}
 const FAINT := 40.0  # Under this much health a medkit comes before a splint or a pill.
 const NEWS_FOR := 9.0  # Seconds that the line about a new wound stays.
@@ -90,6 +92,7 @@ var _save_wait := SAVE_EVERY
 var _hint_left := 0.0
 var _news := ""  # What to do about the latest wound.
 var _news_left := 0.0
+var _drip := 0.0
 var _stage := Wounds.Stage.NONE
 var _picked: Dictionary = {}  # Where they have picked -> when, in seconds of the real clock.
 var _stew_on := false
@@ -318,7 +321,7 @@ func wound_rows() -> Array:
 	if _paused():
 		return rows
 	if bleeding:
-		var cure := "    [H] bandage" if satchel.bandages > 0 else "    crouch and keep still"
+		var cure := "    [H] bandage, %d left" % satchel.bandages if satchel.bandages > 0 else "    crouch and keep still"
 		rows.append(["Pressing on the wound" if wounds.pressed > 0.0 and wrap_left <= 0.0 else "Bleeding" + cure, 2])
 	if wounds.lame():
 		rows.append(["Splinted leg" if wounds.splint else "Broken leg" + ("    [H] splint" if can_splint() else ""), 0 if wounds.splint else 1])
@@ -339,7 +342,7 @@ func hint_words() -> String:
 	if wrap_left > 0.0:
 		return "Sprint or fire to stop"
 	if bleeding and satchel.bandages > 0:
-		return "[H] Field Bandage    %d left" % satchel.bandages
+		return ""  # Said beside the wound, and nothing else matters now.
 	if _news_left > 0.0 and _news != "":
 		return _news
 	if _near_campfire() and _can_cook_any():
@@ -349,7 +352,7 @@ func hint_words() -> String:
 	var next := next_meal()
 	if next != "" and (_hint_left > 0.0 or needs.strength() < 1.0):
 		return "[F] %s %s  x%d    hold for the next" % ["Drink" if Catalog.is_drink(next) else "Eat", Catalog.label(next), satchel.count(next)]
-	if satchel.bandages > 0:
+	if next_aid() == "bandage":  # Anything else is said beside the wound.
 		return "[H] Field Bandage  x%d" % satchel.bandages
 	return ""
 
@@ -462,6 +465,59 @@ static func treatment(injury: String) -> Dictionary:
 		"leg": return {"bandage": 1, "scrap": Wounds.SPLINT_SCRAP}
 		"bite": return {"antibiotics": 1}
 	return {}
+
+
+func can_pay(injury: String) -> bool:
+	var plan := treatment(injury)
+	return not plan.is_empty() and satchel.bandages >= int(plan.get("bandage", 0)) and satchel.antibiotics >= int(plan.get("antibiotics", 0)) and _scrap() >= int(plan.get("scrap", 0))
+
+
+## Takes it out of the pack, for somebody else's wound.
+func pay(injury: String) -> bool:
+	if not can_pay(injury):
+		return false
+	var plan := treatment(injury)
+	if plan.has("scrap"):
+		_purse().spend_scrap(plan["scrap"])
+	if plan.has("bandage"):
+		satchel.take_bandage()
+	if plan.has("antibiotics"):
+		satchel.take_antibiotics()
+	save()
+	return true
+
+
+func pay_back(injury: String) -> void:
+	var plan := treatment(injury)
+	satchel.add_bandages(int(plan.get("bandage", 0)))
+	satchel.add_antibiotics(int(plan.get("antibiotics", 0)))
+	if plan.has("scrap") and _purse():
+		_purse().add_scrap(plan["scrap"])
+	save()
+
+
+## What others are told of the wounds, see wounds.gd. 0 with none.
+func told() -> int:
+	return 0 if _paused() else wounds.told(bleeding)
+
+
+## For the gadget wheel: [what it would do, whether it can].
+func aid_state() -> Array:
+	if wants_wrap_key():
+		var next := next_aid()
+		var idle: bool = next == "bandage" and not bleeding and fall_left <= 0.0 and player.health >= player.max_health and (wounds.bite <= 0.0 or wounds.dressed)
+		if not idle:
+			return [{"bandage": "Let go to bandage", "splint": "Let go to splint the leg", "pills": "Let go to take antibiotics"}[next], _hands_free()]
+	elif _medkits() > 0 and wrap_left <= 0.0 and player.health < player.max_health:
+		return ["Let go to use a medkit", _hands_free()]
+	return ["Nothing to treat" if injuries().is_empty() and player.health >= player.max_health else "Nothing to treat it with", false]
+
+
+func do_aid() -> void:
+	if wants_wrap_key():
+		start_wrap()
+	elif _medkits() > 0:
+		world.logistics.use_item(world.logistics.pack, world.logistics.pack.find("medkit"))
 
 
 ## Treat it, whoever pays. A leg gets a splint, or with `fully` it is mended. False with no such injury.
@@ -800,6 +856,10 @@ func _tick_bleed(delta: float) -> void:
 		wounds.stop_bleeding()
 		return
 	player.bleed(Wounds.BLEEDS * delta)
+	_drip -= delta
+	if _drip <= 0.0 and player.is_inside_tree():
+		_drip = randf_range(DRIPS.x, DRIPS.y)
+		CombatFx.bleed_drop(player, player.global_position + Vector3.UP * 0.9)
 
 
 ## Low, not moving, and with both hands to spare.

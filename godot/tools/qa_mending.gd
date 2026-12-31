@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _limits()
 	await _blood()
 	await _bite()
+	await _friend()
 	await _down()
 	friend = null
 	p.queue_free()
@@ -190,6 +191,97 @@ func _bite() -> void:
 	entry["health"] = 100.0
 	entry["downed"] = false
 	kit.bleeding = false
+	await ticks(60)
+
+
+func said(what: String) -> Array:
+	return friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_treat" and data.get("what") == what)
+
+
+## Each treats the other, over the server.
+func _friend() -> void:
+	var kit: Node = p.survival
+	var bag: RefCounted = kit.satchel
+	kit.bite_chance = 0.0
+	kit.wounds.clear()
+	kit.bleeding = false
+	entry["health"] = 100.0
+	var spot := _surface()
+	place(spot + Vector3.UP * 0.1)
+	friend.at = spot + Vector3(0, 0, -1.7)
+	friend.shows = {"wd": 3}
+	face(Vector3.FORWARD)
+	await ticks(90)
+	bag.take_bandage()
+	while bag.bandages > 0:
+		bag.take_bandage()
+	await aim_at(friend.at + Vector3.UP * 1.1)
+	await ticks(8)
+	var body: Node3D = p.remotes[friend.id]
+	ok("others see a friend limp", body.humanoid.limp == 1.0, body.wounds_seen())
+	ok("without a bandage it says what is missing", p.friend_aid.prompt.asking() and p.friend_aid.prompt.key == "" or "Challenge" in str(offers()), offers())
+	bag.add_bandages(2)
+	await ticks(8)
+	ok("with one it offers to bandage", "to bandage" in p.friend_aid.offered() and offers().size() == 1, offers())
+	Input.action_press("interact")
+	await get_tree().create_timer(0.8).timeout
+	await ticks(1)
+	ok("the bar runs while the key is held", p.friend_aid.working(), p.friend_aid._done)
+	Input.action_release("interact")
+	await ticks(4)
+	ok("letting go stops it, for free", not p.friend_aid.working() and bag.bandages == 2 and said("bleeding").is_empty())
+	Input.action_press("interact")
+	ok("held to the end, the friend hears of it", await wait_for(func() -> bool: return not said("bleeding").is_empty(), 6.0), friend.log)
+	Input.action_release("interact")
+	ok("and it cost one bandage", bag.bandages == 1, bag.bandages)
+	ok("from the right one", not said("bleeding").is_empty() and int(said("bleeding")[0]["id"]) == Net.local_id)
+	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bleeding", "no": true}, true)
+	await ticks(20)
+	ok("if they had no use for it, it comes back", bag.bandages == 2, bag.bandages)
+	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bleeding", "no": true}, true)
+	await ticks(20)
+	ok("but only once", bag.bandages == 2, bag.bandages)
+	# Now the other way round.
+	friend.log.clear()
+	friend.shows = {}
+	kit.break_leg()
+	kit.bleeding = true
+	await ticks(20)
+	var row: Dictionary = entry["pose"]
+	ok("the wounds are told", int(row.get("wd", 0)) == 3, row.get("wd"))
+	entry["health"] = 50.0
+	await ticks(20)
+	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bleeding"}, true)
+	await ticks(30)
+	ok("a friend's bandage closes the wound and heals", not kit.bleeding and float(entry["health"]) > 68.0 and absf(p.player.health - float(entry["health"])) < 1.0, [kit.bleeding, entry["health"], p.player.health])
+	await get_tree().create_timer(0.8).timeout
+	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "leg"}, true)
+	await ticks(30)
+	ok("and splints the leg", kit.wounds.splint and not kit.blocks_sprint())
+	await get_tree().create_timer(0.8).timeout
+	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bite"}, true)
+	await ticks(30)
+	ok("what is not there is turned down", said("bite").size() == 1 and said("bite")[0].get("no") == true, friend.log)
+	friend.at = spot + Vector3(0, 0, -30.0)
+	await ticks(60)
+	friend.log.clear()
+	kit.bleeding = true
+	friend.link.send({"op": "ow_treat", "id": Net.local_id, "what": "bleeding"}, true)
+	await ticks(30)
+	ok("nobody is treated from afar", kit.bleeding and said("bleeding").size() == 1 and said("bleeding")[0].get("no") == true, friend.log)
+	kit.bleeding = false
+	kit.wounds.clear()
+	bag.add_bandages(1)
+	var hud: Node = p.hud.wheel
+	kit.bleeding = true
+	hud.open(KEY_X)
+	hud.at = hud.items.find("aid")
+	ok("the wheel can bandage", hud._states["aid"] == ["Let go to bandage", true], hud._states["aid"])
+	hud.close(true)
+	ok("and does", kit.wrap_left > 0.0 and kit.aid == "bandage")
+	kit.cancel_wrap()
+	kit.bleeding = false
+	entry["health"] = 100.0
 	await ticks(60)
 
 

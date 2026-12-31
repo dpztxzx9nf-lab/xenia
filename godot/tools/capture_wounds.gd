@@ -1,6 +1,6 @@
 extends Node
 ## A limp from in front and behind, and what the screen says of each wound.
-## xvfb-run godot --path godot --resolution 1280x720 res://tools/capture_wounds.tscn -- --no-signin --out=<folder> [--limp]
+## xvfb-run godot --path godot --resolution 1280x720 res://tools/capture_wounds.tscn -- --no-signin --out=<folder> [--limp | --friend]
 
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -8,12 +8,18 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 var p: Node3D
 var out := "user://"
 var limp_only := false
+var with_friend := false
+var walks := Vector3.ZERO  # Where the friend is, seen from the player, and how fast they go.
+var pace := 0.0
+var beat := 0
 
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--limp":
 			limp_only = true
+		elif arg == "--friend":
+			with_friend = true
 		elif arg.begins_with("--out="):
 			out = arg.trim_prefix("--out=")
 	RenderingServer.render_loop_enabled = false
@@ -22,6 +28,11 @@ func _ready() -> void:
 		await _limp()
 		get_tree().quit()
 		return
+	if with_friend:  # Only somebody saying what another game would.
+		Net.set_process(false)
+		Net.connected = true
+		Net.local_id = 1
+		Net.peers = {2: true}
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await _wait(12)
@@ -31,7 +42,8 @@ func _ready() -> void:
 	if is_instance_valid(p.first_steps):
 		p.first_steps.queue_free()
 	var pad: Dictionary = p.zone.field.poi(&"main_street")
-	var from := Vector2(pad["x"], pad["z"]) + Vector2(0, 40)
+	# Beside the road. For a while after a jump the road is still drawn too high, and hides feet and blood.
+	var from := Vector2(pad["x"], pad["z"]) + Vector2(-13, 40)
 	p.player.global_position = p.zone.to_global(Vector3(from.x, Places.height_at(from.x, from.y) + 0.3, from.y))
 	p.zone.terrain.flush()
 	p.zone.pois.flush()
@@ -40,7 +52,10 @@ func _ready() -> void:
 	await _wait(60, 10)
 	var kit: Node = p.survival
 	kit.played = 1e5
-	await _words(kit)
+	if with_friend:
+		await _friend(kit)
+	else:
+		await _words(kit)
 	get_tree().quit()
 
 
@@ -85,6 +100,41 @@ func _limp() -> void:
 				get_tree().paused = false
 				RenderingServer.render_loop_enabled = false
 	Input.action_release("move_forward")
+
+
+## A friend limps across, bleeding, and is bandaged. Then the wheel.
+func _friend(kit: Node) -> void:
+	p._names[2] = "Sam"
+	kit.bleeding = false  # Left over from the last time.
+	kit.wounds.clear()
+	kit.satchel.bandages = 3
+	p.player.humanoid.visible = true
+	walks = Vector3(-5.0, 0, -2.6)
+	pace = 1.9
+	while walks.x < 0.3:
+		await _wait(1)
+	await _shot("7-friend-limps", 0, Vector3(0.6, 1.4, 0.3))
+	pace = 0.0
+	walks = Vector3(0.45, 0, -1.7)
+	await _wait(50)
+	Input.action_press("interact")
+	await _wait(12, 60)
+	await _shot("8-friend-bandaged", 0)
+	Input.action_release("interact")
+	kit.bleeding = true
+	p.hud.wheel.open(KEY_X)
+	p.hud.wheel.at = p.hud.wheel.items.find("aid")
+	await _shot("9-wheel")
+
+
+func _tell() -> void:
+	beat += 1
+	walks.x += pace / 60.0
+	if beat % 3 != 0:
+		return
+	var at: Vector3 = p.player.global_position + walks
+	var turn := -PI * 0.5 if pace > 0.0 else PI
+	Net.message.emit(2, {"t": "state", "p": WorldNet.pack_vec3(at + p._frame), "q": [0, sin(turn * 0.5), 0, cos(turn * 0.5)], "s": pace, "w": "", "hp": 46.0, "dn": false, "fl": true, "wd": 3})
 
 
 func _words(kit: Node) -> void:
@@ -144,6 +194,8 @@ func _wait(frames: int, pause := 0) -> void:
 		p.player.look_yaw = 0.0
 		p.player.camera_rig.yaw = 0.0
 		p.player.camera_rig.pitch = -0.1
+		if with_friend and walks != Vector3.ZERO:
+			_tell()
 		await get_tree().physics_frame
 		if pause:
 			OS.delay_msec(pause)

@@ -4,6 +4,7 @@ extends Node3D
 # Start with:
 #   godot --headless --path godot -- --dedicated
 
+const Shield := preload("res://scripts/riot_shield.gd")
 const Mends := preload("res://scripts/coop/mends.gd")
 const Held := preload("res://scripts/coop/held_infected.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
@@ -898,7 +899,20 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		return
 	if zone.in_camp(target.global_position) and not shared.holdouts.presses(zone.to_local(target.global_position)):
 		return
+	var pose: Dictionary = rec.get("pose", {})
+	if Shield.takes(pose.get("bl") == true and pose.get("w") == Shield.KIND, target, _turn_of(pose)):
+		_link.send_to(rec["peer"], {"op": "held_off", "d": snappedf(damage, 0.1), "tick": _tick}, true)
+		return
 	hurt_player(rec, damage)
+
+
+## Which way somebody is turned. Their body here only stands where they are.
+static func _turn_of(pose: Dictionary) -> Basis:
+	var q: Variant = pose.get("q")
+	if q is not Array or q.size() != 4:
+		return Basis.IDENTITY
+	var turn := Quaternion(float(q[0]), float(q[1]), float(q[2]), float(q[3]))
+	return Basis(turn.normalized()) if turn.is_finite() and turn.length_squared() > 0.5 else Basis.IDENTITY
 
 
 ## Whatever hurts somebody: infected, the guns of a base, or `by`, another player.
@@ -1316,7 +1330,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0,
 	zombie.hit_by = _gun_of(rec)
 	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.SLAM)
 	zombie.hit_limb = clampi(limb, 0, 12)
-	zombie.hit_dir = Zombie.blow_dir(rec["body"]) if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
+	zombie.hit_dir = -_turn_of(rec.get("pose", {})).z if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):
 		zombie.provoke(rec["body"])
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
@@ -1401,7 +1415,7 @@ func _broadcast_snapshots() -> void:
 				"em": String(other.get("emote", "")),
 			})
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

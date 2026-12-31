@@ -1,8 +1,10 @@
 extends Node
 ## Stills of weapons in the hands of a playable skin, in the open world by day.
 ## godot --path godot --resolution 1280x720 --fixed-fps 60 res://tools/capture_held_weapons.tscn -- --no-signin --out=<folder> --of=mp5,aug --skin=<crew skin>
-## Add --only=body, eye, aim or reload for one of the four pictures of each.
+## Add --only=body, eye, aim or reload for one of the four pictures of each. A hand weapon also has
+## swing, as the player sees it, and strike, from the side.
 
+const Melee := preload("res://scripts/melee.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 
 var p: Node3D
@@ -45,7 +47,7 @@ func _ready() -> void:
 		p.player.give_weapon(kind)
 		await _wait(70)
 		for view in _said("only", "eye,aim,reload,body").split(","):
-			_show_hud(view != "body")
+			_show_hud(view not in ["body", "strike"])
 			match view:
 				"aim":
 					Input.action_press("weapon_aim")
@@ -54,7 +56,10 @@ func _ready() -> void:
 					p.player._ammo[kind]["mag"] = 0
 					p.player._start_reload()
 					await _wait(int(p.player.reload_time() * 60.0 * float(_said("at", "0.47"))))
-				"body":
+				"swing":
+					p.player.humanoid.swing()
+					await _wait(int(Melee.contact(kind) * 60.0) - 1)
+				"body", "strike":
 					await _set_eye(false)
 					if _said("aimed", "1") == "1":
 						Input.action_press("weapon_aim")
@@ -62,6 +67,12 @@ func _ready() -> void:
 					var up: Vector3 = Boot.surface_up(p.player.global_position)
 					var body: Node3D = p.player.humanoid
 					var front: Vector3 = body.gun_point(Vector3.RIGHT) - body.gun_point(Vector3.ZERO)
+					if Melee.has(kind):
+						front = -p.player.global_basis.z
+						if view == "strike":
+							Input.action_release("weapon_aim")
+							p.player.humanoid.swing()
+							await _wait(int(Melee.contact(kind) * 60.0) - 1)
 					front = (front - up * front.dot(up)).normalized()
 					var right := front.cross(up)
 					var mid: Vector3 = p.player.global_position + up * 1.18 + front * 0.18
@@ -77,7 +88,7 @@ func _ready() -> void:
 			Input.action_release("weapon_aim")
 			if view == "reload":
 				await _wait(int(p.player.reload_time() * 60.0) + 20)
-			if view == "body":
+			if view in ["body", "strike"]:
 				side.clear_current()
 				p.process_mode = Node.PROCESS_MODE_INHERIT
 				await _set_eye(true)

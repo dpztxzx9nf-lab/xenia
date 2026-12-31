@@ -78,6 +78,7 @@ static func boot(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> N
 
 func setup(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> void:
 	name = "PoiInteriors"
+	add_to_group(&"lock_keepers")
 	_zone = zone
 	_player = player
 	loot = crates
@@ -444,6 +445,12 @@ func _in_reach() -> Node3D:
 		if drain:
 			look.thing(drain, drain)
 	return look.take()
+
+
+## Its padlock has been knocked off.
+func force_open(target: Node3D) -> void:
+	if target in boxes():
+		search(target)
 
 
 ## Open it for good and hand over what is in it. False if it was empty.

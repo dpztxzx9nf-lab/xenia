@@ -12,7 +12,11 @@ const DROP_ORDER: Array[String] = [
 	"combat_knife", "mpx", "mp5", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
 	"mac1014", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
 	"crossbow", "cal50", "aug", "m79", "rpg", "mgl", "chainsaw", "camp_hatchet", "crowbar",
+<<<<<<< HEAD
+	"baseball_bat", "iron_club", "machete", "fire_axe", "sledgehammer", "katana", "spear", "shovel", "riot_shield",
+=======
 	"baseball_bat", "iron_club", "machete", "fire_axe",
+>>>>>>> origin/main
 ]
 
 static var _looted: Array[String] = []

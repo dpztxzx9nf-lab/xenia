@@ -136,6 +136,10 @@ var damage_scale := 1.0
 var reload_scale := 1.0
 ## Open-world loot tiers, one per carried gun. Missing guns count as COMMON.
 var loot_rarity: Dictionary = {}
+const Shield := preload("res://scripts/riot_shield.gd")
+const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
+const BasePart := preload("res://scripts/player_bases/base_part.gd")
+const LOCK_NEAR := 0.42  # Metres from the middle of the aim to a padlock that the blow still meets.
 const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 var kills := 0
 var _melee_cd := 0.0
@@ -208,6 +212,7 @@ var _resume_from_modal := false
 var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
+var _arm_spent := false  # Behind the riot shield, until there is some stamina again.
 var _strike_in := -1.0  # seconds until the swing under way lands
 var punch_age := 99.0  # Seconds since the last punch began.
 var _how := Melee.How.SWING  # What kind of blow is landing.
@@ -1330,6 +1335,12 @@ func _strike() -> void:
 		_bite(0.6)
 		_how = Melee.How.SWING
 		return
+	if moves.has("locks") and _smash_lock(from, dir, reach):
+		_bite(0.6)
+		_how = Melee.How.SWING
+		return
+	if weapon == "shovel":
+		get_tree().call_group(&"diggable", &"struck_by_shovel", from, dir)
 	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))
 	if not wall.is_empty():
 		show_impact(wall["position"], wall["normal"], wall["collider"], dir)
@@ -1344,14 +1355,57 @@ func _strike() -> void:
 	_how = Melee.How.SWING
 
 
+## A padlock in the way of this blow comes off, and what it kept shut opens.
+func _smash_lock(from: Vector3, dir: Vector3, reach: float) -> bool:
+	for lock: Node3D in get_tree().get_nodes_in_group(&"padlocks"):
+		if not lock.is_visible_in_tree() or lock.global_position.distance_to(global_position + _movement_up()) > reach:
+			continue
+		var on := lock.global_position - from
+		var past := on.dot(dir)
+		if past <= 0.0 or (on - dir * past).length() > LOCK_NEAR:
+			continue
+		if lock.call(&"smash"):
+			return true
+	return false
+
+
 func _behind_wall(node: Node3D) -> bool:
 	var up := _movement_up()
+	var pokes: bool = Melee.of(weapon).get("pokes") == true and _how <= Melee.How.SMASH
 	var skip: Array[RID] = [get_rid()]
 	for other in combat_targets():
 		if other is CollisionObject3D:
 			skip.append(other.get_rid())
 	var query := PhysicsRayQueryParameters3D.create(global_position + up * 1.25, combat_target_center(node), 1, skip)
-	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	for through in 4:
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return false
+		if not pokes or not _has_gaps(hit):
+			return true
+		skip.append(hit["rid"])
+		query.exclude = skip
+	return true
+
+
+## Whether a spear goes through this: a fence of any kind, boards over an opening, or the panels of
+## a base's wall, which do not quite meet.
+func _has_gaps(hit: Dictionary) -> bool:
+	var thing := hit["collider"] as CollisionObject3D
+	if thing == null:
+		return false
+	if thing is Fence or thing.name == &"Fence" or thing.is_in_group(&"fortifications") or thing.name.begins_with("Plank"):
+		return true
+	if thing is BasePart:
+		return String(thing.key).begins_with("w")
+	if thing.is_in_group(&"glass_panes"):
+		return false
+	# Wire mesh is a thin sheet that stands by itself.
+	var owned := thing.shape_owner_get_owner(thing.shape_find_owner(int(hit["shape"]))) as CollisionShape3D
+	if owned == null or owned.shape is not BoxShape3D:
+		return false
+	var size: Vector3 = (owned.shape as BoxShape3D).size
+	return minf(size.x, size.z) <= 0.125 and size.y > 1.0 and size.y < 3.2
 
 
 # The weapon drags for a moment in what it hit, and the view feels it.
@@ -2190,6 +2244,43 @@ func _clear_control_latches() -> void:
 	tactical = false
 
 
+## The riot shield is up in front.
+func is_blocking() -> bool:
+	if weapon != Shield.KIND or _arm_spent or hands_full or net_sprinting or traversal or health <= 0.0 or Boot.map_open \
+			or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock:
+		return false
+	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
+
+
+## The infected whose blow lands right now has met the shield.
+func holds_off(harm: float) -> bool:
+	if not is_blocking() or not Shield.takes(true, self, global_basis):
+		return false
+	feel_block(harm)
+	return true
+
+
+## The same for anything else that comes at the player from there.
+func guards(from: Vector3, harm: float) -> bool:
+	if not is_blocking() or not Shield.covers(-global_basis.z, global_position, from, _movement_up()):
+		return false
+	feel_block(harm)
+	return true
+
+
+## The shield took it, and the arm feels that.
+func feel_block(harm: float) -> void:
+	brawl.spend(Shield.cost(harm))
+	if brawl.stamina <= 0.0:
+		_arm_spent = true
+		_aim_latched = false
+	if humanoid:
+		humanoid.jar_shield()
+	if camera_rig:
+		camera_rig.add_shake(0.016, 0.006, 12.0)
+	WorldSfx.play_melee_hit(Shield.KIND, global_position + _movement_up() * 1.2)
+
+
 func is_aiming() -> bool:
 	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
@@ -2200,7 +2291,7 @@ func is_aiming() -> bool:
 func _update_stance_inputs() -> bool:
 	var aim_toggle := bool(Settings.get_value("toggle_aim"))
 	var crouch_toggle := bool(Settings.get_value("toggle_crouch"))
-	if not aim_toggle or chat_controls_locked or overlay_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
+	if not aim_toggle or chat_controls_locked or overlay_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) and weapon != Shield.KIND or _reloading:
 		_aim_latched = false
 	elif Input.is_action_just_pressed("weapon_aim"):
 		_aim_latched = not _aim_latched
@@ -2510,7 +2601,7 @@ func _physics_process(delta: float) -> void:
 			proning = false
 			_crouch_latched = false
 			_stand_hold = true
-	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose)
+	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose or weapon == Shield.KIND and not _arm_spent and Input.is_action_pressed("weapon_aim"))
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
 		tactical = false
@@ -2528,6 +2619,11 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED
 	if survival and survival.has_method("move_scale"):
 		speed *= float(survival.move_scale(sprinting or tactical))
+	_arm_spent = _arm_spent and brawl.stamina < Shield.RAISE_FROM
+	if humanoid:
+		humanoid.blocking = is_blocking()
+		if humanoid.blocking:
+			speed *= Shield.PACE
 	speed *= match_pace * (burden_pace if hands_full else 1.0)
 	if _land_slow > 0.0:
 		speed *= 1.0 - 0.28 * _land_slow
@@ -2729,6 +2825,7 @@ func net_state() -> Dictionary:
 		"pitch": snappedf(net_pitch, 0.01),
 		"w": weapon,
 		"dn": dying,
+		"bl": is_blocking(),
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
 	}.merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
 

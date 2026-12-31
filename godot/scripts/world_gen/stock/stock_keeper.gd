@@ -180,6 +180,9 @@ func things() -> Array:
 	var laid := world.get_node_or_null(^"MeleeFinds")
 	if laid:
 		all.append_array(laid.finds)
+	var buried := world.get_node_or_null(^"BuriedStashes")
+	if buried:
+		all.append_array(buried.stashes)
 	if is_instance_valid(world.get("logistics")):
 		all.append_array(world.logistics.supplies.supplies.filter(func(one: Supply) -> bool: return not one.once))
 	return all

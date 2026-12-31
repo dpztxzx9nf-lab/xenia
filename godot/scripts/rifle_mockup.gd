@@ -12,6 +12,7 @@ const Mods := preload("res://scripts/weapon_mods/weapon_mod_meshes.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
 const GLASS := preload("res://shaders/sight_glass.gdshader")
+const CLEAR := preload("res://shaders/shield_pane.gdshader")
 const GRAIN := preload("res://mockup_assets/weapons/detail_grain.webp")
 const STIPPLE := preload("res://mockup_assets/weapons/detail_stipple.webp")
 const WOOD := preload("res://mockup_assets/weapons/detail_wood.webp")
@@ -50,7 +51,9 @@ const POINTS := {
 	"combat_knife": [Vector3(0.238, 0.0, 0.0)], "camp_hatchet": [Vector3(0.250, 0.0, 0.0)],
 	"crowbar": [Vector3(0.400, 0.0, 0.0)], "baseball_bat": [Vector3(0.680, 0.0, 0.0)],
 	"iron_club": [Vector3(0.790, 0.0, 0.0)], "machete": [Vector3(0.520, 0.0, 0.0)],
-	"fire_axe": [Vector3(0.480, 0.0, 0.0)],
+	"fire_axe": [Vector3(0.480, 0.0, 0.0)], "sledgehammer": [Vector3(0.500, 0.0, 0.0)],
+	"katana": [Vector3(0.830, 0.050, 0.0)], "spear": [Vector3(0.980, 0.0, 0.0)],
+	"shovel": [Vector3(0.530, 0.0, 0.0)], "riot_shield": [Vector3(0.0, -0.080, 0.0)],
 }
 
 # Meshes that move, besides the body. Each file is <kind>_<part>.res.
@@ -65,7 +68,7 @@ const PARTS := {
 	"chainsaw": ["chain"], "mp5": ["mag", "action", "handle"], "aug": ["mag", "action", "handle"],
 	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
-	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"],
+	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"], "riot_shield": ["pane"],
 }
 # Raised parts sculpted over the models by tools/sculpt_weapons.gd, in <kind>_sculpt_<group>.res.
 # A group named after a moving piece rides on it. The rest stand on the body.
@@ -234,7 +237,7 @@ func _add_part(model: Node3D, title: String, file: String, build: Dictionary) ->
 		part.mesh = Attachments.body_mesh(file, _kind, build)
 	else:
 		part.mesh = Forge.mesh(file) if Forge.has(file) else load(FOLDER + file + ".res") as Mesh
-	part.material_override = material_for(_kind)
+	part.material_override = clear_paint() if file == "riot_shield_pane" else material_for(_kind)
 	if part.mesh == null:
 		push_error("Weapon model failed to load: " + file)
 	model.add_child(part)
@@ -308,6 +311,15 @@ func magnify(raised: float) -> void:
 func show_rounds(share: float) -> void:
 	if _rounds:
 		Attachments.show_rounds(_rounds, share)
+
+
+## What the clear sheet of the riot shield is made of.
+static func clear_paint() -> ShaderMaterial:
+	if not _materials.has("clear"):
+		var paint := ShaderMaterial.new()
+		paint.shader = CLEAR
+		_materials["clear"] = paint
+	return _materials["clear"]
 
 
 static func material_for(kind: String) -> ShaderMaterial:

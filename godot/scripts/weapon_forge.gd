@@ -34,6 +34,12 @@ static func _maker(file: String) -> Callable:
 		"iron_club": return Hand.iron_club
 		"machete": return Hand.machete
 		"fire_axe": return Hand.fire_axe
+		"sledgehammer": return Hand.sledgehammer
+		"katana": return Hand.katana
+		"spear": return Hand.spear
+		"shovel": return Hand.shovel
+		"riot_shield": return Hand.riot_shield
+		"riot_shield_pane": return Hand.riot_shield_pane
 		"revolver": return Guns.revolver
 		"revolver_cylinder": return Guns.cylinder
 		"revolver_crane": return Guns.crane

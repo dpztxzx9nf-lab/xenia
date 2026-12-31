@@ -1782,13 +1782,14 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 				_use_garage(base)
 		"generator":
 			var name_of := "Tycoon Rig  T%d" % base.tier_of("generator")
-			var loot: bool = base == self and int(rig_cash) + int(rig_scrap) > 0
+			var ready := Vector2i(int(rig_cash), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))
+			var loot: bool = base == self and ready != Vector2i.ZERO
 			if not base.works("generator"):
 				prompt.say(name_of, BAD, "Broken")
 			elif base.shut_down:
 				prompt.offer(key, "Hold to Start the Generator", LootHud.GOLD, "No power. Infected cannot hear it")
 			elif loot:
-				prompt.offer(key, "Empty the Rig: $%d and %d Scrap" % [int(rig_cash), int(rig_scrap)], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
+				prompt.offer(key, "Empty the Rig: $%d and %d Scrap" % [ready.x, ready.y], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
 			else:
 				prompt.offer(key, "Hold to Shut Down the Generator", LootHud.GOLD, "Infected hear it running" if base == self else "%s empties it. Infected hear it running" % base.owner_id)
 			var done := _hold(pressed)
@@ -1834,8 +1835,11 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 			if fits != Vector2i.ZERO:
 				base.use_vault()
 		&"out":
-			var some := _money_key.portion().min(stored)
-			if some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
+			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, trade.scrap_fits())))
+			if some == Vector2i.ZERO and stored.y > 0:
+				prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
+				_money_key.let_go()
+			elif some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
 				prompt.toast("Vault locked", UiKit.BAD)
 				_money_key.let_go()
 	prompt.progress(_money_key.part())
@@ -1942,11 +1946,12 @@ func _run_rig(delta: float) -> void:
 		prompt.toast("Your rig is full: $%d and %d scrap. Empty it at your base" % [int(rig_cash), int(rig_scrap)], AMBER)
 
 
+## Scrap that does not fit on the player stays in it.
 func empty_rig() -> void:
 	if trade == null:
 		return
 	var cash := int(rig_cash)
-	var scrap := int(rig_scrap)
+	var scrap := mini(int(rig_scrap), trade.scrap_fits())
 	rig_cash -= cash
 	rig_scrap -= scrap
 	if cash > 0:
@@ -2480,7 +2485,11 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			return
 		"take", "loot":
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
-			_refund(cash, scrap, "Raided" if asked["what"] == "loot" else "Stored")
+			if asked["what"] == "loot" and trade:
+				_refund(cash, 0, "Raided")
+				trade.pay_scrap(scrap, "Raided")
+			else:
+				_refund(cash, scrap, "Stored")
 			if asked["what"] == "loot" and ok:
 				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
 		"shelf":

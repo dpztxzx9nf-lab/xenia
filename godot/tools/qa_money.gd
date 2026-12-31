@@ -6,6 +6,7 @@ extends "res://tools/qa_core_loop.gd"
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
+const OnFloor := preload("res://tools/loot_on_ground.gd")
 const Hub := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 	await _check_death()
 	await _check_base()
 	await _check_new_start()
+	await _check_heavy()
 	p.queue_free()
 	await ticks(5)
 	_clean_up()
@@ -75,7 +77,8 @@ func _check_bank() -> void:
 	await hold_key(2.4)
 	ok("a longer one takes much more", purse.cash - little > 600 and _all() == Vector2i(2550, 330), purse.pack_state())
 	purse.take_from_bank(99999, 99999)
-	ok("never more than there is", purse.banked_cash == 0 and purse.cash == 2550 and purse.scrap == 330, purse.pack_state())
+	ok("never more than there is", purse.banked_cash == 0 and purse.cash == 2550, purse.pack_state())
+	ok("and no more scrap than fits on them", purse.scrap == purse.CARRY and purse.banked_scrap == 330 - purse.CARRY, purse.pack_state())
 	purse.bank_all()
 	ok("what is in the bank pays down here", purse.within_reach() == Vector2i(2550, 330) and purse.pay(50, 30) and purse.banked_cash == 2500, purse.pack_state())
 
@@ -153,3 +156,63 @@ func _check_new_start() -> void:
 	ok("closing the game while down does not save what was carried", p.trading.cash == 0 and p.trading.banked_cash == kept["banked_cash"], p.trading.pack_state())
 	var left: Dictionary = p.dropped_kits.active_own()
 	ok("it lies where they fell", int(left.get("kit", {}).get("cash", 0)) == 100, left)
+
+
+## Scrap is heavy. Nobody loses any, but nobody takes more along than they can carry.
+func _check_heavy() -> void:
+	var purse: Node = p.trading
+	var most: int = purse.CARRY
+	var dear := 0
+	for kind: String in p.player_bases.Catalog.SPECS.keys() + p.player_bases.Catalog.WORKS.keys():
+		for price: int in p.player_bases.Catalog.spec(kind).get("scrap", []):
+			dear = maxi(dear, price)
+	for row: Dictionary in preload("res://scripts/world_gen/base_foundry.gd").TIERS:
+		dear = maxi(dear, row["cost"])
+	for price: Vector2i in p.player_bases.Tuning.PRICES:
+		dear = maxi(dear, price.y)
+	ok("no single price is more than fits on a player", dear > 0 and dear <= most, [dear, most])
+	put(_wild() + Vector3(60, 0, 0))
+	await ticks(30)
+	OnFloor.clear(p)
+	purse.scrap = most * 3
+	purse.banked_scrap = 500
+	purse.save()
+	purse.scrap = 0
+	purse.restore()
+	ok("who had more before keeps all of it", purse.scrap == most * 3, purse.scrap)
+	purse.note_kill(0, false)
+	ok("infected leave nothing more for them", purse.scrap == most * 3 and OnFloor.amount(p, "scrap") == 0, purse.scrap)
+	purse.pay_scrap(50, "Base defended")
+	ok("what they are paid lies at their feet", purse.scrap == most * 3 and OnFloor.amount(p, "scrap") == 50, [purse.scrap, OnFloor.amount(p, "scrap")])
+	var heap: Node3D = OnFloor.all(p, "scrap")[0]
+	ok("and stays there while they are full", not p.loot.take(heap) and is_instance_valid(heap) and purse.scrap == most * 3)
+	ok("the bank counts out no more to them", purse.take_from_bank(0, 40).y == 0 and purse.banked_scrap == 500, purse.pack_state())
+	ok("spending works with all of it", purse.pay(0, most * 2 + 1) and purse.scrap == most - 1, purse.scrap)
+	var count: int = heap.count
+	ok("with a little room a whole heap is picked up", p.loot.take(heap) and purse.scrap == most - 1 + count, purse.scrap)
+	purse.scrap = most - 10
+	ok("the bank fills them up exactly", purse.take_from_bank(0, 40).y == 10 and purse.scrap == most and purse.banked_scrap == 490, purse.pack_state())
+	purse.add_scrap(25, "Kit")
+	ok("their own dropped kit always comes back whole", purse.scrap == most + 25, purse.scrap)
+	var bag: RefCounted = p.logistics.pack
+	bag.add("ingot")
+	p.logistics.use_item(bag, bag.find("ingot"))
+	ok("an ingot is not melted down for nothing", bag.count("ingot") == 1 and purse.scrap == most + 25, purse.scrap)
+	var bases: Node3D = p.player_bases
+	if not bases.planted():
+		bases.plant_core(_surface())
+	purse.add_cash(5000)
+	purse.scrap = most
+	put(bases.core_at() + Vector3(5.6, 0.2, 0))
+	await ticks(20)
+	if bases.tier_of("vault") == 0:
+		bases.place_or_upgrade("vault", 0)
+	bases.stash_scrap = 0
+	purse.scrap = most * 2
+	bases.use_vault()
+	ok("the vault at home takes twice what fits on a player", bases.stash_scrap == most * 2 and purse.scrap == 0, [bases.stash_scrap, purse.scrap])
+	purse.scrap = most - 5
+	bases.rig_scrap = 40.0
+	bases.rig_cash = 30.0
+	bases.empty_rig()
+	ok("what does not fit stays in the rig", purse.scrap == most and int(bases.rig_scrap) == 35 and int(bases.rig_cash) == 0, [purse.scrap, bases.rig_scrap, bases.rig_cash])

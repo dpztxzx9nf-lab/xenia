@@ -556,6 +556,8 @@ func use_item(source: Trunk, index: int) -> bool:
 			var wallet: Variant = _world.get("trading")
 			if not is_instance_valid(wallet):
 				return false
+			if wallet.scrap_full():
+				return _refuse(wallet.FULL_WORDS)
 			source.take(index)
 			wallet.add_scrap(MELTS[item])
 			_changed()

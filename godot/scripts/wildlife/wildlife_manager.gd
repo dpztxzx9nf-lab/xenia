@@ -1324,7 +1324,7 @@ func dress(animal: Node3D) -> Dictionary:
 	# Hides are worth Scrap, like everything else that is any use.
 	say("+1 %s" % gives["hide"], MEAT_TINT)
 	if world.get("trading"):
-		world.trading.add_scrap(int(gives["scrap"]), String(gives["hide"]))
+		world.trading.pay_scrap(int(gives["scrap"]), String(gives["hide"]))
 	WorldSfx.play_pickup(player.global_position)
 	save()
 	return gives

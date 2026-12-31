@@ -471,7 +471,7 @@ func _draw_money() -> void:
 	x += Glass.write(_face, Vector2(x, y), "$" + grouped(int(wallet.get("cash"))), 31, Glass.INK, 0.0, 700, false) + 14.0
 	if wallet.get("scrap") != null:
 		_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, y - 19.0, 21, 21), false, Glass.SOFT)
-		Glass.write(_face, Vector2(x + 25.0, y), grouped(int(wallet.scrap)), 23, Glass.INK, 0.0, 600, false)
+		Glass.write(_face, Vector2(x + 25.0, y), "%s / %s" % [grouped(int(wallet.scrap)), grouped(int(wallet.CARRY))], 23, Glass.INK if not wallet.scrap_full() else Glass.GOLD, 0.0, 600, false)
 	if not banks:
 		return
 	var right := box.end.x - 17.0

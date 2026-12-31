@@ -210,6 +210,9 @@ func _tick_bank(row: Dictionary, key: String, pressed: bool) -> bool:
 			var some := _money_key.portion()
 			if purse.take_from_bank(some.x, some.y) != Vector2i.ZERO:
 				_play(Sites.HUB + Sites.BANK, -14.0, "switch")
+			elif purse.banked_scrap > 0 and purse.scrap_full():
+				hud.toast(purse.FULL_WORDS, Props.LIT)
+				_money_key.let_go()
 	hud.progress(_money_key.part())
 	return true
 

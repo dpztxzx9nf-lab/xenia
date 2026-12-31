@@ -281,8 +281,8 @@ func _pay(cash: int, scrap: int, why: String) -> void:
 	if trading:
 		if cash > 0 and trading.has_method("add_cash"):
 			trading.add_cash(cash, why)
-		if scrap > 0 and trading.has_method("add_scrap"):
-			trading.add_scrap(scrap, why)
+		if scrap > 0 and trading.has_method("pay_scrap"):
+			trading.pay_scrap(scrap, why)
 	if hud:
 		hud.toast("+$%d   +%d Scrap" % [cash, scrap], MeshKit.GOLD)
 

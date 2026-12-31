@@ -553,6 +553,11 @@ func adopt(told: Array, lying: Array, gone: float, by_truck: Array = []) -> void
 		_begin(whose, each[2])
 		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "called": called_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
 		rows[whose]["rest"] = maxi(0, each[4] - attacks.at_walls(whose) - behind(whose))
+	# A truck that was left there outlasts its night.
+	for each: Array in Crew.checked(by_truck):
+		if int(each[2]) in [Crew.Stage.OFF, Crew.Stage.STAYS] and standing.has(int(each[1])) and not crews.any(func(crew: Crew) -> bool: return crew.id == int(each[0])):
+			crews.append(Crew.left_behind(self, each, gone))
+			_next = maxi(_next, int(each[0]) + 1)
 	for each: Array in checked_crates(lying):
 		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES - PLANE_AFTER - float(each[5]) - gone, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
 		_next = maxi(_next, int(each[0]) + 1)

@@ -286,3 +286,10 @@ func _check_handover() -> void:
 	ok("and those at another base stay there", stranger.squad == other and other.members == [stranger])
 	down(stranger)
 	ok("they still get to the wall", await follow(func() -> bool: return now.fuse > 0.0, 90.0))
+	for one: Node3D in living():
+		down(one)
+	await follow(func() -> bool: return now.stage == Crew.Stage.STAYS, 10.0)
+	told = siege.pack()
+	siege.adopt([], [], 3.0, told["crews"])
+	now = siege.crews[0] if siege.crews.size() == 1 else null
+	ok("a truck that was left is still there for the next game", now != null and now.stage == Crew.Stage.STAYS and now.id == crew.id and siege.meddle(now.id, "search", now.stop))

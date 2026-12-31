@@ -320,6 +320,8 @@ func _work(base: Node3D, step: float, people: Array) -> void:
 			fuse = 0.0
 			section = -1
 			_turn(Stage.STAYS)  # The truck stands there with nobody to drive it.
+			squad.leave()
+			squad = null
 		return
 	_dust = maxf(0.0, _dust - step)
 	_burn(base, step, people)
@@ -773,6 +775,17 @@ static func checked(told: Variant) -> Array:
 		return row is Array and row.size() == PARTS and row.all(ClanPass.number) and int(row[2]) in Stage.values() and absf(row[4]) < 20000.0 and absf(row[5]) < 20000.0 and int(row[7]) in [-1, 1] and int(row[8]) in range(-1, Catalog.SECTIONS) and absf(row[12]) < 20000.0 and absf(row[13]) < 5000.0 and absf(row[14]) < 20000.0 and int(row[16]) in range(MOST + 1))
 
 
+## One whose night is over, with only the truck still there, as the last game told of it.
+static func left_behind(of: RefCounted, row: Array, gone: float) -> RefCounted:
+	var made := new()
+	made.siege = of
+	made.raiders = of.raiders
+	made.whose = int(row[1])
+	made.night = int(row[15])
+	made.adopt(row, gone)
+	return made
+
+
 ## This game runs the infected from now on. Those of the crew who are in the scene go on as they are.
 func adopt(row: Array, gone: float) -> void:
 	id = int(row[0])
@@ -794,7 +807,7 @@ func adopt(row: Array, gone: float) -> void:
 	if int(row[11]) == -1:
 		bag = Vector3(row[12], row[13], row[14])
 	if stage != Stage.WORK:
-		if stage != Stage.ROAD:
+		if stage != Stage.ROAD and squad:
 			squad.leave()
 			squad = null
 		return

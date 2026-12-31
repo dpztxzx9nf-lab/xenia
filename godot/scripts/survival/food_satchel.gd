@@ -48,6 +48,25 @@ func stock() -> Dictionary:
 	return all
 
 
+## What all the food weighs, in pounds. Whole fish have the creel to themselves.
+func pounds() -> float:
+	var all: Dictionary = food.duplicate()
+	for id: String in [Catalog.RAW, Catalog.MEAT]:
+		all[id] = count(id)
+	all[Catalog.FISH] = creel.fillets if creel else 0
+	return Catalog.pounds_of(all)
+
+
+## Whether no more is taken along. What is picked up last may go a little over, so nothing has to be split.
+func full() -> bool:
+	return pounds() >= Catalog.CARRY - 0.001
+
+
+## How many more of something are taken along.
+func fits(id: String) -> int:
+	return 0 if full() else ceili((Catalog.CARRY - pounds()) / maxf(Catalog.pounds(id), 0.01) - 0.001)
+
+
 func add(id: String, n: int) -> void:
 	if id not in Catalog.IDS or n == 0:
 		return

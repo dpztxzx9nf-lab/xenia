@@ -812,7 +812,7 @@ func _reward(id: String, kilos: float, told: Dictionary) -> void:
 		tree.award("hunt" if told["first"] or kilos > 2.0 else "loot")
 		if _hooked["legend"] != "":
 			tree.award("siege")
-	if not _hooked["infected"] and luck.randf() < SkillTrees.modifier("hunt_yield_mult", 1.0) - 1.0:
+	if not _hooked["infected"] and luck.randf() < SkillTrees.modifier("hunt_yield_mult", 1.0) - 1.0 and not (player.survival and player.survival.satchel.full()):
 		creel.fillets += 1
 		creel.save()
 	if _hooked["legend"] != "" or Catalog.is_trophy(id, kilos):

@@ -50,7 +50,7 @@ const SPECS := {
 		"short": "Home",
 		"title": "HOME",
 		"blurb": "A house to walk into. Wake up in your own bed, and rest in it to heal.",
-		"next": ["A cabin with a bed and a desk to run the base from", "Adds a kitchen that cooks hot meals", "Adds an armor stand and a roof terrace to fight from"],
+		"next": ["A cabin with a bed, a desk to run the base from and a pantry", "Adds a kitchen that cooks hot meals, a fridge and a larger pantry", "Adds an armor stand and a roof terrace to fight from"],
 		"bay": true,
 		"lot": true,
 		"cash": [150, 420, 900],

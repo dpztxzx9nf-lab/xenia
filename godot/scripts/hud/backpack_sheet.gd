@@ -492,8 +492,15 @@ func _food_lines() -> PackedStringArray:
 	if kit == null:
 		return lines
 	var line := ""
+	var words: Array[String] = []
+	if kit.satchel.pounds() > 0.0:
+		# How much food is carried comes first, and what of it.
+		words.append("%s of %d lb%s" % [String.num(kit.satchel.pounds(), 1), roundi(kit.Catalog.CARRY), ", full" if kit.satchel.full() else ""])
 	for id: String in kit.satchel.have():
-		var word := "%s %d" % [kit.Catalog.label(id), kit.satchel.count(id)]
+		words.append("%s %d" % [kit.Catalog.label(id), kit.satchel.count(id)])
+	if kit.satchel.count(kit.Catalog.RAW) > 0:
+		words.append("%s %d" % [kit.Catalog.label(kit.Catalog.RAW), kit.satchel.count(kit.Catalog.RAW)])
+	for word in words:
 		var more := word if line == "" else line + "    " + word
 		if line != "" and Glass.font(500).get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > WIDE - PAD * 2.0:
 			if lines.size() == 1:

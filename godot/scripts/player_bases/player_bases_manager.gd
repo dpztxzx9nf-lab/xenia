@@ -12,6 +12,7 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Guest := preload("res://scripts/player_bases/guest_base.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
+const LarderUi := preload("res://scripts/player_bases/larder_ui.gd")
 const Watch := preload("res://scripts/player_bases/base_attack_watch.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
@@ -53,6 +54,7 @@ const AMBER := UiKit.AMBER
 
 var _map_known := 0  # How much of the map there was when this base was saved: see new_ground.gd.
 var builder: Builder
+var larder_ui: LarderUi
 var overlay: Overlay
 var preview: Preview
 var prompt: LootHud
@@ -127,6 +129,9 @@ func _ready() -> void:
 	builder = Builder.new()
 	builder.setup(self)
 	add_child(builder)
+	larder_ui = LarderUi.new()
+	larder_ui.setup(self)
+	add_child(larder_ui)
 	overlay = Overlay.new()
 	add_child(overlay)
 	preview = Preview.new()
@@ -227,7 +232,7 @@ func _gives_up() -> bool:
 
 
 func ui_open() -> bool:
-	return (builder != null and builder.ui_open()) or (overlay != null and overlay.has_method("is_open") and overlay.is_open())
+	return (builder != null and builder.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (overlay != null and overlay.has_method("is_open") and overlay.is_open())
 
 
 func offered() -> String:
@@ -782,6 +787,7 @@ func save_state() -> void:
 		"tended": _tended,
 		"stash_cash": stash_cash,
 		"stash_scrap": stash_scrap,
+		"larder": larder,
 		"rig_cash": snappedf(rig_cash, 0.01),
 		"rig_scrap": snappedf(rig_scrap, 0.01),
 		"rig_minutes": snappedf(rig_minutes, 0.01),
@@ -815,6 +821,7 @@ func load_state() -> void:
 	_map_known = int(data.get("ground", 0))
 	stash_cash = maxi(0, int(data.get("stash_cash", 0)))
 	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
+	larder = Larder.clean(data.get("larder"))
 	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
@@ -869,6 +876,7 @@ func wipe() -> void:
 	fitted = {}
 	stash_cash = 0
 	stash_scrap = 0
+	larder = {}
 	rig_cash = 0.0
 	rig_scrap = 0.0
 	rig_minutes = 0.0
@@ -886,6 +894,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		# On a controller the interact button is also "up", which moves through the list.
 		if pressed and not Controller.in_hand() and not builder.typing():
 			builder.close()
+		return
+	if larder_ui and larder_ui.is_open():
+		prompt.offer("", "")
+		if pressed and not Controller.in_hand():
+			larder_ui.close()
 		return
 	if overlay and overlay.has_method("is_open") and overlay.is_open():
 		prompt.offer("", "")
@@ -1109,10 +1122,13 @@ func wall_hp() -> float:
 
 ## What a home is good for. All of it is for whoever may build here.
 func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
+	if use == Larder.PANTRY or use == Larder.FRIDGE:
+		_offer_larder(base, use, key, pressed)
+		return
 	var words := {
 		"bed": ["Rest", "Heals you completely"],
 		"desk": ["Open Base Builder", ""],
-		"stove": _stove_words(),
+		"stove": _stove_words(base),
 		"armor": ["Put On Fresh Armor", "%d scrap" % ARMOR],
 	}
 	if use == "stove" and words[use][0] == "Stove":
@@ -1135,7 +1151,7 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 					_world.survival.bleeding = false
 				_rest(base)
 		"stove":
-			_cook()
+			_cook(base)
 		"armor":
 			if _player.armor >= _player.MAX_ARMOR:
 				prompt.toast("Your armor is as good as new", AMBER)
@@ -1151,9 +1167,86 @@ func _kit() -> Node:
 	return _world.survival if _world and is_instance_valid(_world.get("survival")) else null
 
 
-func _stove_words() -> Array:
+func _offer_larder(base: Node3D, where: String, key: String, pressed: bool) -> void:
+	var title: String = Larder.TITLES[where]
+	if _kit() == null:
+		prompt.offer("", "")
+	elif base.is_absent():
+		prompt.say(title, LootHud.GOLD, "Only while %s is here" % base.owner_id)
+	else:
+		prompt.offer(key, "Open the %s" % title, LootHud.GOLD, "%s of %d lb stored" % [String.num(Larder.pounds(base.larder, where), 1), roundi(Larder.room(where, base.tier_of("home")))])
+		if pressed:
+			larder_ui.open(base, where)
+			prompt.offer("", "")
+
+
+## Food into the pantry and the fridge of a base, or out of them for less than nothing, as {food: how
+## many}. What goes in leaves the pack at once, and what finds no room comes back. With `dish` it is
+## cooked from what comes out and from `carried`, which is out of the pack already.
+func move_food(base: Node3D, wants: Dictionary, dish := "", carried := {}) -> void:
 	var kit := _kit()
-	var dish: String = kit.next_dish() if kit else ""
+	var told := {}
+	for id: String in wants:
+		var n := int(wants[id])
+		if n > 0:
+			var out := 0
+			while out < n and kit.satchel.take(id):
+				out += 1
+			n = out
+		if n != 0:
+			told[id] = n
+	kit.save()
+	if base != self:
+		ask(base.peer, "larder", {"food": told})
+		_asked[_next_ask - 1].merge({"food": told, "dish": dish, "carried": carried})
+		return
+	_food_moved(told, _move_stock(told), dish, carried)
+
+
+## Only on the game that this base belongs to. Says what really went in and out.
+func _move_stock(wants: Dictionary) -> Dictionary:
+	var moved := Larder.act(larder, tier_of("home"), wants)
+	if not moved.is_empty():
+		_show_larder()
+		save_state()
+	return moved
+
+
+func _food_moved(asked: Dictionary, moved: Dictionary, dish: String, carried: Dictionary) -> void:
+	var kit := _kit()
+	if kit == null:
+		return
+	var short := asked.keys().any(func(id: String) -> bool: return int(moved.get(id, 0)) != asked[id])
+	for id: String in asked:
+		var n := clampi(int(moved.get(id, 0)), mini(asked[id], 0), maxi(asked[id], 0))
+		if asked[id] > 0:
+			kit.give_back(id, asked[id] - n)
+		elif dish == "" or short:
+			kit.give_back(id, -n)
+	if dish != "":
+		if short:
+			# Somebody was quicker at the shelf.
+			for id: String in carried:
+				kit.give_back(id, carried[id])
+			prompt.toast("Something for it is missing", AMBER)
+		else:
+			kit.serve(dish)
+			prompt.toast("Cooked %s" % kit.Catalog.label(dish), GOOD)
+	kit.save()
+
+
+## A meal, or a drink, out of this player's own pantry or fridge for somebody who lives at the base.
+## Says what it was, or "" if there is nothing. food_catalog.gd's fills() says how far it fills them.
+func serve(thirsty := false) -> String:
+	var id := Larder.meal(larder, thirsty) if _planted and tier_of("home") > 0 else ""
+	if id != "":
+		_move_stock({id: -1})
+	return id
+
+
+func _stove_words(base: Node3D) -> Array:
+	var kit := _kit()
+	var dish: String = kit.next_dish(_at_hand(base)) if kit else ""
 	if dish != "":
 		return ["Cook %s" % kit.Catalog.label(dish), _with_words(kit.Catalog.RECIPES[dish])]
 	if kit and kit.satchel.count(kit.Catalog.RAW) > 0:
@@ -1168,14 +1261,34 @@ func _with_words(parts: Dictionary) -> String:
 	return "From %s" % " and ".join(words)
 
 
-## What is carried becomes a meal, the best one first.
-func _cook() -> void:
+## What is stored within reach of the stove.
+func _at_hand(base: Node3D) -> Dictionary:
+	return {} if base.is_absent() else base.larder
+
+
+## What is carried and what is stored becomes a meal, the best one first. The stores go first.
+func _cook(base: Node3D) -> void:
 	var kit := _kit()
 	if kit == null:
 		return
-	var dish: String = kit.next_dish()
-	if dish != "" and kit.cook(dish):
-		prompt.toast("Cooked %s" % kit.Catalog.label(dish), GOOD)
+	var stored := _at_hand(base)
+	var dish: String = kit.next_dish(stored)
+	if dish != "":
+		var wants := {}
+		var carried := {}
+		for part: String in kit.Catalog.RECIPES[dish]:
+			for i in int(kit.Catalog.RECIPES[dish][part]):
+				var kinds: Array[String] = [part]
+				if part == kit.Catalog.ANY_MEAT:
+					kinds = [kit.Catalog.RAW, kit.Catalog.MEAT]
+				var there := kinds.filter(func(id: String) -> bool: return int(stored.get(id, 0)) + int(wants.get(id, 0)) > 0)
+				if not there.is_empty():
+					wants[there[0]] = int(wants.get(there[0], 0)) - 1
+				else:
+					var mine: String = kinds.filter(func(id: String) -> bool: return kit.satchel.count(id) > 0)[0]
+					kit.satchel.take(mine)
+					carried[mine] = int(carried.get(mine, 0)) + 1
+		move_food(base, wants, dish, carried)
 	elif kit.satchel.count(kit.Catalog.RAW) > 0:
 		kit.satchel.larder.use_fire()
 	else:
@@ -1248,6 +1361,9 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 	_held = -1.0
 	var title: String = Farm.NAMES[Farm.CROPS[bed[0]]]
 	if bed[1] >= 1.0:
+		if kit.satchel.full():
+			prompt.say("%s, Ripe" % title, LootHud.GOLD, kit.FULL_WORDS)
+			return
 		prompt.offer(key, "Pick %s" % title, LootHud.GOLD, ("%d of them, ripe" if Farm.gives(bed, 0.0) == Farm.gives(bed, row["nip"][i]) else "Only %d. The frost took the rest") % Farm.gives(bed, row["nip"][i]))
 		if pressed:
 			_till(base, {"do": "pick", "bay": bay, "bed": i})
@@ -1903,7 +2019,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
 	})
 
 
@@ -2111,6 +2227,8 @@ func _tick_shared(delta: float) -> void:
 			_refund(_asked[number]["cash"], _asked[number]["scrap"])
 			if _asked[number]["spent"] != "" and _kit():
 				_kit().give_back(_asked[number]["spent"])
+			if _asked[number].has("food"):
+				_food_moved(_asked[number]["food"], {}, _asked[number]["dish"], _asked[number]["carried"])
 			_keep_bundles(_asked[number]["put"])
 			_asked.erase(number)
 	for uid: String in wishes.keys():
@@ -2253,6 +2371,9 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now(), farm_sky()), true)
 				if reply["ok"]:
 					save_state()
+		"larder":
+			reply["food"] = _move_stock(Larder.clean(data.get("food"), -Larder.MOST))
+			reply["ok"] = true
 		"path":
 			bring(uid, Talents.brought(data.get("path")), title)
 			reply["ok"] = true
@@ -2321,6 +2442,8 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
+		"larder":
+			_food_moved(asked["food"], Larder.clean(data.get("food"), -Larder.MOST) if ok else {}, asked["dish"], asked["carried"])
 		"farm":
 			_reap(data, asked["spent"], asked["do"])
 			if not ok:

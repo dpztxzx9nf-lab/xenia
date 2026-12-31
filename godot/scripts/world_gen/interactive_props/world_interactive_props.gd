@@ -2,7 +2,8 @@ extends Node3D
 ## The things in the open world that answer back: fuel barrels that blow up, pumps that fill
 ## up and mend a vehicle, and lamps whose glass can be shot out.
 ##
-## Each player's own game keeps its own, as with the loot crates, and nothing more is sent.
+## Each player's own game keeps its own. That a drum went up or a lamp was shot out is told to
+## the others through coop/shared_props.gd, and here such a drum only burns and booms.
 ## What a blast does to a zombie goes the same way as that player's shots, so whoever runs
 ## the zombies settles it.
 ##
@@ -13,6 +14,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
 const Station := preload("res://scripts/world_gen/interactive_props/gas_pump_station.gd")
+const Desk := preload("res://scripts/coop/prop_desk.gd")
 const Lamp := preload("res://scripts/world_gen/interactive_props/shootable_light.gd")
 const Blast := preload("res://scripts/world_gen/interactive_props/prop_blast.gd")
 const BlastWave := preload("res://scripts/blast_wave.gd")
@@ -105,6 +107,9 @@ var lamps: Array[Lamp] = []
 var hud: LootHud
 ## Hurts a zombie as a shot of this player's would: hurt.call(zombie, amount, zone).
 var hurt: Callable
+## Both optional, and as in no_fake_props.gd: called with what broke, and with what is due to be whole.
+var told: Callable
+var held: Callable
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -202,7 +207,7 @@ func _process(delta: float) -> void:
 			if puff and barrel.left > Barrel.RESPAWN_SECONDS - 9.0:
 				_smoulder(barrel)
 			barrel.left -= delta
-			if barrel.left <= 0.0 and _is_clear(barrel):
+			if barrel.left <= 0.0 and _is_clear(barrel) and not _is_held(barrel):
 				barrel.respawn()
 			continue
 		if barrel.leaking <= 0.0 and barrel.fuse < 0.0:
@@ -215,7 +220,7 @@ func _process(delta: float) -> void:
 		for lamp in lamps:
 			if lamp.broken:
 				lamp.left -= _lamp_wait
-				if lamp.left <= 0.0:
+				if lamp.left <= 0.0 and not _is_held(lamp):
 					lamp.mend()
 					_look_wait = 0.0
 		_lamp_wait = 0.0
@@ -289,6 +294,10 @@ func floor_under(spot: Vector3, skip: Array[RID] = []) -> Dictionary:
 	return {}
 
 
+func _is_held(thing: Node3D) -> bool:
+	return held.is_valid() and held.call(thing)
+
+
 ## Nobody is standing where a new barrel would go.
 func _is_clear(barrel: Barrel) -> bool:
 	var at := barrel.global_position
@@ -358,7 +367,20 @@ func _blast_damage() -> float:
 
 
 func _on_barrel_burst(barrel: Barrel) -> void:
+	if told.is_valid():
+		told.call(barrel, Desk.Kind.DRUM, Desk.State.BROKEN)
 	var at := barrel.aim_center()
+	show_blast(at)
+	WorldStimuli.crash(at, BLAST_NOISE, barrel)
+	WorldStimuli.sound(WorldStimuli.Kind.GLOW, at + Vector3.UP * 0.6, BLAST_GLOW, barrel)
+	WorldStimuli.lure(barrel.get_instance_id(), at + Vector3.UP * 0.5, BLAST_GLOW, BLAST_LIT)
+	_light_others(barrel, at)
+	BlastWave.push(self, at, _blast_radius())
+	_hurt_near(at)
+
+
+## What everybody near sees and hears of it. What it does is settled by whoever set it off.
+func show_blast(at: Vector3) -> void:
 	var free: Blast = _blasts[0]
 	for blast in _blasts:
 		if not blast.busy:
@@ -369,12 +391,6 @@ func _on_barrel_burst(barrel: Barrel) -> void:
 	free.fire(at + Vector3.UP * 0.35, _blast_radius())
 	_play("boom", at)
 	_shake(at)
-	WorldStimuli.crash(at, BLAST_NOISE, barrel)
-	WorldStimuli.sound(WorldStimuli.Kind.GLOW, at + Vector3.UP * 0.6, BLAST_GLOW, barrel)
-	WorldStimuli.lure(barrel.get_instance_id(), at + Vector3.UP * 0.5, BLAST_GLOW, BLAST_LIT)
-	_light_others(barrel, at)
-	BlastWave.push(self, at, _blast_radius())
-	_hurt_near(at)
 
 
 ## Barrels close by go too, the nearest first.
@@ -451,6 +467,8 @@ func _shake(at: Vector3) -> void:
 # Lamps
 
 func _on_lamp_shattered(lamp: Lamp, at: Vector3, down: Vector3) -> void:
+	if told.is_valid() and lamp in lamps:  # Those on the power poles go with their poles.
+		told.call(lamp, Desk.Kind.LAMP, Desk.State.BROKEN)
 	_look_wait = 0.0  # Another lamp may have the light this one had.
 	_play("glass", at)
 	var pool := Pool.of(get_parent())

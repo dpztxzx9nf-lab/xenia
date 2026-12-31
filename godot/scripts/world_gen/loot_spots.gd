@@ -22,11 +22,11 @@ const SPOTS: Array[Array] = [
 	[&"camp", AMMO, -1.6, 0.0, 34.6, 135.0],
 	# Inside the great lodge, on its deck, beside the helipad.
 	[&"timber_lodge", SUPPLY, -34.0, 0.1, -11.6, 0.0],
-	[&"timber_lodge", MED, -25.7, 0.1, -2.8, 90.0],
+	[&"timber_lodge", MED, -25.4, 0.1, -2.8, 90.0],
 	[&"timber_lodge", AMMO, 38.0, 0.0, 14.0, -90.0],
 	# Up on the lookout's deck, by the rangers' door, at the helipad.
 	[&"fire_lookout", SUPPLY, 1.6, 13.0, -18.3, 0.0],
-	[&"fire_lookout", MED, 33.1, 0.1, 1.3, 135.0],
+	[&"fire_lookout", MED, 33.3, 0.1, 1.1, 135.0],
 	[&"fire_lookout", AMMO, 14.0, 0.0, 24.0, -90.0],
 	# The motel's upper walkway, the gas station's mart, the shade of the rest stop.
 	[&"desert_rose_motel", MED, -40.4, 3.3, -37.8, 90.0],

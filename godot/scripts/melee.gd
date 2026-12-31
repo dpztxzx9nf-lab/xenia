@@ -149,6 +149,7 @@ const SMASH_CYCLE := 1.12  # The smash takes this much longer than a swing.
 const KICK_BLOW := {"knock": 9.5, "stagger": 0.75}
 const SLAM_BLOW := {"knock": 0.0, "stagger": 1.1}
 
+static var SMASH_PUSH := 1.0  # Times what a full smash gives to whoever it throws back.
 static var _paths := {}
 
 

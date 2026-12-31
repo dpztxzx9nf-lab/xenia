@@ -610,6 +610,7 @@ func order(who: Node3D, step: float) -> bool:
 		if _fetcher() == who:
 			if _walk(base, who, at, bag, who.trait_row["run"], 1.1):
 				carrier = who.raider_id
+				_bag_was = at
 				bag = Vector3.INF
 				squad.say(Sounds.Bark.GOT_IT, who)
 			return true
@@ -844,7 +845,9 @@ func adopt(row: Array, gone: float) -> void:
 		squad.members.append(one)
 		squad.roles.append(one.role)
 		squad.numbers.append(one.number)
-	if squad.members.any(func(one: Node3D) -> bool: return one.raider_id == int(row[11])):
-		carrier = int(row[11])
+	for one: Node3D in squad.members:
+		if one.raider_id == int(row[11]):
+			carrier = one.raider_id
+			_bag_was = zone().to_local(one.global_position)
 	var out: int = squad.members.size()
 	_due.assign(range(out, out + (int(row[23]) if out > 0 else _up)).map(func(i: int) -> int: return ROLES[i % ROLES.size()]))

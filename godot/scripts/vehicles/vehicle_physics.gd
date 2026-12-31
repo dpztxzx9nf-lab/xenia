@@ -36,6 +36,7 @@ const EDGE := 0.95  # The furthest a bike leans from the ground under it. Furthe
 const BACK_LEAN := 0.17  # On its side stand.
 const WHEEL_WEIGHT := 0.0013  # A car's wheel turns as heavily as this much of the car, for each square metre.
 const DRIVE_WEIGHT := 0.0011  # And a driven one carries this much of the engine as well.
+const WET_GRIP := 0.84  # What asphalt keeps of its grip in heavy rain. Loose ground is no worse for it.
 const LOAD_FADE := 0.16  # How much worse a tyre grips, for its load, with twice the load on it.
 const DIFF := 22.0  # How firmly the two driven wheels of a pair are held to one speed.
 const LAND_SOON := 0.65  # Seconds before touching down that the rider starts to match the ground.
@@ -95,6 +96,7 @@ var boosting := false
 var reversing := false
 var held := false  # Nobody wants it to move, so the brakes hold it still.
 var ridden := true
+var wet := 0.0  # How wet the road is, 0 to 1.
 ## Per-wheel grip left after a blow-out, from 0 to 1. Empty means every tyre is whole.
 var tire_grip: Array[float] = []
 var tire_speed := 1.0  # Share of top speed still available.
@@ -705,6 +707,10 @@ func _read_surface() -> void:
 	for i in count:
 		if not contacts[i].hit:
 			_grip[i] = float(profile["grip"][surface]) * _tire(i)
+	if wet > 0.0:
+		for i in count:
+			if (contacts[i].surface if contacts[i].hit else surface) == "asphalt":
+				_grip[i] *= lerpf(1.0, WET_GRIP, wet)
 
 
 func _tire(i: int) -> float:

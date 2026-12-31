@@ -9,7 +9,12 @@ const GROUND := {
 	"sand": {"tint": Color("CF9C66"), "clod": Color("A9743F"), "size": 1.35, "rise": 1.0, "fall": 0.2},
 	"grass": {"tint": Color("9A8F62"), "clod": Color("4F7A35"), "size": 0.8, "rise": 0.8, "fall": -1.4},
 	"rock": {"tint": Color("A39A8F"), "clod": Color("77706A"), "size": 0.75, "rise": 1.0, "fall": -1.8},
+	"gravel": {"tint": Color("AE9670"), "clod": Color("7D6A50"), "size": 0.9, "rise": 1.1, "fall": -1.0},
+	"packed": {"tint": Color("E4EAF2"), "clod": Color("DCE4EE"), "size": 0.7, "rise": 0.8, "fall": -1.6},
+	"snow": {"tint": Color("EEF2F8"), "clod": Color("E6ECF4"), "size": 1.1, "rise": 1.3, "fall": -1.6},
 }
+const SPRAY := {"tint": Color("C9D3DA"), "clod": Color("C9D3DA"), "size": 0.75, "rise": 1.3, "fall": -3.0}
+const SOAKED := 0.4  # From this wet on a road throws up spray, and no tyre smokes on it.
 const HARBOR := {"tint": Color("B9C7CC"), "clod": Color("8B9698"), "size": 0.8, "rise": 1.5, "fall": -3.4}
 const SMOKE := {"tint": Color("F0F1F4"), "size": 1.45, "rise": 0.8, "fall": 0.9}
 const SMOKE_PUFFS := 44  # For each wheel.
@@ -129,10 +134,12 @@ func follow(buggy: Node3D) -> void:
 		# A bike has one rear wheel for both.
 		var wheel := wheels.size() - 2 + i
 		var there := near and wheel * 2 >= wheels.size() and bool(buggy.body.contacts[wheel].hit)
-		var hard: bool = there and buggy.body.contacts[wheel].surface == "asphalt"
+		var on_road: bool = there and buggy.body.contacts[wheel].surface == "asphalt"
+		var soaked: bool = on_road and buggy.road_wet.is_valid() and float(buggy.road_wet.call()) > SOAKED
+		var hard := on_road and not soaked
 		var smoking := hard and (slide > 0.0 or spinning or locked)
 		var dusty := there and not hard and (slide > 0.0 or spinning or locked or pace > ROLLING)
-		var digging: bool = dusty and (slide > 0.15 or spinning or locked or (buggy.throttle > 0.7 and pace > ROLLING))
+		var digging: bool = dusty and not soaked and (slide > 0.15 or spinning or locked or (buggy.throttle > 0.7 and pace > ROLLING))
 		_switch(_smoke[i], smoking)
 		_switch(_dust[i], dusty)
 		_switch(_clods[i], digging)
@@ -146,7 +153,7 @@ func follow(buggy: Node3D) -> void:
 			_aim(_smoke[i], at, SMOKE, 0.65 + 0.5 * force, Vector3(buggy.slip * 0.2, 1.1, 1.2 - pace * 0.2), up)
 			continue
 		var surface: String = buggy.body.contacts[wheel].surface
-		var look: Dictionary = HARBOR if surface == "sand" and buggy.ground_kind() == "harbor_utility" else GROUND.get(surface, GROUND["dirt"])
+		var look: Dictionary = SPRAY if soaked else HARBOR if surface == "sand" and buggy.ground_kind() == "harbor_utility" else GROUND.get(surface, GROUND["dirt"])
 		if not is_same(look, _looks[i]):
 			_looks[i] = look
 			_dust[i].color = look["tint"]

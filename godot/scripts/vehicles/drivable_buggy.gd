@@ -104,6 +104,12 @@ var class_fixed := false
 ## Optional. Called with a global position, returns the variant whose region's ground that is,
 ## for the dust and the grip. Without it the ground suits this buggy's own variant.
 var ground_like: Callable
+## Optional. Called with a global position, how steep it is there (0 is level) and whether is_paved
+## says so, returns what a tyre stands on: one of Profiles.SURFACES. It may be slow; each wheel asks
+## now and then.
+var tyre_ground: Callable
+## Optional. Returns how wet the roads are here, from 0 to 1.
+var road_wet: Callable
 ## Optional. Returns true after dark, so the headlights come on for a driver who gets in.
 var is_dark: Callable
 ## How far down the seat card sits. Leave room for a minimap above it.
@@ -178,6 +184,8 @@ var _before := Transform3D.IDENTITY
 var _now := Transform3D.IDENTITY
 var _clock := 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
+var _soil: Array[String] = ["", "", "", ""]  # What each wheel was last told it stands on.
+var _hard: Array[bool] = [false, false, false, false]
 var _spared: Dictionary = {}  # body -> seconds left before it can be hit again
 var _tail_state := -1
 var _parked_step := 0.0  # Time a parked vehicle has yet to live through.
@@ -1319,6 +1327,7 @@ func _drive(delta: float) -> void:
 	body.throttle = throttle * condition.power()
 	body.steer = steer
 	_fit_tires()
+	body.wet = float(road_wet.call()) if road_wet.is_valid() else 0.0
 	body.handbrake = handbrake
 	body.boosting = boosting and condition.missing <= 0.0
 	body.ridden = crewed
@@ -1404,7 +1413,7 @@ func _feel_ground(up: Vector3, delta: float) -> void:
 			contact.height = -body.droop[i]
 			continue
 		contact.normal = hit["normal"]
-		contact.surface = _surface_at(hit, up)
+		contact.surface = _surface_under(i, hit, up)
 		contact.at = (hit["position"] as Vector3) - here.origin - _lost
 		if shake > 0.0:
 			contact.at += contact.normal * Physics.bump_at(contact.surface, hit["position"].x, hit["position"].z) * shake
@@ -1450,6 +1459,18 @@ func _lift_off_stops() -> void:
 	var sink := velocity.dot(global_basis.y)
 	if sink < 0.0:
 		velocity -= global_basis.y * sink
+
+
+## The same for one wheel. The map's own answer takes time to work out, so one wheel asks each step,
+## and any that has just crossed the edge of the paving.
+func _surface_under(i: int, hit: Dictionary, up: Vector3) -> String:
+	if not tyre_ground.is_valid() or not is_paved.is_valid():
+		return _surface_at(hit, up)
+	var hard := bool(is_paved.call(hit["position"]))
+	if _soil[i] == "" or hard != _hard[i] or i == Engine.get_physics_frames() % body.count:
+		_hard[i] = hard
+		_soil[i] = str(tyre_ground.call(hit["position"], 1.0 - (hit["normal"] as Vector3).dot(up), hard))
+	return _soil[i]
 
 
 ## What a tyre is standing on: one of Profiles.SURFACES.

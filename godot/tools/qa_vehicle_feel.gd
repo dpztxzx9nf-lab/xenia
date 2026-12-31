@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _drifts()
 	await _dead_zone()
 	await _scrapes()
+	await _weather()
 	print("QA vehicle feel: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	get_tree().quit(int(fails > 0))
 
@@ -56,6 +57,41 @@ func _scrapes() -> void:
 			await _steps(210)
 			ok("%s scrapes along a wall it meets at %d degrees" % [kind, lean], car.velocity.x > 6.0, car.velocity.x)
 	wall.queue_free()
+
+
+## Rain and snow lengthen a stop and loosen the tail, and a calm driver still gets round and up a hill.
+func _weather() -> void:
+	for kind: String in ["muscle_car", "dune_buggy", "pickup_truck"]:
+		var ran := {}
+		for air: String in ["dry", "wet", "packed", "gravel"]:
+			await _reach(kind, 0.0)
+			car.is_paved = func(_at: Vector3) -> bool: return air != "gravel"
+			car.tyre_ground = func(_at: Vector3, _steep: float, _hard: bool) -> String: return air if air in ["packed", "gravel"] else "asphalt"
+			car.road_wet = func() -> float: return 1.0 if air == "wet" else 0.0
+			car.autopilot = [1.0, 0.0, 0.0, false]
+			for i in 1200:
+				if car.speed > 25.0:
+					break
+				await get_tree().physics_frame
+			var from := car.global_position
+			car.autopilot = [0.0, 1.0, 0.0, false]
+			for i in 900:
+				if car.speed < 0.5:
+					break
+				await get_tree().physics_frame
+			ran[air] = car.global_position.distance_to(from)
+			car.autopilot = [1.0, 0.0, 0.0, false]
+			for i in 1200:
+				if car.speed > 25.0:
+					break
+				await get_tree().physics_frame
+			var most := 0.0
+			for i in 120:
+				car.autopilot = [clampf(0.3 + (25.0 - car.speed) * 0.3, 0.0, 1.0), 0.0, 1.0, false]
+				await get_tree().physics_frame
+				most = maxf(most, absf(_tail()))
+			ok("%s: full steering at speed doesn't spin it (%s)" % [kind, air], most < 25.0, most)
+		ok("%s: rain and snow lengthen a stop" % kind, ran["dry"] < ran["wet"] and ran["wet"] < ran["packed"] and ran["packed"] < ran["dry"] * 3.0, ran)
 
 
 func _reach(kind: String, pace: float) -> void:

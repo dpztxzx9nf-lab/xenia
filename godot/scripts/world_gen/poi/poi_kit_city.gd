@@ -1011,15 +1011,13 @@ static func store(b: PoiBuilder, wide: float, deep: float, floors: int, title: S
 	var front := [Parts.doorway(0, 1.7, 2.6, accent)]
 	for way: float in [-1.0, 1.0]:
 		front.append(Parts.clear_window(way * (1.4 + pane * 0.5), 0.6, pane, 2.2))
-	_walls(b, wide, deep, tall, tint, front, [Parts.doorway(-wide * 0.3, 1.3, 2.3, accent)], [], [], trim)
-	_tiles(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), 0.0, P.TIMBER_LIGHT)
+	var back := [Parts.doorway(-wide * 0.3, 1.3, 2.3, accent)]
+	_walls(b, wide, deep, tall, tint, front, back, [], [], trim)
 	b.block(Vector3(0, tall - 0.06, 0), Vector3(wide - 0.6, 0.12, deep - 0.6), P.CREAM)
 	_inner(b, Vector2(-wide * 0.5 + 0.3, -3.6), Vector2(wide * 0.5 - 0.3, -3.6), 0.0, tall - 0.12, P.CREAM, [[wide * 0.72, 1.6]])
 	Parts.counter(b, -3.4, -1.6, 4.4, 0.0, accent)
-	Parts.shelves(b, 3.6, 1.4, 4.0, 0.0)
-	Parts.shelves(b, wide * 0.5 - 0.7, 4.4, 4.4, -90)
-	Parts.shelves(b, -wide * 0.5 + 0.7, 4.0, 4.4, 90)
-	b.lamp(Vector3(0, 3.8, 3), 9.0, 0.7)
+	PoiTrades.fit(b, title, [front, back, [], []], accent)
+	b.lamp(Vector3(0, 2.8, 3), 9.0, 0.7)
 	_mass(b, wide, deep, tall, floors - 1, Face.PUNCHED, tint, trim, title.hash() % 1000)
 	_roof(b, wide, deep, tall + (floors - 1) * STOREY, tint, trim)
 	_name(b, title, Vector3(0, tall - 0.55, deep * 0.5), 0.56, P.WHITE, accent)

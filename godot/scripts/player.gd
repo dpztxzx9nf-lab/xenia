@@ -1142,6 +1142,7 @@ func _share_rounds() -> void:
 			continue
 		var spare := int(_ammo[kind]["reserve"])
 		if _shared.get(caliber, -1) == spare:
+			_shared_by[kind] = true  # Or the first round it loads would count as one it came with.
 			continue
 		var was := int(_shared.get(caliber, -1))
 		for other: String in _ammo:

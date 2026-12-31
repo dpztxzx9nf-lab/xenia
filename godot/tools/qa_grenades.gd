@@ -156,4 +156,26 @@ func _check_found() -> void:
 	ok("no launcher is carried now", p.player.gun_for("40mm") == "")
 	var says: String = loot._take_grenades(3)
 	ok("without one they go to the backpack", "backpack" in says, says)
+	await _check_boot()
 	ok("other rounds never turn into rockets or grenades", Crates.ammo_name("mgl") == "40mm Grenades")
+
+
+## Grenades put in a vehicle come out for whichever launcher is carried, and a launcher found while its
+## round is already shared does not get its first grenade for nothing.
+func _check_boot() -> void:
+	var boot: RefCounted = load("res://scripts/vehicles/vehicle_trunk.gd").new()
+	boot.put({"id": "ammo", "n": 4, "weapon": "m79"})
+	var kit: Node = p.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node.has_method("stow_weapon"))[0]
+	ok("without a launcher they stay in the vehicle", not kit._take_ammo(boot, 0) and boot.slots.size() == 1)
+	p.player.take_weapon("mgl", 0)
+	await ticks(3)
+	p.player._ammo["mgl"]["reserve"] = 2
+	await ticks(3)
+	ok("the six-shot launcher takes them out", kit._take_ammo(boot, 0) and boot.slots.is_empty() and spare("mgl") == 6, spare("mgl"))
+	await ticks(3)
+	p.player.take_weapon("m79", 0)
+	p.player._ammo["m79"]["reserve"] = 6
+	await ticks(3)
+	p.player._ammo["m79"]["reserve"] = 5
+	await ticks(3)
+	ok("the first grenade out of a new launcher counts", spare("m79") == 5 and spare("mgl") == 5, [spare("m79"), spare("mgl")])

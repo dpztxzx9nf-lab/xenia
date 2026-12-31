@@ -490,6 +490,9 @@ func stow_ammo(trunk: Trunk) -> bool:
 
 func _take_ammo(trunk: Trunk, index: int) -> bool:
 	var kind: String = trunk.slots[index]["weapon"]
+	var caliber := String(Weapons.spec(kind).get("caliber", ""))
+	if caliber != "" and not _player._ammo.has(kind):
+		kind = _player.gun_for(caliber)  # Any gun that fires the same round will do.
 	if not _player._ammo.has(kind):
 		return _refuse("You carry nothing that fires it")
 	var bag: Dictionary = _player._ammo[kind]

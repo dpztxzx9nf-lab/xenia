@@ -170,7 +170,7 @@ func tick(base: Node3D, step: float, people: Array, eta: float) -> void:
 			over = age > (LINGER if open else LIES)
 	if over:
 		_dismiss()  # Also when only the truck was left, or the server keeps walking into it.
-	var words := JSON.stringify([stage, section, fuse > 0.0, blasts, carrier, bag.is_finite(), loot, _aboard, _flees, open, stop.is_finite()])
+	var words := JSON.stringify([stage, section, fuse > 0.0, blasts, carrier, bag.is_finite(), loot, _aboard, _flees, open, stop.is_finite(), _due.size(), _up])
 	if words != _said:
 		_said = words
 		news = true
@@ -847,4 +847,4 @@ func adopt(row: Array, gone: float) -> void:
 			carrier = one.raider_id
 			_bag_was = zone().to_local(one.global_position)
 	var out: int = squad.members.size()
-	_due.assign(range(out, out + (int(row[23]) if out > 0 else _up)).map(func(i: int) -> int: return ROLES[i % ROLES.size()]))
+	_due.assign(range(out, out + (clampi(int(row[23]), 0, maxi(size - out, 0)) if out > 0 else _up)).map(func(i: int) -> int: return ROLES[i % ROLES.size()]))

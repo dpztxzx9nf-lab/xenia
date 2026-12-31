@@ -261,7 +261,14 @@ func _check_animals() -> void:
 	Wildfire.hold(site, 600.0)
 	var spot := _by_front(35.0)
 	_go(_by_front(60.0))
-	for sort: Array in [["wolf", 2], ["bear", 4], ["doe", 1], ["blight", 3]]:
+	# The last one with somebody who looks on from where it never gets to.
+	for sort: Array in [["wolf", 2], ["bear", 4], ["doe", 1], ["blight", 3], ["buck", 1]]:
+		if sort[0] == "buck":
+			Wildfire.hold(site, 600.0, 660.0)
+			_go(_by_front(110.0))
+			await _wait(5)
+			var eye: Vector3 = p.zone.to_local(p.player.global_position)
+			ok("somebody looks on from safe ground", Wildfire.due_at(eye.x, eye.z) == INF)
 		var at: Vector3 = life.to_local(p.zone.to_global(Vector3(spot.x, Places.height_at(spot.x, spot.y) + 0.2, spot.y)))
 		var one: Node3D = life.raise_one(Vector3i(990, sort[1], sort[1]), 0, sort[0], at, 0.0)
 		if one == null:

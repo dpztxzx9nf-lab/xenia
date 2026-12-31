@@ -398,7 +398,7 @@ func _burn(step: float) -> void:
 ## Every animal that the front comes near to runs, away from it and with the wind.
 func _drive_out(eye: Vector3) -> void:
 	var life: Node = world.get_node_or_null(^"Wildlife")
-	if life == null or Wildfire.due_at(eye.x, eye.z) > 900.0:
+	if life == null or Vector2(eye.x, eye.z).distance_to(Wildfire.now()["at"]) > 2600.0:
 		return
 	for herd: StringName in [&"deer", &"grazers", &"wolves", &"hunters", &"bears", &"boars", &"rabbits", &"fowl", &"infected"]:
 		for one: Variant in life.get(herd):

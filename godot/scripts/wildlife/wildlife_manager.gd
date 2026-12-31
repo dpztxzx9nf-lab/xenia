@@ -68,7 +68,7 @@ const RIPE := 25.0  # Seconds before the vultures have found something dead.
 const REACH := 2.4
 const HOLD := 0.4  # Seconds on the key that make it a pat instead of a word.
 const SAVE_EVERY := 20.0
-const MOST_MEAT := 20
+const MOST_MEAT := 999  # How much is taken along goes by weight, see food_satchel.gd.
 const COOKED_HEALS := 35.0
 const MEAT_TINT := Color("E2705A")
 const GREEN := Color("6FE07F")
@@ -1315,16 +1315,16 @@ func dress(animal: Node3D) -> Dictionary:
 	# What the vultures or a pack had of it is gone.
 	if animal.eaten > 0.05 and int(gives["venison"]) > 0:
 		gives["venison"] = maxi(0, ceili(int(gives["venison"]) * (1.0 - animal.eaten)))
-	var fits := mini(int(gives["venison"]), MOST_MEAT - raw_meat)
+	var fits := mini(int(gives["venison"]), _meat_fits())
 	raw_meat += fits
 	mixed_meat = mixed_meat or fits > 0 and gives.has("meat")
 	hides += 1
 	var pelt: String = gives["pelt"]
 	pelts[pelt] = mini(int(pelts.get(pelt, 0)) + 1, Goods.MOST_PELTS)
 	if fits > 0:
-		say("+%d Raw %s" % [fits, gives.get("meat", "Venison")], MEAT_TINT)
+		say("+%d Raw %s%s" % [fits, gives.get("meat", "Venison"), "" if fits == int(gives["venison"]) else ", all you can carry"], MEAT_TINT)
 	elif int(gives["venison"]) > 0:
-		say("No room for more meat", MEAT_TINT)
+		say("You carry all the food you can", MEAT_TINT)
 	# Hides are worth Scrap, like everything else that is any use.
 	say("+1 %s" % gives["hide"], MEAT_TINT)
 	if world.get("trading"):
@@ -1332,6 +1332,11 @@ func dress(animal: Node3D) -> Dictionary:
 	WorldSfx.play_pickup(player.global_position)
 	save()
 	return gives
+
+
+func _meat_fits() -> int:
+	var fits := MOST_MEAT - raw_meat
+	return mini(fits, player.survival.satchel.fits(Food.RAW)) if player and player.get("survival") else fits
 
 
 func meat_words() -> String:

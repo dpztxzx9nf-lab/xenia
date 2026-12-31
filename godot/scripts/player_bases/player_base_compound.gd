@@ -7,6 +7,7 @@ const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
+const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
@@ -32,6 +33,7 @@ const SHOT_EVERY := 0.2  # As often as player_bases_manager.gd lets a turret hit
 const ON_TARGET := 0.35  # Radians off that a turret still shoots at.
 const BEAM_REACH := 48.0
 const DOOR_NEAR := 1.7  # Metres from a door at which it opens.
+const FRIDGE_WIDE := -1.75
 const DOOR_WIDE := 1.75  # Radians.
 const DOOR_TIME := 0.35
 const RISE := 0.55  # Seconds that a new building takes to come up.
@@ -58,6 +60,8 @@ var flood := -1  # The side that the floodlight shines on, or -1.
 var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKING.
 var stash_cash := 0
 var stash_scrap := 0
+## The food in the pantry and in the fridge, see base_larder.gd.
+var larder := {}
 var last_error := ""
 ## How worn the parts of it are, in percent: Catalog.is_part -> 1 to 100. What is not in here is as new.
 var wear: Dictionary = {}
@@ -109,6 +113,8 @@ var _glowing := true
 var _door: Node3D
 var _door_open := 0.0
 var _home_lamp: OmniLight3D
+var _fridge_door: Node3D
+var fridge_open := false  # Only for whoever stands at it, nobody is told.
 var _foe: Node3D  # Who raids the place.
 var _foe_for := 0.0
 var _lit_up := {}  # What each searchlight follows, by bay.
@@ -193,6 +199,7 @@ func read_row(told: Dictionary) -> void:
 	ditch = told["ditch"]
 	stash_cash = told["stash_cash"]
 	stash_scrap = told["stash_scrap"]
+	larder = told["larder"]
 	crew = told["crew"]
 	owner_uid = told["uid"]
 	paths = told["paths"]
@@ -384,6 +391,7 @@ func _raise() -> void:
 			piece.set_meta(&"talent", path)
 			_root.add_child(piece)
 	_show_shelf()
+	_show_larder()
 	_lit.clear()
 	for vis: Node3D in _root.find_children("*", "GeometryInstance3D", true, false):
 		# The core runs on its own battery, and so does the lock of the gate.
@@ -422,6 +430,13 @@ func shelf_room() -> int:
 ## The bundles that can be had from the shelf.
 func on_shelf() -> int:
 	return mini(int(paths.get("shelf", 0)), shelf_room())
+
+
+func _show_larder() -> void:
+	if solids_only or not is_instance_valid(_door):
+		return
+	var tier := tier_of("home")
+	Look.fill_larder(_door.get_parent(), Larder.level(larder, tier, Larder.PANTRY), Larder.level(larder, tier, Larder.FRIDGE))
 
 
 func _show_shelf() -> void:
@@ -548,6 +563,7 @@ func _fit_out(i: int, held: Dictionary, station: Node3D) -> void:
 					station.add_child(bowl)
 		"home":
 			_door = station.get_node_or_null(^"Door")
+			_fridge_door = station.get_node_or_null(^"FridgeDoor")
 			if not solids_only:
 				_home_lamp = OmniLight3D.new()
 				_home_lamp.light_color = Color("FFE2B8")
@@ -902,6 +918,10 @@ func _sound_alarm(delta: float) -> void:
 func _swing_door(delta: float) -> void:
 	if not is_instance_valid(_door) or _player == null:
 		return
+	if is_instance_valid(_fridge_door):
+		var wide := FRIDGE_WIDE if fridge_open else 0.0
+		if _fridge_door.rotation.y != wide:
+			_fridge_door.rotation.y = move_toward(_fridge_door.rotation.y, wide, delta * 5.0)
 	var at := _door.global_transform * Vector3(Rooms.DOOR.y * 0.5, 1.0, 0)
 	if at.distance_to(_player.global_position) > 40.0:
 		return
@@ -1331,6 +1351,7 @@ func _clear_view() -> void:
 	_root = null
 	_core = null
 	_door = null
+	_fridge_door = null
 	_door_open = 0.0
 	_home_lamp = null
 	_lamps.clear()

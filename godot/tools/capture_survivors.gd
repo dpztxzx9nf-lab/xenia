@@ -65,9 +65,10 @@ func still(name: String, from: Vector3, at: Vector3) -> void:
 
 
 func _trapped() -> void:
-	for i: int in [7, 19]:
+	for i: int in [7, Spots.CHURCH]:
 		folk.rules.forget()
-		var number: int = folk.rules.put(PEOPLE[i % PEOPLE.size()], i)
+		folk.rules.wanted = Callable()  # So that she stays without the mission.
+		var number: int = folk.rules.put(PEOPLE[i % PEOPLE.size()] if i != Spots.CHURCH else 900001, i)
 		folk.rules._fresh = false
 		folk.rules.wait = 1e9
 		folk._hear(folk.rules.pack())

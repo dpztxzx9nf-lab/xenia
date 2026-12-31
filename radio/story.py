@@ -57,6 +57,13 @@ LINES = {
         "Leave it in the cabinet, and take what is in there. I have no more use for guns.",
         "Thank you.",
     ]),
+    "reyes_call": ("Dr. Reyes", [
+        "This is Doctor Reyes, for whoever brought me that case.",
+        "My patients are away safe. Somebody had to stay behind and hold the door.",
+        "I am in the church in Millbrook, and they are all around it.",
+        "I have water for one more day.",
+        "If you can hear this, please come.",
+    ]),
 }
 
 

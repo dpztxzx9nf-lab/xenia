@@ -72,6 +72,8 @@ func _check_plan() -> void:
 	var wrong: Array = []
 	for mission in Plan.MISSIONS.size():
 		ok("a mission has at most %d steps" % Plan.STEPS, Plan.count_of(mission) <= Plan.STEPS)
+		if not Stories.Voice.Lines.CLIPS.has(Plan.MISSIONS[mission]["call"]):
+			wrong.append(Plan.MISSIONS[mission]["call"])
 		for step in Plan.count_of(mission):
 			var leg := Plan.leg_of(mission, step)
 			var at := Plan.at_of(leg)

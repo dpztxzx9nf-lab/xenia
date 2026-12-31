@@ -10,8 +10,10 @@ const Plan := preload("res://scripts/missions/story_plan.gd")
 const Held := preload("res://scripts/coop/held_infected.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const People := preload("res://scripts/survivors/survivor_people.gd")
 const Do := Plan.Do
 
+const REYES := People.DOCTOR * Plan.Spots.MOST + Plan.Spots.CHURCH
 const MOST := 8  # Missions that one player can be on.
 const MANY := 60
 const THINK := 0.25
@@ -149,6 +151,17 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 func finish_other(leg: int, spot: Vector3) -> void:
 	if Plan.is_leg(leg) and Plan.step_of(leg)["do"] == Do.OTHER and holders.has(leg):
 		_finish(leg, 0, spot)
+
+
+## Who has to be trapped somewhere for the sake of a mission, as rescue_rules.gd counts them.
+func wanted() -> Array:
+	return [REYES] if holders.has(Plan.REYES) else []
+
+
+## Somebody was got out, see rescue_rules.gd.
+func got_out(number: int) -> void:
+	if number == REYES:
+		finish_other(Plan.REYES, Plan.at_of(Plan.REYES).origin)
 
 
 static func _near(a: Vector3, b: Vector3, reach: float) -> bool:

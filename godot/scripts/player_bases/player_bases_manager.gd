@@ -5,6 +5,7 @@ extends "res://scripts/player_bases/player_base_compound.gd"
 ## This is the player's own base, and the way to everybody else's: `guests` has the ones that
 ## stand in the same shared world. shared_base_rules.gd says who may do what in them.
 
+const News := preload("res://scripts/world_gen/world_news.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
@@ -28,6 +29,7 @@ const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
 const ARMOR := 25  # And for armor.
 const TENDS := 20.0  # Seconds between two looks at the weather over the beds.
+const RESTAMPS := 600
 const TENDED_NEAR := 400.0  # Metres from the core in which the weather here is the weather there.
 const BRACE := 1.1  # Seconds of the key to shore up a wall.
 const HOLD := 0.8  # Seconds of the key to plant a core.
@@ -90,6 +92,8 @@ var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
+var _frost_told := false
+var _was_warm := false  # Whether the power was on when somebody last looked.
 var _seed := 0  # What is planted next, as in Farm.CROPS.
 var _tends := 0.0
 var _paths_wait := 0.0
@@ -542,7 +546,7 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 		var fresh := {"kind": kind, "tier": tier}
 		if kind in Farm.KINDS:
 			# How it stands until now, by what was there, so the new parts begin to work from here on.
-			_farm[key] = Farm.stand(_farm.get(key, {}), bay_of(bay) if bay_of(bay).get("kind") == kind else fresh, Farm.now())
+			_farm[key] = Farm.stand(_farm.get(key, {}), bay_of(bay) if bay_of(bay).get("kind") == kind else fresh, Farm.now(), farm_sky())
 		_bays[key] = fresh
 	# New plates and new parts, whatever the old ones looked like.
 	for part: String in wear.keys():
@@ -842,6 +846,7 @@ func load_state() -> void:
 			if row is Dictionary and Catalog.KINDS.has(String(row.get("kind", ""))):
 				_bays[str(key)] = {"kind": String(row["kind"]), "tier": clampi(int(row.get("tier", 1)), 1, 3)}
 	_farm = Farm.clean(data.get("farm"), _bays)
+	_was_warm = powered()
 	_tended = int(data["tended"]) if ClanPass.number(data.get("tended")) else 0
 
 
@@ -1230,9 +1235,10 @@ func _offer_bowl(base: Node3D, bay: int, kit: Node, key: String, pressed: bool) 
 
 func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed: bool) -> void:
 	var kind := String(base.bay_of(bay)["kind"])
-	var bed: Array = base.growth(bay)["beds"][i]
+	var row: Dictionary = base.growth(bay)
+	var bed: Array = row["beds"][i]
 	if bed[0] < 0:
-		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "Ready in %d minutes. Hold to choose another" % ceili(Farm.seconds_of(kind, _seed) / 60.0))
+		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "%s. Hold to choose another" % _seed_words(kind, row, base.farm_sky()))
 		match _hold(pressed):
 			&"tap":
 				_till(base, {"do": "plant", "bay": bay, "bed": i, "crop": _seed})
@@ -1242,13 +1248,27 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 	_held = -1.0
 	var title: String = Farm.NAMES[Farm.CROPS[bed[0]]]
 	if bed[1] >= 1.0:
-		prompt.offer(key, "Pick %s" % title, LootHud.GOLD, "%d of them, ripe" % int(Farm.GIVES[Farm.CROPS[bed[0]]]))
+		prompt.offer(key, "Pick %s" % title, LootHud.GOLD, ("%d of them, ripe" if Farm.gives(bed, 0.0) == Farm.gives(bed, row["nip"][i]) else "Only %d. The frost took the rest") % Farm.gives(bed, row["nip"][i]))
 		if pressed:
 			_till(base, {"do": "pick", "bay": bay, "bed": i})
 		return
-	var left := ceili((1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) / 60.0)
+	var sky: Dictionary = base.farm_sky()
+	var air := Farm.air_in(kind, row, sky)
+	var pace := Farm.suits(bed[0], air)
+	# Dry soil comes first, unless there is frost to beat and scrap for the cloth.
+	var thirsty: bool = bed[2] <= 0.0 and pace > 0.0
+	if kind == "garden" and Farm.wants_cloth(row, sky) and not (thirsty and (Farm.frost_in(kind, row, sky) == INF or trade == null or trade.within_reach().y < Farm.CLOTH_SCRAP)):
+		_offer_cloth(base, bay, title, row, sky, key, pressed)
+		return
+	if pace <= 0.0:
+		var cold := air < 15.0
+		prompt.say("%s, %s" % [title, "Too Cold" if cold else "Too Hot"], BAD, "%d%% grown. Waits for %s" % [int(bed[1] * 100.0), ("warmer weather" if kind == "garden" else "warmth, or power for the heater") if cold else "cooler weather"])
+		return
 	if bed[2] > 0.0:
-		prompt.say(title, LootHud.GOLD, "Ready in %d min" % left if bed[2] >= (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) else "Growing. Needs water again in %d min" % ceili(bed[2] / 60.0))
+		var needs: float = (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) / pace
+		var wet: float = bed[2] / Farm.drying(air)
+		var slow := "" if pace >= 0.5 else "Slow in this cold. " if air < 15.0 else "Slow in this heat. "
+		prompt.say(title, LootHud.GOLD, slow + ("Ready in %d min" % ceili(needs / 60.0) if wet >= needs else "%s water again in %d min" % ["Growing. Needs" if slow == "" else "Needs", ceili(wet / 60.0)]))
 		return
 	var barrels: bool = base.water_left() > 0
 	if not barrels and kit.satchel.count("canteen") < 1:
@@ -1261,15 +1281,42 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 		_till(base, {"do": "water", "bay": bay, "bed": i, "own": not barrels}, "" if barrels else "canteen")
 
 
-## Do it here, or ask the game it belongs to. `spent` is what came out of the pack for it.
-func _till(base: Node3D, deed: Dictionary, spent := "") -> void:
-	if base != self:
-		ask(base.peer, "farm", {"farm": deed}, 0, 0, spent)
+## What becomes of the chosen seed in the weather there is.
+func _seed_words(kind: String, row: Dictionary, sky: Dictionary) -> String:
+	var air := Farm.air_in(kind, row, sky)
+	var pace := Farm.suits(_seed, air)
+	if pace <= 0.0:
+		return "Too cold for it now" if air < 15.0 else "Too hot for it now"
+	if Farm.CROPS[_seed] not in Farm.HARDY and Farm.frost_in(kind, row, sky) < INF:
+		return "Frost is coming, it needs a cloth"
+	var words := "Ready in %d min" % ceili(Farm.seconds_of(kind, _seed) / pace / 60.0)
+	return words if pace >= 0.5 else words + (", slow in this cold" if air < 15.0 else ", slow in this heat")
+
+
+func _offer_cloth(base: Node3D, bay: int, title: String, row: Dictionary, sky: Dictionary, key: String, pressed: bool) -> void:
+	var frost := Farm.frost_in("garden", row, sky)
+	var why := "%s would grow better" % title if frost == INF else "Frost is on the beds" if frost <= 0.0 else "Frost in about %d min" % ceili(frost / 60.0)
+	var sunny := frost == INF and Farm.air_in("garden", row, sky) > Farm.CLOTH_HOT
+	prompt.offer(key, "Cover the Beds %s" % ("from the Sun" if sunny else "from the Cold"), LootHud.GOLD, "%s  ·  %d scrap" % [why, Farm.CLOTH_SCRAP])
+	if not pressed:
 		return
-	var done := Farm.act(_farm, _bays, deed, Farm.now())
+	if _pay(0, Farm.CLOTH_SCRAP):
+		_till(base, {"do": "cover", "bay": bay}, "", Farm.CLOTH_SCRAP)
+	else:
+		prompt.toast(last_error, BAD)
+
+
+## Do it here, or ask the game it belongs to. `spent` is what came out of the pack for it.
+func _till(base: Node3D, deed: Dictionary, spent := "", scrap := 0) -> void:
+	if base != self:
+		ask(base.peer, "farm", {"farm": deed}, 0, scrap, spent)
+		return
+	var done := Farm.act(_farm, _bays, deed, Farm.now(), farm_sky())
 	if done["ok"]:
 		save_state()
 		_tend_wait = 0.0
+	else:
+		_refund(0, scrap)
 	_reap(done, spent, String(deed["do"]))
 
 
@@ -1295,6 +1342,10 @@ func _reap(done: Dictionary, spent: String, what: String) -> void:
 				WorldSfx.play_pickup(_player.global_position)
 		"water":
 			kit.pour()
+		"cover":
+			_player.act("loot")
+			WorldSfx.play_pickup(_player.global_position)
+			prompt.toast("The beds are covered", GOOD)
 		"plant", "feed":
 			WorldSfx.play_pickup(_player.global_position)
 
@@ -1302,12 +1353,22 @@ func _reap(done: Dictionary, spent: String, what: String) -> void:
 ## Rain on the beds and in the barrels, and the drip lines. Only while the player is somewhere near
 ## does this game know the weather there. For the rest the barrels get a little of everything.
 func _mind_farm(delta: float) -> void:
+	if _planted and powered() != _was_warm:
+		# Until now the greenhouse was as warm as it was. From here on it is not.
+		var sky := farm_sky()
+		if sky:
+			sky["warm"] = _was_warm
+			for key: String in _farm:
+				if _bays.has(key):
+					_farm[key] = Farm.stand(_farm[key], _bays[key], Farm.now(), sky)
+			save_state()
+		_was_warm = not _was_warm
 	_tends -= delta
 	if _tends > 0.0 or not _planted or _player == null:
 		return
 	_tends = TENDS
 	var clock := Farm.now()
-	var changed := Farm.drip(_farm, _bays, clock)
+	var changed := Farm.drip(_farm, _bays, clock, farm_sky())
 	if _zone.to_local(_player.global_position).distance_to(_at) < TENDED_NEAR:
 		var away := maxf(clock - _tended, 0.0) if _tended > 0 else 0.0
 		var pours: bool = _kit() != null and _kit()._rain() >= 0.3
@@ -1316,15 +1377,37 @@ func _mind_farm(delta: float) -> void:
 			var held: Dictionary = _bays[key]
 			if held["kind"] not in Farm.KINDS or not pours and (away < TENDS * 3.0 or held["kind"] != "water"):
 				continue
-			var row := Farm.stand(_farm.get(key, {}), held, clock)
+			var row := Farm.stand(_farm.get(key, {}), held, clock, farm_sky())
 			if pours:
 				Farm.rain(row, held, TENDS)
 			if held["kind"] == "water" and away >= TENDS * 3.0:
 				row["water"] = minf(row["water"] + away * Farm.holds(int(held["tier"])) / Farm.WEATHER_FILLS, Farm.holds(int(held["tier"])))
 			_farm[key] = row
 			changed = true
+	for key: String in _farm:
+		# So that nobody has to look back over many seasons, and an old base learns that there are any.
+		if _bays.has(key) and (clock - int(_farm[key]["at"]) > RESTAMPS or _farm[key].has("beds") and not _farm[key].has("nip")):
+			_farm[key] = Farm.stand(_farm[key], _bays[key], clock, farm_sky())
+			changed = true
+	_foretell_frost()
 	if changed:
 		save_state()
+
+
+## Once for every frost: before it comes, if there is anything in the open that it would hurt.
+func _foretell_frost() -> void:
+	var soon := INF
+	var sky := farm_sky()
+	for key: String in _farm:
+		if _bays.has(key) and _bays[key]["kind"] == "garden":
+			var row := growth(int(key))
+			if (row["beds"] as Array).any(Farm.tender):
+				soon = minf(soon, Farm.frost_in("garden", row, sky))
+	if soon == INF:
+		_frost_told = false
+	elif not _frost_told:
+		_frost_told = true
+		News.over(&"frost", "Frost on your garden" if soon <= 0.0 else "Frost is coming to your garden", "Cover the beds or pick what is ripe" if soon <= 0.0 else "In about %d minutes. Cover the beds or pick what is ripe" % ceili(soon / 60.0))
 
 
 # What everybody's skill path brings
@@ -2167,7 +2250,7 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 			reply["ok"] = true
 		"farm":
 			if data.get("farm") is Dictionary:
-				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now()), true)
+				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now(), farm_sky()), true)
 				if reply["ok"]:
 					save_state()
 		"path":
@@ -2240,6 +2323,8 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	match asked["what"]:
 		"farm":
 			_reap(data, asked["spent"], asked["do"])
+			if not ok:
+				_refund(0, asked["scrap"])
 			return
 		"take", "loot":
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.

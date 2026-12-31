@@ -59,6 +59,13 @@ static func host(air: WorldAtmosphere, field: WorldField) -> void:
 	_field = field
 
 
+const FRESH := 8.0  # Degrees: enough for the towns by the sea, where winter storms freeze and the season does not.
+const LAID := 170.0  # Seconds until all of it is down,
+const MELTS := 900.0  # and until it has gone again.
+static var _fresh := 0.0
+static var _fresh_at := -10.0
+
+
 static func leave(air: WorldAtmosphere) -> void:
 	if _air and _air.get_ref() == air:
 		_air = null
@@ -228,7 +235,26 @@ static func snow_at(x: float, z: float) -> float:
 
 
 static func snow_from(land: Vector4, height: float, seasons: Vector4) -> float:
-	return smoothstep(SNOW_BELOW, SNOW_DEEP, _mean(land, height, seasons)) * (1.0 - land.z)
+	return smoothstep(SNOW_BELOW, SNOW_DEEP, _mean(land, height, seasons) - fresh_snow()) * (1.0 - land.z)
+
+
+## What the last storm has left: so many degrees more than the season has, snow lies as if it were colder.
+## It comes down in the first minutes of a storm and melts in the quarter of an hour after it.
+static func fresh_snow() -> float:
+	var time := clock()
+	if absf(time - _fresh_at) < 0.5:
+		return _fresh
+	_fresh_at = time
+	_fresh = 0.0
+	var slot: float = WorldWeather.SLOT * WeeklyModifiers.storm_slot_scale()
+	var now := floori(time / slot)
+	for back in ceili(MELTS / slot) + 1:
+		if now - back < 0 or WorldWeather.state_at((now - back + 0.5) * slot) != WorldWeather.State.THUNDERSTORM:
+			continue
+		var into := time - (now - back) * slot
+		_fresh = FRESH * (smoothstep(0.0, LAID, into) if back == 0 else smoothstep(1.0, 0.0, (into - slot) / MELTS))
+		break
+	return _fresh
 
 
 ## How stiff the infected are with frost at a place in the scene, 0 to 1. Nothing keeps them warm, but

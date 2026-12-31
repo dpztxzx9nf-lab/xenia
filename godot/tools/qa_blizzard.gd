@@ -39,6 +39,7 @@ func _ready() -> void:
 	kit.played = kit.EASY_FOR
 	await _stand(&"main_street", Vector2(-30, 110))
 	var part := RegionalWeather.Part
+	_settles(air)
 	ok("a clear winter day is no blizzard", climate.blizzard_intensity == 0.0 and air.weather.part(part.HAZE_END) > 2000.0)
 	kit.body.chill = 0.0
 	await _wait(300)
@@ -111,6 +112,25 @@ func _plain_numbers() -> void:
 	var left := WorldWeather.storm_in(from + 1.0)
 	ok("the next storm is known", is_finite(left) and WorldWeather.state_at(from + 1.0 + left + 0.5) == State.THUNDERSTORM and WorldWeather.state_at(from + 1.0 + left - 0.5) != State.THUNDERSTORM, left)
 	ok("and is there when it is there", WorldWeather.storm_in(from + 1.0 + left + 5.0) == 0.0)
+
+
+# Down by the sea snow lies only after a blizzard, and not for long.
+func _settles(air: WorldAtmosphere) -> void:
+	var was := air._spell_seconds
+	var cove: Dictionary = p.zone.field.poi(&"gull_cove")
+	var lies := func(slots: float) -> float:
+		air._spell_seconds = slots * WorldWeather.SLOT * WeeklyModifiers.storm_slot_scale()
+		return Climate.snow_at(cove["x"] + 2.0, cove["z"] - 100.0)
+	var before: float = lies.call(5.9)
+	var after: float = lies.call(6.99)
+	var later: float = lies.call(8.2)
+	var gone: float = lies.call(10.0)
+	ok("a blizzard leaves snow by the sea", before == 0.0 and after > 0.6, [before, after])
+	ok("which melts again", later < after and gone == 0.0, [later, gone])
+	Climate.hold(1.4)
+	ok("and in summer nothing of it", lies.call(6.99) == 0.0)
+	Climate.hold(3.4)
+	air._spell_seconds = was
 
 
 func _warnings(air: WorldAtmosphere) -> void:

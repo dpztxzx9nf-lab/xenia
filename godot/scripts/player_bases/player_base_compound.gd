@@ -3,6 +3,7 @@ extends Node3D
 ## the corners, walls and a gate. player_bases_manager.gd is the one this player owns, guest_base.gd one that somebody else
 ## in the same world does, and server_base.gd what the dedicated server keeps of either.
 
+const Household := preload("res://scripts/survivors/household.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
@@ -77,6 +78,8 @@ var crew: Dictionary = {}
 var owner_uid := ""  # ClanPass.
 ## What the skill paths of the owner and the crew bring, and what is on the supply shelf. See base_talents.gd.
 var paths: Dictionary = {"who": {}, "shelf": 0}
+## The survivors who live here, in the order they came: [who, when, how well fed, health], see household.gd.
+var folk: Array = []
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -110,9 +113,9 @@ var _stood_as: Dictionary = {}  # bay -> its kind and tier as last raised, for w
 var _stood_at := Vector3.INF
 var _lit: Array[Node3D] = []
 var _glowing := true
-var _door: Node3D
-var _door_open := 0.0
+var _doors: Dictionary[Node3D, float] = {}  # Of the home and the bunkhouse -> how far it is open.
 var _home_lamp: OmniLight3D
+var _home: Node3D
 var _fridge_door: Node3D
 var fridge_open := false  # Only for whoever stands at it, nobody is told.
 var _foe: Node3D  # Who raids the place.
@@ -203,6 +206,7 @@ func read_row(told: Dictionary) -> void:
 	crew = told["crew"]
 	owner_uid = told["uid"]
 	paths = told["paths"]
+	folk = told["folk"]
 	wear = told["wear"]
 	loose = Vector2i(told["loose"][0], told["loose"][1])
 	_at = WorldNet.vec3(told["at"])
@@ -210,6 +214,11 @@ func read_row(told: Dictionary) -> void:
 	_bays = told["bays"]
 	_farm = told["farm"]
 	_surveyed = false
+
+
+## How many survivors have somewhere to sleep.
+func beds() -> int:
+	return 1 + int(Catalog.tier_stat("bunkhouse", "beds", tier_of("bunkhouse")))
 
 
 func core_at() -> Vector3:
@@ -433,10 +442,10 @@ func on_shelf() -> int:
 
 
 func _show_larder() -> void:
-	if solids_only or not is_instance_valid(_door):
+	if solids_only or not is_instance_valid(_home):
 		return
 	var tier := tier_of("home")
-	Look.fill_larder(_door.get_parent(), Larder.level(larder, tier, Larder.PANTRY), Larder.level(larder, tier, Larder.FRIDGE))
+	Look.fill_larder(_home, Larder.level(larder, tier, Larder.PANTRY), Larder.level(larder, tier, Larder.FRIDGE))
 
 
 func _show_shelf() -> void:
@@ -562,7 +571,8 @@ func _fit_out(i: int, held: Dictionary, station: Node3D) -> void:
 					bowl.add_to_group(&"dog_bowls")
 					station.add_child(bowl)
 		"home":
-			_door = station.get_node_or_null(^"Door")
+			_hang_door(station)
+			_home = station
 			_fridge_door = station.get_node_or_null(^"FridgeDoor")
 			if not solids_only:
 				_home_lamp = OmniLight3D.new()
@@ -572,6 +582,18 @@ func _fit_out(i: int, held: Dictionary, station: Node3D) -> void:
 				_home_lamp.shadow_enabled = false
 				_home_lamp.position = Vector3(0.2, 2.3, 0.1)
 				station.add_child(_home_lamp)
+		"bunkhouse":
+			_hang_door(station)
+			if not solids_only:
+				var lamp := OmniLight3D.new()
+				lamp.light_color = Color("FFD9A0")
+				lamp.light_energy = 1.1
+				lamp.omni_range = 4.6
+				lamp.shadow_enabled = false
+				lamp.position = Vector3(0.2, 2.2, 0.4)
+				lamp.visible = false
+				station.add_child(lamp)
+				_lamps.append(lamp)
 		var kind when Rooms.has_shop(kind) and int(held["tier"]) > 1 and not solids_only:
 			var lamp := OmniLight3D.new()
 			lamp.light_color = Color("FFE8C4")
@@ -672,7 +694,7 @@ func _look_out(i: int) -> float:
 ## Whatever is walked into has a way up to its door.
 func _add_ramp(i: int, held: Dictionary, station: Node3D) -> void:
 	var kind := String(held["kind"])
-	var home := kind == "home"
+	var home := kind in ["home", "bunkhouse"]
 	var glass := kind == "greenhouse"
 	if not home and not glass and (not Rooms.has_shop(kind) or kind == "garage"):
 		return
@@ -807,7 +829,7 @@ func _come_up(station: Node3D, kind: String) -> void:
 	for k in 8:
 		var way := Vector3(sin(TAU * k / 8.0) * half.x, 0.1, cos(TAU * k / 8.0) * half.y)
 		FX.dust(_zone, station.to_global(way), 1.1)
-	Sounds.play("steel" if kind != "home" else "plank", station.global_position + Vector3.UP)
+	Sounds.play("plank" if kind in ["home", "bunkhouse"] else "steel", station.global_position + Vector3.UP)
 	Sounds.play("hammer", station.global_position + Vector3.UP)
 	for part: Node in station.get_children():
 		# What is solid is all there from the start.
@@ -914,33 +936,40 @@ func _sound_alarm(delta: float) -> void:
 			horn.pitch_scale = 1.0  # The same horn every time.
 
 
-## The door of the home opens for people and for infected alike, and falls shut behind them.
+func _hang_door(station: Node3D) -> void:
+	var door := station.get_node_or_null(^"Door") as Node3D
+	if door:
+		_doors[door] = 0.0
+
+
+## The doors open for people and for infected alike, and fall shut behind them.
 func _swing_door(delta: float) -> void:
-	if not is_instance_valid(_door) or _player == null:
+	if _doors.is_empty() or _player == null:
 		return
 	if is_instance_valid(_fridge_door):
 		var wide := FRIDGE_WIDE if fridge_open else 0.0
 		if _fridge_door.rotation.y != wide:
 			_fridge_door.rotation.y = move_toward(_fridge_door.rotation.y, wide, delta * 5.0)
-	var at := _door.global_transform * Vector3(Rooms.DOOR.y * 0.5, 1.0, 0)
-	if at.distance_to(_player.global_position) > 40.0:
-		return
-	var near := at.distance_to(_player.global_position + Vector3.UP) < DOOR_NEAR
-	if not near:
-		var world: Node = get("_world") if get("_world") else get_parent().get("_world")
-		for body: Variant in (world.remotes.values() + world._zombies.values() if world else []):
-			if is_instance_valid(body) and at.distance_to(body.global_position + Vector3.UP) < DOOR_NEAR:
-				near = true
-				break
-	var was := _door_open
-	_door_open = move_toward(_door_open, 1.0 if near else 0.0, delta / DOOR_TIME)
-	if was == _door_open:
-		return
-	if was == 0.0:
-		WorldSfx.play_3d("door_open", at, -4.0, 30.0, 6.0)
-	elif _door_open == 0.0:
-		WorldSfx.play_3d("door_shut", at, -4.0, 30.0, 6.0)
-	_door.rotation.y = smoothstep(0.0, 1.0, _door_open) * DOOR_WIDE
+	for door: Node3D in _doors:
+		var at := door.global_transform * Vector3(Rooms.DOOR.y * 0.5, 1.0, 0)
+		if at.distance_to(_player.global_position) > 40.0:
+			continue
+		var near := at.distance_to(_player.global_position + Vector3.UP) < DOOR_NEAR
+		if not near:
+			var world: Node = get("_world") if get("_world") else get_parent().get("_world")
+			for body: Variant in (world.remotes.values() + world._zombies.values() if world else []) + get_tree().get_nodes_in_group(&"base_folk"):
+				if is_instance_valid(body) and at.distance_to(body.global_position + Vector3.UP) < DOOR_NEAR:
+					near = true
+					break
+		var was := _doors[door]
+		_doors[door] = move_toward(was, 1.0 if near else 0.0, delta / DOOR_TIME)
+		if was == _doors[door]:
+			continue
+		if was == 0.0:
+			WorldSfx.play_3d("door_open", at, -4.0, 30.0, 6.0)
+		elif _doors[door] == 0.0:
+			WorldSfx.play_3d("door_shut", at, -4.0, 30.0, 6.0)
+		door.rotation.y = smoothstep(0.0, 1.0, _doors[door]) * DOOR_WIDE
 
 
 func _raise_walls() -> void:
@@ -1025,8 +1054,9 @@ func gaps() -> Array[Array]:
 ## What infected go for in the bays that still work.
 func marks() -> Array[Mark]:
 	var found: Array[Mark] = []
+	var open := Household.exposed(self)  # Those who hide in there are reason enough.
 	for i: int in _marks:
-		if not bay_of(i).is_empty() and stage_of("b%d" % i) < 2:
+		if not bay_of(i).is_empty() and (stage_of("b%d" % i) < 2 or "b%d" % i == open):
 			found.append(_marks[i])
 	return found
 
@@ -1377,9 +1407,9 @@ func _clear_view() -> void:
 		_root.queue_free()
 	_root = null
 	_core = null
-	_door = null
+	_doors.clear()
+	_home = null
 	_fridge_door = null
-	_door_open = 0.0
 	_home_lamp = null
 	_lamps.clear()
 	_guns.clear()

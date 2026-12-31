@@ -13,7 +13,7 @@ const INK := Glass.INK
 const MUTED := Glass.SOFT
 const BAD := Glass.RED
 ## What fits on a bay.
-const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo", "garden": "Garden", "greenhouse": "Glass", "water": "Water"}
+const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo", "garden": "Garden", "greenhouse": "Glass", "water": "Water", "bunkhouse": "Bunks"}
 const PLAN := 430.0  # How wide the plan is.
 const MARK := &"mark"  # What a button that is made anew stands for.
 

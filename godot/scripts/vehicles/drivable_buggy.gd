@@ -1635,10 +1635,7 @@ func _follow(delta: float) -> void:
 	_read_motion(up_way())
 	yaw_rate = turning
 	_read_slip(global_basis.x)
-	if body.two_wheeled:
-		_drift = move_toward(_drift, 1.0 if handbrake and absf(speed) > 4.0 else 0.0, delta * (6.0 if handbrake else 1.5))
-	else:
-		_drift = lerpf(_drift, Physics.tail_out(speed, slip) if grounded() else 0.0, 1.0 - exp(-delta * 12.0))
+	_drift = lerpf(_drift, Physics.tail_out(speed, slip) if grounded() else 0.0, 1.0 - exp(-delta * 12.0))
 	_spend_boost(delta)
 	_ease_wheels(delta)
 	for i in body.count:
@@ -1753,7 +1750,7 @@ func _front_angle() -> float:
 	var angle := body.steer_angle
 	if following:
 		angle = atan(yaw_rate * float(profile["wheelbase"]) / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * lock
-		angle = lerpf(angle, steer * 0.3 + (0.0 if body.two_wheeled else atan2(slip, maxf(speed, 2.0)) * 0.8), _drift)
+		angle = lerpf(angle, steer * 0.3 + atan2(slip, maxf(speed, 2.0)) * 0.8, _drift)
 	if body.two_wheeled:
 		angle += steer * BARS_SHOWN * smoothstep(4.0, 12.0, absf(speed))
 	return clampf(angle, -lock, lock)

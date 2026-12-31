@@ -10,7 +10,7 @@ const WORD := "preset"  # What one is called on the screen.
 const LEFT_OVER := "Before the last load"  # Changes that were in no preset when another was loaded.
 const LONGEST := 28
 const REAL := ""  # The real game, among what is compared.
-const UNSAVED := "*"  # Changes that are in no preset yet.
+const UNSAVED := "\n"  # Changes that are in no preset yet. No preset can have this name.
 
 static var all: Dictionary[String, Dictionary] = {}  # By name, in the order they were made: {id: number}
 static var active := ""  # The one that was saved or loaded last.

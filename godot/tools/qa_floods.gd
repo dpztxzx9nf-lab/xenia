@@ -163,12 +163,22 @@ func _check_washed(air: WorldAtmosphere) -> void:
 	_put(stand)
 	await _wait(60)
 	var before: int = d.infected.washed_out
+	# One of those who lie behind this mouth is up already.
+	var beds: Array = d.infected._beds_by(i)
+	var bed: int = beds[0]
+	var lies: Vector3 = Sites.bed_of(bed).origin
+	var up: CharacterBody3D = d.infected.make.call(p.zone.to_global(lies), 0, 0, 0.0, d.infected._packs[bed])
+	p._packs[d.infected._packs[bed]]["left"] += 1
+	d.infected._keep(bed, up.arena_id, up)
+	var id: int = up.arena_id
 	Flood.hold(1.0)
 	await _wait(120)
 	var near := 0
 	for zombie: Node3D in p._zombies.values():
 		near += int(p.zone.to_local(zombie.global_position).distance_to(street.origin) < 9.0)
 	ok("a flood washes the infected out of the mouth", before == 0 and d.infected.washed_out > 0 and near > 0, [d.infected.washed_out, near])
+	ok("whoever was up already is not there twice", not d.infected.held.has(bed) and not p._zombies.has(id) and d.infected._outside.has(bed), d.infected._outside.keys())
+	ok("and nobody lies in their bed while they are out", d.infected._outside.keys().all(func(k: int) -> bool: return not d.infected.held.has(k)))
 	var once: int = d.infected.washed_out
 	await _wait(240)
 	ok("once a flood", d.infected.washed_out == once)

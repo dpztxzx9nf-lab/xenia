@@ -7,8 +7,8 @@ extends RefCounted
 ##   Wildfire.now()             # the fire itself, or {}
 ##
 ## One starts where the forest has had no rain since the last storm and the day is hot, so only in
-## summer. The wind drives it, it cannot cross towns, bases, water or rock, and the next rain puts it
-## out. Where it starts and when it gets anywhere follows from the shared clock and the calendar, so
+## summer. The wind drives it, it cannot burn towns, bases, water or rock, and the next rain puts it
+## out. Its embers fly over a road or a rocky strip, but it never starts where it would get to the river. Where it starts and when it gets anywhere follows from the shared clock and the calendar, so
 ## every game and the server see the same fire and nothing about it is sent.
 ##
 ## Places are world metres. The shaders work out the same front, see wildfire.gdshaderinc.
@@ -124,10 +124,36 @@ static func site(key: Vector2i, lasts: float, seasons: Vector4) -> Vector2:
 		for k in 8:
 			var spot := at + WAY * (A + C) * lasts * k / 7.0
 			burns += int(fuel_at(spot.x, spot.y) > 0.2)
-		if burns >= 6:
+		if burns >= 6 and not _meets_river(at, lasts):
 			least = score
 			best = at
 	return best
+
+
+# Whether both banks of the river lie within its reach. Embers do not fly that far.
+static func _meets_river(at: Vector2, lasts: float) -> bool:
+	var field := Places.field()
+	var bank := 0.0
+	for k in 32:
+		var way := WAY.rotated(TAU * k / 32.0)
+		var far := _far(way, lasts)
+		for part: float in [0.25, 0.5, 0.75, 1.0]:
+			var spot := at + way * far * part
+			if not WorldField.has_river(spot.y):
+				continue
+			var side := signf(spot.x - field.river_x(spot.y))
+			if bank != 0.0 and side != bank:
+				return true
+			bank = side
+	return false
+
+
+# Metres that the front has got this way after so many seconds.
+static func _far(way: Vector2, time: float) -> float:
+	var far := time * (A + C)
+	for i in 6:
+		far *= time / maxf(arrival(way * far), 0.01)
+	return far
 
 
 # Metres that a fire from here stays clear of the nearest place, or 0 if it would get into one.
@@ -245,10 +271,7 @@ static func empties(x: float, z: float) -> bool:
 static func front(fire: Dictionary, angle: float, ahead := 0.0) -> Vector2:
 	var way := WAY.rotated(angle)
 	var time := minf(burned(fire) + ahead, fire["lasts"])
-	var far := time * (A + C)
-	for i in 6:
-		far *= time / maxf(arrival(way * far), 0.01)
-	return fire["at"] + way * far
+	return fire["at"] + way * _far(way, time)
 
 
 static func head(fire: Dictionary, ahead := 0.0) -> Vector2:

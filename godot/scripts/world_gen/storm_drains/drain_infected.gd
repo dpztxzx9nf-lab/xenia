@@ -39,6 +39,7 @@ var _packs := PackedInt32Array()  # Which pack each bed belongs to.
 var _nav := RID()
 var _regions: Dictionary[StringName, RID] = {}
 var washed_out := 0
+var _outside: Dictionary[int, Node] = {}  # Bed -> whoever a flood washed out of it, while they are up.
 var _washed: Dictionary[StringName, Dictionary] = {}  # Flooded area -> mouth -> how many have come out of it.
 var _by_mouth: Dictionary[int, Array] = {}
 var _wait := 0.0
@@ -97,6 +98,7 @@ func nav_map() -> RID:
 ## Somebody else runs the world now.
 func forget() -> void:
 	held.clear()
+	_outside.clear()
 	_ids.clear()
 
 
@@ -143,6 +145,13 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 			rest[k] = RETURN_AFTER
 		held.erase(k)
 		_ids.erase(k)
+	for k: int in _outside.keys():
+		var out: Variant = _outside[k]
+		if is_instance_valid(out) and not out.dead and host._zombies.get(out.arena_id) == out:
+			continue
+		if is_instance_valid(out) and out.dead:
+			rest[k] = RETURN_AFTER
+		_outside.erase(k)
 	_wash(bodies)
 	var below: Array[Vector3] = []
 	for body in bodies:
@@ -157,7 +166,7 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 	_empty_for = 0.0
 	# One at a time, so that nobody sees a slow frame.
 	for k in Plan.BEDS.size():
-		if held.has(k) or rest.has(k) or host._zombies.size() >= MOST:
+		if held.has(k) or _outside.has(k) or rest.has(k) or host._zombies.size() >= MOST:
 			continue
 		if Flood.deep(_area_of(k)) > WASHED_AT * 0.5:
 			continue
@@ -204,12 +213,22 @@ func _wash(bodies: Array[Node3D]) -> void:
 			if gap > SEEN_FROM or gap < NOT_BESIDE:
 				continue
 			_washed[area][i] = n + 1
+			var bed: int = _beds_by(i)[n]
+			if rest.has(bed) or _outside.has(bed):
+				continue  # Nobody lies there now.
+			if held.has(bed):
+				# Whoever is up already is the one who comes out, unless somebody has them in sight.
+				var up: Node3D = held[bed]
+				if bodies.any(func(body: Node3D) -> bool: return body.global_position.distance_to(up.global_position) < 40.0):
+					continue
+				_put_away(bed)
 			spot.y = maxf(spot.y, Places.height_at(spot.x, spot.z) + 0.1)
-			var pack := _packs[_beds_by(i)[n]]
+			var pack := _packs[bed]
 			var zombie: CharacterBody3D = make.call(zone.to_global(spot), Zombie.Kind.WALKER, Variants.first_state(Variants.PLAIN), street.basis.get_euler().y, pack)
 			host._packs[pack]["left"] += 1
 			zombie.home = zone.to_global(spot)
 			zombie.home_range = 25.0
+			_outside[bed] = zombie
 			washed_out += 1
 			return
 
@@ -234,10 +253,15 @@ func _beds_by(i: int) -> Array:
 
 func _retire() -> void:
 	for k: int in held.keys():
-		var gone: Node = host._zombies.get(_ids[k])
-		if gone:
-			host._zombies.erase(_ids[k])
-			host._packs[_packs[k]]["left"] = maxi(0, int(host._packs[_packs[k]]["left"]) - 1)
-			gone.remove_from_group("zombies")
-			gone.queue_free()
-	forget()
+		_put_away(k)
+
+
+func _put_away(k: int) -> void:
+	var gone: Node = host._zombies.get(_ids[k])
+	if gone:
+		host._zombies.erase(_ids[k])
+		host._packs[_packs[k]]["left"] = maxi(0, int(host._packs[_packs[k]]["left"]) - 1)
+		gone.remove_from_group("zombies")
+		gone.queue_free()
+	held.erase(k)
+	_ids.erase(k)

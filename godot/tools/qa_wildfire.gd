@@ -68,16 +68,25 @@ func _check_when() -> void:
 func _check_where() -> void:
 	var least := INF
 	var found := 0
-	for n in 6:
+	var over := 0
+	for n in 12:
 		var at := Wildfire.site(Vector2i(n, 1), 1440.0, SUMMER)
 		if not at.is_finite():
 			continue
 		found += 1
+		var banks := {}
+		for x in range(-10, 28):
+			for z in range(-12, 24):
+				var spot := at + Vector2(x, z) * 60.0
+				if WorldField.has_river(spot.y) and Wildfire.arrival(spot - at) < 1440.0:
+					banks[signf(spot.x - Places.field().river_x(spot.y))] = true
+		over += int(banks.size() > 1)
 		for pad in Places.field().pads:
 			var middle := Vector2(pad["x"], pad["z"])
 			for k in 12:
 				least = minf(least, Wildfire.arrival(middle + Vector2.from_angle(TAU * k / 12.0) * float(pad["inner"]) - at))
-	ok("most summers' rounds have woods that burn", found >= 4, found)
+	ok("most summers' rounds have woods that burn", found >= 8, found)
+	ok("none of them has the river in its way", over == 0, over)
 	ok("and it never gets into a place", least > 1440.0, least)
 
 

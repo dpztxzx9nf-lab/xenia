@@ -12,14 +12,10 @@ extends RefCounted
 ##   slip_peak, slip_drive   how far a tyre slips to the side, in radians, and along the way it rolls,
 ##                as a share of the speed, before it grips no harder
 ##   power_slide  how freely full throttle with the wheel hard over breaks the tail loose
+##   loose_slide  the same on loose ground, for a bike, which hooks up on asphalt
 ##
-## Only a dirt bike has these, because its slides are set by rule (see vehicle_physics.gd):
-##   turn, yaw_aid, drift_grip   how hard it turns, how firmly, and the grip left at the back in a slide
-##   drift_in, drift_out   how fast the tail lets go, and how fast it grips again while still
-##                sideways and once nearly straight
-##   drift_kick   how sharply the handbrake throws the tail out, in radians a second
-##   drift_angle  how far the tail swings before it resists
-##   counter      how hard steering into a slide pulls it straight
+## Only a dirt bike has these:
+##   turn, yaw_aid   how hard it turns, and how firmly the rider turns it
 ##
 ## And for every class:
 ##   air_gravity, air_drop   a bike's share of gravity rising off a jump and coming back down
@@ -139,10 +135,10 @@ const PROFILES := {
 		"top_speed": 37.0, "drag": 0.0024, "rolling": 0.22, "soft_drag": 0.045,
 		"brake": 3300.0, "brake_front": 0.55, "reverse_speed": 2.5,
 		"grip": {"asphalt": 1.16, "dirt": 1.06, "sand": 0.90, "grass": 1.00, "rock": 1.00, "gravel": 1.08, "packed": 0.86, "snow": 0.80},
-		"slip_peak": 0.075, "drift_grip": 0.42, "power_slide": 0.0,
+		"slip_peak": 0.075, "power_slide": 0.1, "loose_slide": 1.0, "slip_drive": 0.13,
 		"lock": 0.72, "turn": 15.4, "yaw_aid": 9.0, "air_gravity": 0.80, "air_drop": 1.05, "air_level": 5.0, "pitch_calm": 4.0,
 		"boost_pull": 7.4, "boost_top": 45.0, "lean": 0.88,
-		"steer_in": [8.5, 4.6], "steer_back": 2.0, "drift_in": 6.4, "drift_out": [1.35, 3.1], "drift_kick": 0.66, "drift_angle": 0.78, "counter": 1.9,
+		"steer_in": [8.5, 4.6], "steer_back": 2.0,
 		# A bike really leans and squats, so its body needs no help.
 		"sway": [0.0, 0.0, 130.0, 16.0, 0.0],
 		"exhausts": [Vector3(0.155, 0.835, 0.862)], "flame": [0.062, 0.50],

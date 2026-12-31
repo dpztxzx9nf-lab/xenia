@@ -712,12 +712,16 @@ func _solids() -> void:
 	one.wits = null
 	one.nav_map = RID()
 	var deepest := -INF
+	var in_wall := false
 	for i in 80:
 		await ticks(6)
 		for guest: Guest in [_owner, _friend]:
 			_server._by_id[guest.id]["health"] = 100.0
-		deepest = maxf(deepest, house.to_local(one.global_position).x)
-	ok("an infected does not walk through the wall of a house", deepest > -7.5 and deepest < -house.WIDE * 0.5 + 0.1, deepest)
+		var here := house.to_local(one.global_position)
+		deepest = maxf(deepest, here.x)
+		in_wall = in_wall or absf(here.x + house.WIDE * 0.5) < 0.2 and absf(here.z) < 3.0
+	# It may come round by the door.
+	ok("an infected does not walk through the wall of a house", deepest > -7.5 and not in_wall, [deepest, in_wall])
 	_server._zombies.erase(one.arena_id)
 	one.queue_free()
 	var panel: Node3D = walls.filter(func(each: Node3D) -> bool: return each.global_position.distance_to(house.global_position) < 12.0)[0]

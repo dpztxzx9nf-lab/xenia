@@ -34,6 +34,8 @@ const SHOTS := {
 	"farmwater3": [3, Vector3(-2.4, 1.9, -2.6), Vector3(-5.8, 0.7, -5.8), 10.0],
 	"farmwater1": [1, Vector3(-2.4, 1.9, -2.6), Vector3(-5.8, 0.7, -5.8), 10.0],
 	"farmnight3": [3, Vector3(0.6, 3.4, 12.5), Vector3(0, 0.6, 0), 23.0],
+	"farmopen3": [3, Vector3(2.8, 1.9, 8.6), Vector3(5.8, 0.5, 5.4), 10.0],  # Frost got at these. With -- --year=3.4
+	"farmcloth3": [3, Vector3(2.8, 1.9, 8.6), Vector3(5.8, 0.5, 5.4), 10.0],
 	"lots2": [2, Vector3(1.0, 2.6, 13.0), Vector3(-3, 1.0, -4), 13.0],
 }
 const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower", "garden", "greenhouse", "garden", "water"]
@@ -96,6 +98,9 @@ func _ready() -> void:
 		bases._farm = {
 			"12": _bed(bases, [[1, 1.0], [2, 1.0], [0, 0.7], [3, 1.0]]), "13": _bed(bases, [[2, 1.0], [4, 1.0], [2, 0.6], [1, 0.4]]), "14": _bed(bases, [[1, 0.6], [0, 0.2], [4, 0.6], [2, 0.3]]),
 			"15": {"at": Time.get_unix_time_from_system(), "water": 9.0, "food": 120.0, "drink": 150.0}}
+		for key: String in ["12", "14"]:
+			bases._farm[key]["nip"] = [1.0, 0.3, 1.0, 1.0] if shot.contains("open") else [0.0, 0.0, 0.0, 0.0]
+			bases._farm[key]["cover"] = int(Time.get_unix_time_from_system()) if shot.contains("cloth") else 0
 		bases._stood_at = Vector3.INF
 		bases._raise()
 		p.zone.atmosphere.set_time_of_day(row[3])

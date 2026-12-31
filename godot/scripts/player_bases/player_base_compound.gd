@@ -82,6 +82,8 @@ var _yaw := 0.0
 var _bays: Dictionary = {}  # "0" -> {kind, tier}
 var _farm: Dictionary = {}  # "12" -> what grows there, see player_base_farm.gd
 var _tend_wait := 0.0
+var _sky := {}
+var _sky_at := Vector3.INF
 var _root: Node3D
 var _core: Node3D
 var _ground: Ground
@@ -575,7 +577,15 @@ func keeps_farm() -> bool:
 
 ## How the beds or the barrels in a bay stand at this moment.
 func growth(i: int) -> Dictionary:
-	return Farm.stand(_farm.get(str(i), {}), bay_of(i), Farm.now())
+	return Farm.stand(_farm.get(str(i), {}), bay_of(i), Farm.now(), farm_sky())
+
+
+## What the season goes by at this base. The land only has to be asked again when the base moves.
+func farm_sky() -> Dictionary:
+	if _sky_at != _at or _sky.is_empty():
+		_sky_at = _at
+		_sky = Climate.place(_at.x, _at.z)
+	return {} if _sky.is_empty() else _sky.merged({"warm": powered()})
 
 
 func water_left() -> int:
@@ -596,6 +606,12 @@ func _tend(delta: float) -> void:
 
 func _show_growth(station: Node3D, i: int, held: Dictionary) -> void:
 	var row := growth(i)
+	if String(held["kind"]) != "water":
+		# Two that only matter for how it looks: the cloth is rolled up in mild weather.
+		var sky := farm_sky()
+		var air := Climate.day_mean(sky["land"], sky["tall"]) if sky else 14.0
+		row["cloth"] = Farm.covers(row["cover"], row["at"]) and (air < Farm.CLOTH_COLD or air > Farm.CLOTH_HOT)
+		row["warm"] = String(held["kind"]) == "greenhouse" and not sky.is_empty() and sky["warm"] and air + Farm.GLASS < Farm.HEATED
 	var key := Look.growth_key(String(held["kind"]), int(held["tier"]), row)
 	if station.get_meta(&"growth", "") == key:
 		return

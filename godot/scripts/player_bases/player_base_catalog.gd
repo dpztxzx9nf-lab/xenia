@@ -136,7 +136,7 @@ const SPECS := {
 	"garden": {
 		"short": "Garden",
 		"title": "GARDEN",
-		"blurb": "Grow potatoes, corn, tomatoes, berries and greens. Crops grow while the soil is wet, also while you are away.",
+		"blurb": "Grow potatoes, corn, tomatoes, berries and greens. Every crop has its season. Cover the beds before the frost.",
 		"next": ["Two beds", "Four beds", "Drip lines that water it from your rain barrels"],
 		"bay": true,
 		"plot": true,
@@ -147,7 +147,7 @@ const SPECS := {
 	"greenhouse": {
 		"short": "Greenhouse",
 		"title": "GREENHOUSE",
-		"blurb": "Everything in it grows much faster, and one watering lasts twice as long.",
+		"blurb": "Grows much faster and needs less water. With the generator on it is heated, so it grows all winter.",
 		"next": ["Two beds under glass", "Four beds", "Drip lines that water it from your rain barrels"],
 		"bay": true,
 		"plot": true,

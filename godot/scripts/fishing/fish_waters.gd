@@ -24,6 +24,7 @@ const LAIR := 26.0  # Metres round its hole in which a legend is met.
 
 var zone: Node3D
 var gone: Dictionary[String, float] = {}  # Fish that somebody has caught: their key, and when.
+var waiting := 0  # Stretches that the last near() left out.
 var _kept: Dictionary[Vector2i, Array] = {}
 
 
@@ -71,15 +72,24 @@ func rain() -> float:
 # The fish
 
 ## Every fish within reach of a place. Each is a dictionary that only this one makes: "key", "id",
-## "kilos", "infected", "legend", "home", "wide", "pace", "phase", "level" and "deep".
-func near(spot: Vector2, reach: float) -> Array[Dictionary]:
+## "kilos", "infected", "legend", "home", "wide", "pace", "phase", "level" and "deep". Finding out who
+## lives in a stretch for the first time takes a while: with `fresh`, only so many are done in this
+## call and `waiting` says how many are left for the next.
+func near(spot: Vector2, reach: float, fresh := 1 << 20) -> Array[Dictionary]:
 	var now := clock()
 	var found: Array[Dictionary] = []
+	waiting = 0
 	var from := Vector2i(((spot - Vector2.ONE * reach) / CELL).floor())
 	var to := Vector2i(((spot + Vector2.ONE * reach) / CELL).floor())
 	for cx in range(from.x, to.x + 1):
 		for cz in range(from.y, to.y + 1):
-			for fish: Dictionary in _of(Vector2i(cx, cz), now):
+			var cell := Vector2i(cx, cz)
+			if not _knows(cell, now):
+				if fresh <= 0:
+					waiting += 1
+					continue
+				fresh -= 1
+			for fish: Dictionary in _of(cell, now):
 				if not gone.has(fish["key"]) and place(fish, now).distance_to(spot) < reach:
 					found.append(fish)
 	for id: String in Catalog.LEGENDS:
@@ -150,8 +160,16 @@ static func _sick(hour: float, kind: Catalog.Water) -> float:
 	return share * (1.8 if kind == Catalog.Water.LOWER else (0.35 if kind == Catalog.Water.MOUNTAIN else 1.0))
 
 
+static func _offset(cell: Vector2i) -> float:
+	return float(hash(cell) & 0xffff) / 65535.0 * EPOCH
+
+
+func _knows(cell: Vector2i, now: float) -> bool:
+	return _kept.has(cell) and _kept[cell][0] == floori((now + _offset(cell)) / EPOCH)
+
+
 func _of(cell: Vector2i, now: float) -> Array:
-	var offset := float(hash(cell) & 0xffff) / 65535.0 * EPOCH
+	var offset := _offset(cell)
 	var epoch := floori((now + offset) / EPOCH)
 	var kept: Array = _kept.get(cell, [])
 	if kept.is_empty() or kept[0] != epoch:

@@ -37,6 +37,35 @@ const S := Water.SHORE
 const D := Water.DEEP
 const B := Water.BLUE
 
+## Who comes and goes with the year, as [spring, summer, autumn, winter].
+const SEASONS := {
+	"brown_trout": [0.9, 0.7, 1.7, 1.1],
+	"brook_trout": [1.0, 0.8, 1.5, 1.0],
+	"grayling": [1.4, 0.9, 1.1, 1.2],
+	"smallmouth": [1.2, 1.2, 1.1, 0.3],
+	"largemouth": [1.5, 1.2, 0.9, 0.3],
+	"bluegill": [1.2, 1.4, 0.8, 0.3],
+	"yellow_perch": [1.1, 0.8, 1.1, 1.7],
+	"crappie": [1.8, 0.9, 1.0, 0.9],
+	"walleye": [1.3, 0.8, 1.2, 1.5],
+	"pike": [1.3, 0.7, 1.2, 1.6],
+	"muskie": [0.7, 0.9, 2.0, 0.9],
+	"channel_cat": [1.0, 1.5, 0.9, 0.3],
+	"flathead": [0.9, 1.6, 0.9, 0.3],
+	"carp": [1.2, 1.4, 0.9, 0.4],
+	"gar": [0.9, 1.8, 0.7, 0.2],
+	"eel": [0.9, 1.1, 1.8, 0.3],
+	"sturgeon": [1.5, 0.9, 1.1, 1.0],
+	"salmon": [0.7, 0.9, 3.5, 0.4],
+	"striper": [1.5, 0.9, 1.6, 0.6],
+	"herring": [1.8, 0.7, 0.9, 1.5],
+	"mackerel": [0.9, 1.7, 1.0, 0.3],
+	"bluefish": [0.7, 1.7, 1.2, 0.2],
+	"cod": [1.0, 0.6, 1.0, 1.9],
+	"tuna": [0.6, 1.4, 1.6, 0.6],
+	"mahi": [0.8, 1.9, 0.9, 0.3],
+}
+
 ## `kg` is [small, usual, record]. `build` is one of fish_mesh.gd's and `deep` stretches it. `cm` is
 ## the length of one that weighs a kilo. `coat` is [back, side, belly, marks, fins, pattern].
 ## `likes` is how much it cares for each bait, `each` the cash for one and `kilo` for each kilo.
@@ -60,13 +89,13 @@ const FISH := {
 	"yellow_perch": {"name": "Yellow Perch", "in": [R, L], "when": DAY, "rain": 0.1, "common": 11, "kg": [0.08, 0.3, 1.5], "cm": 42, "build": "bass", "deep": 0.85, "way": Way.NIBBLE, "fight": Fight.DART, "likes": {"worm": 1.0, "spinner": 0.4}, "each": 4, "kilo": 9, "small": true,
 		"coat": ["6A6A2E", "D9B63E", "F2E7C2", "4B5226", "E0702E", "bars"], "tip": "In schools, by day. They peck before they bite."},
 	"crappie": {"name": "Black Crappie", "in": [R, L], "when": NIGHT, "rain": 0.0, "common": 7, "kg": [0.15, 0.5, 2.2], "cm": 36, "build": "panfish", "deep": 0.9, "way": Way.CIRCLE, "fight": Fight.DART, "likes": {"live": 0.7, "worm": 0.8, "spinner": 0.4}, "each": 5, "kilo": 8,
-		"coat": ["4C5548", "B4BBAA", "E8E8DC", "2E342E", "6A7264", "mottled"], "tip": "Schools up at night. Easy on the line, its mouth is thin as paper."},
+		"coat": ["4C5548", "B4BBAA", "E8E8DC", "2E342E", "6A7264", "mottled"], "tip": "Schools up at night, most of all in spring. Easy on the line, its mouth is thin as paper."},
 	"walleye": {"name": "Walleye", "in": [R, L], "when": NIGHT, "rain": 0.5, "common": 6, "kg": [0.6, 1.9, 10.0], "cm": 48, "build": "pike_perch", "deep": 1.0, "way": Way.FOLLOW, "fight": Fight.SULK, "likes": {"live": 1.0, "spinner": 0.8, "worm": 0.6}, "each": 11, "kilo": 8,
 		"coat": ["5F5A30", "B49C4E", "F0E8CE", "433F24", "A58E48", "mottled"], "tip": "Its eyes shine in the dark. Night, or a cloudy day. The best meal in the river."},
 	"pike": {"name": "Northern Pike", "in": [R, L], "when": DAY, "rain": 0.4, "common": 5, "kg": [1.0, 3.6, 18.0], "cm": 56, "build": "pike", "deep": 1.0, "way": Way.STRIKE, "fight": Fight.ROLL, "likes": {"live": 1.0, "spinner": 0.9}, "each": 10, "kilo": 5,
 		"coat": ["4A5A32", "7E8A4C", "E8E3C6", "D8D49A", "A8693A", "pale"], "tip": "Waits in ambush. Give it a small fish, or a spinner that hurries past."},
 	"muskie": {"name": "Muskellunge", "in": [L], "when": DUSK, "rain": 0.5, "common": 2, "kg": [4.0, 9.0, 30.0], "cm": 58, "build": "pike", "deep": 1.05, "way": Way.FOLLOW, "fight": Fight.JUMP, "likes": {"live": 1.0, "spinner": 0.7}, "each": 30, "kilo": 5,
-		"coat": ["5A5E3C", "A3A074", "ECE6CF", "3F4128", "9A5A38", "bars"], "tip": "The fish of ten thousand casts. It follows the bait right up to your feet."},
+		"coat": ["5A5E3C", "A3A074", "ECE6CF", "3F4128", "9A5A38", "bars"], "tip": "The fish of ten thousand casts, best in autumn. It follows the bait right up to your feet."},
 	"channel_cat": {"name": "Channel Catfish", "in": [R, L], "when": NIGHT, "rain": 0.7, "common": 8, "kg": [0.8, 2.6, 24.0], "cm": 45, "build": "catfish", "deep": 1.0, "way": Way.CREEP, "fight": Fight.DIVE, "likes": {"worm": 1.0, "live": 0.8}, "each": 6, "kilo": 4,
 		"coat": ["4C5560", "8A929A", "E4E1D8", "2C3238", "565E68", "spots"], "tip": "Smells its food. Worms on the bottom after dark, and even better in rain."},
 	"flathead": {"name": "Flathead Catfish", "in": [L, R], "when": NIGHT, "rain": 0.4, "common": 2, "kg": [3.0, 9.0, 50.0], "cm": 44, "build": "catfish", "deep": 1.0, "way": Way.CREEP, "fight": Fight.DIVE, "likes": {"live": 1.0, "worm": 0.3}, "each": 18, "kilo": 4,
@@ -74,19 +103,19 @@ const FISH := {
 	"carp": {"name": "Common Carp", "in": [R, L], "when": DAY, "rain": 0.1, "common": 7, "kg": [1.5, 4.5, 30.0], "cm": 37, "build": "carp", "deep": 1.0, "way": Way.CIRCLE, "fight": Fight.RUN, "likes": {"worm": 0.9}, "each": 6, "kilo": 2,
 		"coat": ["6A5830", "B08C46", "E6CF8E", "57461F", "A5703A", "scales"], "tip": "Shy and strong. Don't move the bait, whatever it does."},
 	"gar": {"name": "Longnose Gar", "in": [L], "when": DAY, "rain": 0.0, "common": 4, "kg": [1.0, 3.5, 22.0], "cm": 66, "build": "gar", "deep": 1.0, "way": Way.CIRCLE, "fight": Fight.ROLL, "likes": {"live": 1.0, "spinner": 0.4}, "each": 14, "kilo": 3,
-		"coat": ["5C5E3E", "9C996C", "E9E4CC", "3A3B26", "8A6A3C", "spots"], "tip": "Older than the dinosaurs. Hot, still days near the river mouth."},
+		"coat": ["5C5E3E", "9C996C", "E9E4CC", "3A3B26", "8A6A3C", "spots"], "tip": "Older than the dinosaurs. Hot, still summer days near the river mouth."},
 	"eel": {"name": "American Eel", "in": [R, L, S], "when": NIGHT, "rain": 0.8, "common": 5, "kg": [0.3, 0.9, 4.0], "cm": 75, "build": "eel", "deep": 1.0, "way": Way.CREEP, "fight": Fight.ROLL, "likes": {"worm": 1.0, "live": 0.5}, "each": 12, "kilo": 7,
 		"coat": ["3A3E2C", "6A6A42", "DCD2A2", "2B2E20", "4A4C34", "plain"], "tip": "Rainy nights. Ties itself in knots."},
 	"sturgeon": {"name": "White Sturgeon", "in": [L], "when": ANY, "rain": 0.3, "common": 1.2, "kg": [10.0, 32.0, 160.0], "cm": 50, "build": "sturgeon", "deep": 1.0, "way": Way.CREEP, "fight": Fight.JUMP, "likes": {"worm": 0.8, "live": 0.9}, "each": 60, "kilo": 3,
 		"coat": ["565C60", "8F9594", "E9E6DC", "D5D3C8", "5E6468", "scutes"], "tip": "A giant with armor plates, on the bottom of the river mouth. Take your time."},
 	"salmon": {"name": "Chinook Salmon", "in": [M, R, L], "when": DUSK, "rain": 0.7, "common": 4, "kg": [3.0, 8.0, 40.0], "cm": 45, "build": "salmon", "deep": 1.0, "way": Way.STRIKE, "fight": Fight.RUN, "likes": {"spinner": 1.0, "live": 0.6, "fly": 0.4}, "each": 18, "kilo": 6,
-		"coat": ["3F5560", "B4BCC0", "EEECE4", "28343A", "5C6C74", "spots"], "tip": "Runs up from the sea after rain. A spinner across its nose."},
+		"coat": ["3F5560", "B4BCC0", "EEECE4", "28343A", "5C6C74", "spots"], "tip": "Runs up from the sea in autumn, and after rain. A spinner across its nose."},
 	"striper": {"name": "Striped Bass", "in": [L, S], "when": DUSK, "rain": 0.4, "common": 7, "kg": [1.0, 4.5, 34.0], "cm": 43, "build": "bass", "deep": 0.85, "way": Way.STRIKE, "fight": Fight.RUN, "likes": {"live": 1.0, "spinner": 0.8, "worm": 0.4}, "each": 10, "kilo": 5,
 		"coat": ["47584C", "C6CCC2", "F3F1E8", "2F3A34", "7E8A80", "lines"], "tip": "Hunts along the beach at dusk. Look for water that boils."},
 	"flounder": {"name": "Summer Flounder", "in": [S, L], "when": DAY, "rain": 0.0, "common": 7, "kg": [0.4, 1.4, 11.0], "cm": 44, "build": "flat", "deep": 1.0, "way": Way.CREEP, "fight": Fight.DIVE, "likes": {"live": 0.9, "worm": 0.8, "spinner": 0.3}, "each": 8, "kilo": 8,
 		"coat": ["7A6644", "8E7850", "EFE8D8", "3F3320", "6F5C3C", "mottled"], "tip": "Lies flat on the sand. Let the bait rest on the bottom."},
 	"herring": {"name": "Atlantic Herring", "in": [S, D], "when": ANY, "rain": 0.2, "common": 12, "kg": [0.08, 0.22, 0.7], "cm": 47, "build": "herring", "deep": 1.0, "way": Way.STRIKE, "fight": Fight.DART, "likes": {"fly": 0.9, "spinner": 0.8, "worm": 0.6}, "each": 2, "kilo": 6, "small": true,
-		"coat": ["3E5A78", "C4D0D6", "F2F2EC", "8FA6B8", "8A97A0", "plain"], "tip": "Whole clouds of them by the shore. The best bait for the deep."},
+		"coat": ["3E5A78", "C4D0D6", "F2F2EC", "8FA6B8", "8A97A0", "plain"], "tip": "Whole clouds of them by the shore in spring and winter. The best bait for the deep."},
 	"mackerel": {"name": "Atlantic Mackerel", "in": [S, D], "when": DAY, "rain": 0.1, "common": 9, "kg": [0.2, 0.6, 2.8], "cm": 45, "build": "mackerel", "deep": 1.0, "way": Way.STRIKE, "fight": Fight.DART, "likes": {"spinner": 1.0, "fly": 0.8, "live": 0.5}, "each": 5, "kilo": 7,
 		"coat": ["2C6A78", "B8CAC8", "F4F3EC", "17333C", "5E7F86", "tiger"], "tip": "Fast, in schools, on anything that flashes."},
 	"bluefish": {"name": "Bluefish", "in": [S, D], "when": DUSK, "rain": 0.3, "common": 5, "kg": [0.8, 2.8, 12.0], "cm": 45, "build": "mackerel", "deep": 1.15, "way": Way.STRIKE, "fight": Fight.JUMP, "likes": {"live": 1.0, "spinner": 1.0}, "each": 9, "kilo": 4,
@@ -216,17 +245,23 @@ static func is_dusk(hour: float) -> bool:
 	return hour >= 5.0 and hour <= 8.5 or hour >= 16.5 and hour <= 20.5
 
 
+## How many there are this time of the year, 1 for most. It goes by the season alone and not by how far
+## it has turned, so that everybody sees the same schools.
+static func in_season(id: String) -> float:
+	return SEASONS[id][Climate.season()] if SEASONS.has(id) else 1.0
+
+
 ## How much a fish is out and about at this hour and in this rain, 0 to 1.4.
 static func keen(id: String, hour: float, rain: float) -> float:
 	var row: Dictionary = FISH[id]
-	var out := 1.0
+	var out := in_season(id)
 	match row["when"]:
 		DAY:
-			out = 1.0 if is_day(hour) else (0.7 if is_dusk(hour) else 0.12)
+			out *= 1.0 if is_day(hour) else (0.7 if is_dusk(hour) else 0.12)
 		NIGHT:
-			out = 1.0 if hour < 5.0 or hour > 20.0 else (0.65 if is_dusk(hour) else 0.15)
+			out *= 1.0 if hour < 5.0 or hour > 20.0 else (0.65 if is_dusk(hour) else 0.15)
 		DUSK:
-			out = 1.0 if is_dusk(hour) else 0.3
+			out *= 1.0 if is_dusk(hour) else 0.3
 	return out * (1.0 + float(row["rain"]) * rain * 0.8) + 0.25 * float(row["rain"]) * rain
 
 

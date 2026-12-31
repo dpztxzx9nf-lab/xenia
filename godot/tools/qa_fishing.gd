@@ -43,6 +43,7 @@ func _ready() -> void:
 	Creel.path = SAVES[0]
 	KitSave.path = SAVES[1]
 	SkillTrees.save_override = SAVES[2]
+	Climate.hold(1.3)  # Summer, whatever the calendar says.
 	if "--world" not in OS.get_cmdline_user_args():
 		_kinds()
 		_fights()
@@ -76,6 +77,15 @@ func _ready() -> void:
 
 func _kinds() -> void:
 	ok("there are over thirty kinds", Catalog.FISH.size() > 30, Catalog.FISH.size())
+	var runs: Array[float] = []
+	for season in 4:
+		Climate.hold(season + 0.3)
+		var salmon := 0
+		for i in 400:
+			salmon += int(Catalog.pick(Catalog.Water.RIVER, 12.0, 0.0, i / 400.0) == "salmon")
+		runs.append(salmon)
+	ok("salmon run in autumn", runs[2] > runs[1] * 1.8 and runs[3] < runs[1], runs)
+	Climate.hold(1.3)
 	for water: int in Catalog.Water.values():
 		for hour: float in [2.0, 7.0, 12.0, 19.0]:
 			var kinds: Dictionary[String, bool] = {}

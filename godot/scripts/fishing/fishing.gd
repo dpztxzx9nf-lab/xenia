@@ -321,9 +321,14 @@ func _to_phase(next: Phase) -> void:
 ## Lets the player stand up in a boat that lies still, to fish from it.
 func _stand_up(boat: Node3D) -> void:
 	boat.release(boat.position + boat.basis * Vector3(0.0, 0.30, -0.45))
-	await get_tree().create_timer(0.3).timeout
-	if is_inside_tree():
-		take_out()
+	# The deck rocks, so it may take a moment until the feet are down.
+	for i in 12:
+		await get_tree().create_timer(0.1).timeout
+		if not is_inside_tree() or phase != Phase.AWAY or world.water.aboard():
+			return
+		if i > 1 and may_fish():
+			take_out()
+			return
 
 
 func _input(event: InputEvent) -> void:
@@ -462,6 +467,7 @@ func _tick_wind() -> void:
 
 func _tick_fly() -> void:
 	var part := clampf((_age - 0.09) / _fly, 0.0, 1.0)
+	waters.near(Vector2(_to.x, _to.z), NOTICES + 5.0, 3)  # So that it is known by then who is there.
 	if _age < 0.10:
 		_from = zone.to_local(rod.tip())
 	lure = _from.lerp(_to, part) + Vector3.UP * sin(part * PI) * (1.0 + _from.distance_to(_to) * 0.10)
@@ -955,8 +961,8 @@ func _show_fish(delta: float) -> void:
 	var here := zone.to_local(player.global_position)
 	_seen_wait -= delta
 	if _seen_wait <= 0.0:
-		_seen_wait = 0.5
-		_seen = waters.near(Vector2(here.x, here.z), SEES)
+		_seen = waters.near(Vector2(here.x, here.z), SEES, 3)
+		_seen_wait = 0.5 if waters.waiting == 0 else 0.0
 	var skip: String = _hooked.get("key", "")
 	var drawn: Array = []
 	if guest:
@@ -1011,7 +1017,7 @@ func _tick_boat() -> void:
 	if phase != Phase.AWAY or world.get("water") == null:
 		return
 	var boat: Node3D = world.water.aboard()
-	var calm: bool = boat != null and absf(boat.speed) < 0.7 and not boat.aground and not _locked()
+	var calm: bool = boat != null and absf(boat.speed) < 0.7 and not boat.aground and not (Boot.map_open or player.chat_controls_locked or player.overlay_locked)
 	if calm:
 		calm = not waters.at(boat.position.x, boat.position.z).is_empty()
 	hud.visible = calm

@@ -53,12 +53,13 @@ void fragment() {
 	float driven = (stripe(abs(x), 1.15, 0.5) * 0.75 + 0.12) * step(0.5, COLOR.r) * (1.0 - smoothstep(edge - 0.8, edge, abs(x)));
 	c = mix(c, mix(snow * 0.96, slush, driven), white_out);
 	if (season_here.x > 0.0) {
+		// The ruts of a dirt road show through in patches, or from afar they are two brown beams.
 		// Off the tarmac it lies as on the land. On it, wheels have left two dark tracks to each side.
 		float grain = surface_grain(UV * vec2(0.5, 0.21)) + 0.5;
 		float lane = abs(abs(x) - edge * 0.5);
 		float tracks = (1.0 - smoothstep(0.25, 0.75, abs(lane - 0.8))) * tarmac;
 		float lies = season_cover(season_here.x, grain) * mix(1.0, mix(0.72, 0.16, tracks), tarmac);
-		c = mix(c, mix(SEASON_SNOW * (0.9 + 0.2 * grain), slush * 0.7, max(driven, tracks * 0.6)), lies * (1.0 - white_out));
+		c = mix(c, mix(SEASON_SNOW * (0.9 + 0.2 * grain), slush * 0.7, max(driven * (0.25 + 0.55 * grain), tracks * 0.6)), lies * (1.0 - white_out));
 	}
 	NORMAL = normal;
 	// Tarmac has a dull sheen under a low sun. Dirt and gravel have none.

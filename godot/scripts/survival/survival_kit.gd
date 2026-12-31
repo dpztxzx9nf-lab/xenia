@@ -321,13 +321,13 @@ func wound_rows() -> Array:
 	if _paused():
 		return rows
 	if bleeding:
-		var cure := "    [H] bandage, %d left" % satchel.bandages if satchel.bandages > 0 else "    crouch and keep still"
+		var cure := "    %s bandage, %d left" % [_aid_key(), satchel.bandages] if satchel.bandages > 0 else "    crouch and keep still"
 		rows.append(["Pressing on the wound" if wounds.pressed > 0.0 and wrap_left <= 0.0 else "Bleeding" + cure, 2])
 	if wounds.lame():
-		rows.append(["Splinted leg" if wounds.splint else "Broken leg" + ("    [H] splint" if can_splint() else ""), 0 if wounds.splint else 1])
+		rows.append(["Splinted leg" if wounds.splint else "Broken leg" + ("    %s splint" % _aid_key() if can_splint() else ""), 0 if wounds.splint else 1])
 	var stage := wounds.stage()
 	if stage != Wounds.Stage.NONE:
-		rows.append([Wounds.WORDS[stage] + ("    [H] antibiotics" if satchel.antibiotics > 0 else ""), 2 if stage >= Wounds.Stage.BURNING else 1])
+		rows.append([Wounds.WORDS[stage] + ("    %s antibiotics" % _aid_key() if satchel.antibiotics > 0 else ""), 2 if stage >= Wounds.Stage.BURNING else 1])
 	return rows
 
 
@@ -353,8 +353,13 @@ func hint_words() -> String:
 	if next != "" and (_hint_left > 0.0 or needs.strength() < 1.0):
 		return "[F] %s %s  x%d    hold for the next" % ["Drink" if Catalog.is_drink(next) else "Eat", Catalog.label(next), satchel.count(next)]
 	if next_aid() == "bandage":  # Anything else is said beside the wound.
-		return "[H] Field Bandage  x%d" % satchel.bandages
+		return "%s Field Bandage  x%d" % [_aid_key(), satchel.bandages]
 	return ""
+
+
+## What brings up first aid. A controller has it on the gadget wheel.
+func _aid_key() -> String:
+	return "[Hold Left]" if Controller.in_hand() else "[H]"
 
 
 func wants_wrap_key() -> bool:

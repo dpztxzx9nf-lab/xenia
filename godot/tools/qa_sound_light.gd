@@ -413,6 +413,7 @@ func _check_open_world() -> void:
 	await press(KEY_F)
 	ok("open world: F works", kit.spot.visible and WorldStimuli.has_beam(kit.get_instance_id()))
 	await press(KEY_T)
+	await ticks(15)  # It leaves with the hand.
 	var live := RoadFlare.burning()
 	ok("open world: T throws", live.size() == 1 and live[0].get_parent() == world)
 	if not live.is_empty():

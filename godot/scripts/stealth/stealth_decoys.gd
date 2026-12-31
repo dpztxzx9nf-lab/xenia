@@ -94,6 +94,17 @@ func craft() -> bool:
 	return true
 
 
+## A key was pressed: it leaves once the arm has come forward.
+func start_throw() -> void:
+	var what := selected if count_of(selected) > 0 else _first_held()
+	var hold: Node3D = _player.get("throw_hold") if _player else null
+	if hold == null or what == "":
+		throw_now()
+		return
+	var look := Decoy.look_of(what)
+	hold.quick(look[0], look[1], throw_now.bind(what))
+
+
 func throw_now(kind := "") -> Decoy:
 	if _player == null:
 		return null
@@ -112,7 +123,8 @@ func throw_now(kind := "") -> Decoy:
 	var skip: Array[RID] = [_player.get_rid()]
 	body.launch(from + aim * 0.4, aim * THROW_SPEED + _player.up_direction * 2.4, _ground_at(), skip)
 	thrown.append(body)
-	if _player and _player.has_method("act"):
+	var hold: Node3D = _player.get("throw_hold")
+	if (hold == null or hold.age < 0.0) and _player.has_method("act"):
 		_player.act("throw")
 	if count_of(selected) < 1:
 		selected = _first_held()
@@ -131,7 +143,7 @@ func _hear_throw() -> void:
 	if _first_held() == "":
 		craft()
 		return
-	throw_now()
+	start_throw()
 
 
 func _pad_throw() -> bool:

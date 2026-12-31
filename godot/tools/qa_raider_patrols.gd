@@ -4,6 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_raider_patrols.tscn -- --no-signin
 ## Add --part=patrol, stimuli, chaos, player, loot or net to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Manager := preload("res://scripts/raiders/raider_manager.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
@@ -122,7 +123,7 @@ func noise_of(raider: Npc) -> WorldStimuli.Stimulus:
 
 
 func _check_patrol() -> void:
-	ok("four routes", m.squads.size() == 4 and Patrol.ROUTES.size() == 4, Patrol.ROUTES.map(func(row: Dictionary) -> String: return row["name"]))
+	ok("four routes, and those who come for a base", m.squads.size() == 4 + m.CREWS and Patrol.ROUTES.size() == 4, Patrol.ROUTES.map(func(row: Dictionary) -> String: return row["name"]))
 	var paths_good := true
 	var sizes: Array = []
 	for i in 4:
@@ -395,7 +396,7 @@ func _check_loot() -> void:
 	pack.holds["gadget"] = "molotov"
 	var cash: int = p.trading.cash
 	var scrap: int = p.trading.scrap
-	var loose: int = p.loot.loose.size()
+	Ground.clear(p)
 	var thrown: int = p.throwables.pickups.size()
 	p.player.global_position = pack.global_position + Vector3(0.9, 0.2, 0)
 	p.player.velocity = Vector3.ZERO
@@ -404,10 +405,10 @@ func _check_loot() -> void:
 	var offered := await until(func() -> bool: return m.offered() != "", 3.0)
 	ok("up close it can be searched", offered, m.offered())
 	await press()
-	ok("searching pays its cash and scrap", p.trading.cash == cash + holds["cash"] and p.trading.scrap == scrap + holds["scrap"], "+$%d +%d scrap" % [p.trading.cash - cash, p.trading.scrap - scrap])
-	ok("a medkit and a gadget are set down", p.loot.loose.size() == loose + 1 and p.throwables.pickups.size() == thrown + 1)
+	ok("its cash and scrap land on the ground", Ground.amount(p, "cash") == holds["cash"] and Ground.amount(p, "scrap") == holds["scrap"] and p.trading.cash == cash and p.trading.scrap == scrap, [Ground.amount(p, "cash"), Ground.amount(p, "scrap")])
+	ok("a medkit and a gadget as well", Ground.amount(p, "medkit") == 1 and p.throwables.pickups.size() == thrown + 1)
 	await press()
-	ok("only once", p.trading.cash == cash + holds["cash"] and m.pack_near() == null and m.offered() == "")
+	ok("only once", Ground.amount(p, "cash") <= holds["cash"] and m.pack_near() == null and m.offered() == "")
 
 
 func _check_net() -> void:
@@ -427,15 +428,19 @@ func _check_net() -> void:
 	m._on_player_hit(m.raiders[0], 0.9, 0)
 	ok("a peer's hit is sent, not settled", m._hits.size() == 1 and is_equal_approx(m.raiders[0].health, m.raiders[0].max_health))
 	m._hits.clear()
+	for raider in m.raiders:
+		raider.told_at -= 500  # A missing word is forgiven for a moment.
 	m.accept({"r": [[1, 2], "x", [1, 9, 0, 0, 0, 0, 0, 0, 1, 0]], "s": [[4, 4]], "b": 7, "d": [["a", 1, 2]]})
 	ok("rubbish is left alone", m.raiders.all(func(one: Npc) -> bool: return one.is_queued_for_deletion()))
 	await ticks(2)
+	p.is_keeper = false  # Alone it has taken over by now.
+	m._leads = false
 	m.accept(sent)
 	var first := m.raiders[0]
 	# The keeper leaves, and this game takes them over.
 	p.is_keeper = true
 	await ticks(3)
-	ok("they carry on when the keeper changes", not first.replica and squad.members.has(first) and squad.members.size() == 2)
+	ok("they carry on when the keeper changes", not first.replica and squad.members.has(first) and squad.members.size() == 2, [first.replica, squad.members, m.raiders, m.leads()])
 	# The floating origin.
 	var shared := m.shared(first.global_position)
 	var by := Vector3(512, 0, -256)

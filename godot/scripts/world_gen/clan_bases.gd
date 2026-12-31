@@ -11,8 +11,9 @@ extends Node3D
 ##
 ## Each player's own game keeps the claims and the stash made in it, in user://clan_bases.json.
 ## Friends on the relay tell each other what they hold, so everyone sees the same lights and the
-## one game that runs the zombies hears the same generators. The dedicated server runs its own
-## zombies without WorldStimuli, and keeps no bases.
+## one game that runs the zombies hears the same generators. A world server does the same for all
+## who are in it, see coop/outpost_desk.gd. Several may hold a base there, each in their own game,
+## and it has power as long as one of them has thrown its breaker.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
@@ -46,6 +47,7 @@ const REACH := 1.9
 const FLOOD_GLOW := 75.0
 const LAMP_GLOW := 30.0
 const FIRE_GLOW := 28.0
+const BESIDE_POWER := 5.0  # Metres: a floodlight this near sends them to the generator.
 const GENERATOR_HUM := 55.0
 const BENCH_NOISE := 22.0
 const PULSE := 0.4  # Seconds between two reports.
@@ -194,6 +196,17 @@ func powered(i: int) -> bool:
 	return claimed(i) and bool(bases[i]["power"])
 
 
+## It has power, and nobody there needs the generator for it.
+func runs_quiet(i: int) -> bool:
+	if not powered(i) or is_mine(i) and bool(bases[i]["mine"]["power"]) and not _own_quiet(i):
+		return false
+	return _friends.values().all(func(held: Dictionary) -> bool: return not held.has(i) or not held[i]["power"] or held[i].get("quiet", false))
+
+
+func _own_quiet(i: int) -> bool:
+	return clean_power != null and clean_power.quiet(i)
+
+
 ## A place in the yard of a base, in world metres.
 func spot_of(i: int, local: Vector3) -> Vector3:
 	return bases[i]["frame"] * local
@@ -238,10 +251,15 @@ func _mark() -> void:
 
 # Claiming and power
 
+## Among friends a base is held by one of them. In a shared world a stranger's banner keeps nobody out.
+func may_claim(i: int) -> bool:
+	return is_mine(i) or not claimed(i) or Net.using_dedicated
+
+
 ## Take a base, or change the tag and the colours of one already held.
 func claim(i: int, tag: String, tint := 0) -> bool:
 	tag = Terminal.clean_tag(tag)
-	if i < 0 or i >= bases.size() or tag == "" or claimed(i) and not is_mine(i):
+	if i < 0 or i >= bases.size() or tag == "" or not may_claim(i):
 		return false
 	var fresh := not is_mine(i)
 	bases[i]["mine"] = {"tag": tag, "tint": clampi(tint, 0, Look.TINTS.size() - 1), "power": false if fresh else bool(bases[i]["mine"]["power"])}
@@ -271,24 +289,31 @@ func release(i: int) -> void:
 func set_power(i: int, on: bool, why := "") -> bool:
 	if not claimed(i) or powered(i) == on:
 		return false
-	if not is_mine(i):
-		# A friend's. Their game keeps it, and says so to everyone.
-		for peer: int in _friends:
-			if _friends[peer].has(i):
-				_friends[peer][i]["power"] = on
-				Net.send_to(peer, {"t": "ow_base_flip", "i": i, "on": on, "why": why})
-				break
-	else:
+	if is_mine(i) and bool(bases[i]["mine"]["power"]) != on:
 		bases[i]["mine"]["power"] = on
+	# What friends hold is kept by their games, which say so to everyone. One is enough for light,
+	# and it takes them all to make it dark.
+	if not (on and is_mine(i)):
+		var peers := _friends.keys().filter(func(peer: int) -> bool: return _friends[peer].has(i) and bool(_friends[peer][i]["power"]) != on)
+		for peer: int in peers:
+			_friends[peer][i]["power"] = on
+			if peer == peers[0] or not Net.using_dedicated:  # A server passes it on to all of them.
+				Net.send_to(peer, {"t": "ow_base_flip", "i": i, "on": on, "why": why})
+			if on:
+				break
 	_settle(i)
 	_keep()
+	_announce_power(i, on, why)
+	return true
+
+
+func _announce_power(i: int, on: bool, why: String) -> void:
 	if on:
 		hud.announce("FULL POWER", "Floodlights, Clan Stash and bench are live. So is the noise.", "on")
 	elif why == "trip":
 		hud.announce("GENERATOR TRIPPED", "%s is dark. Reset the breaker." % bases[i]["name"], "off")
 	else:
 		hud.announce("BLACKOUT", "Lights and generator are dead. Stay low and keep quiet.", "gold")
-	return true
 
 
 func toggle_power(i: int) -> bool:
@@ -332,10 +357,10 @@ func _settle(i: int) -> void:
 				break
 	base["tag"] = now.get("tag", "")
 	base["tint"] = now.get("tint", 0)
-	base["power"] = now.get("power", false)
+	var theirs: Array = _friends.values().filter(func(held: Dictionary) -> bool: return held.has(i) and bool(held[i]["power"])).map(func(held: Dictionary) -> Dictionary: return held[i])
+	base["power"] = now.get("power", false) or not theirs.is_empty()
 	var on := powered(i)
-	var quiet: bool = clean_power != null and clean_power.quiet(i)
-	(base["generator"] as Generator).run(on and not quiet)
+	(base["generator"] as Generator).run(on and not runs_quiet(i))
 	Look.set_breaker(base["breaker"], on)
 	Look.set_terminal(base["terminal"], on, claimed(i), Look.TINTS[base["tint"]])
 	_light(i)
@@ -448,12 +473,12 @@ func _tick_own(free: bool, key: String, pressed: bool) -> void:
 				toggle_power(i)
 				prompt.offer("", "")
 		&"terminal":
-			if claimed(i) and not is_mine(i):
+			if not may_claim(i):
 				prompt.offer(key, "Held by [%s]" % bases[i]["tag"], Look.TINTS[bases[i]["tint"]])
 				return
-			prompt.offer(key, "Clan Terminal" if claimed(i) else "Claim %s" % bases[i]["name"])
+			prompt.offer(key, "Clan Terminal" if is_mine(i) else "Claim %s" % bases[i]["name"])
 			if pressed:
-				terminal.open_for(i, bases[i]["name"], bases[i]["tag"], bases[i]["tint"], claimed(i))
+				terminal.open_for(i, bases[i]["name"], bases[i]["tag"] if is_mine(i) or not claimed(i) else "", bases[i]["tint"], is_mine(i), "" if is_mine(i) else bases[i]["tag"])
 				prompt.offer("", "")
 		_:
 			prompt.offer("", "")
@@ -527,8 +552,11 @@ func _report() -> void:
 		if not _heeded(middle):
 			continue
 		if powered(i):
+			var power: Node3D = bases[i]["generator"]
 			for pole: Node3D in bases[i]["floods"]:
-				WorldStimuli.sound(Kind.GLOW, pole.global_position, FLOOD_GLOW, pole)
+				var glow := WorldStimuli.sound(Kind.GLOW, pole.global_position, FLOOD_GLOW, pole)
+				if glow and power.running and pole.global_position.distance_to(power.global_position) < BESIDE_POWER:
+					glow.goal = power.global_position  # Or they would stand under it, a step from what feeds it.
 			for lamp: Node3D in bases[i]["lamps"]:
 				WorldStimuli.sound(Kind.GLOW, lamp.global_position - Vector3.UP * lamp.position.y, LAMP_GLOW, lamp)
 			var engine: Node3D = bases[i]["generator"]
@@ -569,7 +597,7 @@ func _mind_hud() -> void:
 	_signature = signature(_inside)
 	var part: float = watch["held"] if not watch.is_empty() and watch["base"] == _inside else -1.0
 	var bank := clean_power.charge_of(_inside) if clean_power and int(bases[_inside].get("battery", 0)) > 0 else -1.0
-	var quiet: bool = clean_power != null and clean_power.quiet(_inside)
+	var quiet := runs_quiet(_inside)
 	hud.show_base("%s  [%s]" % [bases[_inside]["name"], bases[_inside]["tag"]], _signature["light"], _signature["noise"], powered(_inside), part, bank, quiet)
 
 
@@ -670,16 +698,16 @@ func _survive(i: int) -> void:
 # Friends on the relay
 
 func _shares() -> bool:
-	return Net.is_online() and not Net.using_dedicated and not Net.peers.is_empty()
+	return Net.is_online() and (Net.using_dedicated or not Net.peers.is_empty())
 
 
-## What this game holds: [base, tag, colour, power].
+## What this game holds: [base, tag, colour, power, whether that needs no generator].
 func pack() -> Array:
 	var rows: Array = []
 	for i in bases.size():
 		var mine: Dictionary = bases[i]["mine"]
 		if not mine.is_empty():
-			rows.append([i, mine["tag"], mine["tint"], 1 if mine["power"] else 0])
+			rows.append([i, mine["tag"], mine["tint"], 1 if mine["power"] else 0, 1 if _own_quiet(i) else 0])
 	return rows
 
 
@@ -717,7 +745,7 @@ func accept(from: int, payload: Variant) -> void:
 		var i := int(row[0])
 		var tag := Terminal.clean_tag(row[1])
 		if i >= 0 and i < bases.size() and tag != "":
-			held[i] = {"tag": tag, "tint": clampi(int(row[2]), 0, Look.TINTS.size() - 1), "power": int(row[3]) == 1}
+			held[i] = {"tag": tag, "tint": clampi(int(row[2]), 0, Look.TINTS.size() - 1), "power": int(row[3]) == 1, "quiet": row.size() > 4 and row[4] is float and row[4] == 1.0 or row.size() > 4 and row[4] is int and row[4] == 1}
 	var before: Dictionary = _friends.get(from, {})
 	if held == before:
 		return
@@ -738,6 +766,24 @@ func accept_flip(data: Dictionary, spot: Vector3, from_keeper: bool) -> void:
 	var trip: bool = from_keeper and data.get("why") is String and data["why"] == "trip"
 	if trip or spot.distance_to(spot_of(i, Sites.BREAKER)) < REACH + 2.0:
 		set_power(i, data.get("on") == true and not trip, "trip" if trip else "")
+
+
+## The world server says that somebody threw a breaker of ours, or that the infected beat the
+## generator down there. It has told everyone else.
+func obey(data: Dictionary) -> void:
+	if data.get("i") is not float and data.get("i") is not int or data.get("on") is not bool or not is_mine(int(data["i"])):
+		return
+	var i := int(data["i"])
+	var was := powered(i)
+	bases[i]["mine"]["power"] = data["on"]
+	if data["on"] == false:
+		for held: Dictionary in _friends.values():
+			if held.has(i):
+				held[i]["power"] = false
+	_settle(i)
+	_keep()
+	if powered(i) != was:
+		_announce_power(i, data["on"], str(data.get("why", "")))
 
 
 # Keeping
@@ -806,19 +852,13 @@ func load_claims() -> void:
 
 func _raise(i: int) -> Dictionary:
 	var site := Sites.SITES[i]
-	var place: Dictionary = _zone.field.poi(site["pad"])
-	var x: float = place["x"] + site["at"].x
-	var z: float = place["z"] + site["at"].y
-	var at := Vector3(x, _zone.field.height_at(x, z), z)
-	var frame := Transform3D(Basis(Vector3.UP, deg_to_rad(site["yaw"])), at)
+	var frame := Sites.frame_of(_zone.field, site)
+	var at := frame.origin
 	var root := Node3D.new()
 	root.name = String(site["id"]).to_pascal_case()
 	root.position = at
 	add_child(root)
-	var b := PoiBuilder.new(_zone.field, {"id": site["id"], "x": x, "z": z, "height": at.y})
-	b.push(0, 0, 0, site["yaw"])
-	Sites.draw(b, site["id"])
-	b.pop()
+	var b := Sites.build(_zone.field, site)
 	for part: int in [PoiBuilder.DRAW_SKYLINE, PoiBuilder.DRAW_SHELL, PoiBuilder.DRAW_DETAIL]:
 		var tier := PoiStreamer._make_tier(b, part)
 		for piece in tier.get_children():
@@ -833,7 +873,7 @@ func _raise(i: int) -> Dictionary:
 		if b.openings[k]["kind"] != &"sealed":
 			_no_fake.fit(site["pad"], b.openings[k], Transform3D(Basis.IDENTITY, at), k)
 	for row in Sites.fence_parts():
-		_no_fake.put_fence(site["pad"], &"plank", Sites.PAINT[site["id"]][5], _on_ground(frame, row[0]), _on_ground(frame, row[1]), row[2])
+		_no_fake.put_fence(site["pad"], &"plank", Sites.PAINT[site["id"]][5], Sites.on_ground(frame, row[0]), Sites.on_ground(frame, row[1]), row[2])
 	if site["id"] == &"watchtower" and _landmarks:
 		var foot := Transform3D(Basis(Vector3.UP, deg_to_rad(-90.0)), Vector3(Sites.TOWER.x - 2.14, 0, Sites.TOWER.z))
 		_landmarks.add_ladder(&"clan_watchtower", frame * foot, Sites.TOWER.y, Vector3(0, Sites.TOWER.y, -1.3))
@@ -842,11 +882,6 @@ func _raise(i: int) -> Dictionary:
 			var stand := Transform3D(Basis(Vector3.UP, Spots.yaw_of(row[0], row[3])), Places.stand([site["pad"], Spots.from_pad(row[0], row[1], row[2]).x, Spots.from_pad(row[0], row[1], row[2]).y]))
 			_landmarks.add_step_ladder(&"farm_step", stand)
 	return _fit_out(site, root, frame, at)
-
-
-func _on_ground(frame: Transform3D, spot: Vector2) -> Vector3:
-	var at := frame * Vector3(spot.x, 0, spot.y)
-	return Vector3(at.x, Places.height_at(at.x, at.z), at.z)
 
 
 func _fit_out(site: Dictionary, root: Node3D, frame: Transform3D, at: Vector3) -> Dictionary:

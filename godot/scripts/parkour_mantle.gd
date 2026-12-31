@@ -11,7 +11,7 @@ const VAULT_MIN := 0.55
 const VAULT_MAX := 1.25
 const MANTLE_MAX := 2.25
 const LEEWAY := 0.02  # The body rests a hair over or into the ground.
-const REACH := 0.95
+static var REACH := 0.9
 const LOOK_AHEAD := 0.11  # Seconds of running added to the reach, so a vault starts in stride.
 const RUNNING := 5.0
 const OVER_DEEP := 1.25  # The deepest thing cleared in one go from a walk or a standing jump,
@@ -23,6 +23,8 @@ const TUCKED := 1.1
 const SLIM := 0.29
 const FEELERS: Array[float] = [0.45, 0.85, 1.2, 1.6, 1.95, 2.18]
 const VAULT_FEELERS: Array[float] = [0.4, 0.65, 0.95]
+static var VAULT_TIME := 1.3  # Times the usual, for going over something,
+static var CLIMB_TIME := 1.1  # and for getting on top of it.
 const HOIST_PART := 0.55  # Of a mantle's time. The rest is the step up.
 const ARMS_UP := 0.95  # The feet under the top with the arms straight down on it.
 const HANG := 1.75  # And with the arms straight up to it. A higher edge is jumped for first.
@@ -51,6 +53,7 @@ var _up := Vector3.UP
 var _top := 0.0  # Heights over `_from`.
 var _far := 0.0  # Metres along `_way` from the face to the far edge.
 var _exit := 0.0
+var _falling := 0.0  # Meters a second, past the far edge.
 var _phase := 0
 var _put_at := Vector3.ZERO
 var _voice: AudioStreamPlayer3D
@@ -252,16 +255,17 @@ func begin(ledge: Dictionary, up: Vector3) -> void:
 	_age = 0.0
 	_step = 0.0
 	_phase = 0
+	_falling = 0.0
 	last_kind = String(ledge["kind"])
 	last_over = bool(ledge["over"])
 	var speed := maxf(body.velocity.dot(_way), 0.0)
 	if last_over:
 		_exit = clampf(speed, EXIT_LEAST, float(body.TAC_SPRINT_SPEED))
-		_time = clampf((_land - _from).dot(_way) / maxf(_exit, 4.6), 0.26, 0.62) / maxf(SkillTrees.modifier("mantle_speed_mult"), 0.05)
+		_time = clampf((_land - _from).dot(_way) / maxf(_exit, 4.6), 0.26, 0.62) * VAULT_TIME / maxf(SkillTrees.modifier("mantle_speed_mult"), 0.05)
 	else:
 		# From a run there is a stride left on top. From a hang there is not.
 		_exit = minf(speed, 3.0) if last_kind == "vault" else 0.8
-		_time = (0.36 if last_kind == "vault" else clampf(0.36 + _top * 0.13, 0.5, 0.64)) / maxf(SkillTrees.modifier("mantle_speed_mult"), 0.05)
+		_time = (0.36 * VAULT_TIME if last_kind == "vault" else clampf(0.36 + _top * 0.13, 0.5, 0.64) * CLIMB_TIME) / maxf(SkillTrees.modifier("mantle_speed_mult"), 0.05)
 	active = true
 	_play("plant" if last_over else "grab")
 
@@ -296,6 +300,8 @@ func advance(delta: float) -> Vector3:
 	if t < 1.0:
 		return (_put_at - before) / maxf(delta, 0.0001)
 	stop()
+	if last_over and (_put_at - _land).dot(_up) > 0.05:
+		return _way * _exit - _up * _falling  # They land on their own, sound and all.
 	WorldSfx.play_footstep(body.global_position, WorldSfx.surface_under(body), 5.0 if last_over else 3.0, false, last_over)
 	return _way * _exit
 
@@ -314,9 +320,14 @@ func _vault_at(t: float) -> Vector3:
 	if t < rise:
 		high = crest * smoothstep(0.12, 1.0, t / rise)
 	elif part > leave:
-		var fall := (part - leave) / (1.0 - leave)
-		high = lerpf(crest, (_land - _from).dot(_up), fall * fall)
+		# Off the far edge the body falls like any other, and may still be falling when this ends.
+		_falling = _pull() * (part - leave) / maxf(1.0 - near, 0.01) * (1.0 - rise) * _time
+		high = maxf(crest - _falling * _falling * 0.5 / _pull(), (_land - _from).dot(_up))
 	return _level(_from.lerp(_land, part)) + _up * high
+
+
+func _pull() -> float:
+	return float(body.GRAVITY) * float(body.FALL_PULL)
 
 
 ## Up the face with straight arms, then a knee and a foot onto the top.

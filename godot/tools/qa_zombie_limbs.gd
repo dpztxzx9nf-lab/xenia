@@ -49,7 +49,8 @@ func _check_numbers() -> void:
 
 
 func _check_models() -> void:
-	for title: String in ["shambler", "runner", "brute", "boss", "woman", "office", "jogger"]:
+	for title: String in ["shambler", "runner", "brute", "boss", "woman", "office", "jogger",
+			"pensioner", "mechanic", "student", "hunter", "mother", "clerk", "camper", "drifter"]:
 		var kit := Limbs.set_of(title)
 		var whole: bool = kit.at.size() == 12 and kit.stumps.size() == 12 and kit.pieces.size() == 12
 		for cut in 12:
@@ -268,7 +269,7 @@ func _check_online() -> void:
 	shoot(zombie, Limbs.ARM_R, 1, "ak", 1.05)
 	shoot(zombie, Limbs.LEG_L, 1, "ak", 1.05)
 	var flags: int = zombie.pack_state()
-	ok("the state holds what is missing", flags >> Variants.LIMB_SHIFT == zombie.lost and flags & 1 == 1 and Variants.of(flags) == 0)
+	ok("the state holds what is missing", flags >> Variants.LIMB_SHIFT & Limbs.ALL == zombie.lost and flags & 1 == 1 and Variants.of(flags) == 0)
 	var far := _shown(flags)
 	await ticks(2)
 	ok("one that comes into view is missing the same", far.lost == zombie.lost and far.crawling and far.humanoid.limbs._bleeding.is_empty())

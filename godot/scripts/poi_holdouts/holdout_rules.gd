@@ -8,31 +8,38 @@ extends RefCounted
 ## poi_holdouts_manager.gd. A game that plays by itself does not need any of this.
 
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
-const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
+const Held := preload("res://scripts/coop/held_infected.gd")
+const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
+const PryDoors := preload("res://scripts/poi_holdouts/pry_doors.gd")
+const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
 
 const REACH := 3.4
 const HOLD_RANGE := 38.0
-const LEAVE_RANGE := 52.0
+const LEAVE_RANGE := TeamJob.LEAVE_RANGE
 const BETWEEN := 8.0
 const WAVES := 4
 const MOST_IN_WAVE := 14
 const DONE_FOR := 3.0  # Long enough for everyone to hear it.
 const AWAY_FOR := 1.5
 const THINK := 0.2
-## An update with more zombies than this is thrown away by the other games.
-const ROOM := 40
+const ROOM := Held.ROOM
 const NOTICE := 42.0
 const LOSE := 64.0
+const SLACK := 1.4  # Where people are is known a moment late.
 const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.BRUTE: 1.85}
 
 enum Phase { IDLE, LIVE, BREAK, DONE }
 
 var host: Node  # Has _zombies and _packs, and raise_held(spot, kind, pack) and hold_ready(spot).
 var zone: Node3D
-var rows: Dictionary[int, Dictionary] = {}  # site -> {phase, wave, secs, due, held, away}
+var rows: Dictionary[int, Dictionary] = {}  # site -> {phase, wave, secs, due, held, away, job}
 var between := BETWEEN
+var doors := PryDoors.new()  # The stores that somebody has earned.
+## Throws loot out for everybody: rows, where from, and towards whom.
+var spill: Callable
+var dice := RandomNumberGenerator.new()
 
 var _wait := 0.0
 var _spots: Array = []  # Where everybody was a moment ago.
@@ -50,29 +57,57 @@ func start(i: int, spot: Vector3, slack := 0.0) -> bool:
 		return false
 	if _flat(spot, Sites.stand_of(i)) > REACH + slack or absf(spot.y - Sites.stand_of(i).y) > 4.0:
 		return false
-	rows[i] = {"phase": Phase.LIVE, "wave": 0, "secs": 0.0, "due": [], "held": {}, "away": 0.0, "ways": Ways.new()}
+	rows[i] = {"phase": Phase.LIVE, "wave": 0, "secs": 0.0, "due": [], "held": {}, "away": 0.0, "ways": Ways.new(), "job": TeamJob.for_wave(i, 1)}
 	_send_wave(i, 1, _spots)
 	return true
 
 
-## True if there is news for everyone. `spots` are all players, in world metres.
-func tick(delta: float, spots: Array) -> bool:
+## True if there is news for everyone. `spots` are all players, in world metres, and `people` says
+## which of them is who: id -> [spot, whether they stand].
+func tick(delta: float, spots: Array, people := {}) -> bool:
 	_wait -= delta
 	_spots = spots
-	if _wait > 0.0 or rows.is_empty() and _said == "":
+	if _wait > 0.0 or rows.is_empty() and doors.rows.is_empty() and _said == "":
 		return false
 	var step := THINK - _wait
 	_wait = THINK
+	var stirred := false
 	for i: int in rows.keys():
+		# What somebody just did was told right away, so a job says itself when that is undone.
+		if rows[i]["phase"] == Phase.LIVE and rows[i]["job"].tick(step, people):
+			stirred = true
 		_tend(i, step, spots)
+	stirred = _tend_doors(step, people) or stirred
 	# Who they are counts as news too, for whoever may have to carry on from here.
-	var now := JSON.stringify(rows.keys().map(func(i: int) -> Array: return [i, rows[i]["phase"], rows[i]["wave"], left_of(i), rows[i]["held"].keys()]))
+	var now := JSON.stringify(rows.keys().map(func(i: int) -> Array: return [i, rows[i]["phase"], rows[i]["wave"], left_of(i), rows[i]["held"].keys(), _stage_of(rows[i]["job"])]))
 	if rows.is_empty():
 		now = ""
 	if now == _said:
-		return false
+		return stirred
 	_said = now
 	return true
+
+
+## What a job is at, without what changes all the time.
+static func _stage_of(job: TeamJob) -> Array:
+	return [job.kind, job.cell, job.carrier, job.far_left > 0.0, job.near_left > 0.0, job.done]
+
+
+func _tend_doors(step: float, people: Dictionary) -> bool:
+	var told := doors.tick(step, people, SLACK)
+	for i: int in told[1]:
+		if spill.is_valid():
+			var from := Sites.store_of(i) + Basis(Vector3.UP, Sites.store_yaw_of(i)) * Vector3(0, 0.9, 0.95)
+			spill.call(Loot.store_rows(dice, doors.rows[i]["many"], Sites.is_post(i)), from, from + Basis(Vector3.UP, Sites.store_yaw_of(i)) * Vector3(0, 0, 2.0))
+	return told[0]
+
+
+## Somebody at `spot` does their part of what the generator needs. See team_job.gd.
+func work(i: int, what: String, who: int, spot: Vector3, people: Dictionary, slack := 0.0) -> bool:
+	if not rows.has(i) or rows[i]["phase"] != Phase.LIVE:
+		return false
+	var others := people.keys().filter(func(id: int) -> bool: return id != who and people[id][1] and _flat(people[id][0], Sites.stand_of(i)) <= HOLD_RANGE)
+	return rows[i]["job"].act(what, who, spot, others.is_empty(), slack)
 
 
 func left_of(i: int) -> int:
@@ -103,13 +138,23 @@ func pack() -> Array:
 	return told
 
 
-## The world has a new keeper: carry on from what the last one said.
-func adopt(told: Array) -> void:
-	forget()
+## The same for what the generators need. It goes beside the rows, for games from before this.
+func pack_jobs() -> Array:
+	var told: Array = []
+	for i: int in rows:
+		if rows[i]["phase"] == Phase.LIVE and rows[i]["job"].kind != TeamJob.Kind.NONE:
+			told.append(rows[i]["job"].pack())
+	return told
+
+
+## The world has a new keeper: carry on from what the last one said. `jobs` are site -> TeamJob.
+func adopt(told: Array, jobs := {}) -> void:
+	rows.clear()
+	_said = ""
 	for each: Array in checked(told):
 		if each[1] == Phase.DONE:
 			continue
-		var row := {"phase": each[1], "wave": each[2], "secs": each[4], "due": [], "held": {}, "away": 0.0, "ways": Ways.new()}
+		var row := {"phase": each[1], "wave": each[2], "secs": each[4], "due": [], "held": {}, "away": 0.0, "ways": Ways.new(), "job": jobs.get(each[0], TeamJob.for_wave(each[0], 0))}
 		for id: int in each[5]:
 			if host._zombies.has(id):
 				row["held"][id] = host._zombies[id]
@@ -122,6 +167,7 @@ func adopt(told: Array) -> void:
 
 func forget() -> void:
 	rows.clear()
+	doors.forget()
 	_said = ""
 
 
@@ -153,7 +199,7 @@ static func wave_of(i: int, number: int, people: int) -> Array:
 			kind = Zombie.Kind.BRUTE
 		elif n >= total - hounds or n % 3 == 0 and number >= 2:
 			kind = Zombie.Kind.RUNNER
-		wave.append([Sites.way_in(i, n, total), kind])
+		wave.append([Sites.way_in(i, n, total), kind, n, total])
 	return wave
 
 
@@ -165,6 +211,8 @@ func _send_wave(i: int, number: int, spots: Array) -> void:
 	row["secs"] = 0.0
 	row["due"] = wave_of(i, number, people)
 	row["held"] = {}
+	row["ways"].forget()
+	row["job"] = TeamJob.for_wave(i, number)
 
 
 func _tend(i: int, step: float, spots: Array) -> void:
@@ -177,7 +225,7 @@ func _tend(i: int, step: float, spots: Array) -> void:
 		return
 	row["away"] = 0.0 if spots.any(func(spot: Vector3) -> bool: return _flat(spot, at) <= LEAVE_RANGE) else row["away"] + step
 	if row["away"] > AWAY_FOR:
-		_put_away(row)
+		Held.put_away(host, row["held"].keys())
 		rows.erase(i)
 		return
 	if row["phase"] == Phase.BREAK:
@@ -195,19 +243,27 @@ func _tend(i: int, step: float, spots: Array) -> void:
 			row["due"].append([Sites.way_in(i, id, MOST_IN_WAVE), body.kind])
 	if not row["due"].is_empty():
 		# One at a time, so that nobody sees a slow frame.
-		if host._zombies.size() < ROOM and host.hold_ready(row["due"][0][0]):
+		if Held.has_room(host, row["due"][0][0]):
 			var next: Array = row["due"].pop_front()
-			var pack := _pack_near(at)
 			var others: Array = row["held"].values().map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
-			var zombie: CharacterBody3D = host.raise_held(Ways.open(i, next[0], zone, others), next[1], pack)
-			host._packs[pack]["left"] += 1
+			var way: Array = row["ways"].from_afar(i, next[2], next[3], zone, others, spots) if next.size() > 2 else [Ways.open(i, next[0], zone, others), Vector3.INF]
+			if not host.hold_ready(way[0]):
+				way = [Ways.open(i, next[0], zone, others), Vector3.INF]
+			var zombie: CharacterBody3D = Held.raise(host, way[0], next[1], at)
 			row["held"][zombie.arena_id] = zombie
 			_brief(i, zombie)
+			Ways.set_out(zombie, way[1], zone)
 		return
 	if not row["held"].is_empty():
 		row["ways"].tend(step, i, row["held"].values(), spots, zone)
 		return
+	if row["job"].open():
+		# The wave is not over before the generator is back.
+		if row["job"].one_more(step):
+			row["due"].append([Sites.way_in(i, row["job"].late * 3, MOST_IN_WAVE), Zombie.Kind.WALKER])
+		return
 	if row["wave"] >= WAVES:
+		doors.release(i, spots.filter(func(spot: Vector3) -> bool: return _flat(spot, at) <= HOLD_RANGE).size())
 		row["phase"] = Phase.DONE
 		row["secs"] = DONE_FOR
 	else:
@@ -222,27 +278,6 @@ func _brief(i: int, zombie: CharacterBody3D) -> void:
 	zombie.lose_range = LOSE
 	zombie.home = zone.to_global(Sites.stand_of(i))
 	zombie.home_range = HOLD_RANGE
-
-
-func _put_away(row: Dictionary) -> void:
-	for id: int in row["held"]:
-		var gone: Node = host._zombies.get(id)
-		if gone == null:
-			continue
-		host._zombies.erase(id)
-		var pack := int(gone.get_meta("pack"))
-		host._packs[pack]["left"] = maxi(0, int(host._packs[pack]["left"]) - 1)
-		gone.remove_from_group("zombies")
-		gone.queue_free()
-
-
-## Every zombie is counted in one of the world's packs. The nearest will do, as for the bunkers.
-func _pack_near(at: Vector3) -> int:
-	var best := 0
-	for k in mini(Places.packs().size(), host._packs.size()):
-		if _flat(host._packs[k]["at"], at) < _flat(host._packs[best]["at"], at):
-			best = k
-	return best
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:

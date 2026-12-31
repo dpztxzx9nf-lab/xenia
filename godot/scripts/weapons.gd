@@ -4,9 +4,9 @@ class_name Weapons
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
 const ORDER: Array[String] = [
-	"", "m4", "ak", "scar", "rattler", "mpx", "uzi", "glock", "deagle",
+	"", "m4", "ak", "scar", "aug", "rattler", "mpx", "mp5", "uzi", "glock", "deagle",
 	"revolver", "mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
-	"crossbow", "rpg", "chainsaw",
+	"crossbow", "rpg", "m79", "mgl", "chainsaw",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
 ]
 
@@ -53,7 +53,7 @@ static func cycle_time(kind: String) -> float:
 	return 60.0 / maxf(rpm, 1.0)
 
 
-const DEFS := {
+static var DEFS := {
 	"ak": {
 		"label": "AK-47", "mode": "auto", "rpm": 600.0, "damage": 1.05, "range": 64.0,
 		"aim": 0.70, "mag": 30, "reserve": 90, "reload": 2.70, "reload_dry": 3.40, "recoil": 0.042,
@@ -83,6 +83,18 @@ const DEFS := {
 		"aim": 0.78, "mag": 32, "reserve": 96, "reload": 2.50, "reload_dry": 3.10, "recoil": 0.024,
 		"recover": 9.0, "kick": 0.08, "sound": "smg", "pellets": 1, "spread": 0.022,
 		"casing": true, "flash": 0.12,
+	},
+	"mp5": {
+		"label": "MP5", "mode": "auto", "rpm": 800.0, "damage": 0.49, "range": 37.0,
+		"aim": 0.77, "mag": 30, "reserve": 90, "reload": 2.30, "reload_dry": 3.00, "recoil": 0.021,
+		"recover": 9.6, "kick": 0.08, "sound": "smg", "pellets": 1, "spread": 0.018,
+		"casing": true, "flash": 0.12,
+	},
+	"aug": {
+		"label": "STEYR AUG", "mode": "auto", "rpm": 700.0, "damage": 0.98, "range": 68.0,
+		"aim": 0.70, "mag": 30, "reserve": 90, "reload": 2.75, "reload_dry": 3.10, "recoil": 0.030,
+		"recover": 8.8, "kick": 0.11, "sound": "rifle", "pellets": 1, "spread": 0.010,
+		"casing": true, "flash": 0.13,
 	},
 	"mpx": {
 		"label": "MPX", "mode": "auto", "rpm": 850.0, "damage": 0.50, "range": 38.0,
@@ -149,6 +161,20 @@ const DEFS := {
 		"aim": 0.80, "mag": 1, "reserve": 4, "reload": 5.00, "recoil": 0.080,
 		"recover": 4.6, "kick": 0.22, "sound": "rpg", "pellets": 1, "spread": 0.0,
 		"casing": false, "flash": 0.18, "splash": 4.6,
+	},
+	# Both fire the same 40 mm grenade and share the spare ones. "pack" is how many come for each
+	# magazine that a box of ammo is worth, as six at a time would be far too many.
+	"m79": {
+		"label": "M79", "mode": "rocket", "flies": "grenade", "caliber": "40mm", "pack": 1, "cycle": 0.45, "damage": 3.80, "range": 140.0,
+		"aim": 0.80, "mag": 1, "reserve": 6, "reload": 2.90, "recoil": 0.075,
+		"recover": 5.0, "kick": 0.21, "sound": "launcher", "pellets": 1, "spread": 0.0,
+		"casing": false, "flash": 0.12, "splash": 3.6,
+	},
+	"mgl": {
+		"label": "MGL-6", "mode": "rocket", "flies": "grenade", "caliber": "40mm", "pack": 1, "cycle": 0.55, "damage": 3.80, "range": 140.0,
+		"aim": 0.80, "mag": 6, "reserve": 6, "recoil": 0.070,
+		"recover": 4.6, "kick": 0.20, "sound": "launcher", "pellets": 1, "spread": 0.0,
+		"casing": false, "flash": 0.12, "splash": 3.6,
 	},
 	"chainsaw": {
 		"label": "CHAINSAW", "mode": "saw", "cycle": 0.08, "damage": 0.38, "range": 2.15,

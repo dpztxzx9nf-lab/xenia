@@ -37,6 +37,13 @@ const HOUSE_APART := 20.5
 
 
 var plan: Plan
+## For the world's server, which only has to know what is solid: nothing is drawn, and what answers
+## back is left to whoever asks for it here.
+var bare := false
+var openings: Array[Array] = []  # [row, where, number] of each door and pane, for the same.
+var wreck_stands: Array[Transform3D] = []
+var heaps: Array[Array] = []  # [where, what the kit left to stand about there].
+var rails: Array[Array] = []  # And the lengths of its fences.
 ## {id, kind, title, at, frame, node, doors, panes, fences, containers, barrels, furniture, ladders, station, wrecks}
 var stops: Array[Dictionary] = []
 
@@ -100,7 +107,7 @@ func _raise(row: Dictionary) -> void:
 			Yards.ranger(self, b, row)
 		Plan.Stop.SHOP:
 			Yards.shop(self, b, row)
-	for part: int in [PoiBuilder.DRAW_SKYLINE, PoiBuilder.DRAW_SHELL, PoiBuilder.DRAW_DETAIL]:
+	for part: int in [] if bare else [PoiBuilder.DRAW_SKYLINE, PoiBuilder.DRAW_SHELL, PoiBuilder.DRAW_DETAIL]:
 		var tier := PoiStreamer._make_tier(b, part)
 		for piece in tier.get_children():
 			if piece is MeshInstance3D:
@@ -116,11 +123,17 @@ func _raise(row: Dictionary) -> void:
 		var opening := b.openings[k]
 		if opening["kind"] == &"sealed" and not opening.get("live", false):
 			continue
+		if bare:
+			openings.append([opening, base * (opening["xf"] as Transform3D), k])
+			continue
 		var live: Node3D = _no_fake.fit(PAD, opening, base, k)
 		if opening["kind"] == &"sealed":
 			continue  # Pried or shot off like those in town.
 		(_now["doors"] if opening["kind"] == &"door" else _now["panes"]).append(live)
-	_now["containers"].append_array(_no_fake.hang_all(PAD, b, at))
+	if bare:
+		heaps.append([base, b.live])
+	else:
+		_now["containers"].append_array(_no_fake.hang_all(PAD, b, at))
 	stops.append(_now)
 	_now = {}
 
@@ -137,6 +150,8 @@ static func _yaw(b: PoiBuilder, degrees: float) -> float:
 
 ## `spot` may be a little over the floor it belongs on, but not above a ceiling.
 func _container(b: PoiBuilder, kind: Searchable.Kind, spot: Vector3, yaw := 0.0, tint := P.RED, wardrobe := false) -> void:
+	if bare:
+		return
 	var made := Searchable.new()
 	made.wardrobe = wardrobe
 	made.setup(kind, PAD, _world(b, spot), _yaw(b, yaw), tint)
@@ -147,16 +162,22 @@ func _container(b: PoiBuilder, kind: Searchable.Kind, spot: Vector3, yaw := 0.0,
 
 ## A SimReady crate, locker, cabinet or trash can to search, or a pallet, table, bucket or sofa.
 func _simready(b: PoiBuilder, what: StringName, spot: Vector3, yaw := 0.0) -> void:
+	if bare:
+		return
 	var made: Node3D = _no_fake.put_simready(what, PAD, _world(b, spot), _yaw(b, yaw))
 	(_now["containers"] if made is Searchable else _now["furniture"]).append(made)
 
 
 ## The floor has to be right: a ladder is not let down onto it like the rest.
 func _step_ladder(b: PoiBuilder, spot: Vector3, yaw: float) -> void:
+	if bare:
+		return
 	_now["ladders"].append(_landmarks.add_step_ladder(StringName("%s_step" % _now["id"]), Transform3D(Basis(Vector3.UP, _yaw(b, yaw)), _world(b, spot))))
 
 
 func _barrel(b: PoiBuilder, x: float, y: float, z: float, yaw: float, plastic := false) -> void:
+	if bare:
+		return
 	var made := Barrel.new()
 	made.setup(PAD, _world(b, Vector3(x, y, z)), _yaw(b, yaw), plastic)
 	made.struck.connect(_props._on_barrel_struck)
@@ -168,6 +189,8 @@ func _barrel(b: PoiBuilder, x: float, y: float, z: float, yaw: float, plastic :=
 
 
 func _pumps(b: PoiBuilder, spot: Vector3, yaw: float, bays: Array[Vector3]) -> void:
+	if bare:
+		return
 	var made := Station.new()
 	var others: Array[Vector3] = []
 	for bay in bays:
@@ -181,6 +204,9 @@ func _pumps(b: PoiBuilder, spot: Vector3, yaw: float, bays: Array[Vector3]) -> v
 ## A burnt-out car to search. There is no other kind: nothing here looks as if it would drive.
 func _wreck(b: PoiBuilder, x: float, z: float, yaw: float, floor_at := NAN) -> void:
 	var y := b.ground(x, z) if is_nan(floor_at) else floor_at
+	if bare:
+		wreck_stands.append(Transform3D(Basis(Vector3.UP, _yaw(b, yaw)), _world(b, Vector3(x, y, z))))
+		return
 	var made: Dictionary = _wrecks._raise(_wrecks.wrecks.size(), PAD, _world(b, Vector3(x, y, z)), _yaw(b, yaw))
 	# _raise() rolls its find; from here on it is refilled like the rest.
 	made["spot"].y += 0.2
@@ -196,6 +222,9 @@ func _fence(b: PoiBuilder, style: StringName, tint: Color, line: Array[Vector2],
 			for part: int in [k, k + 1]:
 				var spot := line[i].lerp(line[i + 1], float(part) / count)
 				ends.append(_world(b, Vector3(spot.x, b.ground(spot.x, spot.y) if is_nan(floor_at) else floor_at, spot.y)))
+			if bare:
+				rails.append([style, tint, ends[0], ends[1]])
+				continue
 			_now["fences"].append(_no_fake.put_fence(PAD, style, tint, ends[0], ends[1], i == line.size() - 2 and k == count - 1))
 
 

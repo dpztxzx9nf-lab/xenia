@@ -21,6 +21,7 @@ var truck_searched := false
 var wreck_searched := false
 var cargo_open := false
 var stimuli_live := false
+var guarded := true  # In a shared world the guards are everybody's, and come from drop_rules.gd.
 
 var truck: Node3D
 var wreck: Node3D
@@ -70,7 +71,8 @@ func raise() -> void:
 	_solid(wreck, Vector3(1.6, 0.8, 1.8), Vector3(0.86, 1.7, 0.1))
 	_raise_flares()
 	_raise_barrels()
-	_raise_guards()
+	if guarded:
+		_raise_guards()
 	_play("flare", -7.0)
 	_pulse()
 

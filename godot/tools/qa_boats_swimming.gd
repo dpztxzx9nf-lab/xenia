@@ -2,6 +2,7 @@ extends Node
 ## Swimming, skiffs and marine salvage, played alone in the live world with real input:
 ## godot --headless --path godot res://tools/qa_boats_swimming.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Facing := preload("res://tools/qa_look.gd")
 const Sea := preload("res://scripts/water/sea.gd")
 const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
@@ -461,13 +462,11 @@ func check_salvage() -> void:
 		await ticks(30)
 		await Facing.about(p, "Search ")
 		var offered: String = w.offers.offered()
-		var scrap: int = p.trading.scrap
-		var cash: int = p.trading.cash
-		var had: int = pack.count("marine_part")
+		Ground.clear(p)
 		await tap("interact")
-		var paid: bool = p.trading.scrap - scrap >= last.get("scrap", 1 << 30) and p.trading.cash - cash >= last.get("cash", 1 << 30) and pack.count("marine_part") - had == last.get("marine_part", -1)
+		var paid: bool = Ground.amount(p, "scrap") >= last.get("scrap", 1 << 30) and Ground.amount(p, "cash") >= last.get("cash", 1 << 30) and p.logistics.supplies.supplies.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.once and one.item == "marine_part").size() >= last.get("marine_part", 99)
 		await ticks(200)
-		ok("%s %d is searched with [E], pays, and shows it" % [site["title"], site["id"]], offered.contains("Search " + site["title"]) and site["looted"] and paid and salvage.looks_looted(site), [offered, last, here()])
+		ok("%s %d is searched with [E], spills it, and shows it" % [site["title"], site["id"]], offered.contains("Search " + site["title"]) and site["looted"] and paid and salvage.looks_looted(site), [offered, last, here()])
 	ok("the shore gives scrap, cash, ammo, medkits and marine parts", sum.values().min() > 0, sum)
 	var first: Dictionary = salvage.sites[-1]
 	await ticks(4)
@@ -476,9 +475,9 @@ func check_salvage() -> void:
 	ok("an empty one says so", w.offers.offered().contains("Already Searched"), w.offers.offered())
 	await tap("interact")
 	ok("and gives nothing more", p.trading.scrap == before)
-	first["left"] = 0.01
+	Ground.fill(p, first, 0.5)
 	await ticks(150)
-	ok("in time it fills again, lid shut and beacon lit", not first["looted"] and first["lid"].rotation.x > -0.05)
+	ok("once somebody has left something in it it is as before, lid shut and beacon lit", not first["looted"] and first["lid"].rotation.x > -0.05)
 	ok("marine parts melt down for Scrap", preload("res://scripts/vehicles/vehicle_logistics.gd").MELTS.has("marine_part"))
 
 

@@ -7,11 +7,15 @@ const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
 const Coat := PoiMaterials.Coat
 const LOOKOUT_DECK := 13.0
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
+const TRODDEN := Color("a5afbf")  # Snow that people have walked on.
 
 
 static func fire_lookout(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.plinth(Rect2(-4.4, -4.4, 8.8, 8.8), 0.03, Color("b88c5c"), P.STONE, 0.4, 0.8)
+	var was := b.clad(Surface.Kind.EARTH)
+	b.plinth(Rect2(-4.4, -4.4, 8.8, 8.8), 0.03, TRODDEN, P.STONE, 0.4, 0.8)
+	b.clad(was)
 	b.group(&"LookoutTower")
 	b.push(5, 0, -15, 90)
 	lookout_tower(b)
@@ -25,8 +29,8 @@ static func fire_lookout(b: PoiBuilder) -> void:
 	b.group(&"RadioMast")
 	PoiParts.radio_mast(b, -17, -20, 24.0, 8.0)
 	b.group(&"Grounds")
-	b.path([Vector2(3, -3), Vector2(9, -7), Vector2(20, -10), Vector2(32, -8), Vector2(34, -5)], 1.8, Color("b88c5c"))
-	b.path([Vector2(2, 3), Vector2(5, 16)], 1.8, Color("b88c5c"))
+	b.path([Vector2(3, -3), Vector2(9, -7), Vector2(20, -10), Vector2(32, -8), Vector2(34, -5)], 1.8, TRODDEN)
+	b.path([Vector2(2, 3), Vector2(5, 16)], 1.8, TRODDEN)
 	b.push(-7, 0, 9, 200)
 	PoiKitTown.timber_sign(b, "LOOKOUT SUMMIT")
 	b.pop()
@@ -305,7 +309,7 @@ static func cut_wall(b: PoiBuilder, outline: Array[Vector2], open: Rect2, tint: 
 
 static func timber_lodge(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.plinth(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.STONE, 0.4, 0.8)
+	b.crossing(6.4)
 	b.group(&"Lodge")
 	b.push(-36, 0, -6, 90)
 	a_frame(b, 17.0, 19.0, 14.5, P.GREEN, P.TIMBER, 6.0, "TIMBER LODGE")

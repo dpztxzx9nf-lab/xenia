@@ -6,16 +6,12 @@ extends CanvasLayer
 ## Back to the ordinary attachments.
 signal parts_wanted
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Icons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
 
-const INK := UiKit.INK
-const GOLD := UiKit.AMBER
-const MUTED := UiKit.MUTED
-const PLATE := Color(UiKit.PLATE, 0.94)
-const CARD := Color(UiKit.CARD, 0.95)
 const SIZE := Vector2(760.0, 560.0)
 
 var player: Node
@@ -88,12 +84,12 @@ func _process(_delta: float) -> void:
 func offer(id: String) -> Array:
 	var spec: Dictionary = Registry.SPECS[id]
 	if not Registry.fits(kind, id):
-		return ["DOES NOT FIT THIS WEAPON", false]
+		return ["Does not fit", false]
 	if not _mods.knows(id) and not _mods.built(kind, id):
-		return ["BUY BLUEPRINT   $%d + %d SCRAP" % spec["price"], _mods.can_pay(spec["price"])]
+		return ["Buy blueprint\n$%d + %d scrap" % spec["price"], _mods.can_pay(spec["price"])]
 	if not _mods.built(kind, id):
-		return ["BUILD   $%d + %d SCRAP" % spec["craft"], _mods.can_pay(spec["craft"])]
-	return ["TAKE OFF" if _mods.is_fitted(kind, id) else "BOLT ON", true]
+		return ["Build\n$%d + %d scrap" % _mods.craft_price(id), _mods.can_pay(_mods.craft_price(id))]
+	return ["Take off" if _mods.is_fitted(kind, id) else "Bolt on", true]
 
 
 func press(id: String) -> bool:
@@ -119,7 +115,7 @@ func bought() -> Array[String]:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.55)
+	dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
@@ -130,17 +126,24 @@ func _build() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	_panel.add_theme_stylebox_override("panel", _skin(PLATE, GOLD, 18))
 	add_child(_panel)
+	Sheet.frost(_panel)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 10)
+	stack.add_theme_constant_override("separation", 14)
 	_panel.add_child(stack)
-	_title = _label("", 26, GOLD)
-	stack.add_child(_title)
-	_purse = _label("", 17, INK)
-	stack.add_child(_purse)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	stack.add_child(top)
+	_title = Sheet.words("", 26, Glass.INK, 700)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_title)
+	_purse = Sheet.words("", 17)
+	top.add_child(_purse)
+	_parts = Sheet.button("Attachments", func() -> void: parts_wanted.emit())
+	top.add_child(_parts)
+	top.add_child(Sheet.button("Close", close))
 	_cards = VBoxContainer.new()
-	_cards.add_theme_constant_override("separation", 10)
+	_cards.add_theme_constant_override("separation", 8)
 	_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -148,12 +151,6 @@ func _build() -> void:
 	scroll.follow_focus = true
 	scroll.add_child(_cards)
 	stack.add_child(scroll)
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 10)
-	stack.add_child(foot)
-	_parts = _button("ATTACHMENTS", func() -> void: parts_wanted.emit())
-	foot.add_child(_parts)
-	foot.add_child(_button("CLOSE", close))
 
 
 func _deal() -> void:
@@ -164,7 +161,7 @@ func _deal() -> void:
 	for id: String in Registry.for_weapon(kind) + bought():
 		var spec: Dictionary = Registry.SPECS[id]
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _skin(CARD, spec["tint"], 12))
+		card.add_theme_stylebox_override("panel", Glass.pane(Glass.CELL, 16, Vector2(18, 14)))
 		_cards.add_child(card)
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 14)
@@ -176,13 +173,15 @@ func _deal() -> void:
 		var words := VBoxContainer.new()
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(words)
-		words.add_child(_label(String(spec["label"]).to_upper(), 19, spec["tint"]))
-		words.add_child(_label(spec["blurb"], 15, MUTED))
-		var effect := _label(spec["effect"], 16, INK)
+		words.add_theme_constant_override("separation", 2)
+		words.add_child(Sheet.words(spec["label"], 18))
+		var effect := Sheet.words(spec["effect"], 15, Glass.SOFT, 500)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.add_child(effect)
-		var button := _button("", press.bind(id))
-		words.add_child(button)
+		var button := Sheet.button("", press.bind(id))
+		button.custom_minimum_size = Vector2(168.0, 44.0)
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(button)
 		_buttons[id] = button
 
 
@@ -190,38 +189,15 @@ func _refresh() -> void:
 	if not _open:
 		return
 	_panel.scale = Vector2.ONE * HUD_PREFS.hud_scale()
-	_title.text = "%s  ·  BLUEPRINT MODS" % String(Weapons.spec(kind).get("label", kind)).to_upper()
+	_title.text = "%s mods" % String(Weapons.spec(kind).get("label", kind))
 	var held: Array = _mods.wallet()
-	_purse.text = "$ %d      SCRAP  %d" % [held[0], held[1]]
+	_purse.text = "$%d   ·   %d scrap" % [held[0], held[1]]
 	_parts.visible = not Weapons.is_melee(kind)
 	for id in _buttons:
 		var next := offer(id)
 		_buttons[id].text = next[0]
 		_buttons[id].disabled = not next[1]
-
-
-static func _skin(back: Color, edge: Color, margin: int) -> StyleBoxFlat:
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = back
-	skin.border_color = edge
-	skin.set_border_width_all(2)
-	skin.set_corner_radius_all(6)
-	skin.set_content_margin_all(margin)
-	return skin
-
-
-static func _button(words: String, press_it: Callable) -> Button:
-	var button := Button.new()
-	button.text = words
-	button.custom_minimum_size.y = 36
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.pressed.connect(press_it)
-	return button
-
-
-static func _label(words: String, size: int, tint: Color) -> Label:
-	var label := Label.new()
-	label.text = words
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", tint)
-	return label
+		if next[1] and not _mods.is_fitted(kind, id):
+			Sheet.main(_buttons[id])
+		else:
+			Sheet.dress(_buttons[id])

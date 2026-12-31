@@ -7,6 +7,7 @@ extends "res://tools/qa_open_world.gd"
 ## Add --slice=0/3 to do every third lid or mouth only, and
 ## --part=shape, climb, mouths, walk, lamps, caches, zombies, maps or server to run one part.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
@@ -474,14 +475,14 @@ func _check_caches() -> void:
 		var scrap: int = p.trading.scrap
 		var loose: int = p.loot.loose.size()
 		await press()
-		ok("the %s pays cash and scrap" % kind, p.trading.cash > cash and p.trading.scrap > scrap, d.last_haul)
+		ok("the %s throws out cash and scrap" % kind, Ground.amount(p, "cash") >= d.last_haul["cash"] and Ground.amount(p, "scrap") >= d.last_haul["scrap"] and p.trading.cash == cash and p.trading.scrap == scrap, d.last_haul)
 		var dropped: Array = p.loot.loose.slice(loose).map(func(one: Pickup) -> int: return one.kind)
 		ok("and ammunition and a medkit", Pickup.Kind.AMMO in dropped and Pickup.Kind.MEDKIT in dropped, dropped)
 		await ticks(50)
 		ok("the %s stays open" % kind, cache.looted and cache.swung() > 1.0, cache.swung())
 		cash = p.trading.cash
 		await press()
-		ok("and has nothing more", "Search" not in d.offered() and p.trading.cash == cash and not cache.search())
+		ok("and has nothing more", "Search" not in d.offered() and p.trading.cash == cash and not cache.search(), [d.offered(), p.trading.cash - cash])
 
 
 # Zombies

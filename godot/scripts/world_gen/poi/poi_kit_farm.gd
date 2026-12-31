@@ -69,10 +69,12 @@ static func millbrook(b: PoiBuilder) -> void:
 		var row := HOUSES[i]
 		b.group(StringName("House%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		Suburb.family(b, i + 1)
 		match row[3]:
 			Suburb.House.RANCH: Suburb.ranch(b, row[4], row[5], row[6])
 			Suburb.House.COLONIAL: Suburb.colonial(b, row[4], row[5], row[6])
 			Suburb.House.BUNGALOW: Suburb.bungalow(b, row[4], row[5], row[6])
+		Suburb.family(b, -1)
 		b.pop()
 		b.push(row[0], 0, row[1], row[2])
 		Suburb._yard(b, [4, 1, 7, 2, 4, 1][i], row[3])
@@ -115,7 +117,7 @@ static func _streets(b: PoiBuilder) -> void:
 		b.path([Vector2(side * STREET, -66), Vector2(74 if side > 0.0 else -46, -66)], 7.0, P.ASPHALT, 0.085)
 		# Pavements before the shops, broken where the other streets come in.
 		for run: Array in [[-59.0, -12.6], [12.6, 76.0]]:
-			b.plinth(Rect2(STREET if side > 0.0 else -STREET - 4.2, run[0], 4.2, run[1] - run[0]), FLOOR, P.PAVING, P.CONCRETE, 0.4, 0.22)
+			b.yard(Rect2(STREET if side > 0.0 else -STREET - 4.2, run[0], 4.2, run[1] - run[0]), FLOOR, P.PAVING, P.CONCRETE, 0.4, 0.22)
 	# Gravel lanes out to the farms, and the yards at the end of them.
 	b.path([Vector2(120, -6), Vector2(120, -98), Vector2(131, -98)], 4.4, LANE, 0.07)
 	b.path([Vector2(95, 6), Vector2(95, 62), Vector2(112, 66), Vector2(112, 76)], 4.4, LANE, 0.07)

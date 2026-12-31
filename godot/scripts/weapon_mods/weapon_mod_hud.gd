@@ -2,14 +2,13 @@ extends CanvasLayer
 ## The mods on the weapon in hand: a badge with a picture and a name for each, over the place of
 ## the gadgets. And a banner for a blueprint that has just been found.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Icons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
 
-const INK := UiKit.INK
-const PLATE := Color(UiKit.PLATE, 0.78)
+const INK := Glass.INK
 const ROW := Vector2(232.0, 36.0)
 const GAP := 6.0
 const FOOT := -270.0  # Clear of the gadgets' card and what stands over it.
@@ -92,32 +91,23 @@ func _process(delta: float) -> void:
 		_banner.visible = banner_left > 0.0
 
 
-static func _plate(tint: Color) -> StyleBoxFlat:
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(8)
-	skin.border_color = tint
-	skin.border_width_left = 5
-	return skin
-
-
 func _draw_badges() -> void:
-	var font := ThemeDB.fallback_font
+	var font := Glass.font(600)
 	for i in _shown.size():
 		var id: String = _shown[i]
 		var tint := Registry.tint_of(id)
 		var at := Vector2(0.0, -(ROW.y + GAP) * (_shown.size() - 1 - i))
-		_badges.draw_style_box(_plate(tint), Rect2(at, ROW))
+		_badges.draw_style_box(Glass.pane(Glass.PANE, 18), Rect2(at, ROW))
 		Icons.draw(_badges, id, at + Vector2(28.0, ROW.y * 0.5), 11.0, tint)
-		_badges.draw_string(font, at + Vector2(50.0, 24.0), Registry.SPECS[id]["short"], HORIZONTAL_ALIGNMENT_LEFT, ROW.x - 58.0, 17, INK)
+		_badges.draw_string(font, at + Vector2(50.0, 24.0), Glass.calm(Registry.SPECS[id]["short"]), HORIZONTAL_ALIGNMENT_LEFT, ROW.x - 58.0, 17, INK)
 
 
 func _draw_banner() -> void:
 	if _found == "":
 		return
-	var font := ThemeDB.fallback_font
+	var font := Glass.font(600)
 	var tint := Registry.tint_of(_found)
-	_banner.draw_style_box(_plate(tint), Rect2(Vector2.ZERO, BANNER))
+	_banner.draw_style_box(Glass.pane(Glass.PANE, 24), Rect2(Vector2.ZERO, BANNER))
 	Icons.draw(_banner, _found, Vector2(42.0, BANNER.y * 0.5), 20.0, tint)
-	_banner.draw_string(font, Vector2(80.0, 32.0), "BLUEPRINT FOUND   %s" % Registry.label_of(_found), HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 21, INK)
-	_banner.draw_string(font, Vector2(80.0, 57.0), "Build it at any Weapon Bench", HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 16, UiKit.MUTED)
+	_banner.draw_string(font, Vector2(80.0, 32.0), "Blueprint found   %s" % Glass.calm(Registry.label_of(_found)), HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 21, INK)
+	_banner.draw_string(font, Vector2(80.0, 57.0), "Build it at any Weapon Bench", HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 16, Glass.SOFT)

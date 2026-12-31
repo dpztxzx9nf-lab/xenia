@@ -77,7 +77,11 @@ func _raid_rules() -> void:
 	ok("the vault cools down after the claim window", raids.phase_of(1) == Raids.Phase.COOL and float(raids.rows[1]["cool"]) > 0.0, [raids.phase_of(1), raids.rows[1]["cool"]])
 	raids.cooldown = 0.5
 	raids.rows[1]["cool"] = 0.2
+	var told: Array = []
+	raids.tell = func(rows: Array) -> void: told.append(rows)
 	raids.tick(0.3, bodies)
+	ok("and everybody else is told so", not told.is_empty() and told[-1][1][0] == Raids.Phase.IDLE, told.size())
+	raids.tell = Callable()
 	ok("cooldown reset returns the site to idle", raids.phase_of(1) == Raids.Phase.IDLE, raids.phase_of(1))
 	ok("the raid can be started again", raids.start(1, raids.site_at(1)))
 	var packed := raids.pack()
@@ -86,9 +90,61 @@ func _raid_rules() -> void:
 	other.boot_rules()
 	other.follow(packed)
 	ok("shared stage progress follows the packed raid", other.phase_of(1) == Raids.Phase.PERIMETER and other.remaining_of(1) == Raids.PACK, [other.phase_of(1), other.remaining_of(1)])
+	_new_keeper(packed)
 	raids.free()
 	other.free()
 	WorldStimuli.reset()
+
+
+class Stub extends Node3D:
+	var arena_id := 0
+	var dead := false
+	var wits: Variant = 1
+	var home := Vector3.ZERO
+	var home_range := 0.0
+	var notice_range := 0.0
+	var lose_range := 0.0
+	var way_by := Vector3.INF
+
+
+class Keeper extends Node:
+	var _zombies := {}
+	var _packs := []
+
+
+func _new_keeper(packed: Array) -> void:
+	var ground := Node3D.new()
+	add_child(ground)
+	var keeper := Keeper.new()
+	for id in [31, 32, 33, 90]:
+		var zombie := Stub.new()
+		zombie.arena_id = id
+		ground.add_child(zombie)
+		keeper._zombies[id] = zombie
+	packed[1][4] = [31, 32, 33, 555]
+	var raids := Raids.new()
+	raids.boot_rules()
+	raids.host = keeper
+	raids.zone = ground
+	raids.follow(packed)
+	raids.take_over()
+	ok("a new keeper carries on with the pack that is there", raids._up(1) == [keeper._zombies[31], keeper._zombies[32], keeper._zombies[33]] and keeper._zombies[31].wits == null and keeper._zombies[90].wits == 1)
+	ok("and raises only who is missing", raids.rows[1]["due"].size() == Raids.PACK - 3, raids.rows[1]["due"].size())
+	keeper._zombies[31].dead = true
+	raids._watch_pack(1)
+	ok("whoever of them falls counts", raids.remaining_of(1) == Raids.PACK - 1, raids.remaining_of(1))
+	for i in 3:
+		var one: Stub = keeper._zombies[[90, 32, 33][i]]
+		one.position = raids.site_at(i)
+		one.way_by = one.global_position
+		raids.rows[i]["pack"] = [one]
+		raids.rows[i]["due"] = []
+	for i in 6:
+		raids._raise_due(0.25, [])
+	ok("three packs at once all find round their corners", [90, 32, 33].all(func(id: int) -> bool: return not keeper._zombies[id].way_by.is_finite()))
+	raids.free()
+	keeper.free()
+	ground.free()
 
 
 func _play_hooks() -> void:

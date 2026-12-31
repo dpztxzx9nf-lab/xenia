@@ -10,8 +10,10 @@ extends Node3D
 const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const View := preload("res://scripts/world_gen/storm_drains/drain_view.gd")
+const Area := preload("res://scripts/world_gen/storm_drains/drain_area.gd")
 const Lamp := preload("res://scripts/world_gen/storm_drains/drain_lamp.gd")
 const Cache := preload("res://scripts/world_gen/storm_drains/drain_cache.gd")
 const Infected := preload("res://scripts/world_gen/storm_drains/drain_infected.gd")
@@ -22,6 +24,9 @@ const Ladder := preload("res://scripts/world_gen/storm_drains/drain_ladder.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const TINT := Color("5FC7C0")
+const ALARM := Color("F2B84B")
+const TRICKLES := -22.0
+const ROARS := -5.0
 const FOUND_AT := 14.0
 const CASH := Vector2i(35, 90)
 const SCRAP := Vector2i(8, 22)
@@ -47,6 +52,8 @@ var _under := &""  # The area that the player is in.
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _trickle: AudioStreamPlayer
+var _flood_wait := 0.0
+var _told := 0  # How many warnings of this flood they have had.
 
 
 ## In a game that is played. The street grates are there already.
@@ -82,6 +89,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	global_transform = _zone.global_transform
+	Flood.host(_zone)
 	view = View.new()
 	view.setup(not _serves)
 	add_child(view)
@@ -113,7 +121,7 @@ func _ready() -> void:
 		_trickle = AudioStreamPlayer.new()
 		_trickle.bus = WorldSfx.effects_bus()
 		_trickle.stream = Sounds.cue("trickle")
-		_trickle.volume_db = -22.0
+		_trickle.volume_db = TRICKLES
 		add_child(_trickle)
 
 
@@ -122,6 +130,7 @@ func _exit_tree() -> void:
 	if not _serves:
 		Lamp.clear()
 		Cache.clear()
+		Area.Wreck.forget()
 
 
 func shift_world(by: Vector3) -> void:
@@ -160,8 +169,7 @@ func _process(delta: float) -> void:
 			var culvert := end != &"" and Sites.made_of(end) == &"culvert"
 			hud.toast(String(Plan.ROOMS[end]["name"]).capitalize() if culvert else String(Sites.areas()[area]["name"]), TINT)
 	var wet: bool = inside and Sites.areas()[area]["wet"]
-	if _trickle and _trickle.playing != wet:
-		_trickle.playing = wet
+	_mind_water(delta, area, wet)
 	_mind_lids()
 	_look_wait -= delta
 	if _look_wait <= 0.0:
@@ -170,6 +178,40 @@ func _process(delta: float) -> void:
 			var street: Vector3 = Sites.ways()[i]["street"].origin
 			if _flat(street, spot) < (FOUND_AT if not inside else 6.0) and absf(street.y - spot.y) < (6.0 if not inside else 14.0):
 				discover(i)
+
+
+## The flood as somebody down here hears it, and a word when it is time to go.
+func _mind_water(delta: float, area: StringName, wet: bool) -> void:
+	var over := Flood.deep(area) if wet else Flood.LOW
+	if _trickle:
+		if _trickle.playing != wet:
+			_trickle.playing = wet
+		var loud := smoothstep(Flood.LOW, 1.2, over)
+		_trickle.volume_db = move_toward(_trickle.volume_db, lerpf(TRICKLES, ROARS, loud), delta * 12.0)
+		_trickle.pitch_scale = lerpf(1.0, 0.72, loud)
+	_flood_wait -= delta
+	if _flood_wait > 0.0:
+		return
+	_flood_wait = 1.0
+	for each: StringName in view.areas:
+		for wreck in view.areas[each].wrecks:
+			wreck.settle(Flood.last_over(each))
+	if not wet or over < Flood.LOW + 0.02:
+		_told = 0
+	elif _told < 1 and Flood.rising(area):
+		_told = 1
+		hud.toast("The water is rising. Find a way up", ALARM)
+	elif _told < 2 and over > 0.7 and Flood.rising(area):
+		_told = 2
+		hud.toast("The drain is flooding", ALARM)
+
+
+## The rungs that a swimmer down here can take hold of, or null.
+func ladder_in_reach() -> Ladder:
+	for each: Ladder in view.areas[_under].ladders if _under != &"" else []:
+		if each.gap_to(_player) < INF:
+			return each
+	return null
 
 
 # A lid stands open while somebody comes or goes through it, whoever it is.
@@ -208,7 +250,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	var look := Aim.new(_player)
 	for each in view.caches:
-		if not each.looted:
+		if each.there and not each.looted:
 			look.thing(each, each)
 	if _under != &"":
 		for each in view.areas[_under].ladders:
@@ -267,27 +309,15 @@ func search(cache: Cache) -> void:
 		_player.act("loot")
 	var cash := dice.randi_range(CASH.x, CASH.y)
 	var scrap := dice.randi_range(SCRAP.x, SCRAP.y)
-	last_haul = {"cash": cash, "scrap": scrap, "ammo": 1, "medkit": 0}
-	if _host.trading:
-		_host.trading.add_cash(cash, "smugglers")
-		_host.trading.add_scrap(scrap, "smugglers")
-		_host.trading.note_loot()
-	hud.toast("+$%d   +%d Scrap" % [cash, scrap], Color("F7B317"))
+	last_haul = {"cash": cash, "scrap": scrap, "ammo": 1, "medkit": 1}
 	Career.note_loot("crate")
 	var loot: Node = _host.loot
 	if loot == null:
 		return
 	var at := (cache.get_parent() as Node3D).position
 	loot._play("open", at + cache.mouth())
-	var goods: Array[int] = [Pickup.Kind.AMMO, Pickup.Kind.MEDKIT]
-	last_haul["medkit"] = 1
-	last_haul["ammo"] = 1
-	for k in goods.size():
-		var lands := cache.transform * Vector3((k - 0.5) * 0.8, 0.0, 1.0)
-		var pickup := Pickup.new()
-		loot.add_child(pickup)
-		pickup.setup(goods[k], "", at + cache.mouth(), at + lands + Vector3.UP * Pickup.HOVER, Pickup.HOVER, cache.rotation.y, -1)
-		loot.loose.append(pickup)
+	var found := [["cash", cash], ["scrap", scrap], ["ammo", 1], ["medkit", 1]]
+	_host.stock.open(cache, loot.to_global(at + cache.mouth()), found, "smugglers")
 
 
 # For the maps

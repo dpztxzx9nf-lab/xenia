@@ -2,6 +2,7 @@ extends Node3D
 
 # The other online player, drawn from the poses their game sends.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const INTERP_DELAY := 0.12
 const TAG_CLEAR := 65.0
 const TAG_GONE := 90.0
@@ -9,8 +10,9 @@ const TAG_CREAM := Color("FFF4D6")
 const TAG_WELL := Color("8FD98B")
 const TAG_AMBER := Color("FFBA73")
 const TAG_CORAL := Color("FF7A66")
-const TAG_SIZE := 0.0036  # Metres to a pixel of the name.
-const TAG_NEAR := 9.0  # From here on in the name and the bar no longer grow on the screen.
+const TAG_SIZE := 0.0042  # Metres to a pixel of the name.
+const TAG_NEAR := 9.0  # Metres at which that is the true size.
+const TAG_MOST := 4.5  # Up to this many times larger far away, so they stay as large on the screen.
 const BAR_WIDE := 0.92
 const BAR_TALL := 0.042
 
@@ -25,11 +27,13 @@ var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
 var _look_applied := false
+const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Climb := preload("res://scripts/anim_climb.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
+const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
@@ -50,6 +54,11 @@ var frame := Vector3.ZERO
 ## The pod that they ride in and their place in it, while it is under way. See tunnel_transit.gd.
 var pod: Node3D
 var pod_seat := Vector3.ZERO
+var wall_gun: Node3D = null  # The gun on a base's wall that they work. See wall_gun.gd.
+var ride_vehicle: Node3D = null  # The one they ride in beside the driver. See passenger_combat.gd.
+var pod_pull := 0.0  # How hard it speeds up, along it.
+var _cab := {}  # Where they are in it and whether they sit, if their game says so.
+var _posed_sit := false
 var net_crouching := false
 var _move_tech_shown := ""
 var _move_tech_shown_weight := 0.0
@@ -64,6 +73,10 @@ var pose_pace := Vector2(1, 0)
 var emote := ""
 var _emote_t := 0.0
 var _emote_rifle := true
+const Wounds := preload("res://scripts/survival/wounds.gd")
+const CombatFx := preload("res://scripts/combat_fx.gd")
+const DRIPS_SEEN := 40.0  # Metres.
+var _drip := 0.0
 var _walked := 0.0
 var _air_from := NAN  # The highest they have been since they left the ground.
 
@@ -84,10 +97,11 @@ func _ready() -> void:
 	label = Label3D.new()
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font = UiKit.far_font()
 	label.font_size = 58
 	label.pixel_size = TAG_SIZE
 	label.modulate = TAG_CREAM
-	label.outline_size = 10
+	label.outline_size = 18
 	label.outline_modulate = Color(0.07, 0.08, 0.11, 0.92)
 	label.no_depth_test = true
 	label.position = Vector3(0.0, 2.18, 0.0)
@@ -113,6 +127,53 @@ func is_down() -> bool:
 ## The survivor this one is helping up, or 0.
 func helping() -> int:
 	return 0 if _buf.is_empty() else int(_buf[-1].get("rv", 0))
+
+
+## The survivor who is down that this one carries, or 0.
+func lifting() -> int:
+	return 0 if _buf.is_empty() or not ClanPass.number(_buf[-1].get("lf", 0)) else int(_buf[-1].get("lf", 0))
+
+
+## What can be told of their wounds by looking, in the numbers of wounds.gd.
+func wounds_seen() -> int:
+	return 0 if _buf.is_empty() else Wounds.heard(_buf[-1].get("wd", 0))
+
+
+## They leave a trail for as long as a wound is open.
+func _tick_wounds(delta: float) -> void:
+	var seen := wounds_seen()
+	humanoid.limp = Wounds.limp_of(seen)
+	if not seen & Wounds.BLEEDING:
+		return
+	_drip -= delta
+	var camera := get_viewport().get_camera_3d()
+	if _drip <= 0.0 and visible and camera and camera.global_position.distance_to(global_position) < DRIPS_SEEN:
+		_drip = randf_range(0.35, 0.7)
+		CombatFx.bleed_drop(self, global_position + Vector3.UP * 0.9)
+
+
+## What they do with their fishing rod, as fishing.gd wrote it. Empty without one.
+func rod_state() -> Array:
+	var said: Variant = null if _buf.is_empty() else _buf[-1].get("rod")
+	return said if said is Array else []
+
+
+## Where they point the gun on a vehicle, and how far a new belt has come. Nothing without one.
+func at_gun() -> Array:
+	return [] if _buf.is_empty() else Mount.heard(_buf[-1].get("mg"))
+
+
+## In a seat the vehicle moves them, so only their shots and their name are left to do.
+func tick_seated() -> void:
+	_render_queued_shots(Time.get_ticks_msec() / 1000.0 - INTERP_DELAY)
+	refresh_tag()
+
+
+func _post() -> Node3D:
+	if is_instance_valid(wall_gun):
+		return wall_gun
+	var ride: Variant = get("ride_vehicle")
+	return ride.model.mount if is_instance_valid(ride) and ride.has_method("gunner") and ride.gunner() == self else null
 
 
 func set_tag(text: String, tint: Color) -> void:
@@ -157,7 +218,7 @@ func refresh_tag() -> void:
 	label.modulate.a = fade
 	label.visible = fade > 0.02
 	_tag_fade = fade
-	_tag_scale = clampf(gap / TAG_NEAR, 0.12, 1.0)
+	_tag_scale = clampf(gap / TAG_NEAR, 0.12, TAG_MOST)
 	label.pixel_size = TAG_SIZE * _tag_scale
 	label.position.y = 2.02 + 0.16 * _tag_scale
 	set_health(health_now())
@@ -252,6 +313,38 @@ func _here(a) -> Vector3:
 	return _v(a) - frame
 
 
+## Whether they are on a bench in a pod, or on their way down to it.
+func sits() -> bool:
+	return int(_cab.get("sit", 0)) != Cabin.Sit.NO
+
+
+## Where they are in their pod, across it and along it.
+func spot_aboard() -> Vector2:
+	return _cab.get("spot", Vector2(pod_seat.x, pod_seat.z))
+
+
+# In a pod they are where they have walked to in there, wherever that is by now.
+func _stand_in_pod(a: Dictionary, b: Dictionary, w: float, span: float) -> void:
+	_cab = Cabin.between(a.get("cab"), b.get("cab"), w, span) if b.has("cab") else {}
+	var riding := is_instance_valid(pod)
+	humanoid.carrier = pod if riding else null
+	if sits() or _posed_sit:
+		_posed_sit = sits()
+		Cabin.pose(humanoid, int(_cab.get("sit", 0)))
+	if not riding:
+		return
+	# As the pod is drawn, between two steps. Their own game's word for it is always a little late.
+	var frame_now := pod.get_global_transform_interpolated()
+	if _cab.is_empty():
+		global_position = frame_now * pod_seat
+		_smooth_stride = Vector3.ZERO
+		return
+	global_transform = frame_now * Transform3D(Basis(Vector3.UP, _cab["yaw"]), Cabin.place(_cab["spot"]))
+	_smooth_stride = frame_now.basis * Vector3(_cab["way"].x, 0, _cab["way"].y)
+	var lean := Basis(Vector3.UP, -float(_cab["yaw"])) * Vector3(0, 0, pod_pull)
+	humanoid.sway = Vector2(lean.z, -lean.x) * (0.4 if sits() else 1.0)
+
+
 func _process(delta: float) -> void:
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
@@ -278,14 +371,11 @@ func _process(delta: float) -> void:
 	var stride := (pb - pa) / span if span > 0.0001 else Vector3.ZERO
 	_smooth_stride = _smooth_stride.lerp(stride, 1.0 - exp(-14.0 * delta))
 	global_position = pa.lerp(pb, w)
-	if is_instance_valid(pod):
-		# As the pod is drawn, between two steps. Their own game's word for it is always a little late.
-		global_position = pod.get_global_transform_interpolated() * pod_seat
-		_smooth_stride = Vector3.ZERO
 	visible = pod == null or pod.visible
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
 	global_transform.basis = Basis(qa.slerp(qb, w))
+	_stand_in_pod(a, b, w, span)
 	humanoid.set_downed(b.get("dn", false) == true or fallen)
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
@@ -319,6 +409,7 @@ func _process(delta: float) -> void:
 	net_sprinting = sprinting
 	net_prone = b.get("pr", false) == true
 	net_afoot = grounded and String(b.get("mt", "")) in ["", "prone"]
+	_tick_wounds(delta)
 	humanoid.set_player_stance(crouching, _smooth_stride, grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_apply_move_tech(a, b, w)
@@ -402,6 +493,9 @@ func _render_queued_shots(now: float) -> void:
 
 
 func _visual_anchor() -> Dictionary:
+	var post := _post()
+	if post:
+		return post.anchor()
 	if not is_instance_valid(humanoid) or _weapon.is_empty():
 		return {}
 	return VISUAL_SHOTS.model_anchor(humanoid._rifle, _weapon)
@@ -416,6 +510,13 @@ func _render_shot(data: Dictionary) -> void:
 		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
 		return
+	var post := _post()
+	if post:
+		post.kick()
+		_audio.play_shot(String(post.gun["sound"]))
+		WorldSfx.far_shots(global_position, false)
+		_visual_shots.enqueue(ends.map(_here), WeaponHandling.flash_size(post.gun["like"]), post.gun["like"], true)
+		return
 	if humanoid and humanoid.has_method("fire"):
 		humanoid.fire()
 	if _weapon != "" and _weapon != "chainsaw":
@@ -426,15 +527,15 @@ func _render_shot(data: Dictionary) -> void:
 		var visual_ends: Array = []
 		for at in ends:
 			visual_ends.append(_here(at))
-		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, _weapon not in ["rpg", "crossbow"])
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow"])
 	if _weapon == "crossbow" and not ends.is_empty() and get_parent():
 		var bolt := Bolt.new()
 		get_parent().add_child(bolt)
 		bolt.launch_remote(_visual_anchor().get("position", from), _here(ends[0]))
-	if _weapon == "rpg":
+	if String(Weapons.spec(_weapon).get("mode", "")) == "rocket":
 		if not ends.is_empty() and get_parent():
 			var rocket := Node3D.new()
-			rocket.set_script(load("res://scripts/rocket.gd"))
+			rocket.set_script(load("res://scripts/rocket.gd" if _weapon == "rpg" else "res://scripts/grenade_round.gd"))
 			get_parent().add_child(rocket)
 			var dir := (_here(ends[0]) - from).normalized()
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
@@ -462,6 +563,15 @@ func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool
 	var low: bool = crouching or pose.get("pr", false) == true
 	# In a vehicle or a boat they move, but not on their own feet.
 	var pace := _smooth_stride.slide(Vector3.UP).length() if net_speed >= WorldSfx.STEP_LEAST else 0.0
+	if is_instance_valid(pod):
+		_walked += pace * delta
+		if _walked > 1.5:
+			_walked = 0.0
+			var ear := get_viewport().get_camera_3d()
+			var off := ear.global_position.distance_to(global_position) if ear else INF
+			if off < 8.0:
+				WorldSfx.step_aboard(pace, off)
+		return
 	_walked = WorldSfx.walk(_walked, global_position, pace, delta, low, sprinting)
 
 

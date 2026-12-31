@@ -5,6 +5,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_no_fake_props.tscn -- --no-signin
 ## Add --part=places, joined, doors, glass, fences, containers or priority to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const NoFake := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
@@ -351,7 +352,9 @@ func _check_fences() -> void:
 	shoot(fence.global_transform * Vector3(0, 1.4, 5), fence.aim_center(), "svch")
 	ok("a heavy one does", fence.broken and fence.collision_layer == 0)
 	var flying: Array = n.debris._pieces.slice(-7)
-	ok("planks fly", n.debris.count() - bits >= 7 and flying.all(func(piece: RigidBody3D) -> bool: return piece.linear_velocity.length() > 1.0), n.debris.count() - bits)
+	# A bullet throws the planks near it, the ones at the ends only drop.
+	var thrown := flying.filter(func(piece: RigidBody3D) -> bool: return piece.linear_velocity.length() > 1.0).size()
+	ok("planks fly", n.debris.count() - bits >= 7 and thrown >= 4, [n.debris.count() - bits, thrown])
 	var plank: RigidBody3D = flying[0]
 	var began := plank.global_transform
 	await ticks(20)
@@ -391,7 +394,7 @@ func _check_fences() -> void:
 func _check_containers() -> void:
 	# The till on the same counter as a toolbox goes first until it is empty.
 	for till in p.trading.registers:
-		till.looted = true
+		Ground.fill(p, till, 0.0)
 	for kind: int in Searchable.Kind.values():
 		var container: Searchable = n.containers.filter(func(one: Searchable) -> bool: return one.kind == kind and one.pad == &"main_street")[0]
 		var title: String = Searchable.TITLES[kind]
@@ -405,7 +408,7 @@ func _check_containers() -> void:
 		var before: int = p.loot.loose.size()
 		await press()
 		var fell: Array = p.loot.loose.slice(before)
-		ok("%s: something drops out" % title, container.looted and fell.size() in [1, 2], fell.size())
+		ok("%s: something drops out" % title, container.looted and fell.size() in range(1, 6), fell.size())
 		await ticks(45)
 		ok("%s: it stands open" % title, container.swung() > 1.5, container.swung())
 		for pickup: Variant in fell:

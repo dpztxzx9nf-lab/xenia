@@ -24,6 +24,7 @@ const PLATE_ROUND := 12
 const INTER := "res://assets/fonts/Inter.ttf"
 
 static var _weights: Dictionary[int, Font] = {}
+static var _far: FontVariation
 
 
 ## Inter, from 400 to 700. Its numbers are all as wide as each other, so a count does not shiver.
@@ -35,6 +36,16 @@ static func font(weight := 600) -> Font:
 		made.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
 		_weights[weight] = made
 	return _weights[weight]
+
+
+## The same letters for words that float in the world, whole at any distance.
+static func far_font() -> Font:
+	if _far == null:
+		var letters: FontFile = load(INTER).duplicate()
+		letters.generate_mipmaps = true
+		_far = font(650).duplicate()
+		_far.base_font = letters
+	return _far
 
 
 static func box(fill: Color, edge := Color.TRANSPARENT, border := 0, corner := ROUND, pad := Vector2(14, 7)) -> StyleBoxFlat:
@@ -84,6 +95,9 @@ static func dress_everything() -> void:
 	var look := ThemeDB.get_default_theme()
 	# Signs in the world keep the letters they were painted with.
 	var painted := look.default_font if look.default_font else ThemeDB.fallback_font
+	# With smaller copies of themselves, or they break into dots a few metres away.
+	if painted is FontFile:
+		painted.generate_mipmaps = true
 	for kind: String in ["Label3D", "TextMesh"]:
 		look.set_font("font", kind, painted)
 	look.default_font = font(500)

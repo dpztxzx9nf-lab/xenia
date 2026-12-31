@@ -24,6 +24,9 @@ static var _made: Dictionary[String, Mesh] = {}
 
 var id := ""
 var age := 0.0
+var waits_for := Vector3.INF  # See loot_pickup.gd, walked_up().
+var met := false
+var ask: Callable  # In a shared world, to be asked before anybody has it.
 
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO

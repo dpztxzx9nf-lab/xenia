@@ -13,6 +13,7 @@ uniform vec2 lean = vec2(6.0, 2.0);  // How far the top has gone with the wind, 
 uniform float count = 72.0;
 uniform float flare = 0.0;  // How brightly the canister burns, which lights the smoke from below.
 uniform vec4 fire : source_color = vec4(1.0, 0.18, 0.07, 1.0);
+uniform float veil = 0.38;  // Light that finds its way through. Without it the shaded side looks like rock.
 uniform float share = 1.0;  // How much of the column stands by now, from 0 to 1.
 
 varying float turn;
@@ -30,7 +31,7 @@ void vertex() {
 	float own = fract(dice * 57.31) * 6.2832;
 	at.x += (sin(roll) * 0.45 + cos(own) * 0.5) * swing;
 	at.z += (cos(roll * 0.8) * 0.45 + sin(own) * 0.5) * swing;
-	float size = mix(0.07, wide, pow(up, 0.5)) * mix(0.55, 1.3, dice);
+	float size = mix(0.07, wide, pow(up, 0.5)) * mix(0.8, 1.35, dice);
 	// It thins out at the top, and as it comes up at first.
 	size *= smoothstep(0.0, 0.012, t) * (1.0 - smoothstep(0.72, 1.0, t)) * smoothstep(up - 0.02, up + 0.04, share);
 	vec4 seen = MODELVIEW_MATRIX * vec4(at, 1.0);
@@ -52,12 +53,14 @@ void fragment() {
 	if (out_to > 1.0) {
 		discard;
 	}
-	NORMAL = normalize(vec3(way / edge, sqrt(max(1.0 - out_to * out_to, 0.0)) + 0.05));
+	NORMAL = normalize(vec3(way / edge, sqrt(max(1.0 - out_to * out_to, 0.0)) + 0.6));
 	ALBEDO = tint.rgb;
 	ROUGHNESS = 1.0;
 	EMISSION = fire.rgb * flare * lit + tint.rgb * 0.05;
 }
 
-#define STYLE_FROM -0.05
-#define STYLE_TO 0.12
-#include "res://scripts/world_gen/surfaces/style_light.gdshaderinc"
+// Not the crisp edge of solid things: light goes through a cloud and round it softly.
+void light() {
+	float side = mix(veil, 1.0, smoothstep(-0.7, 0.8, dot(NORMAL, LIGHT)));
+	DIFFUSE_LIGHT += side * ATTENUATION * LIGHT_COLOR / PI;
+}

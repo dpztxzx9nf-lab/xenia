@@ -90,17 +90,28 @@ func _lay() -> void:
 
 
 func _on_house(house: Building) -> void:
+	for panel in panels_of(house):
+		_keep(panel)
+
+
+## The three ways into a town house that a charge opens, in the space that the house stands in.
+static func panels_of(house: Building) -> Array[BreachPanel]:
+	var made: Array[BreachPanel] = []
+	var add := func(kind: BreachPanel.Kind, at: Transform3D, size: Vector2) -> BreachPanel:
+		var panel := BreachPanel.new()
+		panel.setup(kind, size.x, size.y)
+		panel.transform = house.transform * at
+		made.append(panel)
+		return panel
 	# Side masonry: the hole is already cut in the +x wall.
-	var side := to_local(house.to_global(Vector3(Building.WIDE * 0.5 + 0.02, 0.0, -(Building.BREACH_SIDE.position.x + Building.BREACH_SIDE.size.x * 0.5))))
-	_plant(BreachPanel.Kind.MASONRY, side, house.global_rotation.y + PI * 0.5, Building.BREACH_SIDE.size)
+	add.call(BreachPanel.Kind.MASONRY, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(Building.WIDE * 0.5 + 0.02, 0.0, -(Building.BREACH_SIDE.position.x + Building.BREACH_SIDE.size.x * 0.5))), Building.BREACH_SIDE.size)
 	# Bolted plywood over the boarded rear door: a second way into the back rooms.
 	if house.boarded:
-		var back := to_local(house.boarded.to_global(Vector3(0, 0, 0.08)))
-		var ply := _plant(BreachPanel.Kind.PLYWOOD, back, house.boarded.global_rotation.y, Vector2(1.22, 2.18))
+		var ply: BreachPanel = add.call(BreachPanel.Kind.PLYWOOD, house.boarded.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.08)), Vector2(1.22, 2.18))
 		ply.seals.append(house.boarded)
 	# Weathered plaster across the ground-floor partition: the rear locker stays locked until it blows.
-	var store := to_local(house.to_global(Vector3(1.15, 0.0, 0.15)))
-	_plant(BreachPanel.Kind.PLASTER, store, house.global_rotation.y, Vector2(1.18, 2.12))
+	add.call(BreachPanel.Kind.PLASTER, Transform3D(Basis.IDENTITY, Vector3(1.15, 0.0, 0.15)), Vector2(1.18, 2.12))
+	return made
 
 
 func _on_sealed_doors() -> void:
@@ -131,10 +142,14 @@ func _plant(kind: BreachPanel.Kind, at: Vector3, yaw: float, size: Vector2) -> B
 	panel.setup(kind, size.x, size.y)
 	panel.position = at
 	panel.rotation.y = yaw
+	_keep(panel)
+	return panel
+
+
+func _keep(panel: BreachPanel) -> void:
 	panel.opened.connect(_on_opened)
 	add_child(panel)
 	panels.append(panel)
-	return panel
 
 
 func _plug(panel: BreachPanel, pad: StringName, at: Vector3) -> void:
@@ -159,6 +174,11 @@ func _plug(panel: BreachPanel, pad: StringName, at: Vector3) -> void:
 
 
 func _on_opened(panel: BreachPanel) -> void:
+	var others: Node = _world.get("no_fake")
+	if others:
+		others._tell(panel, others.Desk.Kind.WALL)
+		if others.quiet:
+			return
 	var at := panel.aim_center()
 	WorldStimuli.crash(at, NOISE, panel)
 	WorldSfx.play_3d("wall_slam", at, 0.0, 80.0, 12.0)

@@ -1,8 +1,7 @@
 extends Node
 ## A trip: from the moment the player leaves the Vault Hub or a base until they are back in one.
 ##
-## Coming home says what the trip brought and what that is good for next. Places searched on an
-## earlier trip have been filled again by then. Whoever dies out there leaves all they carry in
+## Coming home says what the trip brought and what that is good for next. Whoever dies out there leaves all they carry in
 ## their pack, see dropped_kit_system.gd, and starts a new trip from where they wake up.
 ##
 ## wallet.gd reports what is found, and keeps it.
@@ -16,8 +15,6 @@ const WalletSave := preload("res://scripts/world_gen/wallet_save.gd")
 
 const PATH := "user://xenia_trips.json"
 const LOOK_EVERY := 0.25
-const LOOK_TURNS := 5  # So many looks go through every box there is.
-const REFILL_FROM := 90.0  # Nobody sees a box fill up.
 
 signal came_home(told: Dictionary)
 
@@ -36,17 +33,12 @@ var finds: Array[Array] = []  # [weapon, tier]
 var records: Dictionary = {}  # "best": Cash of the best trip, "trips": how many came home with something.
 
 var _wait := 0.0
-var _left_at := Vector3.INF  # Where they last were at home.
-var _far := false  # Whether this trip has led away from where it began.
 var _kills := 0
 var _level := 0
 var _points := 0
 var _goal: Dictionary = {}
 var _told_goal := false
 var _told_risk := false
-var _all_boxes: Array = []
-var _turn := 0
-var _searched: Dictionary[int, int] = {}  # Instance id -> the trip it was opened on.
 var _owner := ""
 
 
@@ -85,11 +77,7 @@ func _process(delta: float) -> void:
 	elif not out and not home:
 		_leave()
 	elif out:
-		_far = _far or not _left_at.is_finite() or _left_at.distance_to(player.global_position) > REFILL_FROM
-		_note_searched(LOOK_TURNS)
 		_watch_goal()
-	if home:
-		_left_at = player.global_position
 
 
 ## Down in the hub, or inside a base of the player's own or of their clan.
@@ -106,7 +94,6 @@ func at_home() -> bool:
 func _leave() -> void:
 	out = true
 	number += 1
-	_far = false
 	cash = 0
 	scrap = 0
 	finds.clear()
@@ -118,10 +105,6 @@ func _leave() -> void:
 
 func _arrive() -> void:
 	out = false
-	_note_searched()
-	# Also after a trip that brought nothing, but not for a step out of the door and back.
-	if _far:
-		_refill()
 	# What was found, as far as it has not been spent on the way.
 	var brought := Vector2i(mini(cash, purse.cash), mini(scrap, purse.scrap))
 	var kills := maxi(0, player.kills - _kills)
@@ -180,47 +163,6 @@ func _watch_goal() -> void:
 		return
 	_told_goal = true
 	card.enough(_goal)
-
-
-# Places fill up again
-
-func _boxes() -> Array[Node]:
-	var all: Array[Node] = []
-	all.append_array(world.loot.crates)
-	all.append_array(world.no_fake.containers)
-	all.append_array(purse.registers)
-	var indoors := world.get_node_or_null(^"PoiInteriors")
-	if indoors:
-		all.append_array(indoors.boxes())
-	return all
-
-
-static func _is_open(box: Node) -> bool:
-	return bool(box.is_open if box.get("is_open") != null else box.looted)
-
-
-func _note_searched(turns := 1) -> void:
-	_turn = (_turn + 1) % turns
-	if _turn == 0 or turns == 1 or _all_boxes.is_empty():
-		_all_boxes = _boxes()
-	for i in range(_turn, _all_boxes.size(), turns):
-		var box: Variant = _all_boxes[i]
-		if not is_instance_valid(box):
-			continue
-		var id: int = box.get_instance_id()
-		if not _is_open(box):
-			_searched.erase(id)
-		elif not _searched.has(id):
-			_searched[id] = number
-
-
-## Whatever was opened on an earlier trip than this one is worth another look by now.
-func _refill() -> void:
-	for box in _boxes():
-		if is_instance_valid(box) and box.has_method("shut") and _searched.get(box.get_instance_id(), number) < number \
-				and box.global_position.distance_to(player.global_position) > REFILL_FROM:
-			box.shut()
-			_searched.erase(box.get_instance_id())
 
 
 # On disk

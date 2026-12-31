@@ -55,6 +55,7 @@ func _ready() -> void:
 	await _check_flashlight()
 	await _check_fires(stage)
 	await _check_eyes(stage)
+	_check_room()
 	stage.queue_free()
 	await ticks(3)
 	WorldStimuli.reset()
@@ -92,6 +93,38 @@ func _stage() -> Node3D:
 	kit = TacticalFlashlight.new()
 	player.add_child(kit)
 	return stage
+
+
+# A room by day
+
+## Daylight fills a room for whoever is in it. A roof on posts, the open and the night stay as they are.
+func _check_room() -> void:
+	var eyes := preload("res://scripts/world_gen/atmosphere/room_eyes.gd").new()
+	var eye := Vector3(200.0, 2.0, 0.0)
+	var space := get_world_3d().direct_space_state
+	ok("room: the open is no room", not eyes._between_walls(eye, space))
+	var room := StaticBody3D.new()
+	var put := func(size: Vector3, at: Vector3) -> void:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = size
+		shape.shape = box
+		shape.position = eye + at
+		room.add_child(shape)
+	put.call(Vector3(12, 0.3, 12), Vector3(0, 3, 0))
+	add_child(room)
+	ok("room: nor is a roof on posts", eyes._hits(eye, Vector3.UP * 9.0, space) and not eyes._between_walls(eye, space))
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]:
+		put.call(Vector3(0.3, 6, 12) if way.x != 0.0 else Vector3(12, 6, 0.3), way * 6.0)
+	ok("room: three walls and an open front are", eyes._between_walls(eye, space))
+	eyes.inside = 1.0
+	var air := Environment.new()
+	air.ambient_light_energy = 0.5
+	eyes.fill(air, 0.0)
+	ok("room: at night it stays dark", is_equal_approx(air.ambient_light_energy, 0.5), air.ambient_light_energy)
+	eyes.fill(air, 1.0)
+	ok("room: by day it is bright", air.ambient_light_energy > 0.9, air.ambient_light_energy)
+	room.free()
 
 
 # The flashlight

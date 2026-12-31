@@ -18,6 +18,18 @@ const HANGAR_Z := -58.0
 const ATC := Vector2(8, -58)
 const ATC_DECK := 19.2
 
+## What is paved between the highway and the doors: [four corners in order, colour].
+const ROSE_LOTS: Array[Array] = [
+	[[Vector2(-43, -29.8), Vector2(-9.6, -29.8), Vector2(-9.6, -20), Vector2(-43, -20)], P.ASPHALT],  # Before the motel,
+	[[Vector2(-42, -20.1), Vector2(-33, -20.1), Vector2(-33, -10.2), Vector2(-42, -11.5)], P.ASPHALT],  # and in
+	[[Vector2(-20, -20.1), Vector2(-11, -20.1), Vector2(-11, -6.9), Vector2(-20, -8.2)], P.ASPHALT],  # and out of it.
+	[[Vector2(-34.5, 0), Vector2(-9.6, 3.7), Vector2(-9.6, 16.2), Vector2(-34.5, 16.2)], P.ASPHALT],  # Past the pumps.
+	[[Vector2(16, 3.5), Vector2(35, 1.4), Vector2(35, 20.8), Vector2(16, 20.8)], P.ASPHALT],  # The trading post.
+]
+const AIR_LOTS: Array[Array] = [
+	[[Vector2(-11, 7.4), Vector2(12, 4), Vector2(12, 23), Vector2(-11, 23)], P.ASPHALT],  # The cafe.
+]
+
 
 static func airfield(b: PoiBuilder) -> void:
 	_tarmac(b)
@@ -53,13 +65,15 @@ static func airfield(b: PoiBuilder) -> void:
 
 static func _tarmac(b: PoiBuilder) -> void:
 	b.group(&"Tarmac")
-	b.plinth(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.SAND, 0.4, 0.8)
-	b.plinth(Rect2(-RUNWAY_HALF, RUNWAY_Z - 17, RUNWAY_HALF * 2.0, 34), 0.06, P.ASPHALT, P.SAND, 0.4, 1.0)
+	b.crossing(7.6)
+	b.yard(Rect2(-RUNWAY_HALF, RUNWAY_Z - 17, RUNWAY_HALF * 2.0, 34), 0.06, P.ASPHALT, P.SAND, 0.4, 1.0)
 	b.plinth(Rect2(-126, -138, 212, 100), 0.06, P.CONCRETE, P.SAND, 0.4, 1.0)
 	for x: float in [-110.0, 60.0]:
 		b.plinth(Rect2(x, RUNWAY_Z + 17, 14, 15), 0.07, P.CONCRETE, P.SAND, 0.4, 0.2)
 	# The way in from the highway.
-	b.path([Vector2(-6, -2), Vector2(-12, -20), Vector2(-12, -38)], 9.0, P.ASPHALT)
+	b.road(PoiKitSuburb.line_of([Vector2(-2.5, -6.6), Vector2(-8, -16), Vector2(-11.6, -26), Vector2(-12, -37.6)] as Array[Vector2]), 8.4)
+	PoiKitTown.lots(b, AIR_LOTS)
+	PoiKitTown._stalls(b, -11.0, 1.0, 8.2, 23.0)
 	var y := 0.075
 	for way: float in [-1.0, 1.0]:
 		b.box(Vector3(0, y, RUNWAY_Z + way * 15.6), Vector3(RUNWAY_HALF * 2.0 - 8.0, 0.05, 0.5), P.WHITE)
@@ -408,7 +422,9 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 
 static func desert_rose_motel(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.plinth(Rect2(-7, -6.4, 14, 12.8), 0.03, P.ASPHALT, P.SAND, 0.4, 0.6)
+	b.crossing(5.2)
+	PoiKitTown.lots(b, ROSE_LOTS)
+	PoiKitTown._stalls(b, 35.0, -1.0, 3.0, 20.6)
 	b.group(&"Motel")
 	b.push(-26, 0, -42)
 	PoiKitTown.motel(b, 7, P.TEAL, P.ADOBE, P.RUST)

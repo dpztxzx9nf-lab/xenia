@@ -143,7 +143,7 @@ func _check_key() -> void:
 	await go_to(m.stalls[0])
 	await press()
 	ok("the key opens the trade at a stall", m.ui.is_open() and p.player.overlay_locked)
-	ok("the screen names the Cash and the pages", m.ui._purse.text == "$5000" and m.ui._tabs.size() == 6 and m.ui.buttons.size() == Catalog.CONTRABAND.size(), [m.ui._purse.text, m.ui.buttons.keys()])
+	ok("the screen names the Cash and the pages", m.ui._purse.text == "$5000" and m.ui._tabs.values().filter(func(tab: Control) -> bool: return tab.visible).size() == 6 and not m.ui._tabs[Catalog.SALE].visible and m.ui.buttons.size() == Catalog.CONTRABAND.size(), [m.ui._purse.text, m.ui.buttons.keys()])
 	var tills: String = p.trading.prompt.offered()
 	ok("nothing else wants the key meanwhile", tills == "" and p.trading.offered() == "Trading", [tills, p.trading.offered()])
 	var held: String = p.player.weapon
@@ -174,7 +174,7 @@ func _check_parts() -> void:
 	add_child(bench)
 	m.ui.close()
 	bench.open_for(p.player)
-	ok("the bench lists what was bought", bench._buttons.has(Registry.ACOG) and bench.offer(Registry.ACOG) == ["TAKE OFF", true], bench._buttons.keys())
+	ok("the bench lists what was bought", bench._buttons.has(Registry.ACOG) and bench.offer(Registry.ACOG) == ["Take off", true], bench._buttons.keys())
 	bench.press(Registry.ACOG)
 	ok("and takes it off", not mods.is_fitted("m4", Registry.ACOG) and mods.built("m4", Registry.ACOG))
 	bench.press(Registry.ACOG)

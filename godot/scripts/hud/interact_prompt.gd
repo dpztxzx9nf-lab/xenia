@@ -9,6 +9,7 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
 
 const INK := Glass.INK
 const GOLD := UiKit.AMBER
@@ -41,6 +42,7 @@ var _notes: VBoxContainer
 var _find := Control.new()
 var _found: Array = []  # The weapon on the card, and what it is held against.
 var _find_key := ""
+var _gains := RegEx.create_from_string("^\\+(\\d+) ([^%+·]+)$")
 var _tiers := RegEx.create_from_string("\\[(" + TIERS + ")\\]")
 
 
@@ -86,6 +88,9 @@ func _init() -> void:
 	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_notes.position = Vector2(0, NOTES_AT)
 	_low.add_child(_notes)
+	# An arrow at the foot of the screen goes above them.
+	_notes.set_meta(Waypoint.HUD_BLOCK, func() -> Rect2: return _notes.get_global_rect() if _notes.get_child_count() > 0 else Rect2())
+	_notes.add_to_group(Waypoint.HUD_BLOCK)
 
 
 func _ready() -> void:
@@ -139,6 +144,19 @@ func _make_room() -> void:
 		free -= NOTE_GAP
 
 
+## How far down the screen is free above everything this layer shows now. Subtitles stay above it.
+func top() -> float:
+	var free := INF
+	if not visible:
+		return free
+	if _rows.any(func(row: Dictionary) -> bool: return row["card"].visible):
+		free = _column.global_position.y
+	for card: Control in _notes.get_children():
+		if card.visible:
+			free = minf(free, card.global_position.y)
+	return free
+
+
 ## `voice` began, changed or ended its prompt.
 func heed(voice: Node) -> void:
 	if voice.asking() and voice not in _voices:
@@ -153,7 +171,19 @@ func wants(button: String, voice: Node) -> bool:
 	return _voices.any(func(each: Node) -> bool: return each != voice and each.key == button)
 
 
+## More of the same thing adds up in the note that is already there.
 func note(voice: Node, words: String, tint: Color) -> void:
+	var gain := _gains.search(words)
+	if gain:
+		for card: Control in _notes.get_children():
+			var told: Label = card.get_child(0)
+			var before := _gains.search(String(told.get_meta(&"said")))
+			if before and before.get_string(2) == gain.get_string(2) and card.get_meta(&"voice") == voice.get_instance_id():
+				var sum := "+%d %s" % [int(before.get_string(1)) + int(gain.get_string(1)), gain.get_string(2)]
+				told.set_meta(&"said", sum)
+				told.text = _plain(sum)
+				card.set_meta(&"age", minf(card.get_meta(&"age"), FADE_IN))
+				return
 	while _notes.get_child_count() >= NOTES:
 		var oldest := _notes.get_child(0)
 		_notes.remove_child(oldest)

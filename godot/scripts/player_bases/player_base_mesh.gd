@@ -12,6 +12,7 @@ const Part := preload("res://scripts/player_bases/base_part.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Plants := preload("res://scripts/player_bases/player_base_plants.gd")
+const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
@@ -36,6 +37,7 @@ const PANEL := 4.0
 const GAP := 3.4  # Between the posts of the gate.
 const LEAF := GAP * 0.5
 const MOST_KEPT := 140
+const MAST_TALL := 7.4  # Of a siren.
 const MAST := 3.5  # How high the guns of a turret sit, over the roofs of the workshops.
 
 static var _kept: Dictionary[String, Dictionary] = {}
@@ -43,7 +45,7 @@ static var _kept: Dictionary[String, Dictionary] = {}
 ## so before it raises one.
 static var solids_only := false
 static var _lit: StandardMaterial3D
-static var _earth: StandardMaterial3D
+static var _earth: ShaderMaterial
 static var _pane: StandardMaterial3D
 
 
@@ -202,16 +204,19 @@ static func _bolt(kit: Kit, at: Vector3, tint: Color, out := Vector3.BACK) -> vo
 
 # The yard and the pads
 
-static func raise_yard(ground: Ground) -> MeshInstance3D:
+static func earth() -> ShaderMaterial:
 	if _earth == null:
-		_earth = Kit.painted()
-		_earth.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_earth.roughness = 0.96
+		_earth = ShaderMaterial.new()
+		_earth.shader = preload("res://scripts/player_bases/base_yard.gdshader")
 		_earth.render_priority = -1
+	return _earth
+
+
+static func raise_yard(ground: Ground) -> MeshInstance3D:
 	var vis := MeshInstance3D.new()
 	vis.name = "Yard"
 	vis.mesh = ground.yard(Catalog.COMPOUND)
-	vis.material_override = _earth
+	vis.material_override = earth()
 	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return vis
 
@@ -407,6 +412,17 @@ static func _draw_bunk(kit: Kit, trim: Color, outside: bool) -> void:
 		kit.box(Vector3(0, -0.2, z), Vector3(2.7, 0.4, 0.1), wood.darkened(0.2), Basis.IDENTITY, 0.0)
 
 
+## What a skill path of the clan put up here, see base_talents.gd.
+static func raise_talent(path: String, rank: int, trim: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = String(Talents.TITLES[path]).replace(" ", "")
+	_stand(root, "talent|%s|%d|%s" % [path, rank, trim.to_html()], func(kit: Kit) -> void: Talents.draw(kit, path, rank, trim, func(tint: Color, wood := false) -> Color: return _paint(tint, Surface.Kind.WOOD if wood else Surface.Kind.STEEL)))
+	var body := _body(root, "wood" if path == "fighter" else "metal")
+	for part: Array in Talents.solids(path):
+		_solid(body, part[0], part[1])
+	return root
+
+
 static func raise_banner(trim: Color, accent: Color, tag: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "ClanBanner"
@@ -471,6 +487,12 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 				kit.frame = Transform3D.IDENTITY)
 			_solid(_body(root, "stone"), Vector3(1.9, 1.4, 1.0), Vector3(Rooms.DOOR.x, -0.7, Rooms.HALF + 0.5))
 			_raise_door(root, trim)
+			if t > 1 and not solids_only:
+				var fridge := Node3D.new()
+				fridge.name = "FridgeDoor"
+				fridge.position = Rooms.FRIDGE + Vector3(-Rooms.FRIDGE_SIZE.x * 0.5, 0.0, -Rooms.FRIDGE_SIZE.z * 0.5)
+				root.add_child(fridge)
+				_stand(fridge, "fridge_door", Rooms.draw_fridge_door)
 		"tower":
 			_stand(root, key, func(kit: Kit) -> void: Rooms.draw_tower(kit, t, trim, deck))
 			if t > 1:
@@ -557,6 +579,9 @@ static func growth_key(kind: String, tier: int, row: Dictionary) -> String:
 	var words := PackedStringArray([kind, str(tier)])
 	for bed: Array in row["beds"]:
 		words.append("%d.%d.%d" % [bed[0], Farm.stage(bed), 1 if bed[2] > 0.0 else 0])
+	for nip: float in row.get("nip", []):
+		words.append(str(Farm.nipped(nip)))
+	words.append("%s%s" % ["c" if row.get("cloth", false) else "", "w" if row.get("warm", false) else ""])
 	return "|".join(words)
 
 
@@ -761,6 +786,25 @@ static func _draw_vault_door(kit: Kit, t: int, trim: Color, accent: Color) -> vo
 	kit.batch = "main"
 
 
+## What is on the shelves of the pantry and in the fridge, each 0 to 4.
+static func fill_larder(root: Node3D, goods: int, cold: int) -> void:
+	for part: Array in [["PantryGoods", goods, "goods", Rooms.draw_goods], ["FridgeGoods", cold, "cold", Rooms.draw_cold]]:
+		var held := root.get_node_or_null(NodePath(part[0])) as Node3D
+		if held and held.get_meta(&"level") == part[1]:
+			continue
+		if held:
+			root.remove_child(held)
+			held.queue_free()
+		held = Node3D.new()
+		held.name = part[0]
+		held.set_meta(&"level", part[1])
+		root.add_child(held)
+		if part[1] > 0:
+			_stand(held, "%s|%d" % [part[2], part[1]], (part[3] as Callable).bind(part[1]), false)
+			for vis: GeometryInstance3D in held.get_children():
+				vis.visibility_range_end = 45.0
+
+
 ## The door of a home, on its hinge. It opens for whoever comes, see player_base_compound.gd.
 static func _raise_door(root: Node3D, trim: Color) -> void:
 	if solids_only:
@@ -938,6 +982,95 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 	if locked and gate_state < 2:
 		_solid(frame, Vector3(GAP, tall - 0.1 + DEEP, thick), Vector3(0, (tall - 0.1 - DEEP) * 0.5, 0))
 	return root
+
+
+## Coils of razor wire on pickets round the wall, one row or two, with the way to the gate left open.
+static func raise_wire(ground: Ground, tier: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Wire"
+	var half := Catalog.COMPOUND + Catalog.WIRE_OUT
+	var count := roundi(half * 2.0 / PANEL)
+	var long := half * 2.0 / count
+	var spots: Array[Transform3D] = []
+	for side in 4:
+		var turn := Basis(Vector3.UP, side * PI * 0.5)
+		for k in count:
+			var x := -half + (k + 0.5) * long
+			if side == 0 and absf(x) - long * 0.5 < Catalog.WIRE_GAP - 0.1:
+				continue
+			var from := turn * Vector3(x - long * 0.5, 0, half)
+			var to := turn * Vector3(x + long * 0.5, 0, half)
+			from.y = ground.height(from.x, from.z)
+			to.y = ground.height(to.x, to.z)
+			# It leans with the slope, but its pickets stay upright.
+			spots.append(Transform3D(Basis((to - from) / long, Vector3.UP, turn.z), (from + to) * 0.5))
+	_row(root, "wire%d" % tier, func(kit: Kit) -> void: _draw_wire(kit, long, tier), spots, false)
+	return root
+
+
+static func _draw_wire(kit: Kit, long: float, tier: int) -> void:
+	var bright := _paint(Color("9AA3AB"))
+	var rust := _paint(Color("6E5A48"))
+	var wound := 0.42
+	for row in tier:
+		var turns := 11
+		var steps := 9
+		var before := Vector3.INF
+		for n in turns * steps + 1:
+			var part := float(n) / (turns * steps)
+			var angle := n * TAU / steps
+			var at := Vector3(-long * 0.5 + part * long, 0.44 + row * 0.66 + sin(angle) * wound, cos(angle) * wound)
+			if before.is_finite():
+				kit.tube(before, at, 0.011, bright if n % 4 else rust, 3, -1.0, false)
+				if n % 2 == 0:
+					# Blades, in pairs across the wire.
+					var along := (at - before).normalized()
+					var out := Vector3(0, sin(angle), cos(angle))
+					for face: float in [-1.0, 1.0]:
+						kit.box(at + out * 0.02 * face, Vector3(0.05, 0.016, 0.006), bright, Basis(along, out, along.cross(out)), 0.0)
+			before = at
+	var tall := 0.75 + 0.62 * tier
+	for x: float in [-long * 0.5, 0.0]:
+		kit.tube(Vector3(x, -0.4, 0), Vector3(x, tall, 0), 0.024, rust, 5)
+		kit.box(Vector3(x, tall, 0), Vector3(0.07, 0.03, 0.07), rust, Basis.IDENTITY, 0.0)
+	for y: float in [0.44, tall - 0.08]:
+		kit.tube(Vector3(-long * 0.5, y, 0), Vector3(long * 0.5, y, 0), 0.006, bright, 3, -1.0, false)
+
+
+## A horn on a mast, high enough to be heard over the hills.
+static func raise_siren(trim: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "SirenMast"
+	_stand(root, "siren|%s" % trim.to_html(), func(kit: Kit) -> void: _draw_siren(kit, trim))
+	_solid(_body(root), Vector3(0.24, MAST_TALL + DEEP, 0.24), Vector3(0, (MAST_TALL - DEEP) * 0.5, 0))
+	return root
+
+
+static func _draw_siren(kit: Kit, trim: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	kit.box(Vector3(0, (0.24 - DEEP) * 0.5, 0), Vector3(0.62, DEEP + 0.24, 0.62), _paint(CONCRETE, Surface.Kind.FORMED), Basis.IDENTITY, 0.04)
+	kit.box(Vector3(0, 0.27, 0), Vector3(0.36, 0.05, 0.36), steel, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(0, 0.24, 0), Vector3(0, MAST_TALL, 0), 0.075, steel, 10, 0.055)
+	for n in 14:
+		# Rungs for whoever has to mend it.
+		var y := 0.9 + n * 0.4
+		kit.tube(Vector3(-0.2, y, 0), Vector3(0.2, y, 0), 0.013, dark, 5)
+	# The box with the switch, and the cable up to the motor.
+	kit.box(Vector3(0, 1.35, 0.15), Vector3(0.3, 0.42, 0.16), trim, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0.06, 1.4, 0.245), Vector3(0.05, 0.12, 0.04), _paint(RED), Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(0.085, 1.5, 0.05), Vector3(0.07, MAST_TALL - 0.1, 0.03), 0.014, _paint(RUBBER), 5)
+	# The motor, and a horn to either side of it.
+	kit.box(Vector3(0, MAST_TALL + 0.16, 0), Vector3(0.34, 0.34, 0.34), trim, Basis.IDENTITY, 0.04)
+	for side: float in [-1.0, 1.0]:
+		kit.tube(Vector3(side * 0.15, MAST_TALL + 0.16, 0), Vector3(side * 0.42, MAST_TALL + 0.18, 0), 0.09, steel, 12, 0.12, false)
+		kit.tube(Vector3(side * 0.42, MAST_TALL + 0.18, 0), Vector3(side * 0.8, MAST_TALL + 0.2, 0), 0.12, trim.darkened(0.1), 14, 0.34, false)
+		kit.tube(Vector3(side * 0.8, MAST_TALL + 0.2, 0), Vector3(side * 0.44, MAST_TALL + 0.18, 0), 0.33, dark, 14, 0.1, false)
+	kit.box(Vector3(0, MAST_TALL + 0.38, 0), Vector3(0.5, 0.05, 0.42), dark, Basis.IDENTITY, 0.01)
+	# Wires that keep it straight.
+	for n in 3:
+		var way := Vector3.BACK.rotated(Vector3.UP, n * TAU / 3.0)
+		kit.tube(Vector3(0, MAST_TALL * 0.72, 0), way * 0.95 + Vector3.UP * 0.05, 0.007, steel, 3, -1.0, false)
 
 
 static func wall_height(tier: int) -> float:

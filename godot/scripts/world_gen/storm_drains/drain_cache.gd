@@ -1,6 +1,6 @@
 extends StaticBody3D
 ## A smuggler's hiding place: a supply crate in the corner of a chamber or a locker in a
-## niche. It can be searched once, and its lid or door stays open from then on.
+## niche. Once searched, its lid or door stays open until somebody has hidden something there again.
 
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
@@ -14,6 +14,8 @@ const INSIDE := Color("2A2F2C")
 var kind := &"crate"
 var number := 0
 var looted := false
+## Whether it is here at all just now.
+var there := true
 
 var _hinge: Node3D
 var _goods: Node3D
@@ -130,6 +132,14 @@ func search() -> bool:
 	if _goods:
 		swing.tween_callback(_goods.hide)
 	return true
+
+
+func shut() -> void:
+	looted = false
+	remove_meta(&"looted")
+	_hinge.rotation = Vector3.ZERO
+	if _goods:
+		_goods.show()
 
 
 ## Let go of the shared meshes.

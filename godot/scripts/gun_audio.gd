@@ -48,10 +48,11 @@ const CLASSES := {
 ## Roster id -> its class, and how high the shot sits within it.
 const GUNS := {
 	"glock": ["pistol", 1.03], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
-	"mpx": ["smg", 1.04], "uzi": ["smg", 0.91],
-	"m4": ["rifle", 1.0], "rattler": ["rifle", 0.90],
+	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "uzi": ["smg", 0.91],
+	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "rattler": ["rifle", 0.90],
 	"scar": ["battle", 0.97], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
 	"lmg_tan": ["lmg", 1.0],
+	"truck_gun": ["lmg", 0.80],  # On a pickup, see vehicles/gun_mount.gd.
 	"mossberg": ["shotgun", 1.0], "mac1014": ["shotgun", 1.07], "sawed_off": ["shotgun", 0.90],
 	"svch": ["marksman", 1.0], "bolt": ["sniper", 1.07], "cal50": ["sniper", 0.86],
 }
@@ -202,6 +203,11 @@ func play_landing(weight: float) -> void:
 	var walker := get_parent() as CharacterBody3D
 	if walker and spatial_movement:
 		WorldSfx.other_land(walker.global_position, lerpf(3.0, 8.5, weight), WorldSfx.surface_under(walker))
+
+
+## A part of a gun on a vehicle, which sounds as the light machine gun's own.
+func play_mounted(cue: String) -> void:
+	_play_part("lmg_tan", cue)
 
 
 func play_dry() -> void:

@@ -8,6 +8,8 @@ extends RefCounted
 
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 
+const Shapes := preload("res://scripts/world_gen/props/machine_shapes.gd")
+
 const GREEN := Color("2FBF6A")
 const AMBER := Color("F2A92C")
 const RED := Color("D93A2F")
@@ -42,20 +44,14 @@ static func _flat(tint: Color) -> StandardMaterial3D:
 static func breaker() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Breaker"
-	Kit.box(root, Vector3(0, 1.3, 0), Vector3(0.86, 1.3, 0.26), Kit.SLATE)
-	Kit.box(root, Vector3(0, 1.3, 0.14), Vector3(0.76, 1.18, 0.03), Kit.SLATE_DARK)
-	Kit.box(root, Vector3(0, 1.98, 0.02), Vector3(0.94, 0.08, 0.36), Kit.YELLOW)
-	Kit.box(root, Vector3(0, 0.34, -0.02), Vector3(0.12, 0.66, 0.12), Kit.STEEL)
-	for k in 4:
-		Kit.box(root, Vector3(-0.22 + k * 0.1, 0.84, 0.165), Vector3(0.07, 0.03, 0.02), Kit.YELLOW if k % 2 else Kit.RUBBER)
+	root.add_child(Shapes.yard_breaker())
 	var lever := Node3D.new()
 	lever.name = "Lever"
 	lever.position = Vector3(0.18, 1.22, 0.17)
 	root.add_child(lever)
-	Kit.box(lever, Vector3(0, 0.16, 0.06), Vector3(0.06, 0.36, 0.06), Kit.STEEL)
-	Kit.box(lever, Vector3(0, 0.35, 0.08), Vector3(0.24, 0.09, 0.1), Kit.RED)
+	lever.add_child(Shapes.breaker_handle())
 	for spot: Array in [["LedA", 1.7], ["LedB", 1.5]]:
-		var led := Kit.ball(root, Vector3(-0.2, spot[1], 0.17), 0.055, RED)
+		var led := Kit.ball(root, Vector3(-0.2, spot[1], 0.155), 0.045, RED)
 		led.name = spot[0]
 	Kit.solid(root, Vector3(0, 1.0, 0), Vector3(0.9, 2.0, 0.3))
 	_words(root, "BREAKER", Vector3(0, 2.2, 0.1))
@@ -79,16 +75,13 @@ static func set_breaker(root: Node3D, on: bool) -> void:
 static func terminal() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Terminal"
-	Kit.box(root, Vector3(0, 0.45, 0), Vector3(1.06, 0.9, 0.56), Kit.SLATE)
-	Kit.box(root, Vector3(0, 0.92, 0.02), Vector3(1.16, 0.06, 0.64), Kit.SLATE_DARK)
-	Kit.box(root, Vector3(0, 1.28, -0.08), Vector3(0.78, 0.58, 0.16), Kit.SLATE_DARK)
-	var screen := Kit.box(root, Vector3(0, 1.28, 0.005), Vector3(0.68, 0.46, 0.02), DEAD)
+	root.add_child(Shapes.console(1.06, 0.92, 0.54, Vector3(0, 1.28, 0.02), Vector2(0.68, 0.46)))
+	var screen := Kit.box(root, Vector3(0, 1.28, 0.02), Vector3(0.68, 0.46, 0.02), DEAD)
 	screen.name = "Screen"
-	Kit.box(root, Vector3(0, 0.96, 0.18), Vector3(0.5, 0.03, 0.18), Kit.RUBBER)
-	var mark := Kit.box(root, Vector3(0, 0.5, 0.29), Vector3(0.34, 0.34, 0.02), Kit.STEEL)
+	var mark := Kit.box(root, Vector3(0, 0.52, 0.275), Vector3(0.24, 0.24, 0.02), Kit.STEEL)
 	mark.name = "Mark"
 	mark.rotation.z = PI * 0.25
-	var led := Kit.ball(root, Vector3(0.45, 1.0, 0.24), 0.035, RED)
+	var led := Kit.ball(root, Vector3(0.45, 0.985, 0.24), 0.025, RED)
 	led.name = "Led"
 	Kit.solid(root, Vector3(0, 0.78, 0), Vector3(1.1, 1.56, 0.58))
 	_words(root, "CLAN TERMINAL", Vector3(0, 1.84, 0.1))
@@ -106,18 +99,18 @@ static func set_terminal(root: Node3D, on: bool, claimed: bool, tint: Color) -> 
 static func floodlight() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Floodlight"
-	Kit.box(root, Vector3(0, 0.06, 0), Vector3(0.6, 0.24, 0.6), Kit.SLATE_DARK)
-	Kit.box(root, Vector3(0, POLE * 0.5, 0), Vector3(0.16, POLE, 0.16), Kit.SLATE)
-	Kit.box(root, Vector3(0, POLE, 0), Vector3(1.3, 0.12, 0.14), Kit.SLATE_DARK)
+	root.add_child(Shapes.lamp_post(POLE, 1.3))
 	var heads := Node3D.new()
 	heads.name = "Heads"
 	heads.position = Vector3(0, POLE + 0.2, -0.05)
 	heads.rotation.x = deg_to_rad(-36.0)
 	root.add_child(heads)
+	var spots: Array[Transform3D] = []
 	for x: float in [-0.4, 0.4]:
-		Kit.box(heads, Vector3(x, 0, 0), Vector3(0.6, 0.42, 0.2), Kit.YELLOW)
-		var lens := Kit.box(heads, Vector3(x, 0, -0.12), Vector3(0.5, 0.32, 0.05), DEAD)
+		spots.append(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0, 0)))
+		var lens := Kit.box(heads, Vector3(x, 0, -0.075), Vector3(0.54, 0.36, 0.012), DEAD)
 		lens.name = "LensA" if x < 0.0 else "LensB"
+	heads.add_child(Shapes.lamp_heads(&"machine_yard_heads", spots, Vector2(0.6, 0.42)))
 	var beam := SpotLight3D.new()
 	beam.name = "Beam"
 	beam.light_color = WARM
@@ -143,9 +136,8 @@ static func set_floodlight(root: Node3D, on: bool, night: float, near: bool) -> 
 static func lamp() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Lamp"
-	Kit.box(root, Vector3(0, 0.16, 0), Vector3(0.04, 0.32, 0.04), Kit.RUBBER)
-	Kit.box(root, Vector3(0, 0.02, 0), Vector3(1.1, 0.08, 0.3), Kit.SLATE)
-	var tube := Kit.box(root, Vector3(0, -0.05, 0), Vector3(0.98, 0.06, 0.18), DEAD)
+	root.add_child(Shapes.strip_lamp(1.1, 0.3, 0.32))
+	var tube := Kit.box(root, Vector3(0, -0.02, 0), Vector3(1.02, 0.045, 0.06), DEAD)
 	tube.name = "Tube"
 	var light := OmniLight3D.new()
 	light.name = "Light"

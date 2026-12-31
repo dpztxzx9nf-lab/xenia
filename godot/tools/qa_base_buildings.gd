@@ -208,7 +208,7 @@ func _home() -> void:
 	for use: String in uses:
 		await stand(bases.bay_spot(i) + uses[use].rotated(Vector3.UP, turn) + Vector3.UP * 0.05, turn)
 		await ticks(6)
-		var words: String = {"bed": "Rest", "desk": "Open Base Builder", "stove": "Cook Meat and Potatoes", "armor": "Put On Fresh Armor"}[use]
+		var words: String = {"bed": "Rest", "desk": "Open Base Builder", "pantry": "Open the Pantry", "fridge": "Open the Fridge", "stove": "Cook Meat and Potatoes", "armor": "Put On Fresh Armor"}[use]
 		var found: bool = await Facing.about(p, words)
 		var off: Vector3 = here() - bases.bay_spot(i) - uses[use].rotated(Vector3.UP, turn)
 		ok("somebody can stand at the %s, and it is offered" % use, Vector2(off.x, off.z).length() < 0.3 and found, off)
@@ -317,6 +317,7 @@ func _ladders() -> void:
 
 
 func _alarm() -> void:
+	ok("its light was tried out before anybody needs it", bases._lamp_tried and not bases._core.has_node(^"AlarmTrial"))
 	bases.show_alarm(true)
 	await ticks(40)
 	var lamp: Node = bases._core.get_node_or_null(^"AlarmLamp")

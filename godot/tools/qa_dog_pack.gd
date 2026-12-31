@@ -25,6 +25,7 @@ class Bowl extends Node3D:
 func _ready() -> void:
 	Engine.max_fps = 0
 	_clean_up()
+	Climate.hold(1.4)  # A mild day, whatever the date.
 	Career.use_qa_account("qa_wildlife_dogs")
 	Save.path = FILES[0]
 	TradeSave.path = FILES[1]
@@ -44,6 +45,7 @@ func _ready() -> void:
 	_check_natures()
 	await _check_keeping()
 	await _check_walking()
+	await _check_floors()
 	await _check_whistle()
 	await _check_jobs()
 	await _check_care()
@@ -168,6 +170,37 @@ func _check_walking() -> void:
 	ok("when they creep, the dogs come in behind", before.count(true) >= 3, dogs.map(func(dog: Dog) -> Vector3: return (dog.position - w.here).snappedf(0.1)))
 	ok("and a clever one keeps quiet", dogs[2].hushed())
 	p.player.net_crouching = false
+
+
+## A cellar under the meadow, with no way down but a ladder.
+func _check_floors() -> void:
+	await begin()
+	var dogs: Array[Dog] = [own("shepherd"), own("mutt", Vector3(-2, 0, 1))]
+	var cellar := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(30, 0.4, 30)
+	cellar.add_child(shape)
+	w.add_child(cellar)
+	var up := w.here
+	var down := up + Vector3.DOWN * 9.0
+	cellar.position = down + Vector3.DOWN * 0.2
+	await ticks(3)
+	var levels := func() -> Array: return dogs.map(func(dog: Dog) -> float: return snappedf(dog.position.y - w.here.y, 0.1))
+	p.player.global_position = p.zone.to_global(down)
+	live(1.0)
+	ok("nobody appears at once beside whoever climbs down", levels.call().all(func(off: float) -> bool: return off > 5.0), levels.call())
+	live(6.0)
+	ok("they find their way down after them", levels.call().all(func(off: float) -> bool: return absf(off) < 1.5), levels.call())
+	p.player.global_position = p.zone.to_global(up)
+	live(7.0)
+	ok("and up again", levels.call().all(func(off: float) -> bool: return absf(off) < 1.5), levels.call())
+	cellar.position = up + Vector3.UP * 7.8
+	await ticks(3)
+	p.player.global_position = p.zone.to_global(up + Vector3.UP * 8.0)
+	live(9.0)
+	ok("a ladder to a roof they leave alone, and wait below", levels.call().all(func(off: float) -> bool: return off < -5.0), levels.call())
+	cellar.free()
 
 
 func _check_whistle() -> void:
@@ -442,6 +475,8 @@ func _check_friends() -> void:
 	var seen: Node3D = w.guests.shown[77][0]
 	rows[0][1] += 1.0
 	rows[1][1] += 1.0
+	for row: Array in rows:
+		row[5] = 0.0  # One that walks is drawn further along than it was told.
 	w.guests.accept(77, {"d": rows})
 	for i in 30:
 		w.guests.tick(STEP)

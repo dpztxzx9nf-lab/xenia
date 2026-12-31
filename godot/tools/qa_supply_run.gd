@@ -3,6 +3,7 @@ extends Node
 # Plays one supply run alone, from the crate landing to the reward, then checks the rules that
 # need more than one person. Offline: godot --path godot res://tools/qa_supply_run.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Facing := preload("res://tools/qa_look.gd")
 const Run := preload("res://scripts/supply_run.gd")
 const Regions := preload("res://scripts/world_regions.gd")
@@ -65,6 +66,11 @@ func _alone() -> void:
 	put(Run.camp() + Vector3(0.0, 0.2, 0.0))
 	await ticks(12)
 	ok("up in the open there is a waypoint", view._goal.visible and view._panel.visible, view._goal._label.text)
+	var held: Vector3 = view.state["at"]
+	view.state["at"] = held + Vector3(Run.FAR * 2.0, 0.0, 0.0)
+	ok("one that is kilometres off is no goal, also for whoever plays alone", view._out_of_the_way())
+	view.state["at"] = held
+	ok("a near one is", not view._out_of_the_way())
 	var site: Vector3 = Run.drop_spot(p._run.site)
 	ok("the crate is well away from camp", Vector2(site.x - Run.camp().x, site.z - Run.camp().z).length() > 100.0, site)
 	await tap("interact")
@@ -118,10 +124,11 @@ func _alone() -> void:
 	ok("not home until it is inside the gate", p._run.phase == Run.Phase.CARRY)
 	put(Run.camp() + Vector3(17, 0.2, 5))
 	await ticks(12)
-	ok("home and rewarded", p._run.phase == Run.Phase.REST and p._runs_done == before + 1 and p.player.health == 100.0 and p.player._ammo["m4"]["mag"] > 1, view._small.text)
+	ok("home and rewarded", p._run.phase == Run.Phase.REST and p._runs_done == before + 1, view._small.text)
 	await ticks(60)
 	ok("rewarded once", p._runs_done == before + 1)
-	ok("and paid once, in cash and scrap", pay.x >= 100 and Vector2i(p.trading.cash, p.trading.scrap) == purse + pay, [purse, pay, p.trading.cash, p.trading.scrap])
+	ok("the crate throws out what it pays, once", pay.x >= 100 and Vector2i(p.trading.cash - purse.x + Ground.amount(p, "cash"), p.trading.scrap - purse.y + Ground.amount(p, "scrap")) == pay, [purse, pay, p.trading.cash, Ground.amount(p, "cash")])
+	ok("with a gun, ammunition and a medkit", ["gun", "ammo", "medkit"].all(func(what: String) -> bool: return not Ground.all(p, what).is_empty()))
 	# News from the dedicated server can arrive in the wrong order.
 	p._last_tick = 0
 	p._on_dedicated_snapshot({"tick": 100, "you": {"hp": 0, "dn": true}})

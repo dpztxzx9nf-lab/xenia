@@ -18,7 +18,7 @@ const GLOW := 1.65  # Over where world_grade.gd starts to bloom.
 const LENS_FROM := 0.35  # Its glass looks lit from this much on.
 const HEARD := 22.0
 const FAR := 86.0
-const ROOMY := {&"strip": Vector3(1.3, 0.16, 0.34), &"bay": Vector3(1.0, 0.42, 1.0)}
+const ROOMY := {&"lantern": Vector3(0.48, 0.32, 0.48), &"strip": Vector3(1.3, 0.16, 0.34), &"bay": Vector3(1.0, 0.42, 1.0)}
 
 var style := &"strip"
 var tint := WARM
@@ -131,14 +131,19 @@ func aim_center() -> Vector3:
 	return global_transform * Vector3(0, -_rod - size.y * 0.5, 0)
 
 
-func strike(at: Vector3, way: Vector3, amount: float, _blow: StringName) -> void:
-	if broken or not is_finite(amount) or amount <= 0.0:
-		return
+## It is broken already, for whoever comes later: no glass flies and nobody hears it.
+func go_dark() -> void:
 	broken = true
 	remove_from_group(&"breakable")
 	_lens.mesh = Shapes.lens(style, _rod, true)
-	var was_lit := lit
 	set_lit(false)
+
+
+func strike(at: Vector3, way: Vector3, amount: float, _blow: StringName) -> void:
+	if broken or not is_finite(amount) or amount <= 0.0:
+		return
+	var was_lit := lit
+	go_dark()
 	WorldStimuli.crash(aim_center(), HEARD, self)
 	_scatter(way, was_lit)
 	burst.emit(self, at)

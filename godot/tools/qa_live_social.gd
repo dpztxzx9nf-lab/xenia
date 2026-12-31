@@ -56,6 +56,10 @@ func _rules() -> void:
 	feed.push_kind("down", {"name": "Vesper"})
 	ok("the feed keeps five rows", feed.feed_count() == 5, feed.feed_texts())
 	ok("the oldest row drops off", not ("joined" in " ".join(feed.feed_texts())), feed.feed_texts())
+	feed.push_kind("kill", {"name": "Vesper"})
+	feed.push_kind("kill", {"name": "Ridge"})
+	feed.push_kind("kill", {"name": "Vesper"})
+	ok("kills in a row are one line that counts", feed.feed_texts()[0] == "Vesper eliminated 3 zombies" and feed.feed_texts()[1] == "Ridge eliminated a zombie", feed.feed_texts())
 	feed.set_board_held(true)
 	feed.show_rows([
 		{"name": "Ridge", "score": 4, "zombies": 4, "drops": 0, "ping": 32, "you": false},

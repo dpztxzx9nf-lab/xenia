@@ -60,6 +60,9 @@ func _offer_patch(kit: Node, key: String, pressed: bool) -> void:
 	if not kit.may_pick(_name_of(_best)):
 		prompt.say("Picked Clean", GREEN, "It grows back in a while")
 		return
+	if kit.satchel.full():
+		prompt.say(title, GREEN, kit.FULL_WORDS)
+		return
 	prompt.offer(key, "Pick %s" % title, GREEN)
 	if not pressed:
 		return
@@ -100,6 +103,7 @@ func _found() -> bool:
 	if river.is_finite():
 		look.place(self, river, 0.3)
 	_best = look.take()
+	look.lit = not is_same(_best, self)  # The river, or a square of it would shine.
 	return _best != null
 
 

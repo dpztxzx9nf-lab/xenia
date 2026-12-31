@@ -14,6 +14,7 @@ extends Node3D
 ##
 ## Lamps can follow get_light_trigger_factor(), or switch on phase_changed / night_changed.
 
+const SeasonsPaint := preload("res://scripts/world_gen/atmosphere/seasons_paint.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 signal phase_changed(phase: Phase)
@@ -52,15 +53,15 @@ const LOWEST_LIGHT := 0.13
 const PAINT: Array[Array] = [
 	[0.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.58, Color("a8c6ff"), Color("4e6ab7")],
 	[4.5, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
-	[5.3, Color("34508c"), Color("7c74a8"), Color("e0a0a0"), Color("ff9f80"), Color("c8b0dc"), 0.30, Color("6c78bc"), 0.49, Color("cdb4ea"), Color("928ad5")],
-	[6.2, Color("557cc0"), Color("b4a6cc"), Color("ffcdae"), Color("ffc890"), Color("ffc494"), 0.92, Color("8488c8"), 0.48, Color("ffa672"), Color("b8a1da")],
+	[5.3, Color("34508c"), Color("7c74a8"), Color("e0a0a0"), Color("ff9f80"), Color("c8b0dc"), 0.30, Color("6c78bc"), 0.66, Color("cdb4ea"), Color("928ad5")],
+	[6.2, Color("557cc0"), Color("b4a6cc"), Color("ffcdae"), Color("ffc890"), Color("ffc494"), 0.92, Color("8488c8"), 0.58, Color("ffa672"), Color("b8a1da")],
 	[7.4, Color("3c7cb8"), Color("98b2cc"), Color("f8d6b2"), Color("ffe4be"), Color("ffdab4"), 1.00, Color("8688c4"), 0.52, Color("ffd294"), Color("9ab8ea")],
 	[9.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.52, Color("ffeac2"), Color("8fbae8")],
 	[12.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.52, Color("fff0d0"), Color("8ab6e8")],
 	[15.2, Color("2c7aae"), Color("80bac6"), Color("f3dcb2"), Color("ffe4b4"), Color("ffe2ba"), 1.01, Color("8884be"), 0.52, Color("ffe6b6"), Color("8fb9e8")],
-	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8a7ec2"), 0.51, Color("ffc26c"), Color("a7b1e3")],
-	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("8a74c4"), 0.58, Color("ff983e"), Color("b996d2")],
-	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("7668b8"), 0.56, Color("ff7c4c"), Color("a282cc")],
+	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8a7ec2"), 0.68, Color("ffc26c"), Color("a7b1e3")],
+	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("8a74c4"), 0.78, Color("ff983e"), Color("b996d2")],
+	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("7668b8"), 0.62, Color("ff7c4c"), Color("a282cc")],
 	[18.8, Color("1a2460"), Color("50407c"), Color("a0648c"), Color("d8606a"), Color("9aa4e0"), 0.34, Color("5c64b4"), 0.56, Color("9aa4f2"), Color("6b70c1")],
 	[19.6, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
 	[24.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.58, Color("a8c6ff"), Color("4e6ab7")],
@@ -74,6 +75,10 @@ const OVERCAST_CLOUD := Color("6c8cae")
 const SATURATION := 0.95
 const LAMPLIGHT := Color("c8ac86")
 const OVERCAST_NIGHT := Color("1a325c")
+
+
+## How much more of its light the sky gives while the sun and the moon change places.
+const TWILIGHT := 2.4
 
 
 ## Everything needed to paint one moment.
@@ -116,6 +121,7 @@ var climate: WorldWeather
 var key_light: DirectionalLight3D
 ## A faint, shadowless second light that lies flat, for a tinted edge at low sun and by moon.
 var rim_light: DirectionalLight3D
+var _eyes := preload("res://scripts/world_gen/atmosphere/room_eyes.gd").new()
 var environment: Environment
 
 var _seconds := 0.0
@@ -126,6 +132,9 @@ var _cloud_drift := Vector2.ZERO
 var _daylit: Array[ShaderMaterial] = []
 ## From 0 in the open to 1 deep underground, where no daylight reaches.
 var shade := 0.0
+## The smoke of a wildfire about the camera, 0 to 1. wildfire_view.gd says how much.
+var smoke := 0.0
+var _seasons := SeasonsPaint.new()
 ## How much lamplight bounces about down here, 0 to 1, so nobody is a black shape under the lamps.
 var bounce := 0.0
 
@@ -144,6 +153,7 @@ func setup(field: WorldField, state_only := false) -> void:
 	climate.name = "WorldWeather"
 	add_child(climate)
 	weather.climate = climate
+	Climate.host(self, field)
 	if draws:
 		add_child(StormAudio.new(climate, weather))
 		_make_light()
@@ -152,7 +162,9 @@ func setup(field: WorldField, state_only := false) -> void:
 
 
 func _exit_tree() -> void:
+	Climate.leave(self)
 	if key_light:
+		SeasonsPaint.clear()
 		RenderingServer.global_shader_parameter_set(&"style_lift", 0.0)
 
 
@@ -301,7 +313,12 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	var dark := light_trigger_at(hour)
 	# The sun hands over to the moon right at the horizon, while neither gives any light.
 	var elevation := sun_elevation(hour)
-	look.light_energy *= smoothstep(0.0, 5.0, absf(elevation))
+	var gone := 1.0 - smoothstep(0.0, 5.0, absf(elevation))
+	look.light_energy *= 1.0 - gone
+	# Then the whole sky lights the land, or sunset would be darker than midnight.
+	var twilight := 1.0 - smoothstep(0.0, 7.0, absf(elevation))
+	look.ambient_energy *= 1.0 + TWILIGHT * twilight
+	look.ambient = look.ambient.lerp(look.middle, 0.5 * twilight)
 	look.light_way = sun_direction(hour) if elevation >= 0.0 else moon_direction(hour)
 	var low := 1.0 - smoothstep(9.0, 24.0, elevation)
 	# Dry desert air: a golden horizon under the same blue, and plain moonlight at night.
@@ -396,6 +413,8 @@ func _make_light() -> void:
 	rim_light.name = "RimLight"
 	rim_light.shadow_enabled = false
 	rim_light.light_specular = 0.0
+	# It stays on by day without giving light. Switched on at nightfall or by lightning, it had the
+	# Compatibility renderer build the shader of everything in view again within one frame.
 	add_child(rim_light)
 
 
@@ -409,6 +428,7 @@ func _paint(delta: float) -> void:
 	for paint in _daylit:
 		paint.set_shader_parameter("day", day)
 	climate.tint(look, dark)
+	_seasons.tick(delta, weather._x, weather._z, shade)
 	# Shadows stop growing just above the horizon, where the light is almost gone anyway.
 	var way := look.light_way
 	way.y = maxf(way.y, LOWEST_LIGHT)
@@ -420,14 +440,13 @@ func _paint(delta: float) -> void:
 	rim_light.light_color = look.light
 	rim_light.light_energy = look.rim_energy
 	rim_light.light_specular = 0.0
-	rim_light.visible = look.rim_energy > 0.004
 	environment.ambient_light_color = look.ambient
 	environment.ambient_light_energy = look.ambient_energy
 	environment.fog_light_color = look.haze
 	# By day the air already shows at middle distance, so the land steps back towards the horizon.
 	environment.fog_depth_curve = lerpf(HAZE_CURVE, DAY_HAZE_CURVE, daylight_at(hour))
 	# Only thick fog and storms cover the sky as well. Elsewhere the haze stops at the horizon.
-	environment.fog_sky_affect = 0.9 * climate.fog_intensity
+	environment.fog_sky_affect = 0.9 * maxf(climate.fog_intensity, climate.blizzard_intensity)
 	environment.adjustment_saturation = SATURATION \
 		* (1.0 - 0.12 * maxf(climate.storm_intensity, climate.fog_intensity))
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
@@ -436,6 +455,10 @@ func _paint(delta: float) -> void:
 	environment.fog_sun_scatter = maxf(scatter, 0.08 * dark) * (1.0 - gloom)
 	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
+	if climate.blizzard_intensity > 0.0:
+		_whiten(dark)
+	if smoke > 0.0:
+		_smoke_up(dark)
 	var wind := weather.wind()
 	_cloud_drift += Vector2(wind.x, wind.z) * delta * -0.0011
 	_sky.set_shader_parameter("zenith", look.zenith)
@@ -463,8 +486,38 @@ func _paint(delta: float) -> void:
 	_sky.set_shader_parameter("cloud_drift", _cloud_drift)
 	var flash := _paint_flash(look, dark)
 	climate._paint_roads(look.horizon.lerp(WorldWeather.FLASH_TINT, 0.6 * flash))
+	_eyes.look(delta, get_viewport().get_camera_3d())
+	_eyes.fill(environment, day)
 	_paint_shade()
 	weather.paint(delta, look.horizon.lerp(Color.WHITE, maxf(lerpf(0.7, 0.35, dark), 0.8 * flash)))
+
+
+## Driven snow is as pale as the light on it allows, and it does not blow about in a room.
+func _whiten(dark: float) -> void:
+	var white := climate.blizzard_intensity
+	var pale := Color(0.70, 0.75, 0.82).lerp(Color(0.13, 0.18, 0.29), dark)
+	environment.fog_light_color = environment.fog_light_color.lerp(pale, 0.8 * white)
+	# So much snow in the air throws no shadows. What the sun loses comes from all around instead.
+	key_light.light_energy *= 1.0 - 0.85 * white
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color(0.80, 0.86, 0.94), 0.6 * white * (1.0 - dark))
+	environment.ambient_light_energy *= 1.0 + 0.55 * white * (1.0 - dark)
+	var gust := 0.6 * sin(_spell_seconds * 0.43) + 0.4 * sin(_spell_seconds * 1.07 + 1.3)
+	environment.fog_depth_end *= 1.0 + WorldWeather.GUSTS * gust * white
+	var roof := weather.shelter() * white
+	environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 9.0, roof)
+	environment.fog_depth_end = lerpf(environment.fog_depth_end, maxf(environment.fog_depth_end, WorldWeather.BLIZZARD_END_INDOORS), roof)
+
+
+## Smoke is brown by day and red from below at night, and swallows everything past the next trees.
+func _smoke_up(dark: float) -> void:
+	var brown := Color(0.50, 0.36, 0.25).lerp(Color(0.16, 0.06, 0.03), dark)
+	environment.fog_light_color = environment.fog_light_color.lerp(brown, 0.9 * smoke)
+	environment.fog_sky_affect = maxf(environment.fog_sky_affect, 0.85 * smoke)
+	environment.fog_sun_scatter *= 1.0 - smoke
+	environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 2.0, smoke)
+	environment.fog_depth_end = exp(lerpf(log(environment.fog_depth_end), log(55.0), smoke))
+	key_light.light_energy *= 1.0 - 0.55 * smoke
+	key_light.light_color = key_light.light_color.lerp(Color(1.0, 0.55, 0.3), 0.6 * smoke)
 
 
 ## Under the ground neither the sky nor the haze gives any light.
@@ -495,7 +548,6 @@ func _paint_flash(look: Look, dark: float) -> float:
 	rim_light.light_color = look.light.lerp(WorldWeather.FLASH_TINT, clampf(flash * 4.0, 0.0, 1.0))
 	rim_light.light_energy = look.rim_energy + 1.5 * flash
 	rim_light.light_specular = 1.0
-	rim_light.visible = true
 	environment.ambient_light_color = look.ambient.lerp(WorldWeather.FLASH_TINT, 0.6 * flash)
 	environment.ambient_light_energy = look.ambient_energy + 0.35 * flash
 	environment.fog_light_color = look.haze.lerp(WorldWeather.FLASH_TINT, 0.35 * flash)

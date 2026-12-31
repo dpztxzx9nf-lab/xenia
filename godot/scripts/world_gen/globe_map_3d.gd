@@ -13,6 +13,9 @@ extends Control
 
 signal place_picked(id: StringName)
 
+const News := preload("res://scripts/world_gen/world_news.gd")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
@@ -65,7 +68,7 @@ var _me: Dictionary
 var _drop: Dictionary
 var _air_drop: Dictionary
 var _convoy: Dictionary
-var _event: Dictionary
+var _news: Array[Dictionary] = []
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
 var _kits: Array[Dictionary] = []
@@ -134,7 +137,7 @@ func _ready() -> void:
 	add_child(_signs)
 	visibility_changed.connect(_on_shown)
 	_build()
-	Heatmaps.attach_toggles(self, Vector2(18, 72))
+	Heatmaps.attach_toggles(self, Vector2(18, 44))
 	if DisplayServer.get_name() != "headless":
 		if _textures.is_empty():
 			survey()
@@ -200,7 +203,6 @@ func _build() -> void:
 	_drop = _pin(world, AMBER, &"gem", 9.0, 48.0, 58.0)
 	_air_drop = _pin(world, Color("FF8A2A"), &"gem", 9.0, 48.0, 58.0)
 	_convoy = _pin(world, Color("E23A3A"), &"gem", 9.0, 48.0, 58.0)
-	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
 
 
@@ -690,12 +692,17 @@ func _tend_pins() -> void:
 		(_convoy["head"] as Node3D).rotation.y = _seconds * 1.7
 	_settle(_convoy, ambush.is_finite())
 	(_convoy["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.55)
-	var live_event := map.event_spot()
-	if live_event.is_finite():
-		_plant(_event, live_event)
-		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
-	_settle(_event, live_event.is_finite())
-	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
+	var news := News.rows()
+	while _news.size() < news.size():
+		_news.append(_pin(_ball.get_parent(), UiKit.AMBER, &"gem", 8.0, 42.0, 52.0))
+	for i in _news.size():
+		if i < news.size():
+			_plant(_news[i], Vector2(news[i]["at"].x, news[i]["at"].z))
+			(_news[i]["head"] as Node3D).rotation.y = _seconds * 1.6
+			((_news[i]["head"] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", news[i]["tint"])
+			(_news[i]["light"] as ShaderMaterial).set_shader_parameter("tint", news[i]["tint"])
+		_settle(_news[i], i < news.size())
+		(_news[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5 + i * 0.2)
 	var raids: Array[Vector2] = map.raid_spots() if map.has_method("raid_spots") else []
 	while _raids.size() < raids.size():
 		_raids.append(_pin(_ball.get_parent(), Pins.RAID, &"gem", 8.0, 42.0, 52.0))
@@ -1040,7 +1047,7 @@ func _is_under(at: Vector3) -> bool:
 
 func _draw_signs() -> void:
 	if not is_painted():
-		_words(size * 0.5, "CHARTING PLANET XENIA", 20, Pins.INK, true)
+		_words(size * 0.5, "Charting planet Xenia", 20, Pins.INK, true)
 		return
 	_taken.clear()
 	Heatmaps.draw_header(_signs, Vector2(18, 28))
@@ -1075,8 +1082,10 @@ func _draw_signs() -> void:
 		_plate(_air_drop, "SUPPLY DROP", "", Pins.SLATE, Color("FF8A2A"), "", false)
 	if _seen(_convoy):
 		_plate(_convoy, "CONVOY", "", Pins.SLATE, Color("E23A3A"), "", false)
-	if _seen(_event):
-		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
+	var news := News.rows()
+	for i in mini(news.size(), _news.size()):
+		if _seen(_news[i]):
+			_plate(_news[i], News.words(news[i]), "", Pins.SLATE, news[i]["tint"], "", false)
 	var held := map.base_marks()
 	for i in mini(_bases.size(), held.size()):
 		if held[i]["claimed"] and _seen(_bases[i]):
@@ -1128,6 +1137,8 @@ func _country(spot: Vector2, named: String) -> void:
 
 ## A name beside its pin, on the first side with room. One with none waits, unless it must show.
 func _plate(pin: Dictionary, title: String, under: String, back: Color, ink: Color, icon: String, must: bool) -> void:
+	title = Glass.calm(title)
+	under = Glass.calm(under)
 	var font := get_theme_default_font()
 	var wide := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	if under != "":
@@ -1163,6 +1174,7 @@ func _fill(box: Rect2, tint: Color) -> void:
 
 
 func _words(at: Vector2, text: String, size_px: int, tint: Color, centred: bool) -> void:
+	text = Glass.calm(text)
 	var font := get_theme_default_font()
 	if centred:
 		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5

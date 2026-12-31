@@ -3,13 +3,18 @@ extends Node3D
 ## infected alike, their shots are heard like anybody's, and the infected they draw go for them.
 ##
 ## The game that runs the infected runs these too, and tells its peers where they are ten times a
-## second. On the dedicated server the server runs the infected and everybody's health, and knows
-## nothing of raiders, so there are none there.
+## second. In the shared world that is the server, see coop/raider_desk.gd, and here are only the
+## ones that it says are near.
+##
+## After the squads on the roads come those of the crews that drive up to somebody's base at night,
+## see raider_crew.gd. player_bases/base_crew.gd puts those in the scene and takes them out of it.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
+const Crew := preload("res://scripts/raiders/raider_crew.gd")
 const Loot := preload("res://scripts/raiders/raider_loot.gd")
 const Sounds := preload("res://scripts/raiders/raider_sounds.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -30,6 +35,9 @@ const BITE := 0.075  # What an infected's blow takes, against the health of a ra
 const GRABS := 45.0  # An infected further off than this does not go for a raider.
 const SEND_EVERY := 0.1
 const LOST_AFTER := 1.5
+const GONE_AFTER := 450  # Milliseconds without a word of one of them. How it died may be on its way.
+const CREWS := 2  # At as many bases at once, see base_attack.gd.
+const MOST_TOLD := 32
 const FALLOFF := 0.55  # The share of a gun's reach within which it does all its harm.
 const BEAM_KIND := WorldStimuli.Kind.ENGINE  # A light on the move is news about as often.
 
@@ -44,6 +52,7 @@ var dice := RandomNumberGenerator.new()
 
 var _serial := 0
 var _leads := false
+var _bare := false
 var _world_hit: Callable
 var _pace_clock := 0.0
 var _send_clock := 0.0
@@ -56,6 +65,7 @@ var _asked: Dictionary[int, Array] = {}
 var _news := {"b": [], "s": [], "d": []}
 var _hits: Dictionary[Array, float] = {}
 var _heard_from := 0.0
+var _in_shared := false  # Whether a server runs them.
 
 
 static func boot(host: Node3D, place: Node3D, who: CharacterBody3D) -> Node3D:
@@ -72,15 +82,32 @@ func _ready() -> void:
 	dice.randomize()
 	hud = LootHud.new()
 	add_child(hud)
-	for i in Patrol.ROUTES.size():
-		var squad := Patrol.new()
-		squad.setup(i, dice)
-		squads.append(squad)
+	_form_squads()
 	Sounds.ready_all()
 	_world_hit = player.match_hit
 	player.match_hit = _on_player_hit
 	world.props.hurt = _on_player_hit
 	Net.message.connect(_on_net_message)
+
+
+func _form_squads() -> void:
+	for i in Patrol.ROUTES.size():
+		var squad := Patrol.new()
+		squad.setup(i, dice)
+		squads.append(squad)
+	for i in CREWS:
+		squads.append(Crew.new(squads.size()))
+
+
+## A crew that nobody has any use for just now, or null.
+## One that nobody has sent out, or the one with that number if it is only waiting to be told.
+func spare_crew(number := -1) -> Crew:
+	if number >= 0 and number < squads.size() and squads[number] is Crew and squads[number].plan == null:
+		return squads[number]
+	for squad in squads:
+		if squad is Crew and not squad.busy:
+			return squad
+	return null
 
 
 func _exit_tree() -> void:
@@ -194,11 +221,12 @@ func _living(squad: Patrol) -> bool:
 func _physics_process(delta: float) -> void:
 	raiders = raiders.filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion())
 	packs = packs.filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.gone)
-	if Net.using_dedicated:
+	if Net.using_dedicated != _in_shared:
+		_in_shared = Net.using_dedicated
 		_clear()
-		return
-	if world.is_keeper != _leads:
-		_leads = world.is_keeper
+	var lead: bool = world.is_keeper and not _in_shared
+	if lead != _leads:
+		_leads = lead
 		if _leads:
 			_take_over()
 		else:
@@ -210,10 +238,18 @@ func _physics_process(delta: float) -> void:
 			_news = {"b": [], "s": [], "d": []}
 	if not _leads:
 		_send_hits(delta)
+		_pace_clock -= delta
+		if _pace_clock <= 0.0:
+			_pace_clock = 0.25
+			_hook_vehicles()
 		_heard_from += delta
 		if _heard_from > LOST_AFTER * 4.0:
 			_clear()
 		return
+	_run(delta)
+
+
+func _run(delta: float) -> void:
 	for squad in squads:
 		if _living(squad):
 			squad.tick(delta)
@@ -222,9 +258,14 @@ func _physics_process(delta: float) -> void:
 		_pace_clock = 0.25
 		_tick_squads(0.25)
 	_send_clock -= delta
-	if _send_clock <= 0.0 and not Net.peers.is_empty():
+	if _send_clock <= 0.0 and _has_peers():
 		_send_clock = SEND_EVERY
 		_send()
+
+
+## Whether there is anybody to tell of it.
+func _has_peers() -> bool:
+	return not Net.peers.is_empty()
 
 
 func _clear() -> void:
@@ -233,6 +274,8 @@ func _clear() -> void:
 	raiders.clear()
 	for squad in squads:
 		squad.members.clear()
+		if squad is Crew:
+			squad.leave()
 
 
 func _tick_squads(step: float) -> void:
@@ -245,12 +288,18 @@ func _tick_squads(step: float) -> void:
 			squad.spot = flat(lead.global_position)
 			for raider: Npc in squad.members:
 				raider.set_lamp(dark, squad.members.find(raider) < 2)
+			if squad is Crew and squad.plan:
+				continue
 			_listen(squad)
 			var far := true
 			for raider: Npc in squad.members:
 				far = far and _gap_to_bodies(raider.global_position) > SLEEP
 			if far:
 				_put_away(squad)
+			continue
+		if squad is Crew and squad.busy and squad.plan == null:
+			squad.leave()  # The last of those who were left behind.
+		if squad is Crew:
 			continue
 		if squad.roles.is_empty():
 			squad.rest -= step
@@ -285,9 +334,15 @@ func bring(squad: Patrol) -> void:
 	for i in squad.roles.size():
 		var place := squad.spot - ahead * 2.1 * i + ahead.orthogonal() * (1.4 if i % 2 else -1.4) * signf(i)
 		var at := _floor(stand(place))
-		_serial += 1
-		var raider := _make(_serial * squads.size() + squad.index, squad.roles[i], squad.numbers[i], at, atan2(-ahead.x, -ahead.y), false)
-		squad.members.append(raider)
+		enlist(squad, squad.roles[i], squad.numbers[i], at, atan2(-ahead.x, -ahead.y))
+
+
+## One more for a squad, in the scene.
+func enlist(squad: Patrol, role: int, number: int, at: Vector3, yaw: float) -> Npc:
+	_serial += 1
+	var raider := _make(_serial * squads.size() + squad.index, role, number, at, yaw, false)
+	squad.members.append(raider)
+	return raider
 
 
 func _finds() -> Array[Vector2]:
@@ -311,6 +366,7 @@ func _make(id: int, role: int, number: int, at: Vector3, yaw: float, mirror: boo
 	var raider := Npc.new()
 	raider.setup(self, squads[posmod(id, squads.size())], id, role, number)
 	raider.replica = mirror
+	raider.bare = _bare
 	raider.rotation.y = yaw
 	add_child(raider)
 	raider.global_position = at
@@ -341,9 +397,17 @@ func _take_over() -> void:
 		raider.squad.members.append(raider)
 	for squad in squads:
 		if _living(squad):
+			if squad is Crew and squad.plan:
+				continue
 			squad.roles.assign(squad.members.map(func(one: Npc) -> int: return one.role))
 			squad.numbers.assign(squad.members.map(func(one: Npc) -> int: return one.number))
 			squad.spot = flat(squad.leader().global_position)
+			if squad is Crew:
+				# Their truck may have gone without them. If not, base_siege.gd still claims them.
+				squad.busy = true
+				if player:
+					squad.way_home = squad.spot + flat(player.global_position).direction_to(squad.spot) * 260.0
+				continue
 			var best := INF
 			for i in squad.points.size():
 				if squad.points[i].distance_to(squad.spot) < best:
@@ -405,7 +469,7 @@ func hear_broadcast(source: int, at: Vector3, reach: float, span: float) -> void
 		return
 	for squad in squads:
 		var gap := squad.spot.distance_to(flat(at))
-		if gap > reach or squad.roles.is_empty():
+		if gap > reach or squad.roles.is_empty() or squad is Crew:
 			continue
 		squad.intrigue(flat(at), span * lerpf(1.0 / 20.0, 1.0 / 70.0, gap / reach))
 		if _living(squad) and squad.mood != Patrol.Mood.FIGHT and squad.curiosity >= Patrol.NOSY:
@@ -453,7 +517,7 @@ func trace(raider: Npc, from: Vector3, way: Vector3, reach: float) -> Vector3:
 	var met: Node3D = null
 	var best := from.distance_to(stop)
 	for body in foes:
-		var tall := 1.1 if body.get("net_crouching") == true or body.get("crawling") == true else 1.62
+		var tall := 1.1 if Npc.is_low(body) or body.get("crawling") == true else 1.62
 		var near := Geometry3D.get_closest_points_between_segments(from, stop, body.global_position + Vector3.UP * minf(0.3, tall * 0.3), body.global_position + Vector3.UP * tall)
 		if near[0].distance_to(near[1]) < (0.33 if body is Zombie else 0.29) and from.distance_to(near[0]) < best:
 			best = from.distance_to(near[0])
@@ -469,22 +533,27 @@ func trace(raider: Npc, from: Vector3, way: Vector3, reach: float) -> Vector3:
 	if met is Zombie:
 		hurt_infected(met, float(row["infected"]) * share, raider)
 	elif met:
-		hurt_person(met, float(row["person"]) * share, raider)
+		hurt_person(met, float(row["person"]) * share, raider.global_position)
 	elif not wall.is_empty():
-		var thing: Node = wall["collider"]
-		if thing.is_in_group("breakable") and thing.has_method("strike") and thing is not BasePart:
-			thing.strike(end, way, float(row["infected"]), &"shot")
-		elif thing.has_method("shot_hit"):
-			thing.shot_hit(float(row["infected"]))
-		if gap_to_player(end) < 60.0:
-			FX.impact(world, end, wall["normal"], thing, way)
+		_struck(wall, end, way, float(row["infected"]))
 	return end
+
+
+## What a round does to a thing that it hits.
+func _struck(wall: Dictionary, end: Vector3, way: Vector3, amount: float) -> void:
+	var thing: Node = wall["collider"]
+	if thing.is_in_group("breakable") and thing.has_method("strike") and thing is not BasePart:
+		thing.strike(end, way, amount, &"shot")
+	elif thing.has_method("shot_hit"):
+		thing.shot_hit(amount)
+	if gap_to_player(end) < 60.0:
+		FX.impact(world, end, wall["normal"], thing, way)
 
 
 ## Heard by everything around, as a player's shot would be.
 func raider_fired(raider: Npc, ends: Array) -> void:
 	world._hear_shot(raider, false)
-	if not Net.peers.is_empty():
+	if _has_peers():
 		_news["s"].append([raider.raider_id, ends.map(func(end: Vector3) -> Array: return _packed(end))])
 
 
@@ -494,21 +563,21 @@ func _packed(at: Vector3) -> Array:
 
 
 func told_bark(raider: Npc, bark: int, which: int) -> void:
-	if not Net.peers.is_empty():
+	if _has_peers():
 		_news["b"].append([raider.raider_id, bark, which])
 
 
-func hurt_person(body: Node3D, amount: float, by: Npc) -> void:
+func hurt_person(body: Node3D, amount: float, from: Vector3) -> void:
 	if body == player:
-		player.note_attacker(by.global_position)
+		player.note_attacker(from)
 		player.take_damage(amount)
 		return
 	if body.has_method("take_bite"):
-		body.take_bite(amount, by.global_position)
+		body.take_bite(amount, from)
 		return
 	for id: int in world.remotes:
 		if world.remotes[id] == body:
-			Net.send_to(id, {"t": "ow_raid_bite", "d": snappedf(amount, 0.1), "p": _packed(by.global_position)})
+			Net.send_to(id, {"t": "ow_raid_bite", "d": snappedf(amount, 0.1), "p": _packed(from)})
 
 
 ## The same steps as the world's own `_land_hit`, but no player gets the credit.
@@ -527,7 +596,7 @@ func hurt_infected(zombie: Zombie, amount: float, by: Npc) -> bool:
 	var pack := int(zombie.get_meta("pack"))
 	world._packs[pack]["left"] -= 1
 	world._note_hotspot_clear(pack)
-	if not Net.peers.is_empty():
+	if _has_peers():
 		world._deaths.append([id, 0, Zombie.Zone.BODY, zombie.death_word()])
 		world._send_clock = minf(world._send_clock, 0.03)
 	return true
@@ -540,16 +609,13 @@ func hurt_infected(zombie: Zombie, amount: float, by: Npc) -> bool:
 ## Raiders are prey like anybody else, once an infected has noticed them.
 func prey() -> Array[Node3D]:
 	var up: Array[Node3D] = []
-	if not Net.using_dedicated:
-		for raider in raiders:
-			if not raider.dead and not raider.replica:
-				up.append(raider)
+	for raider in raiders:
+		if not raider.dead and not raider.replica:
+			up.append(raider)
 	return up
 
 
 func retarget(zombies: Dictionary) -> void:
-	if Net.using_dedicated:
-		return
 	for id: int in zombies:
 		var zombie: Zombie = zombies[id]
 		if zombie.arena_attack.is_valid() and zombie.arena_attack.get_object() != self:
@@ -605,7 +671,8 @@ func _on_bite(target: Node3D, damage: float) -> void:
 		if zombie.player == raider and gap < best:
 			best = gap
 			biter = zombie
-	FX.blood(world, raider.aim_center(), (raider.global_position - raider.hit_from).normalized(), 5)
+	if not _bare:
+		FX.blood(world, raider.aim_center(), (raider.global_position - raider.hit_from).normalized(), 5)
 	hurt_raider(raider, damage * BITE, 0, biter)
 
 
@@ -621,13 +688,25 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if zone_hit == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
 	if raider.replica:
-		var key := [raider.raider_id, zone_hit]
-		_hits[key] = minf(float(_hits.get(key, 0.0)) + amount, MAX_HIT)
+		_owe(raider, amount, zone_hit)
 		raider.hit_from = player.global_position
 		raider.show_hit(zone_hit)
 		return true
 	hurt_raider(raider, amount, zone_hit, player)
 	return true
+
+
+func _owe(raider: Npc, amount: float, zone_hit: int) -> void:
+	var key := [raider.raider_id, zone_hit]
+	_hits[key] = minf(float(_hits.get(key, 0.0)) + amount, MAX_HIT)
+
+
+## A gun on a mast in somebody's base. It has no name to be angry with.
+func gun_hit(raider: Npc, amount: float) -> void:
+	if raider.replica:
+		_owe(raider, amount, Zombie.Zone.BODY)
+	else:
+		hurt_raider(raider, amount, Zombie.Zone.BODY)
 
 
 ## `by` is whoever did it, if anybody did. True if it was the end of them.
@@ -662,16 +741,21 @@ func _on_down(raider: Npc, by: Node3D, zone_hit: int) -> void:
 			squad.spotted(by, flat(by.global_position), by is Zombie)
 		squad.say(Sounds.Bark.MAN_DOWN)
 	leave_pack(raider)
-	var who := 0
-	if by == player:
-		who = Net.local_id
+	var who := _who(by)
+	if by and by == player:
 		_credit(zone_hit)
-	else:
-		for id: int in world.remotes:
-			if world.remotes[id] == by:
-				who = id
-	if not Net.peers.is_empty():
-		_news["d"].append([raider.raider_id, who if by != player else Net.local_id, zone_hit])
+	if _has_peers():
+		_news["d"].append([raider.raider_id, who, zone_hit])
+
+
+## Which player somebody is, or 0.
+func _who(by: Node3D) -> int:
+	if by == player:
+		return Net.local_id
+	for id: int in world.remotes:
+		if world.remotes[id] == by:
+			return id
+	return 0
 
 
 func _credit(zone_hit: int) -> void:
@@ -716,8 +800,7 @@ func offered() -> String:
 	return hud.offered()
 
 
-## Cash, scrap and rounds go straight to the player. A medkit or something to throw is set down
-## beside the pack, as it would be from a crate.
+## The pack bursts open, and what was in it lies about.
 func take(pack: Loot) -> Dictionary:
 	var found := pack.search()
 	if found.is_empty():
@@ -726,22 +809,13 @@ func take(pack: Loot) -> Dictionary:
 		player.act("loot")
 	var at := pack.global_position
 	Sounds.play("search", at)
-	if world.trading:
-		world.trading.add_cash(found["cash"])
-		world.trading.add_scrap(found["scrap"])
-	if found["ammo"]:
-		var got: Dictionary = player.add_ammo()
-		if int(got["amount"]) > 0:
-			hud.toast("+%d %s" % [got["amount"], world.loot.ammo_name(got["weapon"])], Color("F7B317"))
-	var toward := (player.global_position - at).slide(Vector3.UP)
-	var aside := toward.normalized().cross(Vector3.UP) if toward.length() > 0.1 else Vector3.RIGHT
-	if found["medkit"] and world.loot:
-		var kit := Pickup.new()
-		world.loot.add_child(kit)
-		kit.setup(Pickup.Kind.MEDKIT, "", world.loot.to_local(at + Vector3.UP * 0.2), world.loot.to_local(_floor(at + aside * 0.8)), Pickup.HOVER, 0.0, -1)
-		world.loot.loose.append(kit)
-	if found["gadget"] != "" and world.throwables:
-		world.throwables.drop(found["gadget"], at + Vector3.UP * 0.3, at - aside * 0.8)
+	var rows := [["cash", found["cash"]], ["scrap", found["scrap"]]]
+	for what: String in ["ammo", "medkit"]:
+		if found[what]:
+			rows.append([what, 1])
+	if found["gadget"] != "":
+		rows.append([found["gadget"], 1])
+	Spill.burst(world, at + Vector3.UP * 0.25, rows, "Raiders")
 	return found
 
 
@@ -798,11 +872,15 @@ func _send() -> void:
 
 
 func pack_state() -> Dictionary:
-	var rows: Array = []
-	for raider in raiders:
-		if not raider.dead:
-			rows.append(raider.pack())
-	var news := {"t": "ow_raid", "r": rows}
+	return {"t": "ow_raid", "r": pack_rows()}.merged(take_news())
+
+
+func pack_rows() -> Array:
+	return raiders.filter(func(raider: Npc) -> bool: return not raider.dead).map(func(raider: Npc) -> Array: return raider.pack())
+
+
+func take_news() -> Dictionary:
+	var news := {}
 	for part: String in _news:
 		if not (_news[part] as Array).is_empty():
 			news[part] = _news[part]
@@ -824,6 +902,9 @@ func _send_hits(delta: float) -> void:
 
 func _on_net_message(from: int, data: Dictionary) -> void:
 	if Net.using_dedicated:
+		# The server has nobody else pass this on.
+		if data.get("t") == "ow_raid" and from == 0:
+			accept(data)
 		return
 	match String(data.get("t", "")):
 		"ow_raid":
@@ -834,14 +915,20 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				_accept_hits(from, data.get("h"))
 		"ow_raid_bite":
 			var amount: Variant = data.get("d")
-			if from == world._keeper and not world.is_keeper and typeof(amount) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(amount)) and world._numbers(data.get("p"), 3):
+			if from == world._keeper and not world.is_keeper and typeof(amount) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(amount)) and _numbers(data.get("p"), 3):
 				var at: Array = data["p"]
 				player.note_attacker(scene_of(Vector3(at[0], at[1], at[2])))
 				player.take_damage(clampf(float(amount), 0.0, MAX_HIT))
 
 
 func _accept_hits(from: int, rows: Variant) -> void:
-	if typeof(rows) != TYPE_ARRAY or not world.remotes.has(from) or world.remotes[from].is_down():
+	if world.remotes.has(from) and not world.remotes[from].is_down():
+		land_hits(from, rows, world.remotes[from])
+
+
+## What the game of a player says to have hit. Nobody hits as often as all that.
+func land_hits(from: int, rows: Variant, by: Node3D) -> void:
+	if typeof(rows) != TYPE_ARRAY:
 		return
 	var now := Time.get_ticks_msec()
 	var window: Array = _asked.get(from, [now, 0])
@@ -850,13 +937,17 @@ func _accept_hits(from: int, rows: Variant) -> void:
 	for row: Variant in rows:
 		if int(window[1]) >= 60:
 			break
-		if not world._numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
+		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
 		var raider := _find(int(row[0]))
 		if raider and float(row[1]) > 0.0:
-			hurt_raider(raider, float(row[1]), int(row[2]), world.remotes[from])
+			hurt_raider(raider, float(row[1]), int(row[2]), by)
 	_asked[from] = window
+
+
+static func _numbers(row: Variant, many: int) -> bool:
+	return row is Array and row.size() == many and row.all(func(part: Variant) -> bool: return typeof(part) in [TYPE_INT, TYPE_FLOAT] and is_finite(part))
 
 
 func _find(id: int) -> Npc:
@@ -875,18 +966,18 @@ func accept(data: Dictionary) -> void:
 		var raider := _find(int(row[0]))
 		var ends: Array = []
 		for end: Variant in (row[1] as Array).slice(0, Npc.PELLETS):
-			if world._numbers(end, 3):
+			if _numbers(end, 3):
 				ends.append(scene_of(Vector3(end[0], end[1], end[2])))
 		if raider and not ends.is_empty():
 			raider.show_shot(ends)
 	for row: Variant in _list(data, "b", 12):
-		if not world._numbers(row, 3) or not Sounds.LINES.has(int(row[1])):
+		if not _numbers(row, 3) or not Sounds.LINES.has(int(row[1])):
 			continue
 		var raider := _find(int(row[0]))
 		if raider:
 			raider.speak(int(row[1]), int(row[2]), false)
 	for row: Variant in _list(data, "d", 16):
-		if not world._numbers(row, 3):
+		if not _numbers(row, 3):
 			continue
 		var raider := _find(int(row[0]))
 		if raider:
@@ -894,18 +985,20 @@ func accept(data: Dictionary) -> void:
 			leave_pack(raider)
 			if int(row[1]) == Net.local_id:
 				_credit(int(row[2]))
-	var seen: Dictionary[int, bool] = {}
-	for row: Variant in _list(data, "r", squads.size() * 4):
-		if not world._numbers(row, 10) or int(row[1]) not in Npc.TRAITS or int(row[0]) < 0:
+	if not data.has("r"):
+		return  # The server sends what happens apart from where they are.
+	var now := Time.get_ticks_msec()
+	for row: Variant in _list(data, "r", MOST_TOLD):
+		if not _numbers(row, 10) or int(row[1]) not in Npc.TRAITS or int(row[0]) < 0:
 			continue
 		var id := int(row[0])
 		var raider := _find(id)
 		if raider == null:
 			raider = _make(id, int(row[1]), int(row[2]), scene_of(Vector3(row[3], row[4], row[5])), row[6], true)
-		seen[id] = true
+		raider.told_at = now
 		raider.accept(row)
 	for raider in raiders:
-		if not raider.dead and not seen.has(raider.raider_id):
+		if not raider.dead and now - raider.told_at > GONE_AFTER:
 			raider.remove_from_group("zombies")
 			raider.queue_free()
 

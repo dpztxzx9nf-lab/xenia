@@ -140,6 +140,8 @@ func _make(k: int) -> Node3D:
 	var count := maxi(ceili((to - from) / Route.STEP), 1)
 	for n in count + 1:
 		rows.append(shift * _frame(lerpf(from, to, float(n) / count)))
+	if not out:
+		rows.reverse()  # The way back faces the other way too, and a wall shows from one side only.
 	_sweep(holder, rows, Build.profile(), Surface.painted())
 	for dash in _dashes:
 		if dash.y > from and dash.x < to:
@@ -149,6 +151,8 @@ func _make(k: int) -> Node3D:
 			var steps := maxi(ceili((b - a) / Route.STEP), 1)
 			for n in steps + 1:
 				some.append(shift * _frame(lerpf(a, b, float(n) / steps)))
+			if not out:
+				some.reverse()
 			_sweep(holder, some, Build.strip_profile(), Build.lit())
 	for hoop in _hoops:
 		if hoop >= from and hoop < to:

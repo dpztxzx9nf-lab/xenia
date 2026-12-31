@@ -2,6 +2,7 @@ extends RefCounted
 ## Builds many shapes into a few merged meshes, so detailed maps stay cheap to draw.
 ## Shapes go into the current batch; commit() turns each batch into one mesh.
 
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const BEVEL := 0.05
 
 var batch := "main"
@@ -13,6 +14,7 @@ var shade_floor := 0.0
 var frame := Transform3D.IDENTITY
 ## Colours that are a real material when drawn with surface_pbr.gd's painted(), by its Kind.
 var kinds: Dictionary[Color, int] = {}
+var _grain := 0  # The way that the grain of a piece of wood runs: 0 for x, 1 for y, 2 for z.
 
 var _verts: Dictionary = {}
 var _normals: Dictionary = {}
@@ -76,7 +78,8 @@ func _point(at: Vector3, normal: Vector3, color: Color) -> void:
 	_verts[batch].append(at)
 	_normals[batch].append(frame.basis * normal)
 	if kinds.has(color):
-		color.a = 1.0 - kinds[color] / 16.0  # As in surface_pbr.gd.
+		var kind := kinds[color]
+		color = Surface.marked(color, kind + (_grain if kind == Surface.Kind.WOOD else 0))
 	var lift := at.y - shade_floor
 	if ground_shade and lift < 1.6:
 		color = color.darkened(0.26 * (1.0 - clampf(lift / 1.6, 0.0, 1.0)))
@@ -87,6 +90,7 @@ func _point(at: Vector3, normal: Vector3, color: Color) -> void:
 func box(at: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY, bevel := BEVEL) -> void:
 	if _bevel_signs.is_empty():
 		_make_template()
+	_grain = (frame.basis * turn * Vector3.RIGHT if size.x >= maxf(size.y, size.z) else frame.basis * turn * (Vector3.UP if size.y >= size.z else Vector3.BACK)).abs().max_axis_index()
 	var half := size * 0.5
 	var cut := minf(bevel, minf(half.x, minf(half.y, half.z)) * 0.45)
 	var small := cut < 0.018 or minf(size.x, minf(size.y, size.z)) < 0.1
@@ -98,6 +102,17 @@ func box(at: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY, bevel
 			continue
 		var spot := _bevel_signs[i] * (inner + _bevel_axes[i] * (0.0 if small else cut))
 		_point(at + turn * spot, turn * normal, color)
+
+
+## A box whose edges are always cut, however small it is.
+func worked(at: Vector3, size: Vector3, tint: Color, cut := 0.012, turn := Basis.IDENTITY) -> void:
+	if _bevel_signs.is_empty():
+		_make_template()
+	var half := size * 0.5
+	cut = minf(cut, half[half.min_axis_index()] * 0.8)
+	var inner := half - Vector3.ONE * cut
+	for i in _bevel_signs.size():
+		_point(at + turn * (_bevel_signs[i] * (inner + _bevel_axes[i] * cut)), turn * _bevel_normals[i], tint)
 
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3, color: Color) -> void:
@@ -112,6 +127,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3, color
 ## A round bar or cone between two points, with smooth sides and flat ends.
 func tube(a: Vector3, b: Vector3, radius: float, color: Color, sides := 8, end_radius := -1.0, caps := true) -> void:
 	var along := (b - a).normalized()
+	_grain = (frame.basis * along).abs().max_axis_index()
 	var u := along.cross(Vector3.RIGHT if absf(along.x) < 0.8 else Vector3.UP).normalized()
 	var v := along.cross(u)
 	var top := radius if end_radius < 0.0 else end_radius

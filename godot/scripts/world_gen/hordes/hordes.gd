@@ -5,7 +5,8 @@ extends RefCounted
 ## back where one ends. A noise turns it off the road and to where that came from. Lights at night,
 ## or a generator, hold it for as long as they are on. Where it passes a place, some of those who
 ## live there come along. A new one sets off where a lot of noise was made and enough of those who
-## heard it are left, and it goes the way the noise went.
+## heard it are left, and it goes the way the noise went. A wildfire drives whoever lives in its way
+## out ahead of it.
 ##
 ## Whoever runs a world's zombies has one of these. Each horde is one of the last packs of `_packs`
 ## before the events', so the zombies of it are spawned, counted and put away like any others.
@@ -16,7 +17,8 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 
-enum Why { ROAD, SHOTS, ENGINE, NOISE, LIGHTS, GENERATOR, BASE }
+## The order is sent to other players, so only ever add to the end.
+enum Why { ROAD, SHOTS, ENGINE, NOISE, LIGHTS, GENERATOR, BASE, SIEGE, FIRE }
 
 const SLOTS := 4  # Groups on their way at once. Several of them may still meet and become one horde.
 const HORDES := 2
@@ -61,6 +63,12 @@ const LOOKS_AHEAD := 12.0
 const STEEP := 0.8
 const SHORE := 1.0
 const TURNS_OFF := 0.35
+# A wildfire.
+const FLEES_FROM := 90.0  # Seconds before it gets to where they live that they go,
+const DEAF_FROM := 45.0  # and that nothing else can turn them.
+const OUT_OF_WOODS := 12  # How many come running out of the forest once one has caught.
+const CAUGHT := Vector2(25.0, 150.0)  # Seconds after it started within which they do.
+const PAST_IT := 140.0  # Metres beyond where it can get to.
 const GIVES_UP := 90.0  # Metres it walks without getting any nearer before it lets go of a noise.
 
 var host: Node  # Has _zombies, _packs and raise_held(spot, kind, pack, state).
@@ -71,11 +79,16 @@ var heed: Dictionary[int, Dictionary] = {}  # Pack -> {level, goal, why}
 ## [{whose, at, reach, room, why}] for every base that may be attacked now, see base_attack.gd.
 var bases := func() -> Array: return []
 var join_attack := func(_whose: int, _index: int, _n: int, _why: int) -> int: return 0
+## {at, room} of a base that a horde was sent for, or {} once that is over. See base_siege.gd.
+var besieged := func(_whose: int) -> Dictionary: return {}
 var generators: Node3D  # poi_generators.gd
 var built := func(_spot: Vector3) -> bool: return false  # Inside the walls of somebody's base.
 var told: Variant = []  # What the last one to run the zombies said.
+var fallen: Dictionary[int, bool] = {}  # Slots whose horde has been put down to the last one.
 
 var _begun := false
+var _driven: Array = []  # Zombies of other packs that run from it now.
+var _fire := Vector2i(-99, -99)  # The last wildfire that drove some out of the forest.
 var _listen_wait := 0.0
 
 
@@ -107,6 +120,7 @@ func tick(step: float, people: Array) -> void:
 		_seed()
 	_listen_wait -= step
 	if _listen_wait <= 0.0:
+		_flee_fire()
 		_listen(1.0 - _listen_wait)
 		_listen_wait = 1.0
 	for slot: int in bands.keys():
@@ -137,6 +151,7 @@ func start(at: Vector3, many: int, way: Dictionary) -> int:
 		pack.merge({"at": Vector3(at.x, Places.height_at(at.x, at.z), at.z), "count": mini(many, MOST), "left": 0, "due": 0, "rest": 0.0, "awake": false, "met": false}, true)
 		bands[slot] = {"road": -1, "i": 0, "dir": 1, "goal": Vector2.INF, "why": Why.ROAD, "head": Vector2.ZERO, "best": INF, "walked": 0.0, "up": false}.merged(way, true)
 		_find_head(slot)
+		fallen.erase(slot)
 		return slot
 	return -1
 
@@ -219,6 +234,121 @@ func _going(index: int) -> int:
 	return ceili(floorf(PackLife.living(host._packs[index]) + 0.001) * SHARE)
 
 
+## One that comes down a road into a place, from this many metres out, and goes on through it, for
+## public_world_events.gd. It is marked with `sent` and joins no other. Returns its slot, or -1.
+func send_through(pad: StringName, many: int, out: float, sent: int) -> int:
+	var way := road_into(pad, out)
+	if way.is_empty():
+		return -1
+	if not _room():
+		return -1
+	var at := _road_point(way["i"])
+	return start(Vector3(at.x, 0.0, at.y), many, way.merged({"sent": sent}))
+
+
+## True with a slot free. The smallest that only wanders about, with nobody near it, makes room.
+func _room() -> bool:
+	if bands.size() < SLOTS:
+		return true
+	var spare: Array = bands.keys().filter(func(slot: int) -> bool: return bands[slot]["why"] == Why.ROAD and not bands[slot].has("sent") and not row(slot)["awake"])
+	if spare.is_empty():
+		return false
+	spare.sort_custom(func(a: int, b: int) -> bool: return size_of(a) < size_of(b))
+	_settle(spare[0])
+	return true
+
+
+# Out of a wildfire's way
+
+## Those who live where it is about to burn leave, all of them, and so do some out of the forest where
+## it started. They go with the wind, past where it can get to.
+func _flee_fire() -> void:
+	for zombie: Variant in _driven:
+		if is_instance_valid(zombie) and zombie.wits:
+			zombie.wits.march_to = Vector3.INF
+	_driven.clear()
+	var fire := Wildfire.now()
+	if fire.is_empty() or Wildfire.alive(fire) < 1.0:
+		return
+	var time := Wildfire.burned(fire)
+	var away := _beyond(fire)
+	if fire["id"] != _fire and time > CAUGHT.x:
+		_fire = fire["id"]
+		if time < CAUGHT.y:
+			_run(Wildfire.head(fire, FLEES_FROM), OUT_OF_WOODS, away)
+	for index in host._packs.size():
+		if not PackLife.settled(index):
+			break
+		var pack: Dictionary = host._packs[index]
+		var here := _flat(pack["at"])
+		if here.distance_to(fire["at"]) > 2600.0:
+			continue
+		var due := Wildfire.due_at(here.x, here.y)
+		if due < -Wildfire.FLAMES or due > FLEES_FROM:
+			continue
+		if not pack["awake"] and PackLife.living(pack) >= 1.0:
+			var many := floori(PackLife.living(pack) + 0.001)
+			if _run(here, many, away):
+				PackLife.take(pack, many)
+	_drive(away)
+
+
+## Those who are up and not after anybody. Whoever hunts a player follows them into the flames.
+## Each goes by where they are now, so they keep going until it cannot reach them.
+func _drive(away: Vector2) -> void:
+	for zombie: CharacterBody3D in host._zombies.values():
+		if zombie.dead or zombie.siege != null or not PackLife.settled(int(zombie.get_meta("pack"))) or zombie.wits == null or zombie.wits.mood != Zombie.Wits.Mood.IDLE:
+			continue
+		var here := _flat(zone.to_local(zombie.global_position))
+		var due := Wildfire.due_at(here.x, here.y)
+		if due < -Wildfire.FLAMES or due > FLEES_FROM:
+			continue
+		var spot := here + here.direction_to(away) * 60.0
+		zombie.wits.march_to = zone.to_global(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
+		zombie.home = zombie.wits.march_to
+		_driven.append(zombie)
+
+
+## They join others who run from it near by, or make a horde of their own. False without room for them.
+func _run(here: Vector2, many: int, away: Vector2) -> bool:
+	for slot: int in bands:
+		if bands[slot]["why"] == Why.FIRE and size_of(slot) + many <= MOST and _flat(row(slot)["at"]).distance_to(here) < TOGETHER:
+			row(slot)["due" if row(slot)["awake"] else "count"] += many
+			return true
+	return _room() and start(Vector3(here.x, 0.0, here.y), many, {"goal": away, "why": Why.FIRE}) >= 0
+
+
+static func _beyond(fire: Dictionary) -> Vector2:
+	return fire["at"] + Wildfire.WAY * ((Wildfire.A + Wildfire.C) * float(fire["lasts"]) + PAST_IT)
+
+
+## Whether it stands at what drew it. One that runs from a fire goes on along the road from there.
+static func _stays(band: Dictionary) -> bool:
+	return band["why"] >= Why.LIGHTS and band["why"] != Why.FIRE
+
+
+## {road, i, dir} of whoever walks into a place from this many metres out. The longest road there is
+## to it, as a short one would bring them in too soon.
+static func road_into(pad: StringName, out: float) -> Dictionary:
+	var roads := Places.field().roads
+	var best := {}
+	var most := -1.0
+	for n in roads.lines.size():
+		var line: Dictionary = roads.lines[n]
+		if not pad in [line["from"], line["to"]]:
+			continue
+		var dir := -1 if line["from"] == pad else 1  # Towards the place.
+		var i: int = line["first"] if dir < 0 else line["first"] + line["count"] - 1
+		var gone := 0.0
+		while gone < out and i - dir >= line["first"] and i - dir < line["first"] + line["count"]:
+			gone += Vector2(roads.px[i], roads.pz[i]).distance_to(Vector2(roads.px[i - dir], roads.pz[i - dir]))
+			i -= dir
+		if gone > most + 1.0:
+			most = gone
+			best = {"road": n, "i": i, "dir": dir}
+	return best
+
+
 # What it hears and sees
 
 func _noises() -> Array[Dictionary]:
@@ -263,15 +393,27 @@ func _walk(slot: int, step: float, people: Array) -> void:
 		band["up"] = true
 	elif band["up"]:
 		end(slot)  # The last of them fell.
+		fallen[slot] = true
 		return
 	if size_of(slot) <= 0:
 		end(slot)
 		return
 	var here := _flat(pack["at"])
+	if band.has("siege") and _besiege(slot, here):
+		if bands.has(slot) and (not _steer(slot, people) if pack["awake"] else true):
+			_advance(slot, step)
+		return
 	var noise := _loudest(here, _noises())
+	if band["why"] == Why.FIRE and Wildfire.due_at(here.x, here.y) < DEAF_FROM:
+		noise = {}
 	var steady := _steady()
 	if not noise.is_empty():
 		_turn_to(band, noise)
+	elif band["why"] == Why.SIEGE:
+		pass
+	elif band["why"] == Why.FIRE:
+		if not Wildfire.burning():
+			_back_to_road(slot)
 	elif band["why"] >= Why.LIGHTS:
 		var same := steady.filter(func(what: Dictionary) -> bool: return what["goal"].distance_to(band["goal"]) < 1.0)
 		if same.is_empty():
@@ -311,8 +453,8 @@ func _advance(slot: int, step: float) -> void:
 				break
 			_next_on_road(band)
 			goal = _road_point(band["i"])
-	elif here.distance_to(goal) < (AROUND if band["why"] >= Why.LIGHTS else THERE):
-		if band["why"] < Why.LIGHTS and not _others_coming(slot, goal):
+	elif here.distance_to(goal) < (AROUND if _stays(band) else THERE):
+		if not _stays(band) and not _others_coming(slot, goal):
 			_back_to_road(slot)
 		return
 	var way := here.direction_to(goal)
@@ -411,6 +553,13 @@ func _next_on_road(band: Dictionary) -> void:
 ## Nothing draws it any more, so it goes on the way it was going, along the nearest road.
 func _back_to_road(slot: int) -> void:
 	var band := bands[slot]
+	if band.has("siege"):
+		var after: Dictionary = besieged.call(band["siege"])
+		if not after.is_empty():
+			# Whatever led it astray is over, so it goes on to where it was going.
+			band.merge({"goal": _flat(after["at"]), "why": Why.SIEGE, "road": -1, "best": INF, "walked": 0.0}, true)
+			return
+		band.erase("siege")
 	if size_of(slot) < FEW and not row(slot)["awake"]:
 		_settle(slot)
 		return
@@ -461,7 +610,7 @@ func nearest_pack(spot: Vector3) -> int:
 ## Some of those who live where it passes come along.
 func _gather(slot: int) -> void:
 	var pack := row(slot)
-	if int(pack["count"]) < ENOUGH:
+	if int(pack["count"]) < ENOUGH or bands[slot].has("siege"):
 		return
 	for index in host._packs.size():
 		if int(pack["count"]) >= MOST or not PackLife.settled(index):
@@ -477,7 +626,9 @@ func _gather(slot: int) -> void:
 func _meet() -> void:
 	for slot: int in bands.keys():
 		for other: int in bands.keys():
-			if other == slot or not bands.has(slot) or not bands.has(other) or row(other)["awake"] or size_of(other) > size_of(slot):
+			if bands.get(slot, {}).has("siege") or bands.get(other, {}).has("siege"):
+				continue
+			if other == slot or not bands.has(slot) or not bands.has(other) or bands[slot].has("sent") or bands[other].has("sent") or row(other)["awake"] or size_of(other) > size_of(slot):
 				continue
 			if _flat(row(slot)["at"]).distance_to(_flat(row(other)["at"])) > MEETS or size_of(slot) + size_of(other) > MOST:
 				continue
@@ -494,6 +645,54 @@ func _come_upon(slot: int, base: Dictionary) -> void:
 		row(slot)["count"] -= went
 		if row(slot)["count"] <= 0:
 			end(slot)
+
+
+# Those who were sent for a base
+
+## A horde sets out for a base. If there is no room for one, another that nobody is near makes way.
+## Returns its slot, or -1.
+func send(whose: int, at: Vector3, core: Vector3, many: int, people: Array) -> int:
+	if bands.size() >= SLOTS:
+		var spare := bands.keys().filter(func(slot: int) -> bool: return not row(slot)["awake"] and not bands[slot].has("siege") and not bands[slot].has("sent") and bands[slot]["why"] == Why.ROAD)
+		if spare.is_empty():
+			return -1
+		var gap := func(slot: int) -> float: return people.reduce(func(least: float, who: Vector3) -> float: return minf(least, _flat(who).distance_to(_flat(row(slot)["at"]))), INF)
+		spare.sort_custom(func(a: int, b: int) -> bool: return gap.call(a) > gap.call(b))
+		_settle(spare[0])
+	return start(at, many, {"goal": _flat(core), "why": Why.SIEGE, "siege": whose})
+
+
+## It is over. Those who are left go back to the road.
+func dismiss(whose: int) -> void:
+	for slot: int in bands.keys():
+		if bands[slot].get("siege") == whose:
+			bands[slot].erase("siege")
+			_back_to_road(slot)
+
+
+## After a change of who runs them. It may be after a noise just now, so only its number tells.
+func own_again(whose: int, slot: int) -> int:
+	if not bands.has(slot):
+		return -1
+	bands[slot]["siege"] = whose
+	return slot
+
+
+## True while it is so near to the base that nothing else can draw it off.
+func _besiege(slot: int, here: Vector2) -> bool:
+	var band := bands[slot]
+	var after: Dictionary = besieged.call(band["siege"])
+	if after.is_empty():
+		band.erase("siege")
+		_back_to_road(slot)
+		return false
+	var core := _flat(after["at"])
+	if here.distance_to(core) > AT_BASE:
+		return false
+	if band["goal"].distance_to(core) > 1.0 or band["why"] != Why.SIEGE:
+		_back_to_road(slot)
+	_come_upon(slot, {"whose": band["siege"], "room": after["room"], "why": after["why"]})
+	return true
 
 
 # Those who are up
@@ -555,7 +754,7 @@ func _steer(slot: int, people: Array) -> bool:
 	var band := bands[slot]
 	var pack := row(slot)
 	var at := _flat(pack["at"])
-	var stands: bool = band["why"] >= Why.LIGHTS and at.distance_to(band["goal"]) < AROUND + 1.0
+	var stands: bool = _stays(band) and at.distance_to(band["goal"]) < AROUND + 1.0
 	var close := 0
 	var busy := 0
 	var middle := Vector2.ZERO
@@ -608,7 +807,7 @@ func pack_rows() -> Array:
 		var pack := row(slot)
 		var goal: Vector2 = band["goal"] if band["goal"].is_finite() else Vector2.ZERO
 		out.append([slot, snappedf(pack["at"].x, 0.1), snappedf(pack["at"].z, 0.1), snappedf(band["head"].angle(), 0.01), size_of(slot), int(pack["due"]) if pack["awake"] else int(pack["count"]),
-			int(not (band["why"] >= Why.LIGHTS and _flat(pack["at"]).distance_to(goal) < AROUND + 1.0)), band["road"], band["i"], band["dir"], band["why"], roundi(goal.x), roundi(goal.y)])
+			int(not (_stays(band) and _flat(pack["at"]).distance_to(goal) < AROUND + 1.0)), band["road"], band["i"], band["dir"], band["why"], roundi(goal.x), roundi(goal.y)])
 	return out
 
 
@@ -628,6 +827,9 @@ func follow(rows_told: Variant) -> void:
 func adopt() -> void:
 	bands.clear()
 	heed.clear()
+	var fire := Wildfire.now()
+	if not fire.is_empty() and Wildfire.burned(fire) > CAUGHT.x:
+		_fire = fire["id"]  # Whoever ran them before has sent some out of the forest already.
 	var roads := Places.field().roads
 	var known := checked(told)
 	for slot in SLOTS:

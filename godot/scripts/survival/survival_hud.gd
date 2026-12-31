@@ -6,6 +6,9 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const ScreenEdge := preload("res://scripts/screen_edge.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const BLOOD := Color(0.58, 0.02, 0.05)
+const FEVER := Color(0.42, 0.20, 0.08)
+const WOUNDS: Array[Color] = [Color("D8D2C2"), Color("F2B65C"), Color("FF7466")]  # By how bad it is.
+const HEAT := Color(1.0, 0.62, 0.24)
 const FROST := Color(0.80, 0.91, 1.0)
 const FOOT := 46.0  # Clear of the bottom of the screen, at a HUD scale of 1.
 const DRIVING := 78.0  # Above the row of car keys.
@@ -29,6 +32,7 @@ func setup(owner: Node) -> void:
 	kit = owner
 	name = "SurvivalHud"
 	layer = 8
+	add_to_group("survival_hud")
 
 
 func _ready() -> void:
@@ -77,13 +81,14 @@ func _ready() -> void:
 	_hint = Label.new()
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint.offset_left = -320.0
-	_hint.offset_right = 320.0
-	_hint.offset_top = -52.0
-	_hint.offset_bottom = -28.0
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.offset_top = -46.0
+	_hint.offset_bottom = -20.0
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", 13)
-	_hint.add_theme_color_override("font_color", Color("D7E4C8"))
+	_hint.add_theme_font_size_override("font_size", 14)
+	_hint.add_theme_color_override("font_color", UiKit.INK)
+	_hint.add_theme_stylebox_override("normal", Glass.pane(Glass.PANE, 13, Vector2(12, 3)))
+	_hint.visible = false
 	add_child(_hint)
 	Settings.changed.connect(_fit)
 	_fit()
@@ -109,7 +114,11 @@ func _process(delta: float) -> void:
 	_paint_badges()
 	_paint_wrap()
 	_paint_edge(delta)
-	_hint.text = kit.hint_words()
+	var words: String = kit.hint_words()
+	if words != _hint.text:
+		_hint.text = words
+		_hint.visible = words != ""
+		_hint.reset_size()
 
 
 func _at_the_wheel() -> bool:
@@ -130,6 +139,15 @@ func badge_count() -> int:
 	return n
 
 
+## Where its row of pills begins on the screen, halfway up, or INF without any.
+func row_start() -> Vector2:
+	for pill in _pills:
+		if pill.visible:
+			var box := pill.get_global_rect()
+			return Vector2(box.position.x, box.get_center().y)
+	return Vector2.INF
+
+
 func wrap_visible() -> bool:
 	return _wrap_back != null and _wrap_back.visible
 
@@ -144,10 +162,11 @@ func frost_alpha() -> float:
 
 func _paint_badges() -> void:
 	var rows: Array = kit.need_rows() + kit.badge_rows()
-	if kit.bleeding:
-		rows.append({"label": "BLEEDING    [H] BANDAGE" if kit.satchel.bandages > 0 else "BLEEDING", "left": 0.0, "tint": Color("FF7466"), "bleed": true})
-	if kit.chill > 0.18:
-		rows.append({"label": "CHILL  %d%%" % roundi(kit.chill * 100.0), "left": 0.0, "tint": Color("B9D7F2"), "chill": true})
+	for wound: Array in kit.wound_rows():
+		rows.append({"label": wound[0], "left": 0.0, "tint": WOUNDS[wound[1]], "bleed": true})
+	var feels: String = kit.body_words()
+	if feels != "":
+		rows.append({"label": feels, "left": 0.0, "tint": Color("B9D7F2") if kit.chill >= kit.body.heat else Color("F2B65C"), "chill": true})
 	while _pills.size() < rows.size():
 		var pill := Label.new()
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -176,10 +195,10 @@ func _paint_wrap() -> void:
 	_wrap_back.visible = wrapping
 	_wrap_label.visible = wrapping
 	if wrapping:
-		var share: float = clampf(1.0 - kit.wrap_left / kit.WRAP_TIME, 0.0, 1.0)
+		var share: float = clampf(1.0 - kit.wrap_left / kit.aid_time, 0.0, 1.0)
 		_wrap_fill.anchor_right = share
 		_wrap_fill.offset_right = 0.0
-		_wrap_label.text = "FIELD BANDAGE"
+		_wrap_label.text = kit.AID_WORDS.get(kit.aid, "")
 
 
 func _paint_edge(delta: float) -> void:
@@ -190,5 +209,9 @@ func _paint_edge(delta: float) -> void:
 	_frost = smoothstep(0.12, 1.0, kit.chill) * 0.55
 	if _bleed > 0.0:
 		_edge.show_edge(BLOOD, _bleed)
+	elif kit.fever() > 0.0:
+		_edge.show_edge(FEVER, kit.fever() * (0.42 if Prefs.reduced_flashes() else 0.42 + 0.08 * sin(_pulse * 2.6)))
+	elif kit.body.heat > kit.chill:
+		_edge.show_edge(HEAT, smoothstep(0.45, 1.0, kit.body.heat) * 0.22)
 	else:
 		_edge.show_edge(FROST, _frost)

@@ -3,10 +3,12 @@ extends Node3D
 ## start. What is seen of it is drawn on a worker thread the first time that anybody comes near.
 
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Build := preload("res://scripts/world_gen/storm_drains/drain_build.gd")
 const Lamp := preload("res://scripts/world_gen/storm_drains/drain_lamp.gd")
 const Cache := preload("res://scripts/world_gen/storm_drains/drain_cache.gd")
+const Wreck := preload("res://scripts/world_gen/storm_drains/flood_wreck.gd")
 const Ladder := preload("res://scripts/world_gen/storm_drains/drain_ladder.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 
@@ -22,12 +24,18 @@ const PAINT := Color("F0E6C4")
 const ENAMEL := Color("1E3A40")
 const LIT := 40.0
 
+## Storm water is full of earth.
+const MURKY := Color(0.36, 0.34, 0.25)
+const FOAM := Color(0.72, 0.7, 0.6)
+
 signal lamp_broke(at: Vector3)
 
 var id: StringName
 var lamps: Array[Lamp] = []
 var caches: Array[Cache] = []
 var ladders: Array[Ladder] = []
+## What a flood may leave in each mouth.
+var wrecks: Array[Wreck] = []
 ## The painted signs: {label, room, way, ways}.
 var signs: Array[Dictionary] = []
 ## Everything that is only there to be looked at.
@@ -39,6 +47,9 @@ var _build: Build
 var _lights: Array[OmniLight3D] = []
 var _panes: Dictionary[int, MeshInstance3D] = {}
 var _sky: StandardMaterial3D
+var _flood: MeshInstance3D
+var _trough: MeshInstance3D
+var _murk: ShaderMaterial
 
 
 func setup(which: StringName, with_looks: bool) -> void:
@@ -62,6 +73,12 @@ func setup(which: StringName, with_looks: bool) -> void:
 	for i: int in Sites.areas()[id]["ways"]:
 		var way := Sites.ways()[i]
 		if way["kind"] != &"lid":
+			if Sites.areas()[id]["wet"]:
+				var wreck := Wreck.new()
+				wreck.stand_in_mouth(way)
+				add_child(wreck)
+				caches.append(wreck)
+				wrecks.append(wreck)
 			continue
 		var ladder := Ladder.new()
 		ladder.name = "Ladder%d" % i
@@ -102,6 +119,18 @@ func draw(now := false) -> void:
 		water.material_override = flow
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		inner.add_child(water)
+		_trough = water
+		_flood = MeshInstance3D.new()
+		_flood.name = "Flood"
+		_flood.mesh = Build.flood(id)
+		_murk = ShaderMaterial.new()
+		_murk.shader = flow.shader
+		_murk.set_shader_parameter("deep", MURKY)
+		_murk.set_shader_parameter("pale", FOAM)
+		_flood.material_override = _murk
+		_flood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_flood.visible = false
+		inner.add_child(_flood)
 	_hang_lamps()
 	_paint_signs()
 	_let_in_daylight()
@@ -295,6 +324,12 @@ func present(delta: float, spot: Vector3, inside: bool, day: float) -> void:
 	if not seen or not drawn:
 		return
 	var here := spot - position
+	if _flood:
+		var over := Flood.deep(id)
+		_flood.visible = over > Flood.LOW + 0.01
+		_flood.position.y = over
+		_trough.visible = over < 0.05
+		_murk.set_shader_parameter("rough", smoothstep(0.0, 1.2, over))
 	for lamp in lamps:
 		var gap := lamp.position.distance_to(here)
 		lamp.visible = gap < LAMP_SEEN
@@ -313,7 +348,7 @@ func _show(on: bool) -> void:
 	for lamp in lamps:
 		lamp.visible = on
 	for cache in caches:
-		cache.visible = on
+		cache.visible = on and cache.there
 	for ladder in ladders:
 		ladder.visible = on
 

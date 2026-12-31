@@ -184,12 +184,12 @@ func _check_wrecks() -> void:
 	ok("a junk wreck offers a search", p.wrecks.offered().contains("Search Wreck"), p.wrecks.offered())
 	await press_interact()
 	ok("the key searches it", wreck["searched"])
-	var pile = _lying()
+	var pile = await _landed()
 	ok("raw salvage lies on the ground in reach", pile != null and pile.item == "salvage" and pile.amount >= Foundry.FROM_WRECK.x and pile.amount <= Foundry.FROM_WRECK.y and pile.visible, pile.amount if pile else "none")
 	if pile == null:
 		return
 	var amount: int = pile.amount
-	ok("as a thing with a shape, on the floor", (pile.get_child(0) as MeshInstance3D).mesh.get_faces().size() > 300 and absf(pile.global_position.y - p.player.global_position.y) < 0.5, pile.global_position.y - p.player.global_position.y)
+	ok("as a thing with a shape, on the floor or on the wreck", (pile.get_child(0) as MeshInstance3D).mesh.get_faces().size() > 300 and absf(pile.global_position.y - p.player.global_position.y) < 1.4, pile.global_position.y - p.player.global_position.y)
 	await look_for("Pick Up Raw Salvage")
 	ok("and has the key before the empty wreck does", p.logistics.offered().contains("Pick Up Raw Salvage") and p.wrecks.offered() == "", [p.logistics.offered(), p.wrecks.offered()])
 	await press_interact()
@@ -204,7 +204,7 @@ func _check_wrecks() -> void:
 				break
 		pack.slots.clear()
 		p.wrecks.search(other)
-		var left = _lying()
+		var left = await _landed()
 		if left and p.logistics.collect(left) and pack.count("salvage") >= Foundry.FROM_WRECK.x:
 			paid += 1
 	ok("so do the wrecks at the other places", paid == p.wrecks.wrecks.size() - 1, "%d of %d" % [paid, p.wrecks.wrecks.size() - 1])
@@ -212,10 +212,20 @@ func _check_wrecks() -> void:
 
 
 ## The supply that lies nearest within an arm's reach, or null.
+## What has just been thrown out has to come down first.
+func _landed() -> Node3D:
+	for t in 120:
+		await both(1)
+		var pile = _lying()
+		if pile and pile.waiting():
+			return pile
+	return _lying()
+
+
 func _lying() -> Node3D:
 	var best: Node3D = null
 	for one: Node3D in p.logistics.supplies.supplies:
-		if is_instance_valid(one) and one.global_position.distance_to(p.player.global_position) < 2.4 and (best == null or one.global_position.distance_to(p.player.global_position) < best.global_position.distance_to(p.player.global_position)):
+		if is_instance_valid(one) and one.once and one.global_position.distance_to(p.player.global_position) < 4.0 and (best == null or one.global_position.distance_to(p.player.global_position) < best.global_position.distance_to(p.player.global_position)):
 			best = one
 	return best
 
@@ -237,8 +247,7 @@ func _check_containers() -> void:
 				break
 		pack.slots.clear()
 		p.no_fake.search(box)
-		await both(2)
-		var pile = _lying()
+		var pile = await _landed()
 		var span: Vector2i = Foundry.FROM_BOX[kind]
 		var good: bool = pile != null and pile.item == "salvage" and pile.amount >= span.x and pile.amount <= span.y
 		ok("a %s leaves raw salvage too" % box.title(), good and p.logistics.collect(pile) and pack.count("salvage") >= span.x, pack.slots)
@@ -246,7 +255,7 @@ func _check_containers() -> void:
 	pack.slots.clear()
 	pack.add("fuel_can", pack.capacity - 1)
 	pack.add("salvage", 10)
-	var heap = f.leave_salvage(p.player.global_position, 7, Vector3.ZERO)
+	var heap = p.logistics.supplies.leave("salvage", 7, p.player.global_position)
 	ok("a nearly full pack takes what fits", p.logistics.collect(heap) and pack.count("salvage") == 12 and heap.amount == 5, [pack.slots, heap.amount])
 	ok("and the rest stays on the ground", not p.logistics.collect(heap) and p.logistics.supplies.supplies.has(heap))
 	pack.slots.clear()
@@ -298,7 +307,7 @@ func _check_key() -> void:
 	await press_interact()
 	ok("the key opens the foundry", f.ui.is_open() and c.ui_open() and p.player.overlay_locked)
 	var held := get_viewport().gui_get_focus_owner()
-	ok("a controller starts on Feed Salvage", held is Button and held.text.begins_with("Feed Salvage (30)"), held)
+	ok("a controller starts on adding salvage", held is Button and held.text.begins_with("Add salvage (30)"), held)
 	held.pressed.emit()
 	await both(2)
 	ok("which fills the hopper as far as it goes", f.rows[0]["salvage"] == 24 and pack.count("salvage") == 6, [f.rows[0]["salvage"], pack.slots])

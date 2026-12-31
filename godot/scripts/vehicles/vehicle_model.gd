@@ -6,10 +6,12 @@ extends Node3D
 ## Each class has its own file that sculpts its body. Each region has its own paint and load for
 ## every class: dress() changes one into another.
 
+const PARKED_LIGHT := 0.35  # How much of their light the lamps of an empty vehicle give.
 const ShadowDouble := preload("res://scripts/shadow_double.gd")
 const Shapes := preload("res://scripts/vehicles/vehicle_mesh.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const PAINT := preload("res://scripts/vehicles/vehicle_paint.gdshader")
+const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 
 const CREAM := Color("FFF4D6")
 const YELLOW := Color("F7B317")
@@ -60,6 +62,7 @@ var tail_at := Vector3(0, 0.35, 2.15)  # The brake light's glow on the road.
 var arm_from := Vector3(0.24, 0.41, 0.0)
 var spring_from := Vector3(0.40, 0.76, 0.05)
 var knuckle_in := 0.13
+var mount: Mount  # The gun that the second seat can work, on the classes that carry one.
 var _paint := ShaderMaterial.new()
 var _body: MeshInstance3D
 var _shadow: MeshInstance3D
@@ -77,6 +80,7 @@ var _dial_paint: ShaderMaterial
 var _screen: MeshInstance3D
 var _lenses: MeshInstance3D
 var _beams: Array[SpotLight3D] = []
+var _parked := false
 var _key: MeshInstance3D
 var _wires: MeshInstance3D
 var _held: Array[MeshInstance3D] = []
@@ -108,6 +112,9 @@ func _ready() -> void:
 	_build_dials()
 	_build_lamps()
 	_build_wheels()
+	if Mount.fits(kind):
+		mount = Mount.new(kind)
+		hub.add_child(mount)
 	dress(variant)
 	show_lights(false, false)
 	show_radio(false)
@@ -258,7 +265,7 @@ func pose_dash(rim_turn: float, speed: float, fuel: float) -> void:
 func show_lights(on: bool, braking: bool, bright := false, tails := false) -> void:
 	for beam in _beams:
 		beam.visible = on
-		beam.light_energy = 11.0 if bright else 7.0
+		beam.light_energy = (11.0 if bright else 7.0) * (PARKED_LIGHT if _parked else 1.0)
 		beam.spot_range = 78.0 if bright else 46.0
 	_glow(_lens, (Color("FFFFFF") if bright else Color("FFEDB0")) if on else Color("CFCBC0"), on)
 	var tail_on := on or braking or tails
@@ -273,9 +280,13 @@ func pose_glow(amount: float) -> void:
 	_brake_glow.light_energy = 2.15 * amount
 
 
-## Nobody is on it and it stands still. Only a bike shows the difference.
-func show_parked(_on: bool) -> void:
-	pass
+## Nobody is on it and it stands still. Its lamps live off the battery, and a bike leans on its stand.
+func show_parked(on: bool) -> void:
+	if on == _parked:
+		return
+	_parked = on
+	for beam in _beams:
+		beam.light_energy *= PARKED_LIGHT if on else 1.0 / PARKED_LIGHT
 
 
 func show_radio(on: bool) -> void:

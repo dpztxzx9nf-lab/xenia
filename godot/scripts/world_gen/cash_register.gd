@@ -4,17 +4,14 @@ extends StaticBody3D
 
 signal cracked(till: StaticBody3D)
 
+const Shapes := preload("res://scripts/world_gen/props/machine_shapes.gd")
+
 enum Kind { REGISTER, SAFE }
 
 const TITLES: Array[String] = ["Cash Register", "Wall Safe"]
 const CUES: Array[String] = ["cash_drawer", "safe_crack"]
 const SIZES: Array[Vector3] = [Vector3(0.42, 0.28, 0.36), Vector3(0.46, 0.52, 0.28)]
 const SEEN_FROM: Array[float] = [70.0, 90.0]
-const BODY := Color("2A2E34")
-const FACE := Color("3E4650")
-const KEYS := Color("C4B48A")
-const STEEL := Color("6A727A")
-const GOLD := Color("D4A24A")
 const DRAWER_OUT := 0.22
 const DRAWER_IN := 0.02
 const DOOR_SWING := -1.85
@@ -113,35 +110,23 @@ func shut() -> void:
 
 
 func _raise_register() -> void:
-	_box(self, Vector3(0, 0.12, 0), Vector3(0.42, 0.24, 0.34), BODY)
-	_box(self, Vector3(0, 0.26, -0.04), Vector3(0.38, 0.08, 0.22), FACE)
-	_box(self, Vector3(0, 0.31, -0.08), Vector3(0.28, 0.04, 0.12), KEYS)
+	_show(self, Shapes.till())
 	_drawer = Node3D.new()
 	_drawer.name = "Drawer"
 	_drawer.position = Vector3(0, 0.08, DRAWER_IN)
 	add_child(_drawer)
-	_box(_drawer, Vector3(0, 0, 0.16), Vector3(0.38, 0.1, 0.3), STEEL)
-	_box(_drawer, Vector3(0, 0.02, 0.3), Vector3(0.12, 0.03, 0.04), GOLD)
+	_show(_drawer, Shapes.till_drawer())
 
 
 func _raise_safe() -> void:
-	_box(self, Vector3(0, 0.26, 0), Vector3(0.46, 0.52, 0.22), STEEL)
-	_box(self, Vector3(0, 0.26, -0.08), Vector3(0.4, 0.46, 0.06), BODY)
+	_show(self, Shapes.safe())
 	_door = Node3D.new()
 	_door.name = "Door"
 	_door.position = Vector3(-0.2, 0.26, 0.12)
 	add_child(_door)
-	_box(_door, Vector3(0.2, 0, 0), Vector3(0.4, 0.46, 0.05), FACE)
-	_box(_door, Vector3(0.32, 0, 0.04), Vector3(0.06, 0.06, 0.04), GOLD)
-	_box(_door, Vector3(0.2, 0, 0.035), Vector3(0.1, 0.1, 0.03), KEYS)
+	_show(_door, Shapes.safe_door())
 
 
-func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
-	var shown := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	shown.mesh = mesh
-	shown.position = at
-	shown.material_override = Boot.matte(tint)
-	shown.visibility_range_end = SEEN_FROM[kind]
-	into.add_child(shown)
+func _show(into: Node3D, shape: MeshInstance3D) -> void:
+	shape.visibility_range_end = SEEN_FROM[kind]
+	into.add_child(shape)

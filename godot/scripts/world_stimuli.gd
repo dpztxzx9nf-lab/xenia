@@ -2,7 +2,8 @@ class_name WorldStimuli
 extends RefCounted
 ## What zombies can hear and see from afar: noises that fade in a few seconds, burning flares,
 ## and beams of light. Whoever makes one reports it here, and zombie.gd asks a few times a
-## second. It is all shared state in one game; nothing here is sent to other players.
+## second. It is all shared state in one game. What others have to hear of goes out by `told`, see
+## coop/shared_noise.gd.
 ##
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
@@ -52,9 +53,9 @@ const CARBINE_RADIUS := 65.0
 const RIFLE_RADIUS := 75.0
 const GUN_RADIUS := {
 	"glock": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
-	"uzi": CARBINE_RADIUS, "mpx": CARBINE_RADIUS, "rattler": CARBINE_RADIUS, "m4": CARBINE_RADIUS,
+	"uzi": CARBINE_RADIUS, "mpx": CARBINE_RADIUS, "mp5": CARBINE_RADIUS, "aug": CARBINE_RADIUS, "rattler": CARBINE_RADIUS, "m4": CARBINE_RADIUS,
 	"mossberg": 78.0, "mac1014": 78.0, "sawed_off": 80.0, "svch": 80.0, "bolt": 80.0, "lmg_tan": 80.0,
-	"cal50": 85.0, "rpg": 85.0, "crossbow": 12.0, "chainsaw": 45.0,
+	"cal50": 85.0, "rpg": 85.0, "m79": 60.0, "mgl": 60.0, "crossbow": 12.0, "chainsaw": 45.0,
 }
 
 
@@ -92,6 +93,9 @@ static var hushed: Callable
 static var darkness := 0.0
 ## Optional. Called with a place, returns true under the ground, where it is always night.
 static var buried: Callable
+## Optional. Called with every noise and everything that burns: its kind, place, radius and seconds,
+## and what burns there, or 0.
+static var told: Callable
 
 static var _sounds: Array[Stimulus] = []
 static var _lures: Dictionary[int, Stimulus] = {}
@@ -106,6 +110,7 @@ static func reset() -> void:
 	_beams.clear()
 	hushed = Callable()
 	buried = Callable()
+	told = Callable()
 	darkness = 0.0
 	_skipped = 0.0
 	clear_weather()
@@ -179,6 +184,8 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 			return null
 		slot = oldest
 	_fill(slot, kind, at, radius, time, float(HOLD[kind]), source)
+	if told.is_valid():
+		told.call(kind, at, radius, float(HOLD[kind]), 0)
 	return slot
 
 
@@ -300,6 +307,8 @@ static func lure(id: int, at: Vector3, radius: float, seconds: float) -> void:
 	if not _lures.has(id):
 		_lures[id] = Stimulus.new()
 	_fill(_lures[id], Kind.FLARE, at, radius, now(), seconds, id)
+	if told.is_valid():
+		told.call(Kind.FLARE, at, radius, seconds, id)
 
 
 static func drop_lure(id: int) -> void:
@@ -381,18 +390,18 @@ static func signature(at: Vector3, within: float) -> Dictionary:
 
 
 ## What draws the most attention at this spot, or null when nothing carries that far. The result
-## is reused later, so copy what you need from it.
-static func strongest(ear: Vector3, least_priority := 0) -> Stimulus:
+## is reused later, so copy what you need from it. `keen` stretches how far it hears.
+static func strongest(ear: Vector3, least_priority := 0, keen := 1.0) -> Stimulus:
 	var best: Stimulus = null
 	var best_score := -INF
 	var time := now()
 	for noise in _sounds:
-		var score := _score(noise, ear, time, least_priority)
+		var score := _score(noise, ear, time, least_priority, keen if noise.kind != Kind.GLOW else 1.0)
 		if score > best_score:
 			best_score = score
 			best = noise
 	for lamp: Stimulus in _lures.values():
-		var score := _score(lamp, ear, time, least_priority)
+		var score := _score(lamp, ear, time, least_priority, 1.0)
 		if score > best_score:
 			best_score = score
 			best = lamp
@@ -428,11 +437,11 @@ static func count() -> int:
 
 
 # The priority, plus how loud it is here, from 0 at the edge to 1 at the source.
-static func _score(what: Stimulus, ear: Vector3, time: float, least: int) -> float:
+static func _score(what: Stimulus, ear: Vector3, time: float, least: int, keen: float) -> float:
 	if what.until <= time or what.priority < least:
 		return -INF
 	var gap := ear.distance_to(what.position)
-	var reach := reach_of(what)
+	var reach := reach_of(what) * keen
 	return -INF if gap > reach else what.priority + 0.99 * (1.0 - gap / reach)
 
 

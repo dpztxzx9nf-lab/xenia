@@ -33,15 +33,23 @@ var _struck := false
 
 func _ready() -> void:
 	super()
-	full_health = 3.6
+	full_health = 3.6 if not young() else 0.9
 	health = full_health
 	home = position
 	_acceleration = 13.0
 	add_to_group(&"wildlife")
 
 
+func young() -> bool:
+	return coat == "piglet"
+
+
+func pitch() -> float:
+	return 1.0 if not young() else 1.7
+
+
 func called() -> String:
-	return "Wild Boar"
+	return "Wild Boar" if not young() else "Piglet"
 
 
 func think(delta: float) -> void:
@@ -89,6 +97,9 @@ func _hold(neck: float, ears: float) -> void:
 	rig.ears = ears
 	rig.look = 0.0
 	rig.tail = 0.0
+	wild.graze = 0.0
+	wild.bed = 0.0
+	wild.jaw = 0.2 if ears < -0.9 else 0.0
 
 
 ## Snout down in the leaves, a few steps at a time.
@@ -100,10 +111,10 @@ func _root(delta: float) -> void:
 		if flat_gap(home) > RANGE:
 			head_for(home)
 		if away < 60.0 and life.dice.randf() < 0.4:
-			Audio.play("grunt", global_position + Vector3.UP * 0.5)
+			cry("grunt")
 	wanted_speed = AMBLE if _stroll_left > 2.5 else 0.0
-	_hold(-0.75, 0.2)
-	rig.head = 0.0 if wanted_speed > 0.0 else 0.14 * sin(_stroll_left * 6.0)
+	_hold(-0.3, 0.2)
+	wild.graze = 1.0
 
 
 func _notice() -> void:
@@ -113,13 +124,14 @@ func _notice() -> void:
 		return
 	for who: Array in life.people():
 		if position.distance_to(who[0]) < float([CROWDED.x, CROWDED.y, CROWDED.z][who[1]]):
-			if life._player_open() and life.own_health and position.distance_to(life.here) < CROWDED.z:
-				attack(life.player)
+			var body: Node3D = life.person_at(life.to_global(who[0]))
+			if body and life.own_health and not young():
+				attack(body)
 			else:
 				flee(who[0])
 			return
 	for body: Node3D in life.wolf_prey():
-		if body is Zombie and position.distance_to(life.to_local(body.global_position)) < CROWDED.y:
+		if body is Zombie and not young() and position.distance_to(life.to_local(body.global_position)) < CROWDED.y:
 			attack(body)
 			return
 
@@ -133,7 +145,7 @@ func attack(whom: Node3D) -> void:
 func _square_up() -> void:
 	mood = Mood.WARN
 	_left = PAW
-	Audio.play("grunt", global_position + Vector3.UP * 0.5)
+	cry("grunt")
 
 
 func _go() -> void:
@@ -141,7 +153,7 @@ func _go() -> void:
 	_passes += 1
 	_struck = false
 	_left = clampf(position.distance_to(life.to_local(prey.global_position)) / CHARGE_SPEED + 0.7, 1.0, 3.4)
-	Audio.play("squeal", global_position + Vector3.UP * 0.5)
+	cry("squeal")
 
 
 func _charge() -> void:
@@ -162,20 +174,15 @@ func _charge() -> void:
 
 func _gore() -> void:
 	hits += 1
-	rig.lunge = 0.35
-	if prey == life.player:
-		life.player.note_attacker(global_position)
-		life.player.take_damage(PLAYER_HURT)
-	elif prey is Zombie:
-		life.maul_zombie(prey, ZOMBIE_HURT, global_position)
+	snap_at()
+	life.hurt(prey, self, PLAYER_HURT, ZOMBIE_HURT)
+	if prey is Zombie:
 		provoke(prey)
-	else:
-		prey.mauled(PLAYER_HURT, global_position)
 
 
 func flee(from: Vector3) -> void:
 	if mood != Mood.FLEE and away < 90.0:
-		Audio.play("squeal", global_position + Vector3.UP * 0.5)
+		cry("squeal")
 	mood = Mood.FLEE
 	scared_of = from
 	prey = null
@@ -188,21 +195,21 @@ func _settle_down() -> void:
 	_stroll_left = 0.0
 
 
-func _is_open(whom: Node3D) -> bool:
-	if not is_instance_valid(whom) or whom.get("dead") == true or whom.get("downed") == true:
-		return false
-	return whom != life.player or life._player_open()
+func _is_open(whom: Variant) -> bool:
+	return life.is_open(whom)
 
 
 ## A hurt boar goes for whoever did it, unless it is nearly done for or cannot get at them.
 func hurt_by(from: Vector3) -> void:
 	hit_from = from
-	var by_player: bool = life._player_open() and from.distance_to(life.player.global_position) < 3.0
-	if health < full_health * 0.3 or not by_player or not life.own_health or position.distance_to(life.here) > GIVE_UP:
+	var by: Node3D = life.person_at(from)
+	if health < full_health * 0.3 or by == null or young() or not life.own_health or position.distance_to(life.to_local(from)) > GIVE_UP:
 		flee(life.to_local(from))
 	elif mood not in [Mood.WARN, Mood.CHARGE]:
-		attack(life.player)
+		attack(by)
 
 
 func yields() -> Dictionary:
+	if young():
+		return {"venison": 1, "scrap": 3, "hide": "Boar Hide", "pelt": "boar_hide", "meat": "Boar Meat"}
 	return {"venison": 3, "scrap": 12, "hide": "Boar Hide", "pelt": "boar_hide", "meat": "Boar Meat"}

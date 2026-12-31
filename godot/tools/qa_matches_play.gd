@@ -185,6 +185,16 @@ func _duel() -> void:
 	var before := gear()
 	await aim_at(friend.at + Vector3.UP * 1.1)
 	ok("looking at a friend offers a duel", offers().size() == 1 and "Challenge" in offers()[0], offers())
+	var id: int = p._next_id
+	p._next_id += 1
+	var zombie: CharacterBody3D = p._make_zombie(id, p.zone.to_global(spot + Vector3(6, 0.1, 6)), false, 0, false, 0)
+	p._packs[0]["left"] += 1
+	await ticks(4)
+	ok("but not with infected at their throats", offers().is_empty(), offers())
+	p._zombies.erase(id)
+	p._retire(zombie)
+	await ticks(4)
+	ok("and again once those are gone", offers().size() == 1, offers())
 	face(Vector3.BACK)
 	await ticks(10)
 	ok("looking away does not", offers().is_empty(), offers())
@@ -558,6 +568,7 @@ class Friend:
 	var speed := 0.0  # Metres a second, for how their legs move.
 	var faces := 0.0  # Radians.
 	var log: Array[Dictionary] = []
+	var shows := {}  # What else their game says of them.
 
 	func uid() -> String:
 		return ClanPass.uid_of("f".repeat(48))
@@ -568,7 +579,7 @@ class Friend:
 		link.received.connect(func(_from: ENetPacketPeer, data: Dictionary, _sure: bool) -> void:
 			if data.get("op") == "welcome":
 				id = int(data["id"])
-			elif data.get("op") == "ow_duel":
+			elif data.get("op") in ["ow_duel", "ow_wild", "ow_wild_do", "ow_treat"]:
 				log.append(data))
 		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
 
@@ -584,7 +595,7 @@ class Friend:
 	func sees_ask() -> bool:
 		if not server:
 			return not play.matches._asked_me().is_empty()
-		return log.any(func(data: Dictionary) -> bool: return data.has("rows") and not data["rows"][0].is_empty())
+		return log.any(func(data: Dictionary) -> bool: return data["op"] == "ow_duel" and data.has("rows") and not data["rows"][0].is_empty())
 
 	func tick(i: int) -> void:
 		if server:
@@ -593,6 +604,7 @@ class Friend:
 			return
 		var spot: Vector3 = play.zone.to_global(at) + play._frame
 		var pose := {"p": WorldNet.pack_vec3(spot), "q": [0, sin(faces * 0.5), 0, cos(faces * 0.5)], "s": speed, "w": "m4", "hp": 100.0, "dn": false, "fl": true}
+		pose.merge(shows, true)
 		if server:
 			# It is only told where to stand, so it is let get there at once.
 			server._by_id[id]["travel_grace"] = Time.get_ticks_msec() + 500

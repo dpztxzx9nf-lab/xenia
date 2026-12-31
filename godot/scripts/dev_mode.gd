@@ -9,9 +9,9 @@ const STARTER := "glock"
 const SAVE_PATH := "user://world_loadout.cfg"
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const DROP_ORDER: Array[String] = [
-	"combat_knife", "mpx", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
+	"combat_knife", "mpx", "mp5", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
 	"mac1014", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
-	"crossbow", "cal50", "rpg", "chainsaw", "camp_hatchet", "crowbar",
+	"crossbow", "cal50", "aug", "m79", "rpg", "mgl", "chainsaw", "camp_hatchet", "crowbar",
 	"baseball_bat", "iron_club", "machete", "fire_axe",
 ]
 
@@ -21,6 +21,7 @@ static var _loaded := false
 static var _world: Node = null
 static var _badge: Label = null
 static var _holds_weather := false
+static var _holds_season := false
 
 
 ## Signed-in account whose verified username is the owner. Guests never match.
@@ -190,6 +191,9 @@ static func begin_open_world(world: Node) -> void:
 
 
 static func end_open_world() -> void:
+	if _holds_season:
+		_holds_season = false
+		Climate.release()
 	if Settings.changed.is_connected(_on_runtime_changed):
 		Settings.changed.disconnect(_on_runtime_changed)
 	if Account.changed.is_connected(_on_runtime_changed):
@@ -203,6 +207,10 @@ static func _on_runtime_changed() -> void:
 	if _world != null and is_instance_valid(_world) and _world.get("player") != null:
 		apply_player(_world.player)
 		apply_weather()
+
+
+static func season_choices() -> Array:
+	return ["Auto"] + Climate.NAMES
 
 
 static func weather_choices() -> Array:
@@ -219,6 +227,13 @@ static func world_weather() -> WorldWeather:
 
 ## Hold the weather chosen in the settings while Dev Mode is on, and let go of it after.
 static func apply_weather() -> void:
+	var season := Climate.NAMES.find(String(Settings.values.get("dev_season", "Auto"))) if enabled() else -1
+	if season >= 0:
+		Climate.hold(season + 0.4)
+		_holds_season = true
+	elif _holds_season:
+		_holds_season = false
+		Climate.release()
 	var weather := world_weather()
 	if weather == null:
 		return

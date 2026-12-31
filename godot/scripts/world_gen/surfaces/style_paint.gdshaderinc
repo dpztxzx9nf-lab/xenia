@@ -49,3 +49,12 @@ vec3 style_leaf(vec3 c, float keep) {
 	vec3 green = mix(vec3(0.58, 1.06, 0.68), vec3(0.86, 1.08, 0.55), smoothstep(0.42, 0.64, light)) * (0.15 + 0.76 * light);
 	return clamp(mix(c, green, keep * smoothstep(0.0, 0.05, c.g - c.r)), 0.0, 1.0);
 }
+
+// Eyes see little colour by moonlight: strong paint gets duller and darker, grey stays as it is.
+// `c` is linear. An overcast day counts as day.
+vec3 style_moonlit(vec3 c, float sun_up) {
+	float most = max(c.r, max(c.g, c.b));
+	float strong = smoothstep(0.25, 0.85, (most - min(c.r, min(c.g, c.b))) / max(most, 0.001));
+	vec3 dull = mix(vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.90, 0.98, 1.10), c, 0.46) * 0.88;
+	return mix(c, dull, strong * (1.0 - smoothstep(0.0, 0.25, sun_up)));
+}

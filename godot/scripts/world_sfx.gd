@@ -54,7 +54,7 @@ const TAKES := {
 	"land_dirt": 2, "land_grass": 2, "land_concrete": 2, "land_metal": 2, "land_wood": 2, "jump": 2,
 	"impact_flesh": 4, "impact_headshot": 3,
 	"zombie_groan": 5, "zombie_aggro": 3, "zombie_death": 3, "zombie_hurt": 4, "zombie_howl": 2, "zombie_shuffle": 5,
-	"zombie_scrape": 5, "zombie_idle": 4, "zombie_sleep": 3, "zombie_lunge": 3, "far_shots": 5,
+	"zombie_scrape": 5, "zombie_idle": 4, "zombie_sleep": 3, "zombie_eat": 5, "zombie_lunge": 3, "far_shots": 5,
 	"mark_hit": 3, "mark_headshot": 3, "mark_armor": 3, "mark_crack": 3, "mark_kill": 2,
 	"shell_hull": 3, "shot_rifle": 4,
 }
@@ -92,6 +92,7 @@ const ZOMBIE_CUES := {
 	"zombie_scrape": {"db": -13.0, "reach": 24.0, "size": 4.2, "gap": 70, "moves": true},
 	"zombie_idle": {"db": -10.0, "reach": 16.0, "size": 4.0, "gap": 380, "moves": true},
 	"zombie_sleep": {"db": -12.0, "reach": 10.0, "size": 3.2, "gap": 700, "moves": true},
+	"zombie_eat": {"db": -11.0, "reach": 18.0, "size": 4.0, "gap": 260, "moves": true},
 	"zombie_lunge": {"db": -5.0, "reach": 26.0, "size": 7.0, "gap": 110},
 	"zombie_hurt": {"db": -9.0, "reach": 36.0, "size": 8.0, "gap": 180},
 	"leg_cripple": {"db": -5.0, "reach": 42.0, "size": 8.0, "gap": 80},
@@ -290,6 +291,19 @@ func play_footstep(at: Vector3, surface: String, pace: float, crouching: bool, s
 	# Nobody lands evenly on both feet, and a faster foot lands sharper.
 	_stride = -_stride
 	_tread("step_", surface, at, gain, 22.0, 4.2, lerpf(0.96, 1.05, smoothstep(0.8, 10.0, pace)) + 0.018 * _stride)
+
+
+## A step on the floor of something that drives, near by in there. `off` is how far from the ear. No voice
+## in the world is used: it would be left behind.
+func step_aboard(pace: float, off: float) -> void:
+	if silent:
+		return
+	var voice := _take_2d()
+	voice.stream = _pick("step_metal")
+	voice.volume_db = lerpf(-19.0, -15.0, smoothstep(0.55, 3.0, pace)) - off * 1.6
+	voice.pitch_scale = randf_range(0.93, 1.02)
+	voice.bus = effects_bus()
+	voice.play()
 
 
 ## A step of anybody but the player: a friend, a raider. It says where they are.

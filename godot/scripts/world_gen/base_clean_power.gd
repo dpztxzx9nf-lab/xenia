@@ -368,7 +368,7 @@ func _drive_generator(i: int) -> void:
 	if not clan.bases[i].has("generator"):
 		return
 	var engine: Node3D = clan.bases[i]["generator"]
-	var want: bool = clan.powered(i) and not quiet(i)
+	var want: bool = clan.powered(i) and not clan.runs_quiet(i)
 	if engine.running != want:
 		engine.run(want)
 	_paint_battery(i)

@@ -234,6 +234,7 @@ func _across(field: WorldField, i: int) -> PackedVector3Array:
 	var out := roads.side(i)
 	var half := roads.half[i]
 	var foot := Vector3.DOWN * (WorldRoadSplines.DROP + 0.05)
+	out.y = roads.tilt[i]
 	return PackedVector3Array([at - out * (half + WorldRoadSplines.SHOULDER) + foot, at - out * half,
 		at + out * half, at + out * (half + WorldRoadSplines.SHOULDER) + foot])
 

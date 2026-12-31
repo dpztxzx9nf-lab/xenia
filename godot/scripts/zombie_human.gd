@@ -9,7 +9,10 @@ signal stomped
 ## The fists of a ground slam landed.
 signal slammed
 
-enum Look { SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER }
+enum Look {
+	SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER,
+	PENSIONER, MECHANIC, STUDENT, HUNTER, MOTHER, CLERK, CAMPER, DRIFTER,
+}
 ## How a body moves and fights. Several people share one gait, in the order of Zombie.Kind.
 enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
@@ -20,6 +23,7 @@ const Eyes := preload("res://scripts/zombie_eyes.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const Wounds := preload("res://scripts/zombie_wounds.gd")
 const Limbs := preload("res://scripts/zombie_limbs.gd")
+const Nature := preload("res://scripts/zombie_nature.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
 const BODIES := {
@@ -30,6 +34,14 @@ const BODIES := {
 	Look.WOMAN: preload("res://mockup_assets/zombies/v1/woman.scn"),
 	Look.OFFICE: preload("res://mockup_assets/zombies/v1/office.scn"),
 	Look.JOGGER: preload("res://mockup_assets/zombies/v1/jogger.scn"),
+	Look.PENSIONER: preload("res://mockup_assets/zombies/v1/pensioner.scn"),
+	Look.MECHANIC: preload("res://mockup_assets/zombies/v1/mechanic.scn"),
+	Look.STUDENT: preload("res://mockup_assets/zombies/v1/student.scn"),
+	Look.HUNTER: preload("res://mockup_assets/zombies/v1/hunter.scn"),
+	Look.MOTHER: preload("res://mockup_assets/zombies/v1/mother.scn"),
+	Look.CLERK: preload("res://mockup_assets/zombies/v1/clerk.scn"),
+	Look.CAMPER: preload("res://mockup_assets/zombies/v1/camper.scn"),
+	Look.DRIFTER: preload("res://mockup_assets/zombies/v1/drifter.scn"),
 }
 const MAPS := {
 	Look.SHAMBLER: [preload("res://mockup_assets/zombies/v1/shambler_paint.webp"), preload("res://mockup_assets/zombies/v1/shambler_relief.webp")],
@@ -39,6 +51,14 @@ const MAPS := {
 	Look.WOMAN: [preload("res://mockup_assets/zombies/v1/woman_paint.webp"), preload("res://mockup_assets/zombies/v1/woman_relief.webp")],
 	Look.OFFICE: [preload("res://mockup_assets/zombies/v1/office_paint.webp"), preload("res://mockup_assets/zombies/v1/office_relief.webp")],
 	Look.JOGGER: [preload("res://mockup_assets/zombies/v1/jogger_paint.webp"), preload("res://mockup_assets/zombies/v1/jogger_relief.webp")],
+	Look.PENSIONER: [preload("res://mockup_assets/zombies/v1/pensioner_paint.webp"), preload("res://mockup_assets/zombies/v1/pensioner_relief.webp")],
+	Look.MECHANIC: [preload("res://mockup_assets/zombies/v1/mechanic_paint.webp"), preload("res://mockup_assets/zombies/v1/mechanic_relief.webp")],
+	Look.STUDENT: [preload("res://mockup_assets/zombies/v1/student_paint.webp"), preload("res://mockup_assets/zombies/v1/student_relief.webp")],
+	Look.HUNTER: [preload("res://mockup_assets/zombies/v1/hunter_paint.webp"), preload("res://mockup_assets/zombies/v1/hunter_relief.webp")],
+	Look.MOTHER: [preload("res://mockup_assets/zombies/v1/mother_paint.webp"), preload("res://mockup_assets/zombies/v1/mother_relief.webp")],
+	Look.CLERK: [preload("res://mockup_assets/zombies/v1/clerk_paint.webp"), preload("res://mockup_assets/zombies/v1/clerk_relief.webp")],
+	Look.CAMPER: [preload("res://mockup_assets/zombies/v1/camper_paint.webp"), preload("res://mockup_assets/zombies/v1/camper_relief.webp")],
+	Look.DRIFTER: [preload("res://mockup_assets/zombies/v1/drifter_paint.webp"), preload("res://mockup_assets/zombies/v1/drifter_relief.webp")],
 }
 # Small shifts in color, so two zombies in the same clothes differ. Each multiplies the
 # painted color: jackets, trousers, shirts, skin and hair are drawn from these apart.
@@ -136,6 +156,10 @@ var _aim_weight := PackedFloat32Array()
 var _hip_source := Vector3.ZERO
 var _hip_rest := Transform3D.IDENTITY
 var _hip_scale := 1.0
+var _calf_l := -1
+var _calf_r := -1
+var _shin_rest := Quaternion.IDENTITY
+var _knees := 0.0  # How much of what holds the knees stiff there is right now.
 var _hair := -1  # Only long hair has a bone.
 var _jaw := -1
 var _jaw_rest := Quaternion.IDENTITY
@@ -195,6 +219,8 @@ var gear: Gear
 ## Flat on its face and quite still, like any other body. Cleared, it scrambles up.
 var lying := false
 var huddled := false  # Lying down, this one crouches over its knees instead.
+var feeding := false  # On its knees over something, with both hands in it.
+var climbing := false  # Hauling itself over a wall.
 var sneaking := false  # Low and side on, for one that keeps to cover.
 var winded := false  # Doubled over and swaying.
 var frantic := false
@@ -204,6 +230,9 @@ var _stiff := Basis.IDENTITY  # The slope it was last posed on,
 var _stiff_for := 0  # and for how many poses nothing about it has moved.
 var _down := 0.0
 var _sneak := 0.0
+var _fed := 0.0
+var _haul := 0.0  # How far it has taken hold of a wall,
+var _hauled := 0.0  # and for how many seconds.
 var _gasp := 0.0
 var _howl := -1.0  # Seconds into a howl.
 # How a variant carries itself, on top of its gait. See BEARING in zombie_variants.gd.
@@ -216,6 +245,21 @@ var _bear_knees := 0.0
 var _bear_sway := 0.0
 var _bear_twitch := 0.0
 var _limp := 0.22  # How much the good leg hurries and the lame one drags.
+# The walk of its nature, see GAIT in zombie_nature.gd.
+var _nature := Nature.Sort.WORN
+var _hangs := 0.16  # How far a hanging arm swings.
+var _set := Vector2.ZERO  # How little the left and the right knee bend.
+var _drags := 0.34
+var _rocks := 1.0
+var _longest := 1.0
+var _loll := 0.0
+var _leans := 0.0
+## What it looks at, or INF for nothing, and how far the head has come round to that.
+var watch := Vector3.INF
+var _look := Vector2.ZERO  # Sideways and down.
+var _keen := 0.0  # 1 while something has its attention.
+var _glance := 3.0
+var _perk := 0.0  # 1 as it notices somebody.
 # How this one was broken: which arm reaches, how the head hangs.
 var _reach := Vector2(0.5, 0.5)
 var _tilt := 0.0
@@ -224,6 +268,8 @@ var _stoop := 1.0
 var wounds := Wounds.new()
 ## What came off it, or null while it is whole.
 var limbs: Limbs
+const LOOK_MOST := Vector2(1.25, 0.6)
+const LOOKS_BACK := 2.5
 const HOLES := 6  # As many as the shader can draw.
 const HOLE_MOST := 0.055
 var _holes: Array[Vector4] = []
@@ -430,6 +476,45 @@ func carry_self(bearing: Dictionary) -> void:
 	_limp = bearing.get("limp", _limp)
 
 
+## Take on how its nature stands and walks.
+func take_nature(nature: Nature) -> void:
+	_nature = nature.sort
+	_glance = nature.glances
+	var walk: Dictionary = Nature.GAIT[_nature]
+	if gait >= Gait.BRUTE or walk.is_empty():
+		return
+	_stoop *= float(walk.get("stoop", 1.0))
+	_tilt *= float(walk.get("tilt", 1.0))
+	_hangs = walk.get("swing", _hangs)
+	_drags = walk.get("drag", _drags)
+	_rocks = walk.get("roll", 1.0)
+	_longest = walk.get("step", 1.0)
+	_loll = float(walk.get("loll", 0.0)) - float(walk.get("lift", 0.0))
+	_leans = walk.get("lean", 0.0)
+	_limp = walk.get("limp", _limp)
+	var lame_left := _tilt > 0.0
+	var arms: Vector2 = walk["reach"]
+	# The arm over the good leg leads.
+	_reach = arms if lame_left else Vector2(arms.y, arms.x)
+	var knees: Vector2 = walk.get("stiff", Vector2.ZERO)
+	_set = Vector2(knees.y, knees.x) if lame_left else knees
+
+
+## It notices something: the head comes up and the back straightens a little.
+func perk() -> void:
+	if not dead and not lying:
+		_perk = 1.0
+
+
+## A foot catches on something, and the next one has to save it.
+func trip() -> void:
+	if dead or crawling or lying or _stumble > 0.0:
+		return
+	_hit_way = Vector2(0.0, 1.0)
+	stumble()
+	_jolt_speed = (_jolt_speed + Vector2(0.0, 5.0)).limit_length(14.0)
+
+
 ## Shake from a hit. `away` is the direction in the world the hit pushes towards, and `at`
 ## where it struck. A head snaps, a leg buckles and a shoulder turns.
 func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 1.0, legs: bool = false, at: Vector3 = Vector3.ZERO) -> bool:
@@ -499,6 +584,7 @@ func settle() -> void:
 	_down = 1.0 if lying else 0.0
 	_crawl = 1.0 if crawling else 0.0
 	_sneak = 1.0 if sneaking else 0.0
+	_fed = 1.0 if feeding else 0.0
 	_gasp = 1.0 if winded else 0.0
 
 
@@ -515,6 +601,9 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / CRAWL_TIME)
 	_down = move_toward(_down, 1.0 if lying else 0.0, delta / rise_time())
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
+	_fed = move_toward(_fed, 1.0 if feeding and not crawling else 0.0, delta / 0.8)
+	_haul = move_toward(_haul, 1.0 if climbing else 0.0, delta / 0.3)
+	_hauled = _hauled + delta if climbing else 0.0 if _haul <= 0.0 else _hauled
 	_gasp = move_toward(_gasp, 1.0 if winded else 0.0, delta / 0.28)
 	if _howl >= 0.0:
 		_howl = _howl + delta if _howl < HOWL_TIME else -1.0
@@ -529,7 +618,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 		# Match the feet to the ground speed so faster zombies do not slide.
 		pace = speed / (SPRINT_PACE if running else float(WALK_PACE[gait]))
 		# Longer strides and quicker ones share the work.
-		var stride := clampf(sqrt(pace), 0.7, LONGEST_RUN if running else LONGEST_WALK)
+		var stride := clampf(sqrt(pace), 0.7, LONGEST_RUN if running else LONGEST_WALK * _longest)
 		_stride = lerpf(_stride, stride, 1.0 - exp(-10.0 * delta))
 		pace = clampf(pace / stride, 0.3, 2.0)
 		if gait == Gait.SHAMBLER and not running:
@@ -552,6 +641,11 @@ func _follow_gait() -> void:
 		for contact: float in [0.48, 0.98]:
 			if before < contact and _gait >= contact and _gait - before < 0.5:
 				stomped.emit()
+
+
+## Whether it kneels with its face down, or is hardly up from there.
+func bent_low() -> bool:
+	return _fed > 0.5
 
 
 func rise_time() -> float:
@@ -653,7 +747,7 @@ func start_ragdoll(params: Dictionary) -> bool:
 	rag_params["head_gone"] = _head_gone
 	rag_params["lost"] = lost()
 	rag_params["heavy"] = gait >= Gait.BRUTE
-	rag_params["low"] = crawling or _down > 0.3
+	rag_params["low"] = crawling or _down > 0.3 or bent_low()
 	rag_params["owner_root"] = get_parent()
 	_ragdoll = Ragdoll.activate(_dst, rag_params)
 	return _ragdoll != null
@@ -773,11 +867,10 @@ func _process(delta: float) -> void:
 	if pose_every > 1 or pose_rate > 0.0:
 		_unposed += delta
 		_frame += 1
-		if pose_every > 1:
-			if _frame % pose_every != 0:
-				return
-		elif not dead:
-			_pose_wait -= delta
+		_pose_wait -= delta
+		if pose_every > 1 and _frame % pose_every != 0:
+			return
+		if pose_rate > 0.0 and not dead:
 			if _pose_wait > 0.0:
 				return
 			_pose_wait = maxf(_pose_wait + 1.0 / pose_rate, 0.0)
@@ -817,6 +910,8 @@ func _process(delta: float) -> void:
 		var step := delta * _fall_rate
 		rotation.y += _fall_turn * minf(step, maxf(0.35 - _fall, 0.0)) / 0.35
 		_fall += step
+	if not dead:
+		_look_round(delta)
 	_apply_pose(delta)
 	_stiff = slope
 	if dead:
@@ -874,6 +969,9 @@ func _link_bones() -> void:
 	_hip_source = _src.get_bone_global_rest(_from[0]).origin
 	_hip_rest = _dst.get_bone_global_rest(_to[0])
 	_hip_scale = _hip_rest.origin.y / maxf(_hip_source.y, 0.001)
+	_calf_l = _slot["calf_l"]
+	_calf_r = _slot["calf_r"]
+	_shin_rest = _dst.get_bone_rest(_to[_calf_l]).basis.get_rotation_quaternion()
 	_hair = _dst.find_bone("hair")
 	_jaw = _dst.find_bone("jaw")
 	_head_rest = _dst.get_bone_global_rest(_dst.find_bone("Head")).basis.get_rotation_quaternion()
@@ -931,6 +1029,7 @@ func _apply_pose(delta: float) -> void:
 				_suffer(w)
 			if limbs:
 				_do_without(w)
+			_regard(w)
 			_sway(w)
 		if _fall_forward:
 			_pitch_over(_fall)
@@ -940,17 +1039,30 @@ func _apply_pose(delta: float) -> void:
 			_flop()
 		elif _down > 0.0:
 			_lie_down(smoothstep(0.0, 1.0 if huddled else 0.35, _down))
+		elif _haul > 0.0 and not dead:
+			_turn_into(_scale_wall, smoothstep(0.0, 1.0, _haul))
+		elif _fed > 0.0 and not dead:
+			_turn_into(_gorge, smoothstep(0.0, 1.0, _fed))
 		elif _crawl > 0.0 and not dead:
 			# The knees go first.
 			_crouch(1.15 * sin(_crawl * PI), 0.0)
 	if _crawl > 0.0:
 		_drag(smoothstep(0.0, 1.0, _crawl))
+	# A knee that has set gives way too when it is shot, but not all at once.
+	var hold := 0.0 if _haul > 0.0 or _down > 0.0 or _fed > 0.0 or crawling else (1.0 - 0.75 * _haste) * (1.0 - 0.7 * clampf(_buckle + _stumble, 0.0, 1.0))
+	_knees = move_toward(_knees, hold, delta / 0.3) if not dead else 0.0
 	var falling := 1.0 - pow(_crawl, 4.0) if _crawl > 0.0 and delta > 0.0 and not dead else 0.0
 	for i in _order.size():
 		var base := _src.get_bone_global_pose(_from[i]).basis.get_rotation_quaternion() * _fit[i]
 		var up := _above[i]
 		var carried := _turn[i] if up < 0 else _turn[i] * _carry[up]
 		var now := carried * base
+		var set_in := (_set.x if i == _calf_l else _set.y) * _knees if i == _calf_l or i == _calf_r else 0.0
+		if set_in > 0.0:
+			# The joint has set, so the shin goes where the thigh does.
+			var straight := _final[up] * _shin_rest
+			now = now.slerp(straight, set_in).normalized()
+			carried = now * base.inverse()
 		if _aim_weight[i] > 0.0:
 			var swing := Quaternion((now * Vector3.UP).normalized(), _aim[i].normalized())
 			swing = Quaternion.IDENTITY.slerp(swing, _aim_weight[i])
@@ -983,7 +1095,7 @@ func _apply_pose(delta: float) -> void:
 	hips.y = lerpf(hips.y, _leap_from, smoothstep(0.0, 1.0, leap)) + leap * LEAP_HEIGHT
 	_dst.set_bone_pose_position(_to[0], hips)
 	_plant(delta)
-	if not dead and _crawl <= 0.0 and pose_every == 1:
+	if not dead and _crawl <= 0.0 and _fed <= 0.0 and pose_every == 1:
 		wounds.hold(_dst, delta)
 	if _hair >= 0:
 		# Long hair falls half way between the head and the back it rests on.
@@ -1000,6 +1112,7 @@ func _apply_pose(delta: float) -> void:
 	else:
 		gape += gaping + 0.10 * _gasp * (1.0 + sin(_clock * 9.0))
 	gape = lerpf(gape, 0.46, _shriek())
+	gape = lerpf(gape, 0.10 + 0.22 * absf(sin(_clock * 4.6)), _fed * (1.0 - _keen))
 	_dst.set_bone_pose_rotation(_jaw, _jaw_rest * Quaternion(Vector3.RIGHT, gape))
 
 
@@ -1014,7 +1127,7 @@ func _leap() -> float:
 # Hold the feet, or the hands of one that crawls, where they came down.
 func _plant(delta: float) -> void:
 	# Far off nobody sees it, and those on the ground or thrown about have no footing.
-	var walks := not dead and _crawl <= 0.0 and _down <= 0.25 and pose_every == 1 and delta > 0.0
+	var walks := not dead and _crawl <= 0.0 and _down <= 0.25 and _fed <= 0.25 and _haul <= 0.0 and pose_every == 1 and delta > 0.0
 	if walks:
 		if _feet == null:
 			_feet = FootPlant.new(_dst, self)
@@ -1071,7 +1184,7 @@ func _pull_along(weight: float, delta: float) -> void:
 # knees then sink the body instead of lifting the feet, and the dead lie on the floor.
 func _keep_grounded(hips: Vector3) -> Vector3:
 	var lowest := INF
-	for i in (_legs.size() if _fall >= 0.0 or _down > 0.0 else 4):
+	for i in (_legs.size() if _fall >= 0.0 or _down > 0.0 or _fed > 0.0 else 4):
 		var row: Array = _legs[i]
 		var chain: PackedInt32Array = row[0]
 		var height := 0.0
@@ -1098,52 +1211,142 @@ func _blow(ready_at: float, lands_at: float, recovers_at: float) -> Vector2:
 # Hunched, lopsided and never in a hurry: one arm gropes ahead and one foot trails.
 func _shamble(w: float) -> void:
 	var blow := _blow(0.20, ATTACK_LANDS[gait], 0.46)
-	var roll := sin(_gait * TAU) * 0.10 * _moving * (1.0 - _haste)
+	var roll := sin(_gait * TAU) * 0.10 * _rocks * _moving * (1.0 - _haste)
 	var lurch := sin(_clock * 1.3) * 0.05
-	_bend("pelvis", Vector3(0.05, 0.0, roll * 0.5), w)
+	if _nature == Nature.Sort.SLACK:
+		# Hardly upright: the weight goes round, and the rest is always late.
+		lurch = sin(_clock * 0.9) * 0.13
+		roll += sin(_clock * 0.7 + 1.0) * 0.07
+	_bend("pelvis", Vector3(0.05 + _leans, _twist_of_step(), roll * 0.5), w)
 	_bend("spine_01", Vector3(0.15 * _stoop + 0.06 * _haste, lurch, _tilt * 0.16 - roll), w)
 	_bend("spine_02", Vector3(0.19 * _stoop + 0.04 * _haste, 0.0, -_tilt * 0.12 - roll * 0.6), w)
 	_bend("spine_03", Vector3(0.21 * _stoop - 0.18 * blow.x + 0.26 * blow.y, -lurch + _attack_side * (0.30 * blow.x - 0.42 * blow.y), _tilt * 0.14), w)
 	_bend("neck_01", Vector3(0.10, lurch, _tilt * 0.5), w)
-	_bend("Head", Vector3(-0.52 * _stoop - 0.10 * _haste + 0.04 * sin(_clock * 2.1), 0.0, _tilt * 0.7 + roll), w)
+	_bend("Head", Vector3(-0.52 * _stoop - 0.6 * _leans + _loll * (1.0 - 0.7 * _keen) - 0.10 * _haste + 0.04 * sin(_clock * 2.1), 0.0, _tilt * 0.7 + roll), w)
 	for side: float in [-1.0, 1.0]:
 		var tag := "_r" if side < 0.0 else "_l"
 		var reach := lerpf(_reach.x if side < 0.0 else _reach.y, 0.9, _haste)
 		var wave := 0.07 * sin(_clock * 2.3 + side * 1.4)
-		var swing := 0.16 * sin(_gait * TAU + side * PI * 0.5) * _moving
+		var swing := _hangs * sin(_gait * TAU + side * PI * 0.5) * _moving
 		var upper := Vector3(side * 0.24, -1.0, 0.16 + swing).lerp(Vector3(side * 0.26, -0.42, 0.95), reach) + Vector3(0.0, wave, 0.0)
 		var lower := Vector3(side * 0.04, -1.0, 0.46 + swing).lerp(Vector3(-side * 0.10, -0.06 + wave, 1.0), reach)
 		var power := 1.0 if side == _attack_side else 0.45 * _arm_power(side)
-		# Rake down from above the shoulder.
-		upper = upper.lerp(Vector3(side * 0.40, 0.62, 0.75), blow.x * power).lerp(Vector3(-side * 0.25, -0.30, 1.0), blow.y * power)
-		lower = lower.lerp(Vector3(side * 0.05, 0.95, 0.35), blow.x * power).lerp(Vector3(-side * 0.35, -0.55, 0.9), blow.y * power)
+		if _nature == Nature.Sort.CLOUDED:
+			# It feels its way, one hand after the other.
+			var sweep := sin(_clock * 1.15 + side * 1.3)
+			upper += Vector3(0.16 * sweep, 0.12 * sin(_clock * 0.8 + side), 0.0)
+			lower += Vector3(0.22 * sweep, 0.0, 0.0)
+		elif _nature == Nature.Sort.GUTTED and side == _hurt_arm():
+			var beat := 0.05 * sin(_gait * TAU) * _moving
+			upper = Vector3(side * 0.34, -0.94, 0.12 + beat)
+			lower = Vector3(-side * 0.74, 0.02 + beat, 0.62)
+		if blow != Vector2.ZERO:
+			var arc := _strikes(side)
+			upper = upper.lerp(arc[0], blow.x * power).lerp(arc[2], blow.y * power)
+			lower = lower.lerp(arc[1], blow.x * power).lerp(arc[3], blow.y * power)
 		_arm(tag, upper, lower, lower + Vector3(0.0, -0.75 + 0.5 * reach, 0.0), lerpf(0.84, 0.95, blow.x + blow.y) * w)
 	# The lame foot turns out and trails.
 	var lame := "_l" if _tilt > 0.0 else "_r"
-	var out := 0.34 if _tilt > 0.0 else -0.34
+	var out := _drags if _tilt > 0.0 else -_drags
 	_bend("thigh" + lame, Vector3(0.06, out * (1.0 - _haste), 0.0), w)
 	_bend("foot" + lame, Vector3(0.0, out * 0.5 * (1.0 - _haste), 0.0), w)
+	if _nature == Nature.Sort.LAME and _moving > 0.0:
+		# It never swings through. The good leg steps, and this one is pulled up after it.
+		_pull("thigh" + lame, Vector3(signf(out) * 0.24, -1.0, -0.16 + 0.16 * sin(_gait * TAU + (PI if out < 0.0 else 0.0))), 0.72 * _moving * (1.0 - _haste) * w)
 	_crouch((0.10 * _stoop + 0.16 * blow.y) * w, 0.0)
+
+
+# On stiff legs the hips swing round with every step.
+func _twist_of_step() -> float:
+	return -cos(_gait * TAU) * 0.13 * _moving * maxf(_set.x, _set.y)
+
+
+# The arm that holds the belly shut: the one that does not reach.
+func _hurt_arm() -> float:
+	return -1.0 if _reach.x < _reach.y else 1.0
+
+
+# How an arm goes back and then through: the upper and the lower part, twice.
+func _strikes(side: float) -> Array[Vector3]:
+	match _nature:
+		Nature.Sort.SLACK, Nature.Sort.RIGID:
+			# The whole arm comes round with the shoulders behind it.
+			return [Vector3(side * 0.92, 0.10, -0.40), Vector3(side * 0.80, 0.20, 0.10), Vector3(-side * 0.42, -0.12, 0.95), Vector3(-side * 0.55, -0.20, 0.85)]
+		Nature.Sort.STARVED, Nature.Sort.CLOUDED:
+			# Both hands close on whoever is there and pull them in.
+			return [Vector3(side * 0.62, -0.15, 0.55), Vector3(side * 0.25, 0.25, 0.95), Vector3(side * 0.12, -0.02, 1.0), Vector3(-side * 0.42, 0.05, 0.75)]
+	# Rake down from above the shoulder.
+	return [Vector3(side * 0.40, 0.62, 0.75), Vector3(side * 0.05, 0.95, 0.35), Vector3(-side * 0.25, -0.30, 1.0), Vector3(-side * 0.35, -0.55, 0.9)]
+
+
+# The eyes are quicker than the feet: the head comes round to what it has noticed, and to
+# nothing in particular while nothing is there.
+func _look_round(delta: float) -> void:
+	_perk = maxf(_perk - delta / 0.9, 0.0)
+	var want := Vector2.ZERO
+	var minds := watch.is_finite() and not lying
+	if minds:
+		var to := global_basis.inverse() * (watch - head_position())
+		# The skeleton is turned half way round from the body.
+		want = Vector2(atan2(-to.x, -to.z), -atan2(to.y, Vector2(to.x, to.z).length()))
+		if absf(want.x) > LOOKS_BACK:
+			want.x = signf(_look.x) * LOOK_MOST.x if absf(_look.x) > 0.1 else want.x  # Not over the other shoulder.
+		if _nature == Nature.Sort.CLOUDED:
+			want.x += signf(_tilt) * 0.42  # It turns an ear that way instead.
+	elif not lying:
+		var slow := _clock * (0.10 + 0.05 * _glance)
+		want = Vector2(sin(slow) * smoothstep(0.25, 0.9, absf(sin(slow * 0.43 + 1.7))) * 0.8, 0.06 * sin(slow * 1.7)) * (0.35 + 0.65 * minf(_glance / 5.0, 1.0))
+	want = want.clamp(-LOOK_MOST, LOOK_MOST)
+	_keen = move_toward(_keen, 1.0 if minds else 0.0, delta / 0.5)
+	_look = _look.lerp(want, 1.0 - exp(-delta * _glance * (1.0 if minds else 0.35)))
+
+
+# Neck and shoulders share the turn. One that has set turns from the chest up.
+func _regard(w: float) -> void:
+	var up := _perk * (1.0 - _perk) * 4.0 * w
+	if up > 0.0:
+		_lean("spine_02", Vector3(-0.10, 0.0, 0.0), up)
+		_lean("neck_01", Vector3(-0.08, 0.0, 0.0), up)
+	var firm := 0.45 if _nature == Nature.Sort.RIGID else 0.22
+	var on := w * (1.0 - _shriek())
+	_lean("spine_03", Vector3(0.0, _look.x * firm, 0.0), on)
+	_lean("neck_01", Vector3(_look.y * 0.35, _look.x * (0.9 - firm) * 0.45, 0.0), on)
+	_lean("Head", Vector3(_look.y * 0.50, _look.x * (0.9 - firm) * 0.55, -_tilt * 0.45 * _keen), on)
 
 
 # Low, lean and pitched far forward. The attack is a dive with both claws.
 func _hunt(w: float) -> void:
 	var blow := _blow(0.18, ATTACK_LANDS[gait], 0.48)
 	var run := _haste * (1.0 - blow.x)
+	# Not long ago it ran like anybody. The rest are doubled over.
+	var tall := (1.5 if _nature == Nature.Sort.RECENT else 0.3) * run
 	var twitch := sin(_clock * 11.0) * maxf(sin(_clock * 1.9), 0.0) * 0.10 * (1.0 - run)
 	var beat := sin(_gait * TAU)
-	_bend("pelvis", Vector3(0.10 + 0.14 * run + 0.10 * blow.x + 0.34 * blow.y, 0.0, 0.0), w)
-	_bend("spine_01", Vector3(0.14 + 0.07 * run + 0.10 * blow.y, 0.0, 0.0), w)
+	_bend("pelvis", Vector3((0.10 + 0.14 * run) * (1.0 - tall) + 0.10 * blow.x + 0.34 * blow.y, 0.0, 0.0), w)
+	_bend("spine_01", Vector3((0.14 + 0.07 * run) * (1.0 - tall) + 0.10 * blow.y, 0.0, 0.0), w)
 	_bend("spine_02", Vector3(0.16 + 0.05 * run + 0.12 * blow.x, beat * 0.08 * run, 0.0), w)
 	_bend("spine_03", Vector3(0.14 + 0.04 * run - 0.10 * blow.x, beat * 0.14 * run + twitch, 0.0), w)
 	_bend("neck_01", Vector3(-0.12 - 0.12 * run - 0.12 * blow.y, twitch, 0.0), w)
-	_bend("Head", Vector3(-0.32 - 0.22 * run - 0.26 * blow.y, twitch * 1.5, _tilt * 0.35 + twitch), w)
+	_bend("Head", Vector3((-0.32 - 0.22 * run) * (1.0 - tall * 0.5) - 0.26 * blow.y, twitch * 1.5, _tilt * 0.35 + twitch), w)
 	for side: float in [-1.0, 1.0]:
 		var tag := "_r" if side < 0.0 else "_l"
 		# Claws carried low and wide at rest, and pumping ahead of the chest in a run.
 		var pump := sin(_gait * TAU + (PI if side < 0.0 else 0.0))
 		var upper := Vector3(side * 0.48, -0.86, 0.10 + 0.05 * sin(_clock * 3.1 + side)).lerp(Vector3(side * 0.40, -0.62 + 0.16 * pump, 0.34 + 0.62 * pump), run)
 		var lower := Vector3(side * 0.10, -0.50, 0.90).lerp(Vector3(-side * 0.10, 0.20 + 0.30 * pump, 1.0), run)
+		match _nature:
+			Nature.Sort.RECENT:
+				upper = upper.lerp(Vector3(side * 0.20, -0.86, 0.10 + 0.62 * pump), run * 0.8)
+				lower = lower.lerp(Vector3(-side * 0.16, -0.05 + 0.30 * pump, 1.0), run * 0.8)
+			Nature.Sort.STARVED:
+				# One arm is always out for whoever is ahead.
+				if side == _attack_side:
+					upper = upper.lerp(Vector3(side * 0.24, -0.22 + 0.12 * pump, 1.0), run * 0.85)
+					lower = lower.lerp(Vector3(-side * 0.06, 0.10 + 0.16 * pump, 1.0), run * 0.85)
+			Nature.Sort.SLACK:
+				# They trail behind it like a coat.
+				upper = upper.lerp(Vector3(side * (0.38 + 0.12 * pump), -0.80, -0.42 + 0.22 * pump), run * 0.9)
+				lower = lower.lerp(Vector3(side * 0.24, -0.80 + 0.14 * pump, -0.34 + 0.30 * pump), run * 0.9)
 		var power := _arm_power(side)
 		upper = upper.lerp(Vector3(side * 0.66, -0.25, -0.72), blow.x * power).lerp(Vector3(side * 0.20, 0.16, 1.0), blow.y * power)
 		lower = lower.lerp(Vector3(side * 0.38, 0.30, 0.85), blow.x * power).lerp(Vector3(-side * 0.12, -0.10, 1.0), blow.y * power)
@@ -1441,15 +1644,17 @@ func _flop() -> void:
 
 # Between lying flat and whatever the gait would have it do. Getting up is a fall backwards.
 func _lie_down(flat: float) -> void:
+	_turn_into(_huddle if huddled else _pitch_over.bind(_down * LYING_AT), flat)
+
+
+# From whatever it was doing to this, as far as `flat` says.
+func _turn_into(pose: Callable, flat: float) -> void:
 	var turns := _turn.duplicate()
 	var aims := _aim.duplicate()
 	var weights := _aim_weight.duplicate()
 	_turn.fill(Quaternion.IDENTITY)
 	_aim_weight.fill(0.0)
-	if huddled:
-		_huddle()
-	else:
-		_pitch_over(_down * LYING_AT)
+	pose.call()
 	if flat >= 1.0:
 		return
 	for i in _turn.size():
@@ -1475,6 +1680,57 @@ func _huddle() -> void:
 		_point("upperarm" + tag, Vector3(side * 0.42, -0.62, 0.66), 1.0)
 		_point("lowerarm" + tag, Vector3(-side * 0.52, -0.42, 0.74), 1.0)
 		_point("hand" + tag, Vector3(-side * 0.70, -0.55, 0.30), 1.0)
+
+
+# On its knees and bent right over it. One hand digs while the other brings the last of it up,
+# and now and then it pulls something loose with its teeth. It lifts its face for whoever it
+# has noticed.
+func _gorge() -> void:
+	var up := _keen
+	var beat := _clock * 2.1 + _tilt * 9.0
+	var tug := maxf(0.0, sin(beat * 0.37)) * maxf(0.0, sin(beat * 3.1)) * (1.0 - up)
+	_bend("pelvis", Vector3(0.74 - 0.20 * up, 0.05 * sin(beat * 0.5), 0.0), 1.0)
+	_bend("spine_01", Vector3(0.34 - 0.16 * up - 0.05 * tug, 0.0, 0.0), 1.0)
+	_bend("spine_02", Vector3(0.32 - 0.16 * up - 0.10 * tug, 0.06 * sin(beat), _tilt * 0.12), 1.0)
+	_bend("spine_03", Vector3(0.26 - 0.18 * up, 0.08 * sin(beat), 0.0), 1.0)
+	_bend("neck_01", Vector3(0.20 - 0.46 * up, _look.x * 0.4 * up, 0.0), 1.0)
+	_bend("Head", Vector3(0.10 - 0.60 * up - 0.24 * tug, 0.10 * sin(beat * 2.3) * (1.0 - up) + _look.x * 0.5 * up, _tilt * 0.4 + 0.16 * tug), 1.0)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var fed := smoothstep(-0.2, 0.9, sin(beat + (0.0 if side < 0.0 else PI))) * (1.0 - up)
+		_point("thigh" + tag, Vector3(side * 0.36, -0.44, 0.84), 1.0)
+		_point("calf" + tag, Vector3(-side * 0.10, -0.16, -1.0), 1.0)
+		_point("foot" + tag, Vector3(side * 0.10, -0.55, -0.84), 1.0)
+		_point("upperarm" + tag, Vector3(side * lerpf(0.26, 0.44, fed), -0.92, lerpf(0.42, 0.10, fed)), 1.0)
+		_point("lowerarm" + tag, Vector3(-side * lerpf(0.10, 0.44, fed), lerpf(-0.86, 0.38, fed), lerpf(0.50, 0.80, fed)), 1.0)
+		_point("hand" + tag, Vector3(-side * lerpf(0.10, 0.60, fed), lerpf(-0.95, 0.30, fed), 0.35), 1.0)
+
+
+## Up a wall on its arms, a leg at a time against the plate, until it lies over the edge and tips.
+func _scale_wall() -> void:
+	var beat := _hauled * 6.5
+	var over := smoothstep(1.55, 2.0, _hauled)
+	var falls := smoothstep(2.3, 2.6, _hauled)
+	var bent := over * (1.0 - falls)
+	_bend("pelvis", Vector3(0.10 + 0.95 * bent, 0.06 * sin(beat), 0.0), 1.0)
+	_bend("spine_01", Vector3(0.06 + 0.24 * bent, 0.08 * sin(beat), 0.06 * sin(beat)), 1.0)
+	_bend("spine_02", Vector3(0.04 + 0.22 * bent, 0.08 * sin(beat), 0.0), 1.0)
+	_bend("spine_03", Vector3(-0.06 + 0.16 * bent, 0.10 * sin(beat), 0.0), 1.0)
+	_bend("neck_01", Vector3(-0.18, 0.0, 0.0), 1.0)
+	_bend("Head", Vector3(-0.38 - 0.25 * bent, 0.10 * sin(beat * 0.6), _tilt * 0.4), 1.0)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var pull := 0.5 + 0.5 * sin(beat + (0.0 if side < 0.0 else PI))
+		var upper := Vector3(side * 0.26, lerpf(1.0, 0.45, pull), 0.42)
+		var lower := Vector3(-side * 0.06, 1.0, lerpf(0.25, 0.10, pull))
+		upper = upper.lerp(Vector3(side * 0.45, -0.35, 0.9), over)
+		lower = lower.lerp(Vector3(-side * 0.10, -0.75, 0.6), over)
+		_arm(tag, upper, lower, lower + Vector3(0, 0, 0.5), 1.0)
+		var step := (1.0 - pull) * (1.0 - over)
+		# Flat behind it on the edge, kicking, and then they come over after it.
+		var kick := 0.18 * sin(beat * 1.4 + side) * bent
+		_point("thigh" + tag, Vector3(side * 0.16, -1.0, 0.12 + 0.95 * step).lerp(Vector3(side * 0.22, -0.12 + kick, -1.0), bent), 1.0)
+		_point("calf" + tag, Vector3(side * 0.06, -1.0, -0.25 - 0.75 * step).lerp(Vector3(side * 0.10, 0.10 - kick, -1.0), bent), 1.0)
 
 
 func _arm(tag: String, upper: Vector3, lower: Vector3, hand: Vector3, weight: float) -> void:
@@ -1509,7 +1765,7 @@ func _drag(w: float) -> void:
 	_point("neck_01", Vector3(0.0, lift * 1.5, 1.0), w)
 	# On the ground only the head and the shoulders have room to give.
 	var struck := (_snap + _jolt * 0.6).limit_length(0.8)
-	_point("Head", Vector3(_tilt * 0.6 + _bear_cock + struck.x, (0.12 if dead else 1.0) - struck.y * 1.2, 1.0), w)
+	_point("Head", Vector3(_tilt * 0.6 + _bear_cock + struck.x + (0.0 if dead else sin(_look.x)), (0.12 if dead else 1.0) - struck.y * 1.2, 1.0), w)
 	for side: float in [-1.0, 1.0]:
 		var tag := "_r" if side < 0.0 else "_l"
 		var pull := 0.4 if dead else sin(_crawl_phase + (0.0 if side < 0.0 else PI))

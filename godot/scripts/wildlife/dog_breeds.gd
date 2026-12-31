@@ -73,6 +73,22 @@ static func character(traits: Dictionary[String, float]) -> String:
 	return "%s, %s" % [WORDS[order[0]][0 if traits[order[0]] > 0.52 else 1], String(WORDS[order[1]][0 if traits[order[1]] > 0.52 else 1]).to_lower()]
 
 
+const LONGEST := 14
+
+
+## A name that somebody gave their dog: letters, digits, spaces, - and \', or "" for none.
+static func clean_name(what: Variant) -> String:
+	if what is not String:
+		return ""
+	var out := ""
+	for letter: String in (what as String).left(60):
+		if letter.to_upper() != letter.to_lower() or letter in "0123456789-' ":
+			out += letter
+	while "  " in out:
+		out = out.replace("  ", " ")
+	return out.strip_edges().left(LONGEST).strip_edges()
+
+
 ## A name that nobody in the pack has yet, always the same for the same dog.
 static func name_for(breed: String, soul: int, taken: Array) -> String:
 	var names: Array = NAMES[breed]

@@ -12,6 +12,7 @@ const Hud := preload("res://scripts/world_gen/radio_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
 const PublicEvents := preload("res://scripts/world_gen/public_world_events.gd")
+const News := preload("res://scripts/world_gen/world_news.gd")
 const Extract := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Tuner := preload("res://scripts/radio/radio_tuner.gd")
@@ -713,13 +714,8 @@ func hear_world(line: String) -> void:
 
 
 func _add_public(rows: Array[Dictionary], here: Vector3) -> void:
-	var events: Variant = world.get("public_events") if world else null
-	if events == null or not events.has_method("live") or not events.live():
-		return
-	var title := String(events.get("title"))
-	if title == "":
-		title = String(PublicEvents.TITLES.get(events.get("kind"), "PUBLIC EVENT"))
-	rows.append(alert_row(title, here, events.get("site"), "PUBLIC EVENT"))
+	for row in News.rows():
+		rows.append(alert_row(String(row["title"]).to_upper(), here, row["at"], row["line"]))
 
 
 func _add_extracts(rows: Array[Dictionary], here: Vector3) -> void:
@@ -746,9 +742,6 @@ func _is_night() -> bool:
 func _add_night_siege(rows: Array[Dictionary], here: Vector3) -> void:
 	if not _is_night():
 		return
-	var events: Variant = world.get("public_events") if world else null
-	if events and events.has_method("live") and events.live():
-		rows.append(alert_row("NIGHT SIEGE / HIGH-THREAT", here, events.get("site"), "Night alert"))
 	var bases: Variant = world.get("clan_bases") if world else null
 	if bases == null or not bases.has_method("powered"):
 		return

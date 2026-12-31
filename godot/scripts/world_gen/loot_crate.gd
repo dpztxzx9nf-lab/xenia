@@ -18,8 +18,6 @@ var spot := Vector3.ZERO
 var yaw := 0.0
 var grounded := false
 var is_open := false
-## Seconds until it shuts and is full again.
-var left := 0.0
 var pickups: Array[Pickup] = []
 var body: StaticBody3D
 
@@ -117,9 +115,8 @@ func lid_angle() -> float:
 	return -_hinge.rotation.x
 
 
-func open(cooldown: float) -> void:
+func open() -> void:
 	is_open = true
-	left = cooldown
 	_rim.visible = true
 	_pool.visible = true
 	_pool.scale = Vector3.ONE * 0.2
@@ -130,7 +127,6 @@ func open(cooldown: float) -> void:
 
 func shut() -> void:
 	is_open = false
-	left = 0.0
 	for pickup in pickups:
 		if is_instance_valid(pickup):
 			pickup.leave()

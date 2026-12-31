@@ -3,7 +3,8 @@ render_mode cull_disabled;
 // One surface for a whole zombie: dead skin, worn cloth, leather and hair. The paint
 // map holds color, and in alpha what each point is, so it can be tinted by itself: 1.0 is a
 // jacket, 0.8 trousers, 0.6 a shirt, 0.4 skin, 0.2 hair and 0 anything left alone. The relief map holds the
-// folds, wrinkles and pores in red and green, and the roughness in blue.
+// folds, wrinkles and pores in red and green, the roughness in blue and in alpha where there is
+// anything at all.
 
 uniform sampler2D paint_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_map : filter_linear_mipmap_anisotropic;
@@ -30,6 +31,8 @@ instance uniform vec4 wound_c = vec4(0.0);
 instance uniform vec4 wound_d = vec4(0.0);
 instance uniform vec4 wound_e = vec4(0.0);
 instance uniform vec4 wound_f = vec4(0.0);
+// 1 in the open world, see weapon.gdshader. Without it they are black shapes on their shadow side.
+global uniform float style_lift;
 
 varying vec3 rest_at;
 varying vec4 along;
@@ -116,7 +119,12 @@ void fragment() {
 		drenched = max(drenched, 1.0 - smoothstep(0.015, 0.13, tip - most));
 	}
 	vec4 paint = texture(paint_map, UV);
-	vec3 relief = texture(relief_map, UV).rgb;
+	vec4 folds = texture(relief_map, UV);
+	// Rips, frayed hems and the gaps between strands of hair.
+	if (folds.a < 0.42) {
+		discard;
+	}
+	vec3 relief = folds.rgb;
 	float cloth = smoothstep(0.45, 0.55, paint.a);
 	vec3 color = paint.rgb;
 	color *= mix(vec3(1.0), coat_tint, part(paint.a, 1.0));
@@ -131,6 +139,7 @@ void fragment() {
 	color *= mix(vec3(1.0), hair_tint, part(paint.a, 0.2));
 	// Some have been out in the dirt for longer.
 	color = mix(color, vec3(0.115, 0.090, 0.062) * (0.35 + 2.6 * dot(color, vec3(0.3, 0.6, 0.1))), grime * cloth);
+	color = mix(color, color * 1.55 + 0.012, style_lift);
 	float soaked = 0.0;
 	if (leg_wound > 0.0) {
 		float spread = blotch(UV * 17.0) * 0.6 + blotch(UV * 47.0) * 0.4;

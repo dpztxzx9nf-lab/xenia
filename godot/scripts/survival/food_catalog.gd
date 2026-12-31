@@ -7,11 +7,14 @@ const IDS: Array[String] = [
 	"hearty_stew", "herbal_tea", "spiced_jerky", "fresh_berries", "greenhouse_greens",
 	"meat_potatoes", "vegetable_soup", "roast_corn", "baked_potato", "canned_food", "bottled_water", "canteen",
 	"potato", "corn", "tomato",
+	"fish_potatoes", "fish_stew", "grilled_fish",
 ]
 ## Meat is carried by wildlife_manager.gd. It is eaten and cooked like all the rest.
 const MEAT := "cooked_meat"
 const RAW := "raw_meat"
 const ANY_MEAT := "meat"  # In a recipe: raw or cooked.
+## Fish are carried by fishing/fish_creel.gd, each as it was caught. One of these is a meal of it.
+const FISH := "fish"
 
 ## `food` and `water` are how far one of them fills, of 100. `seconds` is how long the buff stays. `burst` is the short pep of berries and greens.
 const FOOD := {
@@ -67,10 +70,16 @@ const FOOD := {
 	"potato": {"label": "Potato", "food": 8.0, "water": 2.0, "tint": Color("CFA25C")},
 	"corn": {"label": "Corn", "food": 12.0, "water": 2.0, "tint": Color("F0C94B")},
 	"tomato": {"label": "Tomato", "food": 10.0, "water": 10.0, "tint": Color("E2503F")},
+	"fish_potatoes": {"label": "Fish and Potatoes", "food": 80.0, "water": 5.0, "tint": Color("E3B26A")},
+	"fish_stew": {"label": "Fish Stew", "food": 60.0, "water": 40.0, "tint": Color("E07F52")},
+	"grilled_fish": {"label": "Grilled Fish", "food": 45.0, "water": 5.0, "tint": Color("D9A066")},
+	"raw_meat": {"label": "Raw Meat", "food": 0.0, "water": 0.0, "tint": Color("C9564C")},
+	"fish": {"label": "Raw Fish", "food": 0.0, "water": 0.0, "tint": Color("9FB8C4")},
 	"cooked_meat": {"label": "Cooked Meat", "food": 45.0, "water": 0.0, "tint": Color("E2705A")},
 }
-## Raw meat is only for dogs.
+## Raw meat and raw fish are only for dogs.
 const RAW_FEEDS := 40.0
+const FISH_FEEDS := 30.0
 ## A drink from the canteen, or from the water of a base, fills by this much.
 const DRINK := 25.0
 
@@ -78,14 +87,40 @@ const DRINK := 25.0
 ## days to dry, so that is only ever found.
 const RECIPES := {
 	"meat_potatoes": {"meat": 1, "potato": 1},
+	"fish_potatoes": {"fish": 1, "potato": 1},
+	"fish_stew": {"fish": 1, "tomato": 1},
 	"hearty_stew": {"fresh_berries": 1, "greenhouse_greens": 1},
+	"grilled_fish": {"fish": 1},
 	"vegetable_soup": {"potato": 1, "tomato": 1},
 	"roast_corn": {"corn": 1},
 	"baked_potato": {"potato": 1},
 	"herbal_tea": {"greenhouse_greens": 1},
 }
 
-const MOST := 99
+const MOST := 99  # Bandages.
+const MOST_FOOD := 999  # Of one kind. It only keeps saves sane, CARRY is the real limit.
+
+## What somebody carries on them, in pounds: about a day of meals. The rest has to go home, into the
+## pantry and the fridge (player_bases/base_larder.gd). Whoever is over it keeps all they have, they
+## only cannot take more. The canteen and the whole fish in the creel do not count, they have room of their own.
+const CARRY := 25.0
+const POUNDS := {
+	"potato": 0.5, "corn": 0.5, "tomato": 0.4, "fresh_berries": 0.3, "greenhouse_greens": 0.3,
+	"canned_food": 1.0, "bottled_water": 1.1, "spiced_jerky": 0.3, "herbal_tea": 0.7, "canteen": 0.0,
+	"roast_corn": 0.5, "baked_potato": 0.5, "raw_meat": 0.8, "cooked_meat": 0.7, "fish": 0.6,
+}
+const A_MEAL := 1.2
+
+
+static func pounds(id: String) -> float:
+	return POUNDS.get(id, A_MEAL)
+
+
+static func pounds_of(food: Dictionary) -> float:
+	var sum := 0.0
+	for id: String in food:
+		sum += pounds(id) * int(food[id])
+	return sum
 
 
 static func label(id: String) -> String:
@@ -110,7 +145,7 @@ static func is_drink(id: String) -> bool:
 
 
 static func most(id: String) -> int:
-	return int(FOOD[id].get("most", MOST)) if FOOD.has(id) else 0
+	return int(FOOD[id].get("most", MOST_FOOD)) if FOOD.has(id) else 0
 
 
 static func is_food(id: String) -> bool:

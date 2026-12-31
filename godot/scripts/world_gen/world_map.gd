@@ -8,6 +8,8 @@ extends Control
 ## The list of places beside it serves both maps: with `flat` off only the list is drawn, over
 ## the globe of globe_map_3d.gd, which asks here for what is where.
 
+const News := preload("res://scripts/world_gen/world_news.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Regions := preload("res://scripts/world_regions.gd")
@@ -45,8 +47,8 @@ const ROADS := {
 	WorldRoadSplines.Kind.FIRE_ROAD: [Color("D8A36A"), 1.8],
 }
 const COUNTRY_NAMES: Array[Array] = [
-	["ROCKY MOUNTAINS", Vector2(-3700, -5300)], ["THE VALLEY", Vector2(-3900, 300)],
-	["RED MESA DESERT", Vector2(5300, 2000)], ["KELP BAY", Vector2(500, 6300)],
+	["Rocky Mountains", Vector2(-3700, -5300)], ["The Valley", Vector2(-3900, 300)],
+	["Red Mesa Desert", Vector2(5300, 2000)], ["Kelp Bay", Vector2(500, 6300)],
 ]
 
 var play_root: Node3D
@@ -510,7 +512,7 @@ func _draw_places(me: Vector2) -> void:
 	if pit.distance_to(place_on(Places.flat([Places.PIT[0], 0.0, 0.0]))) > 44.0 and Rect2(Vector2.ZERO, _sheet.size).has_point(pit):
 		Signs.badge(_sheet, "house", pit, PIT_TINT)
 		_taken.append(Rect2(pit, Vector2.ZERO).grow(16.0))
-		_write(pit, "THE PIT", 13, PIT_TINT.lightened(0.3), 20.0)
+		_write(pit, "The Pit", 13, PIT_TINT.lightened(0.3), 20.0)
 
 
 func _is_goal(id: StringName) -> bool:
@@ -552,6 +554,7 @@ func _draw_country() -> void:
 ## at one of its corners.
 ## With no room anywhere it is left out, unless it `must` be there. False if it was.
 func _write(at: Vector2, text: String, size_px: int, tint: Color, off: float, must := false) -> bool:
+	text = Glass.calm(text)
 	var wide := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
 	var up := size_px * 0.36
 	var room := Rect2(Vector2.ZERO, _sheet.size)
@@ -583,11 +586,13 @@ func event_rows() -> Array[Dictionary]:
 	for row in kits:
 		if row["mine"]:
 			rows.append({"at": row["at"], "word": "%s  ·  %s" % [row["name"], row["note"]], "tint": row["tint"], "mine": true})
+	for row in News.rows():
+		rows.append({"at": Vector2(row["at"].x, row["at"].z), "word": News.words(row), "tint": row["tint"]})
 	for spot in raid_spots():
 		rows.append({"at": spot, "word": "RAID", "tint": Pins.RAID})
 	for spot in extract_spots():
 		rows.append({"at": spot, "word": "EXTRACT", "tint": Pins.EXTRACT})
-	for row: Array in [[event_spot(), "EVENT", "FFB03A"], [air_drop_spot(), "SUPPLY DROP", "FF8A2A"], [drop_spot(), "DROP", "FF8A2A"], [convoy_spot(), "CONVOY", "E23A3A"], [flare_spot(), "FLARE", "FF3A1A"]]:
+	for row: Array in [[air_drop_spot(), "SUPPLY DROP", "FF8A2A"], [drop_spot(), "DROP", "FF8A2A"], [convoy_spot(), "CONVOY", "E23A3A"], [flare_spot(), "FLARE", "FF3A1A"]]:
 		if (row[0] as Vector2).is_finite():
 			rows.append({"at": row[0], "word": row[1], "tint": Color(row[2])})
 	for row in kits:
@@ -720,9 +725,9 @@ func _draw_side() -> void:
 	if flat and _zoom < DETAIL:
 		_text(_side, Vector2(x, y + 58), "Zoom in for vaults, bases and parked vehicles", 14, DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
-	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
-	_text(_side, Vector2(x, foot - 26), "CLICK  Waypoint      RIGHT CLICK  Clear", 14, DIM, false)
-	_text(_side, Vector2(x, foot - 4), "M / ESC  Close", 14, DIM, false)
+	_text(_side, Vector2(x, foot - 48), "Drag to %s   ·   Wheel to zoom   ·   G for the %s" % (["move", "globe"] if flat else ["spin", "flat map"]), 14, DIM, false)
+	_text(_side, Vector2(x, foot - 26), "Click for a waypoint   ·   Right click to clear it", 14, DIM, false)
+	_text(_side, Vector2(x, foot - 4), "M or Esc to close", 14, DIM, false)
 
 
 ## How far a place is, and which bay of the Vault Hub has the pod to it.
@@ -785,13 +790,6 @@ func flare_spot() -> Vector2:
 		var drops: Node = play_root.get_node_or_null("SupplyDrops")
 		if drops and drops.has_method("flare_map_spot"):
 			return drops.flare_map_spot()
-	return Vector2.INF
-
-
-## Where the live public world event is, or Vector2.INF.
-func event_spot() -> Vector2:
-	if play_root and play_root.get("public_events"):
-		return play_root.public_events.map_spot()
 	return Vector2.INF
 
 
@@ -900,6 +898,7 @@ func is_open(way: String) -> bool:
 
 
 func _text(on: Control, at: Vector2, text: String, size_px: int, tint: Color, centred: bool) -> void:
+	text = Glass.calm(text)
 	var font := get_theme_default_font()
 	if centred:
 		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5

@@ -13,6 +13,7 @@ const Aim := preload("res://scripts/aim_use.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Pack := preload("res://scripts/survival/dropped_kit_pack.gd")
 const Save := preload("res://scripts/survival/dropped_kit_save.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
@@ -510,6 +511,7 @@ func snapshot_kit() -> Dictionary:
 		"pack": [],
 		"food": {},
 		"bandages": 0,
+		"antibiotics": 0,
 		"gadgets": {},
 		"armor": 0.0,
 		"shield": 0.0,
@@ -538,6 +540,7 @@ func snapshot_kit() -> Dictionary:
 		var satchel: Dictionary = world.survival.satchel.pack_state()
 		kit["food"] = satchel.get("food", {})
 		kit["bandages"] = int(satchel.get("bandages", 0))
+		kit["antibiotics"] = int(satchel.get("antibiotics", 0))
 	if world and world.get("throwables") and world.throwables:
 		var gadgets := {}
 		for id in Gadgets.ORDER:
@@ -553,7 +556,7 @@ func _kit_worth_dropping(kit: Dictionary) -> bool:
 		return true
 	if kit.get("pack") is Array and not (kit["pack"] as Array).is_empty():
 		return true
-	if int(kit.get("bandages", 0)) > 0 or int(kit.get("cash", 0)) + int(kit.get("scrap", 0)) > 0:
+	if int(kit.get("bandages", 0)) + int(kit.get("antibiotics", 0)) > 0 or int(kit.get("cash", 0)) + int(kit.get("scrap", 0)) > 0:
 		return true
 	if float(kit.get("armor", 0.0)) > 0.5 or float(kit.get("shield", 0.0)) > 0.5:
 		return true
@@ -630,6 +633,7 @@ func _grant_kit(kit: Variant) -> void:
 			for id: Variant in food:
 				world.survival.satchel.add(String(id), int(food[id]))
 		world.survival.satchel.add_bandages(int(kit.get("bandages", 0)))
+		world.survival.satchel.add_antibiotics(int(kit.get("antibiotics", 0)))
 		world.survival.save()
 	if world and world.get("throwables") and world.throwables:
 		var gadgets: Variant = kit.get("gadgets", {})
@@ -835,17 +839,7 @@ func _build_notice() -> void:
 	_notice.visible = false
 	add_child(_notice)
 	var pill := PanelContainer.new()
-	var paint := StyleBoxFlat.new()
-	paint.bg_color = Color(UiKit.PLATE, 0.88)
-	paint.corner_radius_top_left = 10
-	paint.corner_radius_top_right = 10
-	paint.corner_radius_bottom_left = 10
-	paint.corner_radius_bottom_right = 10
-	paint.content_margin_left = 14
-	paint.content_margin_right = 14
-	paint.content_margin_top = 6
-	paint.content_margin_bottom = 6
-	pill.add_theme_stylebox_override("panel", paint)
+	pill.add_theme_stylebox_override("panel", Glass.pane(Glass.PANE, 21, Vector2(22, 8)))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	pill.grow_horizontal = Control.GROW_DIRECTION_BOTH

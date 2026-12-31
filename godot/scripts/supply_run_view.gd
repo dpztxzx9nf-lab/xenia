@@ -16,6 +16,8 @@ const CRATE := Color("FF6A1E")
 const HOME := UiKit.GOOD
 const DOWN := UiKit.BAD
 const TALL := 140.0
+const EMPTY_STAYS := 60.0  # Seconds that the case lies in the camp once it is open.
+const EMPTY_SEEN := 150.0
 const CHUTE_STEPS := 6  # Of the parachute, in each frame.
 const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
 const EDGE := Vector2(80, 120)
@@ -29,6 +31,7 @@ const FALLEN_IN_SIGHT := 7.0  # Metres. Closer than that, the ring and the red n
 class Waypoint extends Control:
 	const WORDS_AT := 16.0
 	const LINE := 24.0
+	const BELOW_SEES := 150.0
 	const HUD_BLOCK := &"waypoints_clear_of"  # Whoever is in it says what it covers, in the meta of that name.
 	var tint := Color.WHITE
 	var edge := EDGE  # How far from the sides of the screen the arrow stays.
@@ -94,7 +97,11 @@ class Waypoint extends Control:
 		draw_colored_polygon(shape, tint)
 
 	func point(camera: Camera3D, spot: Vector3, text: String, color: Color) -> void:
-		visible = true
+		# Down in a drain only what is near helps. The rest is on the compass until the way back up.
+		var here := camera.global_position
+		visible = here.distance_squared_to(spot) < BELOW_SEES * BELOW_SEES or not WorldStimuli.buried.is_valid() or not WorldStimuli.buried.call(here)
+		if not visible:
+			return
 		var room := get_viewport_rect().size
 		var middle := room * 0.5
 		var behind := camera.is_position_behind(spot)
@@ -164,10 +171,13 @@ var _fade: Tween
 
 
 func _ready() -> void:
-	# After the bodies have been posed, so the case doesn't trail behind its carrier.
-	process_priority = 20
+	# After the bodies have been posed (mockup_human.gd, 80) and vehicles have put their riders in
+	# the saddle (90), so the case doesn't trail behind its carrier.
+	process_priority = 95
 	_case = Node3D.new()
 	_case.set_script(Drop)
+	# It is put where the body is drawn in every frame. Smoothed on top of that, it jumps back and forth.
+	_case.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_case)
 	_case.build_case()
 	_case.visible = false
@@ -311,7 +321,7 @@ func follow(next: Dictionary) -> bool:
 		var info: Dictionary = Run.drop_info(int(next.get("site", 0)))
 		var cache := String(info.get("cache", "THE CACHE"))
 		var contract := String(info.get("contract", "SUPPLY RUN"))
-		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache, contract, _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
+		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache.capitalize(), contract.capitalize(), _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
 	elif not fresh and phase != _seen_phase:
 		match phase:
 			Run.Phase.CARRY:
@@ -325,10 +335,25 @@ func follow(next: Dictionary) -> bool:
 				else:
 					announce("CRATE DROPPED", "Anyone can pick it up", DOWN, "put_down")
 			Run.Phase.REST:
-				announce("SUPPLIES DELIVERED", "Everyone who helped is paid, patched up and reloaded" if not rewarded else "", HOME, "extract")
+				_leave_case(next["at"])
+				announce("SUPPLIES DELIVERED", "The crate is open at the camp" if not rewarded else "", HOME, "extract")
 	_seen = next["number"]
 	_seen_phase = phase
 	return rewarded
+
+
+## The case lies where it was brought, on its side, with what was in it round about.
+func _leave_case(at: Vector3) -> void:
+	if player == null or zone == null or player.global_position.distance_to(zone.to_global(at)) > EMPTY_SEEN:
+		return
+	var from: Vector3 = zone.to_global(at) + Vector3.UP * 0.8
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3.UP * 6.0, 1))
+	var empty := Node3D.new()
+	empty.set_script(Drop)
+	add_child(empty)
+	empty.build_case()
+	empty.global_transform = Transform3D(Basis(Vector3.UP, at.x) * Basis(Vector3.RIGHT, PI * 0.5), (hit["position"] if hit else zone.to_global(at)) + Vector3.UP * 0.12)
+	empty.create_tween().tween_callback(empty.queue_free).set_delay(EMPTY_STAYS)
 
 
 ## What it pays, in words.
@@ -339,8 +364,8 @@ func _pay_words() -> String:
 
 ## Too far off to be a goal for this player, who has no hand in it.
 func _out_of_the_way() -> bool:
-	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["carrier"] == Net.local_id:
-		return false
+	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["phase"] == Run.Phase.CARRY and state["carrier"] == Net.local_id:
+		return false  # Alone this player is number 0, and so is nobody.
 	var off: Vector3 = zone.to_local(player.global_position) - state["at"]
 	return Vector2(off.x, off.z).length() > Run.FAR
 
@@ -386,7 +411,9 @@ func _process(_delta: float) -> void:
 	# Between two drops, and down in the tunnels, there is nothing to do about it.
 	var here := zone.to_local(player.global_position)
 	var below: bool = Vaults.inside(here) or Transit.inside(here) >= 0
-	_panel.visible = live and not below and not Boot.map_open
+	var mine: bool = live and phase == Run.Phase.CARRY and state["carrier"] == Net.local_id
+	# Somebody on their first steps has a line of their own, also while they ride.
+	_panel.visible = live and not below and not Boot.map_open and (mine or not hushed)
 	_banner.visible = not Boot.map_open
 	_mate.visible = false
 	if not live:
@@ -401,7 +428,6 @@ func _process(_delta: float) -> void:
 	_build_chute(CHUTE_STEPS)
 	_show_cargo(true)
 	var camera := get_viewport().get_camera_3d()
-	var mine: bool = phase == Run.Phase.CARRY and state["carrier"] == Net.local_id
 	var gap := 0.0
 	var goal := Vector3.ZERO
 	if phase == Run.Phase.CARRY:
@@ -533,5 +559,5 @@ func _wear(holder: Node3D, mine: bool) -> void:
 	var low: Vector3 = holder.humanoid._bone_xf_world("spine_01").origin
 	var high: Vector3 = holder.humanoid._bone_xf_world("neck_01").origin
 	var up := (high - low).normalized()
-	var back := holder.global_transform.basis.z.slide(up).normalized()
+	var back := (holder.humanoid as Node3D).global_basis.z.slide(up).normalized()
 	_case.global_transform = Transform3D(Basis(up.cross(back), up, back), low.lerp(high, 0.45) + back * 0.24 - up * 0.21)

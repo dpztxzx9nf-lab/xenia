@@ -11,6 +11,7 @@ const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootBeam := preload("res://scripts/world_gen/loot_beam.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const FLOOR := -Sites.DEPTH
@@ -201,7 +202,7 @@ func open(row: Dictionary) -> void:
 	var crate: Crate = row["crate"]
 	if crate.is_open:
 		return
-	crate.open(9999.0)
+	crate.open()
 	if _player and _player.has_method("act"):
 		_player.act("loot")
 	if row["beam"]:
@@ -224,11 +225,11 @@ func open(row: Dictionary) -> void:
 	crate.pickups.clear()
 	Career.note_loot("crate")
 	if _host.trading:
-		_host.trading.note_loot()
+		_host.trading.note_loot(loot.to_global(crate.mouth()))
 
 
 func _gun(tier: int) -> String:
-	var choices: Array = _host.loot.GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon and (tier < Rarity.Tier.EPIC or gun in Pickup.RARE or gun in Pickup.HEAVY))
+	var choices: Array = (_host.loot.GUNS + (["mgl"] if tier >= Rarity.Tier.EPIC else [])).filter(func(gun: String) -> bool: return gun != _player.weapon and (tier < Rarity.Tier.EPIC or gun in Pickup.RARE or gun in Pickup.HEAVY))
 	return choices[dice.randi() % choices.size()]
 
 
@@ -243,6 +244,6 @@ func take_scrap(row: Dictionary) -> void:
 	swing.tween_callback(row["pile"].hide)
 	_host.loot._play("open", row["node"].position)
 	if _host.trading:
-		_host.trading.earn(dice.randi_range(SCRAP.x, SCRAP.y), "Vault")
+		var scrap := dice.randi_range(SCRAP.x, SCRAP.y)
 		var cash := Weekly.scaled_int(dice.randi_range(CASH.x, CASH.y), Weekly.cash_scale("bunker"))
-		_host.trading.add_cash(cash, "Vault")
+		Spill.burst(_host, row["node"].global_position + Vector3.UP * 0.7, [["cash", cash], ["scrap", scrap]], "Vault")

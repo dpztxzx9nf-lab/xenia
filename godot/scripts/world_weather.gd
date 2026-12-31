@@ -71,6 +71,16 @@ const FLASH_TINT := Color(0.70, 0.80, 1.0)
 
 const FOG_BLINDS := 0.35  # The share of their sight that zombies lose in the thickest fog.
 const RAIN_BLINDS := 0.20
+const FLURRY := 0.45
+
+## A storm over frozen land. Nobody sees further than HAZE_END by day, and lit windows a little further.
+const BLIZZARD_WIND := 23.0
+const BLIZZARD_BEGIN := 1.0
+const BLIZZARD_END := 40.0
+const BLIZZARD_END_INDOORS := 110.0  # Nothing blows about in a room.
+const BLIZZARD_GLOOM := 0.7  # Less than under black cloud: the snow throws the light about.
+const GUSTS := 0.4  # How much further and nearer than that it is between two gusts and in one.
+const HOWLS := 0.55  # The share of a clap of thunder's hush that its wind has all the time.
 
 var state: State = State.CLEAR
 var target_state: State = State.CLEAR
@@ -82,6 +92,8 @@ var forced := false
 var wetness := 0.0
 var rain_intensity := 0.0
 var fog_intensity := 0.0
+## The storm where the player is, if that is cold enough for snow.
+var blizzard_intensity := 0.0
 var storm_intensity := 0.0
 var flash_intensity := 0.0
 var thunder_mask_strength := 0.0
@@ -169,6 +181,15 @@ static func state_at(seconds: float) -> State:
 	if Weekly.storm_boost() and state == State.CLEAR and posmod(floori(seconds / slot), 5) == 0:
 		return State.LIGHT_RAIN
 	return state
+
+
+## Seconds until the next storm begins to build up, or 0 while one is here.
+static func storm_in(seconds: float) -> float:
+	var slot: float = SLOT * Weekly.storm_slot_scale()
+	for ahead in ROUND.size() + 1:
+		if state_at(seconds + ahead * slot) == State.THUNDERSTORM:
+			return maxf(0.0, (floorf(seconds / slot) + ahead) * slot - seconds)
+	return INF
 
 
 ## Seconds between the flash and its thunder.
@@ -283,7 +304,9 @@ func _mix() -> void:
 
 func _measure(region: RegionalWeather) -> void:
 	rain_intensity = region.part(RegionalWeather.Part.RAIN) if region else _now[Part.RAIN]
-	rain_intensity = maxf(rain_intensity, hazard_rain)
+	var frost := region._frost if region else 0.0
+	rain_intensity = maxf(rain_intensity, hazard_rain * (1.0 - frost))
+	blizzard_intensity = _now[Part.STORM] * frost
 	fog_intensity = maxf(_now[Part.FOG], hazard_fog)
 	storm_intensity = maxf(_now[Part.STORM], hazard_storm)
 	# Snow on the high pass hides as much as the rain it replaces.
@@ -291,30 +314,33 @@ func _measure(region: RegionalWeather) -> void:
 
 
 ## What one number of a region's weather becomes under this sky.
-func over(which: RegionalWeather.Part, here: float, snow: float) -> float:
-	# What falls as rain elsewhere is snow where it snows anyway.
-	var cold := smoothstep(0.1, 0.6, snow)
+## `cold` is 1 where it freezes, so that what falls is snow. For SNOW, `here` is all that falls.
+func over(which: RegionalWeather.Part, here: float, cold: float) -> float:
+	var blizzard := _now[Part.STORM] * cold
 	match which:
 		RegionalWeather.Part.CLOUD:
 			return maxf(here, maxf(_now[Part.CLOUD], hazard_storm))
 		RegionalWeather.Part.GLOOM:
-			return maxf(here, maxf(_now[Part.GLOOM], hazard_storm * 0.85))
+			return lerpf(maxf(here, maxf(_now[Part.GLOOM], hazard_storm * 0.85)), BLIZZARD_GLOOM, blizzard)
 		RegionalWeather.Part.RAIN:
-			return maxf(here, maxf(_now[Part.RAIN], hazard_rain) * (1.0 - cold))
+			return maxf(here, maxf(_now[Part.RAIN], hazard_rain)) * (1.0 - cold)
 		RegionalWeather.Part.SNOW:
-			return maxf(here, maxf(_now[Part.RAIN], hazard_rain) * cold)
+			# A closed winter sky lets a little fall even when it would be dry in summer.
+			var flurry := FLURRY * smoothstep(0.8, 0.95, _now[Part.CLOUD])
+			return maxf(maxf(here, flurry), maxf(_now[Part.RAIN], hazard_rain)) * cold
 		RegionalWeather.Part.DUST:
 			return here * (1.0 - maxf(maxf(_now[Part.RAIN], hazard_rain), maxf(_now[Part.FOG], hazard_fog)))
 		RegionalWeather.Part.WARMTH:
 			return here * (1.0 - 0.7 * maxf(_now[Part.GLOOM], hazard_storm * 0.85))
 		RegionalWeather.Part.MIST:
-			return maxf(here, maxf(_now[Part.FOG], hazard_fog))
+			return maxf(maxf(here, maxf(_now[Part.FOG], hazard_fog)), blizzard)
 		RegionalWeather.Part.WIND:
-			return maxf(here, maxf(_now[Part.WIND], hazard_wind))
+			return lerpf(maxf(here, maxf(_now[Part.WIND], hazard_wind)), BLIZZARD_WIND, blizzard)
 		RegionalWeather.Part.HAZE_BEGIN:
-			return minf(here, _now[Part.HAZE_BEGIN])
+			return lerpf(minf(here, _now[Part.HAZE_BEGIN]), BLIZZARD_BEGIN, blizzard)
 		RegionalWeather.Part.HAZE_END:
-			return minf(here, minf(exp(_now[Part.HAZE_END]), hazard_haze_end))
+			var far := minf(here, minf(exp(_now[Part.HAZE_END]), hazard_haze_end))
+			return exp(lerpf(log(far), log(BLIZZARD_END), blizzard)) if blizzard > 0.0 else far
 	return here
 
 
@@ -335,7 +361,7 @@ func _tick_strikes(delta: float, seconds: float, passed: float) -> void:
 		_last_turn = turn if seconds >= strike_time(turn) else turn - 1
 	elif turn > _last_turn and seconds >= strike_time(turn):
 		_last_turn = turn
-		if storm_intensity >= STORM_ENOUGH:
+		if storm_intensity >= STORM_ENOUGH and blizzard_intensity < 0.5:
 			_strike(strike_distance(turn), minf(seconds - strike_time(turn), delta), _dice(turn, 23) * TAU)
 	flash_intensity = _flash_power * _flicker(_flash_age)
 	thunder_mask_strength = _mask_power * (1.0 - smoothstep(MASK_HOLD, MASK_HOLD + MASK_FADE, _mask_age))
@@ -375,8 +401,8 @@ func _tell() -> void:
 		return
 	if _speaker == null or _speaker.get_ref() != self:
 		_speaker = weakref(self)
-	WorldStimuli.rain = rain_intensity
-	WorldStimuli.thunder = thunder_mask_strength
+	WorldStimuli.rain = maxf(rain_intensity, blizzard_intensity)
+	WorldStimuli.thunder = maxf(thunder_mask_strength, HOWLS * blizzard_intensity)
 	WorldStimuli.sight = sight_scale
 
 
@@ -401,7 +427,7 @@ func _paint_roads(sky: Color) -> void:
 ## Storm cloud is darker and greyer than a passing overcast. At night the light on the ground is
 ## nearly kept, because that is dark enough already.
 func tint(look: WorldAtmosphere.Look, dark: float) -> void:
-	var heavy := storm_intensity * (1.0 - 0.15 * dark)
+	var heavy := storm_intensity * (1.0 - 0.15 * dark) * (1.0 - 0.75 * blizzard_intensity)
 	if heavy <= 0.0:
 		return
 	var shade := 1.0 - 0.42 * heavy
@@ -411,7 +437,7 @@ func tint(look: WorldAtmosphere.Look, dark: float) -> void:
 	look.haze = _drab(look.haze, shade, heavy)
 	look.cloud_lit = _drab(look.cloud_lit, shade, heavy)
 	look.cloud_shade = _drab(look.cloud_shade, shade * 0.94, heavy)
-	var dim := storm_intensity * (1.0 - 0.7 * dark)
+	var dim := storm_intensity * (1.0 - 0.7 * dark) * (1.0 - 0.5 * blizzard_intensity)
 	look.ambient_energy *= 1.0 - 0.22 * dim
 	look.light_energy *= 1.0 - 0.4 * dim
 

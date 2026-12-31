@@ -71,13 +71,17 @@ static func gull_cove(b: PoiBuilder) -> void:
 		var row := HOUSES[i]
 		b.group(StringName("House%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		Suburb.family(b, i + 2)
 		house(b, row[3], row[4], row[5])
+		Suburb.family(b, -1)
 		b.pop()
 	for i in COTTAGES.size():
 		var row := COTTAGES[i]
 		b.group(StringName("Cottage%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		Suburb.family(b, i + 3)
 		_cottage(b, i, row[3])
+		Suburb.family(b, -1)
 		b.pop()
 	for i in LOFTS.size():
 		var row := LOFTS[i]
@@ -106,7 +110,7 @@ static func gull_cove(b: PoiBuilder) -> void:
 
 static func _ground(b: PoiBuilder) -> void:
 	b.group(&"Streets")
-	b.path([Vector2(0, -8), Vector2(0, 94)], STREET * 2.0, P.ASPHALT)
+	b.road([Vector2(0, 1), Vector2(0, 94)] as Array[Vector2], STREET * 2.0)
 	b.path([Vector2(-4, LANE), Vector2(-78, LANE)], 4.6, P.ASPHALT, 0.07)
 	b.path([Vector2(4, LANE), Vector2(66, LANE)], 4.6, P.ASPHALT, 0.07)
 	b.path([Vector2(-24, FRONT), Vector2(-66, FRONT)], 6.0, P.PAVING, 0.07)
@@ -141,6 +145,13 @@ static func _ground(b: PoiBuilder) -> void:
 
 ## The quay: one level floor of stone from the front of the houses to the water, a pier for the big
 ## boats, a float for the small ones and an arm of stone that keeps the sea off both.
+## Something laid or painted flat on the quay.
+static func _strip(b: PoiBuilder, area: Rect2, y: float, tint: Color) -> void:
+	var low := area.position
+	var high := area.end
+	b.face([Vector3(low.x, y, low.y), Vector3(high.x, y, low.y), Vector3(high.x, y, high.y), Vector3(low.x, y, high.y)], Vector3(low.x, -9, low.y), tint)
+
+
 static func _quay(b: PoiBuilder) -> void:
 	b.group(&"Quay")
 	b.use(Tier.SHELL)
@@ -157,6 +168,26 @@ static func _quay(b: PoiBuilder) -> void:
 		b.box(Vector3(x, -1.2, z + 0.5), Vector3(0.6, 1.7, 0.4), P.RUBBER)
 		if absf(x + 2.4 - PIER_X) > 4.0 and absf(x + 2.4 - FLOAT_X) > 3.0:
 			Harbor._cleat(b, x + 2.4, 0.05, z - 0.7)
+	# A lane for the lorries, from the end of the street along the sheds, and where they load.
+	var y := 0.066
+	b.clad(PoiBuilder.outdoors(Surface.of_landmark(P.ASPHALT)))
+	_strip(b, Rect2(-4, 92, 8, 9), y, P.ASPHALT)
+	_strip(b, Rect2(-4, 101, 92, 7), y, P.ASPHALT)
+	b.clad(PoiBuilder.GUESS)
+	_strip(b, Rect2(-3.7, 107.5, 91.4, 0.16), y + 0.012, P.WHITE)
+	_strip(b, Rect2(4.6, 101.34, 83.1, 0.16), y + 0.012, P.WHITE)
+	for k in 10:
+		_strip(b, Rect2(8.0 + k * 8.0, 104.4, 2.6, 0.16), y + 0.012, P.MUSTARD)
+	for k in 9:
+		_strip(b, Rect2(10.0 + k * 3.2, 95.6, 0.13, 5.0), 0.064, P.WHITE)
+	var reach := Rect2(CRANE.x - 7.0, CRANE.y - 7.0, 14.0, 14.0)
+	for side: float in [reach.position.y, reach.end.y - 0.2]:
+		_strip(b, Rect2(reach.position.x, side, reach.size.x, 0.2), 0.064, P.MUSTARD)
+	for side: float in [reach.position.x, reach.end.x - 0.2]:
+		_strip(b, Rect2(side, reach.position.y, 0.2, reach.size.y), 0.064, P.MUSTARD)
+	# Stone along the edge towards the grass.
+	_strip(b, Rect2(QUAY.position.x, QUAY.position.y, QUAY.size.x, 0.45), 0.062, P.STONE_LIGHT)
+	_strip(b, Rect2(QUAY.position.x, QUAY.position.y, 0.45, QUAY.size.y), 0.062, P.STONE_LIGHT)
 	b.use(was)
 	for x: float in [-14.0, 40.0, 82.0]:
 		Harbor._quay_lamp(b, x, 146.0)

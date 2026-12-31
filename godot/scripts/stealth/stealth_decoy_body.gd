@@ -74,7 +74,17 @@ func _ring(reach: float, cue: String) -> void:
 
 
 func _build_mesh() -> void:
+	var look := look_of(kind)
 	var shown := MeshInstance3D.new()
+	shown.mesh = look[0]
+	shown.material_override = look[1]
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shown)
+
+
+## Its shape and its paint, also for the hand that throws it.
+static func look_of(kind: String) -> Array:
+	var shape: Mesh
 	var paint := StandardMaterial3D.new()
 	paint.roughness = 0.78
 	if kind == "can":
@@ -82,20 +92,18 @@ func _build_mesh() -> void:
 		tin.top_radius = 0.045
 		tin.bottom_radius = 0.045
 		tin.height = 0.11
-		shown.mesh = tin
+		shape = tin
 		paint.albedo_color = Color("C5CDD4")
 		paint.metallic = 0.72
 	elif kind == "noisemaker":
 		var box := BoxMesh.new()
 		box.size = Vector3(0.09, 0.06, 0.12)
-		shown.mesh = box
+		shape = box
 		paint.albedo_color = Color("8A6232")
 	else:
 		var rock := SphereMesh.new()
 		rock.radius = 0.055
 		rock.height = 0.09
-		shown.mesh = rock
+		shape = rock
 		paint.albedo_color = Color("6E675C")
-	shown.material_override = paint
-	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(shown)
+	return [shape, paint]

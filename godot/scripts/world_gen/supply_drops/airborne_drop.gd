@@ -33,6 +33,10 @@ var site := Vector3.ZERO
 var fly_seconds := 7.5
 var fall_seconds := 12.0
 var unlock_seconds := 3.2
+var guarded := true  # In a shared world the guards are everybody's, and come from drop_rules.gd.
+var hushed := false  # It draws nobody: whoever would have come has just been here.
+var asks := false  # And the crate opens once whoever runs that world says so.
+var pried := false
 var opened := false
 var unlocking := 0.0
 var landed_thud := false
@@ -94,7 +98,8 @@ func start() -> void:
 	add_child(_plane)
 	_place_plane(0.0)
 	_play("flyover", -4.0)
-	WorldStimuli.sound(WorldStimuli.Kind.ENGINE, _scene_at(site + Vector3(0, ALTITUDE, 0)), 140.0, self)
+	if not hushed:
+		WorldStimuli.sound(WorldStimuli.Kind.ENGINE, _scene_at(site + Vector3(0, ALTITUDE, 0)), 140.0, self)
 
 
 func tick(delta: float) -> void:
@@ -129,10 +134,22 @@ func skip_to_landed() -> void:
 		_land()
 
 
+## Straight to where it is after this many seconds.
+func skip_to(age: float) -> void:
+	if age >= fly_seconds + fall_seconds:
+		skip_to_landed()
+	elif age >= fly_seconds:
+		_begin_descent()
+		_clock = age - fly_seconds
+	else:
+		_clock = age
+
+
 func begin_unlock() -> bool:
 	if phase != Phase.LANDED or opened:
 		return false
 	phase = Phase.UNLOCKING
+	pried = false
 	unlocking = 0.0
 	_beep_wait = 0.0
 	_play("hum", -8.0)
@@ -143,6 +160,7 @@ func begin_unlock() -> bool:
 func cancel_unlock() -> void:
 	if phase == Phase.UNLOCKING:
 		phase = Phase.LANDED
+		pried = false
 		unlocking = 0.0
 
 
@@ -152,6 +170,7 @@ func finish_unlock() -> bool:
 	if phase != Phase.UNLOCKING and phase != Phase.LANDED:
 		return false
 	phase = Phase.OPENED
+	pried = false
 	opened = true
 	unlocking = unlock_seconds
 	Meshes.open_lid(_crate)
@@ -226,6 +245,9 @@ func clear() -> void:
 	stimuli_live = false
 	night_mark = false
 	_siege_up = false
+	pried = false
+	guarded = true
+	asks = false
 	WorldStimuli.drop_lure(_lure_id)
 	WorldStimuli.silence(self)
 
@@ -283,8 +305,9 @@ func _land() -> void:
 	_raise_beacon()
 	_raise_siege()
 	_play("thud", -3.0)
-	WorldStimuli.crash(crate_scene(), 96.0, self)
-	WorldStimuli.lure(_lure_id, crate_scene(), LURE_RADIUS, 8.0)
+	if not hushed:
+		WorldStimuli.crash(crate_scene(), 96.0, self)
+		WorldStimuli.lure(_lure_id, crate_scene(), LURE_RADIUS, 8.0)
 	_pulse_stimuli()
 
 
@@ -300,7 +323,10 @@ func _tick_landed(delta: float) -> void:
 			_play("beep", -10.0)
 			WorldStimuli.sound(WorldStimuli.Kind.HUM, crate_scene(), 18.0, self)
 		if unlocking >= unlock_seconds:
-			finish_unlock()
+			if asks:
+				pried = true
+			else:
+				finish_unlock()
 
 
 func _raise_beacon() -> void:
@@ -365,7 +391,7 @@ func _slope() -> Basis:
 
 
 func _raise_siege() -> void:
-	if _siege_up:
+	if _siege_up or not guarded:
 		return
 	_siege_up = true
 	for i in GUARDS:
@@ -392,6 +418,8 @@ func _raise_siege() -> void:
 
 
 func _pulse_stimuli() -> void:
+	if hushed:
+		return
 	var at := crate_scene()
 	WorldStimuli.lure(_lure_id, at, LURE_RADIUS, 2.6)
 	WorldStimuli.sound(WorldStimuli.Kind.FLARE, at, SMOKE_RADIUS, self)

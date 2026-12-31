@@ -6,13 +6,14 @@ const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Goods := preload("res://scripts/wildlife/hunt_goods.gd")
 
+const SALE := "sale"  # Only while the stall holds one, see flash_sale.gd.
 const RARE := "rare"
 const PARTS := "parts"
 const BLUEPRINTS := "blueprints"
 const SUPPLIES := "supplies"
 const SKINS := "skins"
 const SELL := "sell"
-const TABS: Array[Array] = [[RARE, "CONTRABAND"], [PARTS, "ATTACHMENTS"], [BLUEPRINTS, "BLUEPRINTS"], [SUPPLIES, "KITS"], [SKINS, "SKINS"], [SELL, "SELL"]]
+const TABS: Array[Array] = [[SALE, "FLASH SALE"], [RARE, "CONTRABAND"], [PARTS, "ATTACHMENTS"], [BLUEPRINTS, "BLUEPRINTS"], [SUPPLIES, "KITS"], [SKINS, "SKINS"], [SELL, "SELL"]]
 
 ## Guns of a quality that is found nowhere, with their parts on. Each is sold at one stall only,
 ## and the further out and the more dangerous its place, the more it is worth the way there. Whoever
@@ -29,6 +30,7 @@ const CONTRABAND := {
 	"m4": {"place": "Red Mesa Airfield", "price": 3600, "parts": [Registry.CAN, Registry.ACOG, Registry.LONG_MAG]},
 	"scar": {"place": "Red Mesa Airfield", "price": 4400, "parts": [Registry.ACOG, Registry.LONG_MAG, Registry.RAIL]},
 	"cal50": {"place": "Red Mesa Airfield", "price": 6500, "parts": []},
+	"mgl": {"place": "Red Mesa Airfield", "price": 7500, "parts": []},
 	"lmg_tan": {"place": "Red Mesa Airfield", "price": 5500, "parts": [Registry.OPTIC]},
 }
 ## Ready built and bolted on there and then, for the weapon in hand. No bench and no Scrap.

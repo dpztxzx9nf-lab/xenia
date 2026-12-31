@@ -25,7 +25,8 @@ const SLIDE := 0.52
 const LEAF := 0.61  # Half of the doorway.
 const DOOR_TALL := 1.94
 const SKIN := 0.05
-const VIEW := AABB(Vector3(-0.52, 0.35, -2.75), Vector3(1.04, 1.55, 5.5))  # Where a camera may be: between the rails.
+const VIEW := AABB(Vector3(-0.9, 1.0, -2.75), Vector3(1.8, 0.95, 5.5))  # Where a camera may be: over the benches, under the rails.
+const VIEW_ALONG := 0.5  # Half as wide as that is between the rails.
 
 ## The right half of its shape from below, and which stretch of it is glass.
 const OUTLINE: Array[Vector2] = [
@@ -75,6 +76,8 @@ func setup(goal: String) -> void:
 		label.transform = Transform3D(Basis(Vector3.UP, 0.0 if way < 0.0 else PI), Vector3(0, 2.13, way * 2.36))
 		add_child(label)
 		_signs.append(label)
+		_show(label, "board", Surface.painted())
+		(label.get_child(0) as Node3D).position.z = -0.04
 	_light()
 	tell(goal)
 	_make_solid()
@@ -124,6 +127,14 @@ func tell(goal: String, far := "") -> void:
 		if label.text != words:
 			label.text = words
 			label.pixel_size = minf(0.0021, 0.86 / ((goal.length() + (10 if far != "" else 0)) * 42.0))
+
+
+## A camera at one end would have the sign over that door right before it, so that one goes.
+## With no camera behind somebody in here, both are there.
+func seen_from(at := Vector3.INF) -> void:
+	var z := (global_transform.affine_inverse() * at).z if at.is_finite() else 0.0
+	for k in 2:
+		_signs[k].visible = z * (k * 2.0 - 1.0) < 1.9
 
 
 ## Nobody is stopped by a pod that is under way.
@@ -308,9 +319,9 @@ static func _draw_inside(kit: Kit) -> void:
 			# A rail to hold on to at the end of every bench.
 			kit.tube(Vector3(side * 0.74, 0.0, way * 0.45), Vector3(side * 0.74, 2.3, way * 0.45), 0.02, AMBER, 8, -1.0, false)
 		kit.tube(Vector3(side * 0.74, 2.08, -2.2), Vector3(side * 0.74, 2.08, 2.2), 0.018, AMBER, 8, -1.0, false)
-	for way: float in [-1.0, 1.0]:
-		kit.box(Vector3(0, 2.13, way * 2.4), Vector3(0.94, 0.2, 0.06), DARK, Basis.IDENTITY, 0.0)
 	kit.batch = "lit"
 	for side: float in [-1.0, 1.0]:
 		kit.box(Vector3(side * 0.42, 2.33, 0), Vector3(0.12, 0.02, 4.4), WARM, Basis(Vector3.BACK, side * -0.2), 0.0)
 		kit.box(Vector3(side * 1.08, 0.02, 0), Vector3(0.03, 0.02, 5.0), CYAN, Basis.IDENTITY, 0.0)
+	kit.batch = "board"
+	kit.box(Vector3.ZERO, Vector3(0.94, 0.2, 0.06), DARK, Basis.IDENTITY, 0.0)

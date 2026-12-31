@@ -20,6 +20,10 @@ const DEFS := {
 	"rattler": {"finish": "tap", "travel": 0.055, "pull": 0.070},
 	"uzi": {"finish": "handle", "travel": 0.090, "pull": 0.090, "open_bolt": true},
 	"mpx": {"finish": "tug", "travel": 0.050, "pull": 0.075},
+	"mp5": {"finish": "handle", "travel": 0.040, "pull": 0.046},
+	"aug": {"finish": "tug", "travel": 0.055, "pull": 0.050},
+	"m79": {"finish": "none", "travel": 0.0},
+	"mgl": {"finish": "none", "travel": 0.0},
 	"svch": {"finish": "tap", "travel": 0.080},
 	"cal50": {"finish": "right", "travel": 0.105},
 	"bolt": {"finish": "bolt", "travel": 0.100, "axis": Vector2(0.055, 0.0)},
@@ -41,6 +45,8 @@ const PORTS := {
 	"scar": [Vector3(0.158, 0.178, 0.020), 0.0060, 0.051, false],
 	"rattler": [Vector3(0.150, 0.130, 0.020), 0.0050, 0.035, false], "uzi": [Vector3(0.008, 0.166, 0.022), 0.0049, 0.019, false],
 	"mpx": [Vector3(0.188, 0.188, 0.020), 0.0049, 0.019, false], "glock": [Vector3(0.132, 0.196, 0.022), 0.0049, 0.019, false],
+	"mp5": [Vector3(0.112, 0.184, 0.020), 0.0049, 0.019, false], "aug": [Vector3(-0.119, 0.151, 0.026), 0.0048, 0.045, false],
+	"m79": [Vector3(0.090, 0.095, 0.010), 0.0198, 0.046, false], "mgl": [Vector3(0.090, 0.190, -0.070), 0.0198, 0.046, false],
 	"deagle": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
 	"svch": [Vector3(0.118, 0.094, 0.020), 0.0060, 0.051, false],
 	"bolt": [Vector3(0.105, 0.058, 0.018), 0.0060, 0.063, false],
@@ -52,10 +58,11 @@ const PORTS := {
 }
 
 ## Push straight back (metres), muzzle rise (radians), roll (radians), and seconds to settle.
-const RECOIL := {
+static var RECOIL := {
 	"ak": [0.030, 0.034, 0.030, 0.15], "m4": [0.018, 0.018, 0.014, 0.11], "scar": [0.032, 0.030, 0.016, 0.15],
 	"rattler": [0.018, 0.026, 0.022, 0.10], "uzi": [0.014, 0.022, 0.026, 0.10],
-	"mpx": [0.011, 0.013, 0.012, 0.09], "glock": [0.022, 0.085, 0.030, 0.15],
+	"mpx": [0.011, 0.013, 0.012, 0.09], "mp5": [0.010, 0.014, 0.014, 0.09], "aug": [0.017, 0.017, 0.013, 0.11],
+	"m79": [0.050, 0.085, 0.030, 0.34], "mgl": [0.042, 0.062, 0.026, 0.32], "glock": [0.022, 0.085, 0.030, 0.15],
 	"deagle": [0.045, 0.230, 0.050, 0.27], "svch": [0.036, 0.048, 0.016, 0.21],
 	"bolt": [0.054, 0.070, 0.026, 0.33], "cal50": [0.080, 0.082, 0.022, 0.32], "lmg_tan": [0.016, 0.012, 0.014, 0.11],
 	"mossberg": [0.066, 0.090, 0.026, 0.30],
@@ -93,7 +100,7 @@ static func reload_seconds(kind: String, dry: bool, rounds: int = 0) -> float:
 
 ## Shell by shell or round by round, so the reload is as long as what is missing and can be stopped.
 static func loads_singly(kind: String) -> bool:
-	return kind in ["mossberg", "mac1014", "sawed_off", "bolt"]
+	return kind in ["mossberg", "mac1014", "sawed_off", "bolt", "mgl"]
 
 
 ## The bolt or slide stays back once the last round is gone.
@@ -182,22 +189,22 @@ static func recoil(kind: String, elapsed: float) -> Vector3:
 ## of the climb. tilt_rate, tilt_damp: the spring that levels it again (Hz, damping).
 const FEEL := {
 	"pistol": {"push": 1.24, "climb": 1.18, "roll": 1.12, "turn": 0.24, "snap": 1.50, "damp": 0.62, "jolt": 1.05, "aim_push": 0.58, "aim_climb": 0.32, "aim_damp": 0.86,
-		"attack": 260.0, "tail": 2.25, "tilt": 0.18, "tilt_rate": 9.0, "tilt_damp": 0.70},
+		"attack": 95.0, "tail": 2.25, "tilt": 0.18, "tilt_rate": 9.0, "tilt_damp": 0.70},
 	"smg": {"push": 1.32, "climb": 1.12, "roll": 1.38, "turn": 0.66, "snap": 1.40, "damp": 0.72, "jolt": 0.92, "aim_push": 0.54, "aim_climb": 0.26, "aim_damp": 0.90,
-		"attack": 255.0, "tail": 2.45, "tilt": 0.22, "tilt_rate": 10.0, "tilt_damp": 0.76},
+		"attack": 90.0, "tail": 2.45, "tilt": 0.22, "tilt_rate": 10.0, "tilt_damp": 0.76},
 	"rifle": {"push": 1.40, "climb": 1.20, "roll": 1.16, "turn": 0.40, "snap": 1.42, "damp": 0.68, "jolt": 1.12, "aim_push": 0.54, "aim_climb": 0.28, "aim_damp": 0.88,
-		"attack": 240.0, "tail": 2.30, "tilt": 0.18, "tilt_rate": 8.2, "tilt_damp": 0.72},
+		"attack": 80.0, "tail": 2.30, "tilt": 0.18, "tilt_rate": 8.2, "tilt_damp": 0.72},
 	"shotgun": {"push": 1.52, "climb": 1.36, "roll": 1.42, "turn": 0.18, "snap": 1.32, "damp": 0.56, "jolt": 1.58, "aim_push": 0.50, "aim_climb": 0.34, "aim_damp": 0.80,
-		"attack": 205.0, "tail": 2.10, "tilt": 0.16, "tilt_rate": 5.6, "tilt_damp": 0.60},
+		"attack": 60.0, "tail": 2.10, "tilt": 0.16, "tilt_rate": 5.6, "tilt_damp": 0.60},
 	"dmr": {"push": 1.40, "climb": 1.26, "roll": 1.10, "turn": 0.16, "snap": 1.36, "damp": 0.62, "jolt": 1.20, "aim_push": 0.50, "aim_climb": 0.30, "aim_damp": 0.86,
-		"attack": 200.0, "tail": 2.15, "tilt": 0.14, "tilt_rate": 6.0, "tilt_damp": 0.68},
+		"attack": 62.0, "tail": 2.15, "tilt": 0.14, "tilt_rate": 6.0, "tilt_damp": 0.68},
 	"sniper": {"push": 1.46, "climb": 1.32, "roll": 1.10, "turn": 0.12, "snap": 1.26, "damp": 0.60, "jolt": 1.42, "aim_push": 0.50, "aim_climb": 0.30, "aim_damp": 0.84,
-		"attack": 175.0, "tail": 2.05, "tilt": 0.12, "tilt_rate": 4.8, "tilt_damp": 0.64},
+		"attack": 50.0, "tail": 2.05, "tilt": 0.12, "tilt_rate": 4.8, "tilt_damp": 0.64},
 	"heavy": {"push": 1.52, "climb": 1.06, "roll": 1.55, "turn": 0.48, "snap": 1.22, "damp": 0.76, "jolt": 1.46, "aim_push": 0.58, "aim_climb": 0.28, "aim_damp": 0.88,
-		"attack": 190.0, "tail": 2.05, "tilt": 0.20, "tilt_rate": 6.2, "tilt_damp": 0.80},
+		"attack": 72.0, "tail": 2.05, "tilt": 0.20, "tilt_rate": 6.2, "tilt_damp": 0.80},
 	# Launchers, the crossbow, and anything not named below.
 	"special": {"push": 1.32, "climb": 1.12, "roll": 1.20, "turn": 0.24, "snap": 1.18, "damp": 0.68, "jolt": 1.40, "aim_push": 0.52, "aim_climb": 0.32, "aim_damp": 0.84,
-		"attack": 170.0, "tail": 1.95, "tilt": 0.15, "tilt_rate": 5.0, "tilt_damp": 0.70},
+		"attack": 50.0, "tail": 1.95, "tilt": 0.15, "tilt_rate": 5.0, "tilt_damp": 0.70},
 }
 ## Core guns keep their class spring, then take a small extra of climb and side wander so an
 ## AK still walks more than an M4, and a Glock still snaps more than an MPX.
@@ -206,12 +213,14 @@ const GUN_KICK := {
 	"m4": {"climb": 0.94, "turn": 0.86},
 	"ak": {"climb": 1.10, "turn": 1.18},
 	"mpx": {"climb": 0.92, "turn": 1.06},
+	"mp5": {"climb": 0.96, "turn": 1.00},
+	"aug": {"climb": 0.92, "turn": 0.84},
 	"uzi": {"climb": 1.04, "turn": 1.14},
 	"mossberg": {"climb": 1.08, "turn": 0.90},
 	"bolt": {"climb": 1.04, "turn": 0.84},
 }
 const FEEL_OF := {
-	"m4": "rifle", "ak": "rifle", "scar": "rifle",
+	"m4": "rifle", "ak": "rifle", "scar": "rifle", "aug": "rifle", "mp5": "smg",
 	"rattler": "smg", "uzi": "smg", "mpx": "smg", "glock": "pistol", "deagle": "pistol", "revolver": "pistol",
 	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "svch": "dmr", "bolt": "sniper", "cal50": "sniper",
 	"lmg_tan": "heavy",

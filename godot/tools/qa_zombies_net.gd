@@ -178,6 +178,24 @@ func _ready() -> void:
 			worst = maxf(worst, guest.shown[id].global_position.distance_to(_server._zombies[id].global_position))
 	ok("copies stay where the server has them", worst < 1.6, "%.2f m at most" % worst)
 
+	# Nobody has a body on the server that would stop a leap.
+	clear()
+	stand(_a, _strip)
+	stand(_b, _strip + Vector3(-30, 0, 1))
+	z = add(Variants.PLAIN, 7.0)
+	z.kind = Zombie.Kind.RUNNER
+	z.provoke(_server._by_id[_a.id]["body"])
+	var nearest := INF
+	var struck := false
+	for i in 300:
+		await ticks(1)
+		nearest = minf(nearest, (z.global_position - _a.at).slide(Vector3.UP).length())
+		struck = struck or float(_server._by_id[_a.id]["health"]) < 100.0
+	ok("a leap ends in front of whoever it was at, and still hurts", nearest > 0.6 and struck, "%.2f m, hurt %s" % [nearest, struck])
+	stand(_a, _server.zone.to_local(z.global_position) + Vector3(0.2, 0, 0))
+	await ticks(45)
+	ok("and it gives way when they walk into it", (z.global_position - _a.at).slide(Vector3.UP).length() > 0.6, "%.2f m" % (z.global_position - _a.at).slide(Vector3.UP).length())
+
 	# A full world still fits in one packet.
 	clear()
 	for i in _server.MAX_ACTIVE:
@@ -227,7 +245,9 @@ class Guest:
 		link.send(shot, true)
 
 	func flags(zombie: Node) -> int:
-		return int(rows.get(zombie.arena_id, [0, 0, 0, 0, 0, 0, 0, 0, -1])[8])
+		# Whether it looks at somebody comes and goes.
+		var got := int(rows.get(zombie.arena_id, [0, 0, 0, 0, 0, 0, 0, 0, -1])[8])
+		return got if got < 0 else got & ~Variants.WATCHES
 
 	func forget() -> void:
 		for copy: Node in shown.values():

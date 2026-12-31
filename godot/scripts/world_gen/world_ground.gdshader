@@ -6,7 +6,7 @@ render_mode cull_back;
 
 uniform vec3 cliff : source_color = vec3(0.47, 0.47, 0.49);
 uniform vec3 cliff_dark : source_color = vec3(0.35, 0.36, 0.40);
-uniform vec3 snow : source_color = vec3(0.93, 0.96, 1.0);
+uniform vec3 snow : source_color = vec3(0.72, 0.755, 0.805);
 uniform vec3 sand : source_color = vec3(0.93, 0.80, 0.52);
 uniform vec3 bluff : source_color = vec3(0.71, 0.58, 0.42);
 uniform vec3 strata_a : source_color = vec3(0.78, 0.33, 0.17);
@@ -22,14 +22,18 @@ varying vec3 up;
 varying vec2 place;
 varying float cliffy;
 varying float wander;
+varying float lying;  // Snow of the season.
 
 #include "res://scripts/world_gen/surfaces/style_paint.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/style_land.gdshaderinc"
+#include "res://scripts/world_gen/surfaces/season.gdshaderinc"
+#include "res://scripts/wildfire/wildfire.gdshaderinc"
 
 void vertex() {
 	height = VERTEX.y;
 	up = NORMAL;
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	lying = season_snow(vec4(1.0 - UV.x - UV.y - UV2.y, UV.y, UV.x, UV2.y), height);
 }
 
 // Repeats every 1024 metres, which is how far the floating origin jumps, so nothing slides.
@@ -85,24 +89,49 @@ void fragment() {
 	stone = mix(stone, bluff, step(0.5, UV2.y));
 	c = mix(c, stone, rock * (1.0 - smoothstep(0.45, 0.55, UV.x)));
 	float mesa = smoothstep(0.45, 0.55, UV.x) * smoothstep(0.035, 0.05, steep + wobble * 0.01);
-	c = mix(c, strata(height + wobble * 5.0), mesa);
+	vec3 bands = strata(height + wobble * 5.0);
+	// Eyes see little red by moonlight. At full colour the cliffs glowed in the dark.
+	vec3 dim = mix(vec3(dot(bands, vec3(0.30, 0.55, 0.15))) * vec3(1.04, 0.88, 0.84), bands, 0.45) * 0.66;
+	c = mix(c, mix(dim, bands, day), mesa);
 	float white = smoothstep(-4.0, 4.0, height - snowline + wobble * 45.0 - steep * 130.0 + 14.0);
-	c = mix(c, snow, white * smoothstep(0.4, 0.5, UV.y) * (1.0 - smoothstep(0.30, 0.34, steep)));
+	white *= smoothstep(0.4, 0.5, UV.y) * (1.0 - smoothstep(0.30, 0.34, steep));
+	float lain = 0.0;
+	if (lying > 0.0) {
+		float drift = patches(place, 128.0) * 0.55 + patches(place + 91.0, 512.0) * 0.45;
+		float fresh = season_cover(lying, drift) * (1.0 - smoothstep(0.26, 0.36, steep + wobble * 0.05));
+		c = mix(c, SEASON_SNOW * (0.88 + 0.24 * drift), fresh);
+		lain = fresh;
+	}
+	c = mix(c, snow * (0.90 + 0.16 * patches(place, 512.0)), white);  // With soft drifts.
+	white = max(white, lain);
 	float beach = 1.0 - smoothstep(3.0, 3.5, height + wobble * 0.8);
 	c = mix(c, sand, beach * smoothstep(0.1, 0.2, UV2.y));
 	c = style_to_srgb(c);
-	float leafy = smoothstep(0.0, 0.05, c.g - c.r);
+	float leafy = smoothstep(0.0, 0.05, c.g - c.r) * (1.0 - white);  // Snow is no grass, though it is bluer than it is red.
 	float light = dot(c, vec3(0.3, 0.59, 0.11));
-	vec3 earth = leafy < 1.0 ? style_paint(c, 0.88, 45.0, 1.0) : c;
+	vec3 earth = leafy < 1.0 ? mix(style_paint(c, 0.88, 45.0, 1.0), c, white) : c;
 	c = mix(earth, mix(c, vec3(0.96, 1.08, 0.56) * (0.30 + 0.52 * light), 0.87), leafy);
+	c = mix(c, season_turf(c), leafy);
 	float px = max(length(fwidth(place)) * 0.7, 0.0008);
 	float level = smoothstep(0.70, 0.86, n.y);
 	if (px < 0.16 && level > 0.0) {
 		// Half the floating origin's jump, so nothing slides and the numbers stay small.
 		vec2 at = place - floor(place / 512.0) * 512.0;
-		c *= mix(1.0, mix(land_earth(at, px), land_turf(at, px), leafy), level);
+		c *= mix(1.0, mix(land_earth(at, px), land_turf(at, px), leafy), level * (1.0 - 0.6 * white));
 	}
-	ALBEDO = style_to_linear(clamp(c, 0.0, 1.0));
+	float age = wildfire_age(place);
+	if (age > -2.0) {
+		// Black where grass was, grey ash in between, and what still glows. Rock only gets sooty.
+		float ragged = patches(place, 512.0) * 0.6 + patches(place + 53.0, 256.0) * 0.4;
+		float burnt = wildfire_char(age, ragged) * mix(0.45, 1.0, leafy) * (1.0 - white) * (1.0 - rock * 0.6);
+		vec3 ash = mix(vec3(0.20, 0.18, 0.17), vec3(0.44, 0.42, 0.40), smoothstep(0.42, 0.85, patches(place + 131.0, 512.0) * 0.6 + patches(place * 4.0, 1024.0) * 0.4));
+		c = mix(c, ash * (0.75 + 0.5 * light), burnt * 0.94);
+		// Fine sparks near by, which run together into a faint glow further off.
+		float sparks = mix(patches(place * 7.0, 1024.0) * 0.7 + patches(place, 512.0) * 0.3, 0.74, smoothstep(12.0, 40.0, -VERTEX.z));
+		EMISSION = vec3(1.0, 0.20, 0.02) * 1.1 * burnt * wildfire_ember(age, sparks);
+	}
+	c = style_to_linear(clamp(c, 0.0, 1.0));
+	ALBEDO = mix(style_moonlit(c, day), c, mesa);  // The cliffs are dimmed already.
 	ROUGHNESS = 1.0;
 	// Cliffs are lit like the clouds.
 	cliffy = 1.0 - smoothstep(0.72, 0.84, n.y);

@@ -26,13 +26,15 @@ var turning := 0.0  # Radians a second, to the left.
 var scratch := 0.0
 var limp := 0.0
 var shiver := 0.0
+var belly := 0.0  # On its back, for a hand on its belly.
+var leans := 0.0  # Into a hand or a leg.
 ## Seconds left of shaking the wet off.
 var shake := 0.0
 
 var heavy := 0.0  # Rolls as it walks.
 var spring := 1.0  # How high it steps.
 
-var _more := {"lie": 0.0, "curl": 0.0, "bow": 0.0, "point": 0.0, "nosing": 0.0, "pant": 0.0, "jaw": 0.0, "tilt_head": 0.0, "turning": 0.0, "scratch": 0.0, "limp": 0.0, "shiver": 0.0}
+var _more := {"lie": 0.0, "curl": 0.0, "bow": 0.0, "point": 0.0, "nosing": 0.0, "pant": 0.0, "jaw": 0.0, "tilt_head": 0.0, "turning": 0.0, "scratch": 0.0, "limp": 0.0, "shiver": 0.0, "belly": 0.0, "leans": 0.0}
 var _size := 1.0  # By the root of its height, against a dog of 0.6 m.
 var _tall := 0.4  # Of the foreleg.
 var _breed := ""
@@ -95,6 +97,20 @@ func wear_collar(tint: Color) -> void:
 	holder.add_child(_collar)
 
 
+## Somewhere under a hand that strokes it, in the space of whatever holds the rig: 0 is the crown of
+## its head and 1 between the shoulders, or along its belly when it is on its back.
+func coat_at(part: float) -> Vector3:
+	var h: float = plan["tall"]
+	var chest := skeleton.get_bone_global_pose(D.CHEST)
+	if float(_more["belly"]) > 0.5:
+		var from := chest * Vector3(0, -float(plan["half"]) * 1.1, 0.02 * h)
+		var hips := skeleton.get_bone_global_pose(D.ROOT) * Vector3(0, -float(plan["half"]) * 0.9, 0.0)
+		return transform * (skeleton.transform * from.lerp(hips, part * 0.8))
+	var crown := skeleton.get_bone_global_pose(D.HEAD) * Vector3(0, 0.09 * h, -0.05 * h)
+	var withers := chest * Vector3(0, float(plan["half"]) * 1.05, 0.0)
+	return transform * (skeleton.transform * crown.lerp(withers, part))
+
+
 func skull() -> Vector3:
 	return transform * (skeleton.transform * (skeleton.get_bone_global_pose(D.HEAD) * Vector3(0, 0.0, -float(plan["skull_long"]) * float(plan["tall"]) * 0.5)))
 
@@ -119,7 +135,7 @@ func pose(delta: float) -> void:
 	var soft := 1.0 - exp(-4.0 * delta)
 	var brisk := 1.0 - exp(-9.0 * delta)
 	for key: String in _more:
-		_more[key] = lerpf(_more[key], get(key), soft if key in ["lie", "curl", "bow", "nosing"] else brisk)
+		_more[key] = lerpf(_more[key], get(key), soft if key in ["lie", "curl", "bow", "nosing", "belly", "leans"] else brisk)
 	var h: float = plan["tall"]
 	var going: float = _now["pace"]
 	var spin: float = _more["turning"]
@@ -138,7 +154,9 @@ func pose(delta: float) -> void:
 	var lift := _tall * (walk * 0.13 + trot * 0.21 + gallop * 0.30) * moving * spring
 
 	var sitting: float = _now["sit"]
-	var side_on: float = _now["flat"]
+	var upside: float = _more["belly"]
+	var side_on: float = maxf(_now["flat"], upside)
+	var leaning: float = _more["leans"] * (1.0 - side_on)
 	var low: float = _now["crouch"]
 	var lying: float = _more["lie"] * (1.0 - side_on)
 	var bowing: float = _more["bow"]
@@ -221,7 +239,9 @@ func pose(delta: float) -> void:
 			foot.x -= 0.05 * h * sitting
 		if side_on > 0.0:
 			foot = foot.lerp(Vector2(float(limb["foot"]) - (0.10 if hind else 0.16) * _tall, (0.16 if i % 2 else 0.08) * _tall), side_on)
-			tilt = lerpf(tilt, 0.5 if hind else -0.35, side_on)
+			# On its back the paws are drawn up and hang.
+			foot = foot.lerp(Vector2(hip.z + (0.10 if hind else -0.12) * _tall, hip.y - (0.52 + 0.03 * sin(_clock * 2.1 + i)) * _tall), upside)
+			tilt = lerpf(lerpf(tilt, 0.5 if hind else -0.35, side_on), 0.9 if hind else -1.1, upside)
 		var turns := Body.reach(limb, Vector2(hip.z, hip.y), foot, tilt, hind)
 		var rest: Array = _rest_turns[i]
 		var upper := turns[0] - float(rest[0])
@@ -281,7 +301,7 @@ func pose(delta: float) -> void:
 	skeleton.set_bone_pose_rotation(D.TAIL, Quaternion.from_euler(Vector3(raise - pitch * 0.4 - sitting * 0.35 - lying * 0.25, swish - into * 0.7 + curled * -0.9, 0)))
 	skeleton.set_bone_pose_rotation(D.TAIL2, Quaternion.from_euler(Vector3(raise * 0.35 - gallop * 0.25 * moving, sin(_clock * (6.0 + 9.0 * wagging) - 0.9) * (0.03 + 0.45 * wagging) - into * 0.6 - curled * 1.1, 0)))
 
-	var roll := side_on * 1.48 + sin(_clock * 47.0) * 0.012 * float(_more["shiver"])
+	var roll := side_on * 1.48 + upside * 1.22 + leaning * 0.13 + sin(_clock * 47.0) * 0.012 * float(_more["shiver"])
 	var middle: float = _rest[D.ROOT].y
 	rotation.z = roll
 	position = Vector3(sin(roll) * middle, lerpf(middle, float(plan["half"]) * 1.02, side_on) - cos(roll) * middle, 0)

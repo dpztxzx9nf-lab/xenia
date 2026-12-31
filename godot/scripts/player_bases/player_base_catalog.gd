@@ -50,7 +50,7 @@ const SPECS := {
 		"short": "Home",
 		"title": "HOME",
 		"blurb": "A house to walk into. Wake up in your own bed, and rest in it to heal.",
-		"next": ["A cabin with a bed and a desk to run the base from", "Adds a kitchen that cooks hot meals", "Adds an armor stand and a roof terrace to fight from"],
+		"next": ["A cabin with a bed, a desk to run the base from and a pantry", "Adds a kitchen that cooks hot meals, a fridge and a larger pantry", "Adds an armor stand and a roof terrace to fight from"],
 		"bay": true,
 		"lot": true,
 		"cash": [150, 420, 900],
@@ -136,7 +136,7 @@ const SPECS := {
 	"garden": {
 		"short": "Garden",
 		"title": "GARDEN",
-		"blurb": "Grow potatoes, corn, tomatoes, berries and greens. Crops grow while the soil is wet, also while you are away.",
+		"blurb": "Grow potatoes, corn, tomatoes, berries and greens. Every crop has its season. Cover the beds before the frost.",
 		"next": ["Two beds", "Four beds", "Drip lines that water it from your rain barrels"],
 		"bay": true,
 		"plot": true,
@@ -147,7 +147,7 @@ const SPECS := {
 	"greenhouse": {
 		"short": "Greenhouse",
 		"title": "GREENHOUSE",
-		"blurb": "Everything in it grows much faster, and one watering lasts twice as long.",
+		"blurb": "Grows much faster and needs less water. With the generator on it is heated, so it grows all winter.",
 		"next": ["Two beds under glass", "Four beds", "Drip lines that water it from your rain barrels"],
 		"bay": true,
 		"plot": true,
@@ -167,6 +167,68 @@ const SPECS := {
 	},
 }
 
+## What goes round the base instead of into a bay. Nobody sells it: it takes nights that were held to
+## know how, `nights` says how many for each tier. See base_siege.gd.
+const WORKS := {
+	"wire": {
+		"short": "Wire",
+		"title": "RAZOR WIRE",
+		"blurb": "Coils of wire outside the wall. They slow the infected down and cut them. The way to the gate stays clear.",
+		"next": ["One row of coils", "Two rows, one on top of the other"],
+		"nights": [1, 4],
+		"cash": [140, 260],
+		"scrap": [60, 110],
+	},
+	"siren": {
+		"short": "Siren",
+		"title": "SIREN MAST",
+		"blurb": "Gives the warning two minutes sooner, and wails across the land when they come.",
+		"next": ["A horn on a mast at the back wall"],
+		"nights": [2],
+		"cash": [220],
+		"scrap": [80],
+	},
+	"walk": {
+		"short": "Walkway",
+		"title": "WALKWAY",
+		"blurb": "Planks along the inside of the wall, with ladders up. Shoot over the edge standing, and duck behind it. Where the wall goes down, they go with it.",
+		"next": ["All the way round, but for the gate"],
+		"nights": [1],
+		"cash": [180],
+		"scrap": [70],
+	},
+	"gun": {
+		"short": "Wall Gun",
+		"title": "WALL GUN",
+		"blurb": "A heavy machine gun over the wall. It covers one side only, and whoever works it cannot see behind. When its belts are used up it takes scrap.",
+		"next": ["Beside the gate. Needs the walkway", "A second one over the back wall"],
+		"nights": [4, 8],
+		"cash": [380, 560],
+		"scrap": [160, 240],
+	},
+	"floods": {
+		"short": "Floodlights",
+		"title": "FLOODLIGHTS",
+		"blurb": "A light on a pole on each side. One shines at a time, and those of a horde who hang back come to where it shines. So you choose where to fight them.",
+		"next": ["Switch one on at its pole. Needs power"],
+		"nights": [3],
+		"cash": [240],
+		"scrap": [90],
+	},
+	"trench": {
+		"short": "Fire Trench",
+		"title": "FIRE TRENCH",
+		"blurb": "A trench of fuel outside the wire. Light one side of it from the lever inside the wall, and whoever comes through burns.",
+		"next": ["Burns for 18 seconds, then has to fill up again"],
+		"nights": [5],
+		"cash": [320],
+		"scrap": [140],
+	},
+}
+const WIRE_GAP := 4.1  # Metres to either side of the gate that stay clear.
+const WIRE_OUT := 2.4  # Metres from the middle of the wall to the middle of the wire.
+const MAST := Vector3(2.6, 0.0, -12.7)
+
 ## What a station takes before it stops working, by tier. It never takes more than that: nothing
 ## that was built is ever lost, only out of order until somebody repairs it.
 const STATION_HP: Array[float] = [140.0, 220.0, 320.0]
@@ -174,6 +236,10 @@ const STATION_HP: Array[float] = [140.0, 220.0, 320.0]
 const BITE := 0.3
 ## What repairs cost, against the price of the tier that stands there.
 const MEND := 0.5
+## Shoring up a section from inside while they are at it: how much of its wear that takes away, and what
+## it costs in scrap.
+const BRACES := 22.0
+const BRACE_SCRAP := 5
 const SECTIONS := 28  # Of the wall, seven to a side. The gate is one of them.
 const GATE := 3
 const BATTERED := 45  # Percent worn from which it shows.
@@ -283,7 +349,7 @@ static func bunk_stand(at: Vector3, yaw: float, bays := {}) -> Vector3:
 
 
 static func spec(kind: String) -> Dictionary:
-	return SPECS.get(kind, {})
+	return SPECS.get(kind, WORKS.get(kind, {}))
 
 
 static func max_tier(kind: String) -> int:

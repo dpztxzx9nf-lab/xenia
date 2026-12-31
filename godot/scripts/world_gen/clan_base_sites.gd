@@ -10,6 +10,7 @@ extends RefCounted
 ## pads and extraction beacons. The check in tools/qa_clan_bases.gd says if that ever changes.
 
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 const Tier := PoiBuilder.Tier
 
 ## `at` is metres from the middle of the place.
@@ -80,6 +81,29 @@ static func fence_parts() -> Array[Array]:
 		for k in count:
 			found.append([from.lerp(to, float(k) / count), from.lerp(to, float(k + 1) / count), k == count - 1])
 	return found
+
+
+## Where the yard of one lies, in world metres.
+static func frame_of(field: WorldField, site: Dictionary) -> Transform3D:
+	var place: Dictionary = field.poi(site["pad"])
+	var x: float = place["x"] + site["at"].x
+	var z: float = place["z"] + site["at"].y
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(site["yaw"])), Vector3(x, field.height_at(x, z), z))
+
+
+## All of its walls and what hangs in them, round the middle of its yard.
+static func build(field: WorldField, site: Dictionary) -> PoiBuilder:
+	var at := frame_of(field, site).origin
+	var b := PoiBuilder.new(field, {"id": site["id"], "x": at.x, "z": at.z, "height": at.y})
+	b.push(0, 0, 0, site["yaw"])
+	draw(b, site["id"])
+	b.pop()
+	return b
+
+
+static func on_ground(frame: Transform3D, spot: Vector2) -> Vector3:
+	var at := frame * Vector3(spot.x, 0, spot.y)
+	return Vector3(at.x, Places.height_at(at.x, at.z), at.z)
 
 
 static func draw(b: PoiBuilder, id: StringName) -> void:

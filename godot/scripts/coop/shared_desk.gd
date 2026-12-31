@@ -8,6 +8,11 @@ const Mends := preload("res://scripts/coop/mends.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Events := preload("res://scripts/world_gen/event_rules.gd")
+const Jobs := preload("res://scripts/bounties/job_rules.gd")
+const Stories := preload("res://scripts/missions/story_rules.gd")
+const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
 const Attacks := preload("res://scripts/player_bases/base_attack.gd")
@@ -24,6 +29,11 @@ var host: Node  # dedicated_server.gd
 var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
+var drops := Drops.new()
+var events := Events.new()
+var jobs := Jobs.new()
+var stories := Stories.new()
+var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
 var matches := Matches.new()
@@ -38,21 +48,37 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.host = server
 	made.zone = ground
 	made.holdouts.setup(server, ground)
+	made.drops.setup(server, ground, server.world_clock)
+	made.holdouts.spill = func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot)
+	made.events.setup(server, ground, server.world_clock, func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot))
+	made.jobs.setup(server, ground, made.events.spill, func(site: int) -> bool: return made.holdouts.rows.get(site, {}).get("phase", 0) == Holdouts.Phase.DONE)
+	made.stories.setup(server, ground, made.events.spill, func(at: Vector3, reach: float) -> void: WorldStimuli.crash(ground.to_global(at), reach), func(who: int, amount: float) -> void:
+		if server._by_id.has(who):
+			server.hurt_player(server._by_id[who], amount))
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
 	made.attacks.owner_spot = made._fighter_spot
 	made.attacks.tell_bites = func(whose: int, rows: Array) -> void:
 		made.damage(whose, rows, "")
+	made.attacks.wound = server.wound
+	made.attacks.siege.clock = server.world_clock
+	made.attacks.siege.day = func() -> float: return ground.atmosphere.day_length_seconds
+	made.attacks.siege.hands = made._hands
+	made.attacks.siege.spill = func(what: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(what, from, spot)
 	made.attacks.absent = func(whose: int) -> bool: return whose < 0
 	made.raids.setup(made)
 	if server.insecure:
 		made.book.path = ""  # A test starts with an empty world and leaves nothing behind.
+		made.stock.path = ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bases="):
 			made.book.path = arg.trim_prefix("--bases=")
+		elif arg.begins_with("--stock="):
+			made.stock.path = arg.trim_prefix("--stock=")
 	made.book.on_evicted = made._evicted
 	made.book.load_all(now())
+	made.stock.load_all(now())
 	made.matches.where = made._fighter_spot
 	made.matches.moved = made._send_fighter
 	made.matches.tell = func(id: int, words: Dictionary) -> void:
@@ -69,12 +95,52 @@ func tick(delta: float) -> void:
 	book.tick(delta)
 	_tell_owed()
 	var spots: Array = host._by_id.values().map(func(rec: Dictionary) -> Vector3: return _spot(rec))
-	if holdouts.tick(delta, spots):
-		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+	if holdouts.tick(delta, spots, _people()):
+		_tell_all(_holdout_words())
+	if drops.tick(delta, spots):
+		_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
+	if events.tick(delta):
+		_tell_all({"op": "ow_job", "event": events.pack()})
+	var standing := {}
+	for rec: Dictionary in host._by_id.values():
+		if not rec["downed"]:
+			standing[int(rec["id"])] = _spot(rec)
+	_tell_jobs(jobs.tick(delta, standing))
+	_tell_stories(stories.tick(delta, _people()))
+	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
+	stock.tick(delta, spots)
+	for words in Stock.told_of(stock.news()):
+		_tell_all({"op": "ow_box"}.merged(words))
 	if attacks.tick(delta, spots):
 		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
+	if attacks.siege.news:
+		attacks.siege.news = false
+		_tell_all(_night())
 	if matches.tick(delta):
 		_tell_all({"op": "ow_duel", "rows": matches.pack()})
+
+
+## The hordes that were sent for bases, and the crates after them.
+func _night() -> Dictionary:
+	return {"op": "ow_base", "do": "siege"}.merged(attacks.siege.pack())
+
+
+## How many of those who live at a base are in the world.
+func _hands(whose: int) -> int:
+	var row: Dictionary = known().get(whose, {})
+	return host._by_id.values().filter(func(rec: Dictionary) -> bool: return Rules.lets_in(row, rec.get("uid", ""))).size()
+
+
+## Everybody: id -> [where, whether they stand].
+func _people() -> Dictionary:
+	var found := {}
+	for id: int in host._by_id:
+		found[id] = [_spot(host._by_id[id]), not host._by_id[id].get("downed", false)]
+	return found
+
+
+func _holdout_words() -> Dictionary:
+	return {"op": "ow_hold", "rows": holdouts.pack(), "jobs": holdouts.pack_jobs(), "doors": holdouts.doors.pack()}
 
 
 static func now() -> int:
@@ -138,6 +204,8 @@ func _tell_owed() -> void:
 ## Somebody has left the world. Their base stays.
 func left(rec: Dictionary) -> void:
 	var id := int(rec["id"])
+	jobs.leave(id)
+	stories.leave(id)
 	raids.gone(id)
 	_owed.erase(id)
 	if not rec.has("base") or book.number_of(rec["uid"]) != id:
@@ -179,6 +247,14 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_kit(rec, data)
 		"ow_hold":
 			_handle_holdout(rec, data)
+		"ow_air":
+			_handle_drops(rec, data)
+		"ow_box":
+			_handle_stock(rec, data)
+		"ow_job":
+			_handle_event(rec, data)
+		"ow_story":
+			_handle_story(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
 		"ow_duel":
@@ -204,6 +280,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			order.sort_custom(func(a: int, b: int) -> bool: return here.distance_squared_to(WorldNet.vec3(all[a]["at"])) > here.distance_squared_to(WorldNet.vec3(all[b]["at"])))
 			_owed[id] = order
 			_tell(rec, {"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
+			_tell(rec, _night())
 		"row":
 			var row := Rules.clean(data.get("row"))
 			if row.is_empty() or row["uid"] != rec.get("uid", "") or zone.in_camp(zone.to_global(WorldNet.vec3(row["at"]))):
@@ -244,6 +321,12 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "rested"})
 		"strike":
 			raids.strike(rec, data)
+		"meddle":
+			if ClanPass.number(data.get("id")) and data.get("what") is String and not rec["downed"]:
+				attacks.siege.meddle(int(data["id"]), data["what"], _spot(rec), SLACK)
+		"relief":
+			if ClanPass.number(data.get("id")) and not rec["downed"]:
+				attacks.siege.open(int(data["id"]), _spot(rec), SLACK)
 		"ask":
 			if ClanPass.number(data.get("to")) and int(data["to"]) < 0:
 				_answer_for(int(data["to"]), rec, data)
@@ -255,7 +338,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "answer", "id": other["id"], "n": data.get("n"), "ok": false, "why": "Too far from the base"})
 				return
 			var words := {"op": "ow_base", "do": "ask", "id": id, "uid": rec["uid"]}
-			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap", "part", "farm", "off"]:
+			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap", "part", "farm", "off", "path", "put", "food"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -264,7 +347,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			if other.is_empty():
 				return
 			var words := {"op": "ow_base", "do": "answer", "id": id}
-			for part: String in ["n", "ok", "why", "cash", "scrap", "got", "crop"]:
+			for part: String in ["n", "ok", "why", "cash", "scrap", "got", "crop", "put", "food"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -309,6 +392,9 @@ func _answer_for(whose: int, rec: Dictionary, data: Dictionary) -> void:
 	elif data["what"] == "mend" and (data.get("part") is String and (data["part"] == "" or Catalog.is_part(data["part"]))):
 		reply["ok"] = book.mend(whose, data["part"], rec["name"], now())
 		reply["why"] = "" if reply["ok"] else "Already repaired"
+	elif data["what"] == "brace" and data.get("part") is String and Catalog.is_part(data["part"]):
+		reply["ok"] = book.brace(whose, data["part"])
+		reply["why"] = "" if reply["ok"] else "Nothing left to do there"
 	else:
 		reply["why"] = "That has to wait until %s is back" % row["owner"]
 	_tell(rec, reply)
@@ -374,10 +460,82 @@ func _handle_kit(rec: Dictionary, data: Dictionary) -> void:
 func _handle_holdout(rec: Dictionary, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
-			_tell(rec, {"op": "ow_hold", "rows": holdouts.pack()})
+			_tell(rec, _holdout_words())
 		"start":
 			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.start(int(data["i"]), _spot(rec), SLACK):
-				_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+				_tell_all(_holdout_words())
+		"job":
+			if not rec["downed"] and ClanPass.number(data.get("i")) and data.get("what") is String and holdouts.work(int(data["i"]), data["what"], int(rec["id"]), _spot(rec), _people(), SLACK):
+				_tell_all(_holdout_words())
+		"pry":
+			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.doors.pry(int(data["i"]), int(rec["id"]), data.get("on") is bool and data["on"], _spot(rec), SLACK):
+				_tell_all(_holdout_words())
+
+
+func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			_tell(rec, {"op": "ow_air", "lays": true, "rows": drops.pack()})
+			for words: Dictionary in drops.loot.whole():
+				_tell(rec, {"op": "ow_air"}.merged(words))
+		"take":
+			if ClanPass.number(data.get("id")) and not rec["downed"]:
+				var id := int(data["id"])
+				if not drops.loot.take(id, int(rec["id"]), _spot(rec), SLACK) and not drops.loot.things.has(id):
+					_tell(rec, {"op": "ow_air", "do": "gone", "ids": [id], "by": 0})
+		"open":
+			if not rec["downed"] and ClanPass.number(data.get("kind")) and ClanPass.number(data.get("part")) and drops.open(int(data["kind"]), int(data["part"]), _spot(rec), SLACK):
+				_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
+
+
+## The crates of the world event, see event_rules.gd.
+func _handle_event(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			_tell(rec, {"op": "ow_job", "event": events.pack()})
+		"open":
+			if not rec["downed"] and ClanPass.number(data.get("part")) and events.ask(int(data["part"]), _spot(rec), SLACK):
+				_tell_all({"op": "ow_job", "event": events.pack()})
+		"jobs":
+			jobs.hold(int(rec["id"]), data.get("held"))
+			_tell(rec, {"op": "ow_job", "jobs": jobs.pack(), "did": []})
+		"job":
+			if not rec["downed"] and ClanPass.number(data.get("id")) and jobs.report(int(rec["id"]), int(data["id"]), _spot(rec), SLACK):
+				_tell_jobs(false)
+
+
+## The contracts that are taken, and those that have just been done, see job_rules.gd.
+func _tell_jobs(news: bool) -> void:
+	var done := jobs.take_done()
+	if news or not done.is_empty():
+		_tell_all({"op": "ow_job", "jobs": jobs.pack(), "did": done})
+
+
+## Where everybody is in the missions with a story, and what is done of them, see story_rules.gd.
+func _handle_story(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"legs":
+			stories.hold(int(rec["id"]), data.get("held"))
+			_tell(rec, {"op": "ow_story", "legs": stories.pack(), "did": []})
+		"leg":
+			if not rec["downed"] and ClanPass.number(data.get("leg")) and ClanPass.number(data.get("part")) and stories.report(int(rec["id"]), int(data["leg"]), int(data["part"]), _spot(rec), SLACK):
+				_tell_stories(true)
+
+
+func _tell_stories(news: bool) -> void:
+	var done := stories.take_done()
+	if news or not done.is_empty():
+		_tell_all({"op": "ow_story", "legs": stories.pack(), "did": done})
+
+
+func _handle_stock(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			for words in stock.whole():
+				_tell(rec, {"op": "ow_box"}.merged(words))
+		"open":
+			if rec["downed"] or not stock.asked(data, _spot(rec), SLACK, drops.loot):
+				_tell(rec, {"op": "ow_box", "do": "no", "key": data.get("key")})
 
 
 func _other(rec: Dictionary, data: Dictionary) -> Dictionary:

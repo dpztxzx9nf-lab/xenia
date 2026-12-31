@@ -131,9 +131,9 @@ static func kelp_bay_city(b: PoiBuilder) -> void:
 
 static func _streets(b: PoiBuilder) -> void:
 	b.group(&"Streets")
-	b.plinth(STREETS, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.yard(STREETS, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	for stub in STUBS:
-		b.plinth(stub, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+		b.yard(stub, ROAD, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
 	b.group(&"Pavements")
 	# The corners beyond the ring were never built on.
 	for x: float in [-111.0, 111.0]:
@@ -142,7 +142,7 @@ static func _streets(b: PoiBuilder) -> void:
 				var spot := Vector2(x, z) + Vector2.from_angle(k * 2.4 + x) * (4.0 + k * 2.6)
 				Parts.tree(b, spot.x, spot.y, 0.9 + 0.12 * k)
 	for block in BLOCKS:
-		b.plinth(block, KERB, P.PAVING, P.CONCRETE, 0.4, 0.22)
+		b.yard(block, KERB, P.PAVING, P.CONCRETE, 0.4, 0.22)
 	var was := b.use(Tier.DETAIL)
 	var y := ROAD + 0.012
 	# Lane lines, a stop line and a crossing at every arm of every junction.
@@ -213,6 +213,9 @@ static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: fl
 	var was := b.use(Tier.DETAIL)
 	var plain := b.clad(Surface.Kind.PLAIN)
 	var long := from.distance_to(to)
+	var home: Array = b.home if tint == PoiKitSuburb.PLASTER else []
+	if not home.is_empty():
+		tint = home[0]
 	b.push((from.x + to.x) * 0.5, y, (from.y + to.y) * 0.5, -rad_to_deg((to - from).angle()))
 	var at := 0.0
 	for way: Array in ways + [[long + 1.0, 2.0]]:
@@ -220,6 +223,11 @@ static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: fl
 		if end - at > 0.02:
 			b.block(Vector3((at + end - long) * 0.5, tall * 0.5, 0), Vector3(end - at, tall, 0.2), tint)
 			b.box(Vector3((at + end - long) * 0.5, 0.07, 0), Vector3(end - at, 0.14, 0.24), tint.darkened(0.3))
+			if not home.is_empty():
+				b.clad(Surface.Kind.WOOD if home[1] == P.TIMBER or home[1] == P.TIMBER_LIGHT else Surface.Kind.PLAIN)
+				b.box(Vector3((at + end - long) * 0.5, PoiKitSuburb.RAIL * 0.5 + 0.07, 0), Vector3(end - at + 0.004, PoiKitSuburb.RAIL - 0.14, 0.212), home[1])
+				b.clad(Surface.Kind.PLAIN)
+				b.box(Vector3((at + end - long) * 0.5, PoiKitSuburb.RAIL, 0), Vector3(end - at + 0.004, 0.07, 0.25), P.WHITE)
 		if way[0] < long:
 			var x: float = way[0] - long * 0.5
 			b.block(Vector3(x, (tall + 2.5) * 0.5, 0), Vector3(way[1], tall - 2.5, 0.2), tint)
@@ -398,9 +406,9 @@ static func hospital(b: PoiBuilder) -> void:
 	_walls(b, wide, deep, tall, P.WHITE, front, [Parts.door(22, 1.3, 2.3, P.STEEL, &"steel")], [Parts.clear_window(5.4, WARD + 0.9, 2.4, 1.9)], [Parts.clear_window(-5.4, 0.9, 2.4, 1.9), Parts.clear_window(-5.4, WARD + 0.9, 2.4, 1.9)], P.STEEL, Surface.Kind.STUCCO)
 	var hole := Rect2(-7.4, -8.7, 6.9, 2.0)
 	_deck(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), hole, WARD, P.CONCRETE)
-	_tiles(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), 0.0, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
+	_tiles(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), 0.0, P.CREAM.lightened(0.2), Surface.Kind.SLABS)
 	for part: Rect2 in [Rect2(-26.7, -6.7, 53.4, 15.4), Rect2(-26.7, -8.7, 19.3, 2.0), Rect2(-0.5, -8.7, 27.2, 2.0)]:
-		_tiles(b, part, WARD, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
+		_tiles(b, part, WARD, P.CREAM.lightened(0.2), Surface.Kind.SLABS)
 		_ceiling(b, part, WARD - DECK, P.WHITE)
 	Parts.flight(b, Vector3(-0.9, 0, -7.7), Vector3(-7.0, WARD, -7.7), 1.8, P.STEEL, P.STEEL_DARK, 1)
 	Parts.rail(b, Vector3(-7.4, WARD, -6.65), Vector3(-0.5, WARD, -6.65), P.STEEL_DARK)
@@ -442,7 +450,7 @@ static func hospital(b: PoiBuilder) -> void:
 		doors.append(Parts.clear_window(x, 0.9, 3.6, 2.0))
 	_walls(b, w, d, WARD - DECK, P.WHITE, doors, [Parts.gap(0, 4.0, 3.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], P.STEEL, Surface.Kind.STUCCO)
 	b.solid_box(Vector3(0, 0.01, 0), Vector3(w - 0.6, 0.02, d - 0.6))
-	_tiles(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), 0.0, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
+	_tiles(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), 0.0, P.CREAM.lightened(0.2), Surface.Kind.SLABS)
 	# Its back wall has the same gap as the ward's own wall behind it.
 	_deck(b, Rect2(-w * 0.5, -d * 0.5, w, d), Rect2(), WARD, P.CONCRETE)
 	_ceiling(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), WARD - DECK, P.WHITE)
@@ -771,15 +779,52 @@ static func unfinished(b: PoiBuilder) -> void:
 	b.solid_box(Vector3(-20.0, 0.2, -11.0), Vector3(1.6, 0.4, 8.0))
 
 
+const SHEET := 2.44
+const SHEET_PAINT: Array[Color] = [Color("4b7768"), Color("43695c"), Color("557f71"), Color("477064")]
+const POSTERS: Array[Color] = [P.CREAM, Color("c9553d"), P.WHITE, Color("d9a441")]
+
+## Plywood sheets on timber posts, painted a sheet at a time. A few were replaced and never painted,
+## and people have pasted bills on the rest.
 static func _hoarding(b: PoiBuilder, from: float, to: float, z: float) -> void:
 	var mid := (from + to) * 0.5
-	b.block(Vector3(mid, 1.05, z), Vector3(to - from, 2.1, 0.08), P.SLATE)
+	var long := to - from
+	b.solid_box(Vector3(mid, 1.05, z), Vector3(long, 2.1, 0.08))
+	b.box(Vector3(mid, 1.05, z - 0.01), Vector3(long, 2.1, 0.05), P.TIMBER_DARK)
 	var was := b.use(Tier.DETAIL)
-	var posts := maxi(roundi((to - from) / 3.0), 1)
-	for k in posts + 1:
-		b.box(Vector3(lerpf(from, to, float(k) / posts), 1.1, z - 0.08), Vector3(0.12, 2.2, 0.12), P.TIMBER)
-	b.box(Vector3(mid, 1.9, z + 0.045), Vector3(to - from, 0.22, 0.03), P.MUSTARD)
+	var plain := b.clad(Surface.Kind.WOOD)
+	var sheets := maxi(roundi(long / SHEET), 1)
+	var wide := long / sheets
+	var dice := absi(roundi(from * 3.0 + b.at.basis.x.x * 5.0 + b.at.basis.x.z * 9.0))
+	for k in sheets:
+		var x := from + (k + 0.5) * wide
+		var roll := posmod(k * 7 + dice * 3, 11)
+		var bare := roll == 4 and absf(x - mid) > 5.0
+		var drop := 0.03 * posmod(k * 5 + dice, 3)
+		b.clad(Surface.Kind.WOOD if bare else Surface.Kind.PLAIN)
+		b.box(Vector3(x, 1.07 - drop * 0.5, z + 0.025), Vector3(wide - 0.015, 2.02 - drop, 0.03), P.TIMBER_LIGHT if bare else SHEET_PAINT[posmod(k * 3 + dice, SHEET_PAINT.size())])
+		if roll in [1, 7] and absf(x - mid) > 6.5:
+			# Two or three bills side by side, none quite level.
+			for n in 2 + roll % 2:
+				var lean := Basis(Vector3.BACK, 0.03 * (posmod(k + n * 2, 3) - 1))
+				var spot := Vector3(x - 0.66 + n * 0.64, 1.32 - 0.05 * (n % 2), z + 0.044)
+				var paper := POSTERS[posmod(k + n + dice, POSTERS.size())]
+				b.clad(Surface.Kind.PLAIN)
+				b.box(spot, Vector3(0.54, 0.76, 0.006), paper, lean)
+				b.box(spot + lean * Vector3(0, 0.22, 0.005), Vector3(0.42, 0.14, 0.004), P.CHARCOAL, lean)
+				b.box(spot + lean * Vector3(0, -0.06, 0.005), Vector3(0.42, 0.3, 0.004), paper.darkened(0.35), lean)
+	b.clad(Surface.Kind.WOOD)
+	# Posts and rails on the inside, a cap along the top, a board along the ground.
+	for k in sheets + 1:
+		var x := lerpf(from + 0.06, to - 0.06, float(k) / sheets)
+		b.box(Vector3(x, 1.08, z - 0.1), Vector3(0.12, 2.16, 0.12), P.TIMBER)
+		b.bar(Vector3(x, 1.5, z - 0.14), Vector3(x, 0.05, z - 0.95), 0.08, 0.08, P.TIMBER)
+	for y: float in [0.5, 1.65]:
+		b.box(Vector3(mid, y, z - 0.06), Vector3(long, 0.1, 0.06), P.TIMBER)
+	b.box(Vector3(mid, 2.13, z), Vector3(long, 0.05, 0.16), P.TIMBER)
+	b.box(Vector3(mid, 0.1, z + 0.05), Vector3(long, 0.2, 0.03), P.TIMBER_DARK)
+	b.clad(plain)
 	b.use(was)
+	_name(b, "KELP BAY TOWER" if long > 40.0 else "HARD HATS ONLY", Vector3(mid, 1.15, z + 0.045), 0.62 if long > 40.0 else 0.42, P.WHITE)
 
 
 static func _tower_crane(b: PoiBuilder, x: float, z: float) -> void:
@@ -835,7 +880,7 @@ static func police(b: PoiBuilder) -> void:
 	for x: float in [-15.0, -10.0, -5.4, 5.4, 10.0, 15.0]:
 		front.append(Parts.clear_window(x, 1.1, 2.2, 1.7))
 	_walls(b, wide, deep, tall, P.BRICK, front, [Parts.doorway(0, 1.5, 2.4, P.NAVY)], [Parts.clear_window(-6.0, 1.1, 2.2, 1.7)], [Parts.clear_window(6.0, 1.1, 2.2, 1.7)], P.STONE_LIGHT)
-	_tiles(b, Rect2(-19.7, -11.7, 39.4, 23.4), 0.0, P.STONE_LIGHT, Surface.Kind.PLAIN)
+	_tiles(b, Rect2(-19.7, -11.7, 39.4, 23.4), 0.0, P.STONE_LIGHT, Surface.Kind.SLABS)
 	b.block(Vector3(0, tall - 0.06, 0), Vector3(wide - 0.6, 0.12, deep - 0.6), P.CREAM)
 	var paint := Color("9fb0bd")
 	var high := tall - 0.12
@@ -974,15 +1019,13 @@ static func store(b: PoiBuilder, wide: float, deep: float, floors: int, title: S
 	var front := [Parts.doorway(0, 1.7, 2.6, accent)]
 	for way: float in [-1.0, 1.0]:
 		front.append(Parts.clear_window(way * (1.4 + pane * 0.5), 0.6, pane, 2.2))
-	_walls(b, wide, deep, tall, tint, front, [Parts.doorway(-wide * 0.3, 1.3, 2.3, accent)], [], [], trim)
-	_tiles(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), 0.0, P.TIMBER_LIGHT)
+	var back := [Parts.doorway(-wide * 0.3, 1.3, 2.3, accent)]
+	_walls(b, wide, deep, tall, tint, front, back, [], [], trim)
 	b.block(Vector3(0, tall - 0.06, 0), Vector3(wide - 0.6, 0.12, deep - 0.6), P.CREAM)
 	_inner(b, Vector2(-wide * 0.5 + 0.3, -3.6), Vector2(wide * 0.5 - 0.3, -3.6), 0.0, tall - 0.12, P.CREAM, [[wide * 0.72, 1.6]])
 	Parts.counter(b, -3.4, -1.6, 4.4, 0.0, accent)
-	Parts.shelves(b, 3.6, 1.4, 4.0, 0.0)
-	Parts.shelves(b, wide * 0.5 - 0.7, 4.4, 4.4, -90)
-	Parts.shelves(b, -wide * 0.5 + 0.7, 4.0, 4.4, 90)
-	b.lamp(Vector3(0, 3.8, 3), 9.0, 0.7)
+	PoiTrades.fit(b, title, [front, back, [], []], accent)
+	b.lamp(Vector3(0, 2.8, 3), 9.0, 0.7)
 	_mass(b, wide, deep, tall, floors - 1, Face.PUNCHED, tint, trim, title.hash() % 1000)
 	_roof(b, wide, deep, tall + (floors - 1) * STOREY, tint, trim)
 	_name(b, title, Vector3(0, tall - 0.55, deep * 0.5), 0.56, P.WHITE, accent)
@@ -1031,8 +1074,10 @@ static func _park(b: PoiBuilder) -> void:
 	var top := KERB + 0.05
 	for lawn: Rect2 in [Rect2(-73, 13, 26, 26), Rect2(-39, 13, 26, 26), Rect2(-73, 47, 26, 26), Rect2(-39, 47, 26, 26)]:
 		b.push(0, 0, 0)
-		var plain := b.clad(Surface.Kind.PLAIN)
+		var plain := b.clad(Surface.Kind.LAWN)
+		b.tread = &"grass"
 		b.block(Vector3(lawn.get_center().x, top - 0.1, lawn.get_center().y), Vector3(lawn.size.x, 0.24, lawn.size.y), Color("5d7a3c"))
+		b.tread = &""
 		b.clad(plain)
 		b.pop()
 	b.push(-43, KERB, 43)

@@ -185,26 +185,51 @@ static func _chest(kit: Kit, style: StringName, s: Vector3, tint: Color) -> void
 	var wood := style == &"parts_crate" or style == &"supply_crate"
 	var thick := 0.05
 	kit.box(Vector3(0, 0.03, 0), Vector3(s.x - 0.02, 0.06, s.z - 0.02), tint.darkened(0.3))
-	for way: float in [-1.0, 1.0]:
-		kit.box(Vector3(way * (s.x - thick) * 0.5, tall * 0.5, 0), Vector3(thick, tall, s.z), tint)
-		kit.box(Vector3(0, tall * 0.5, way * (s.z - thick) * 0.5), Vector3(s.x - thick * 2.0, tall, thick), tint)
+	if wood:
+		# Laid of boards, with a gap between them.
+		var rows := maxi(2, roundi(tall / 0.17))
+		var high := tall / rows
+		for row in rows:
+			var y := high * (row + 0.5)
+			for way: float in [-1.0, 1.0]:
+				var shade := tint.darkened(0.05 * ((row * 2 + int(way > 0.0)) % 3))
+				kit.worked(Vector3(way * (s.x - thick) * 0.5, y, 0), Vector3(thick, high - 0.012, s.z), shade, 0.006)
+				kit.worked(Vector3(0, y, way * (s.z - thick) * 0.5), Vector3(s.x - thick * 2.0, high - 0.012, thick), shade, 0.006)
+	else:
+		for way: float in [-1.0, 1.0]:
+			kit.worked(Vector3(way * (s.x - thick) * 0.5, tall * 0.5, 0), Vector3(thick, tall, s.z), tint, 0.018)
+			kit.worked(Vector3(0, tall * 0.5, way * (s.z - thick) * 0.5), Vector3(s.x - thick, tall, thick), tint, 0.018)
 	var filled := tall * 0.62
 	kit.box(Vector3(0, filled, 0), Vector3(s.x - thick * 2.0, 0.03, s.z - thick * 2.0), DARK)
 	var face := s.z * 0.5
 	if wood:
 		for way: float in [-1.0, 1.0]:
 			for x: float in [-1.0, 1.0]:
-				kit.box(Vector3(x * (s.x * 0.5 - 0.05), tall * 0.5, way * (face + 0.012)), Vector3(0.1, tall, 0.03), tint.darkened(0.2))
-			kit.box(Vector3(0, tall * 0.5, way * (face + 0.012)), Vector3(s.x - 0.2, 0.1, 0.03), tint.darkened(0.2))
+				kit.worked(Vector3(x * (s.x * 0.5 - 0.045), tall * 0.5, way * (face + 0.011)), Vector3(0.09, tall, 0.024), tint.darkened(0.2), 0.006)
+				for y: float in [0.12, 0.5, 0.88]:
+					kit.tube(Vector3(x * (s.x * 0.5 - 0.045), tall * y, way * (face + 0.022)), Vector3(x * (s.x * 0.5 - 0.045), tall * y, way * (face + 0.03)), 0.011, P.STEEL, 6)
+			# A rope to carry it by.
+			var end := way * s.x * 0.5
+			for part: Array in [[-0.1, 0.72, 0.0, -0.06, 0.6, 0.035], [-0.06, 0.6, 0.035, 0.06, 0.6, 0.035], [0.06, 0.6, 0.035, 0.1, 0.72, 0.0]]:
+				kit.tube(Vector3(end + way * part[2], tall * part[1], part[0]), Vector3(end + way * part[5], tall * part[4], part[3]), 0.012, P.CREAM, 6)
 		if style == &"supply_crate":
-			kit.box(Vector3(0, tall * 0.5, face + 0.034), Vector3(0.3, 0.2, 0.014), P.CREAM)
+			kit.box(Vector3(0, tall * 0.5, face + 0.006), Vector3(0.3, 0.2, 0.014), P.CREAM)
+			for k in 3:
+				kit.box(Vector3(-0.03 * (k % 2), tall * 0.5 + 0.055 - k * 0.05, face + 0.014), Vector3(0.22 - 0.06 * (k % 2), 0.018, 0.002), DARK)
 	elif style == &"cooler":
 		kit.box(Vector3(0, tall * 0.55, face + 0.008), Vector3(s.x * 0.7, tall * 0.36, 0.02), P.WHITE)
 		kit.box(Vector3(0, tall * 0.55, face + 0.02), Vector3(s.x * 0.5, 0.06, 0.02), P.NAVY)
 		kit.box(Vector3(s.x * 0.36, 0.13, face + 0.008), Vector3(0.22, 0.12, 0.02), DARK)
 	else:
+		# A hard case: ribs down its sides, caps on its corners, two latches.
 		for way: float in [-1.0, 1.0]:
-			kit.box(Vector3(way * s.x * 0.3, tall - 0.05, face + 0.015), Vector3(0.09, 0.12, 0.03), P.STEEL)
+			kit.worked(Vector3(way * s.x * 0.3, tall - 0.05, face + 0.012), Vector3(0.075, 0.12, 0.024), P.STEEL, 0.006)
+			for x: float in [-1.0, 1.0]:
+				kit.worked(Vector3(x * (s.x * 0.5 - 0.03), 0.045, way * (face - 0.03)), Vector3(0.09, 0.09, 0.09), DARK, 0.02)
+			for k in 5:
+				kit.worked(Vector3((k - 2) * s.x * 0.2, tall * 0.5, -face - 0.006), Vector3(0.04, tall * 0.8, 0.02), tint.darkened(0.12), 0.007)
+			for z: float in [-0.25, 0.25]:
+				kit.worked(Vector3(way * (s.x * 0.5 + 0.006), tall * 0.45, z * s.z), Vector3(0.02, tall * 0.7, 0.04), tint.darkened(0.12), 0.007)
 		kit.box(Vector3(0, tall * 0.42, face + 0.01), Vector3(s.x * 0.42, 0.1, 0.02), P.MUSTARD)
 	var goods: Array = {
 		&"cooler": [P.RED, P.GREEN, P.MUSTARD], &"armory_case": [OLIVE, P.STEEL_DARK, P.MUSTARD],
@@ -218,12 +243,18 @@ static func _chest(kit: Kit, style: StringName, s: Vector3, tint: Color) -> void
 static func _chest_lid(kit: Kit, style: StringName, s: Vector3, tint: Color) -> void:
 	var tall := s.y * 0.16
 	var wood := style == &"parts_crate" or style == &"supply_crate"
-	kit.box(Vector3(0, tall * 0.5, s.z * 0.5), Vector3(s.x + 0.03, tall, s.z + 0.03), P.WHITE if style == &"cooler" else tint.lightened(0.07), Basis.IDENTITY, 0.02)
 	if wood:
-		for x: float in [-0.3, 0.3]:
-			kit.box(Vector3(x * s.x, tall + 0.012, s.z * 0.5), Vector3(0.1, 0.03, s.z), tint.darkened(0.2))
+		var boards := maxi(3, roundi(s.z / 0.15))
+		var deep := (s.z + 0.03) / boards
+		for k in boards:
+			kit.worked(Vector3(0, tall * 0.5, (k + 0.5) * deep - 0.015), Vector3(s.x + 0.03, minf(tall, 0.05), deep - 0.01), tint.lightened(0.07).darkened(0.05 * (k % 3)), 0.007)
+		for x: float in [-0.36, 0.36]:
+			kit.worked(Vector3(x * s.x, tall * 0.5 + minf(tall, 0.05) * 0.5 + 0.011, s.z * 0.5), Vector3(0.085, 0.024, s.z - 0.02), tint.darkened(0.2), 0.005)
+			kit.worked(Vector3(x * s.x, tall * 0.5 - 0.03, s.z + 0.02), Vector3(0.05, 0.1, 0.014), P.STEEL, 0.004)
 	else:
-		kit.box(Vector3(0, tall * 0.5, s.z + 0.035), Vector3(0.26, 0.05, 0.05), DARK)
+		kit.worked(Vector3(0, tall * 0.5, s.z * 0.5), Vector3(s.x + 0.03, tall, s.z + 0.03), P.WHITE if style == &"cooler" else tint.lightened(0.07), 0.025)
+		kit.worked(Vector3(0, tall + 0.004, s.z * 0.5), Vector3(s.x * 0.8, 0.02, s.z * 0.68), P.WHITE.darkened(0.06) if style == &"cooler" else tint, 0.008)
+		kit.worked(Vector3(0, tall * 0.5, s.z + 0.035), Vector3(0.26, 0.04, 0.05), DARK, 0.012)
 
 
 # Lights and switches
@@ -231,6 +262,18 @@ static func _chest_lid(kit: Kit, style: StringName, s: Vector3, tint: Color) -> 
 ## The pan of a ceiling light. y = 0 is the ceiling, or the end of its rod, and it hangs down.
 static func fixture(style: StringName, rod: float) -> Mesh:
 	return Break._make("room_light_%s_%.2f" % [style, rod], func(kit: Kit) -> void:
+		if style == &"lantern":
+			# An enamelled shade on its chain, over a glass in a wire cage.
+			kit.tube(Vector3(0, 0, 0), Vector3(0, -0.03, 0), 0.07, P.STEEL_DARK, 14)
+			kit.tube(Vector3(0, 0, 0), Vector3(0, -rod, 0), 0.01, P.STEEL_DARK, 8)
+			kit.tube(Vector3(0, -rod, 0), Vector3(0, -rod - 0.07, 0), 0.045, P.STEEL_DARK, 14)
+			kit.tube(Vector3(0, -rod - 0.05, 0), Vector3(0, -rod - 0.14, 0), 0.07, P.GREEN.darkened(0.25), 20, 0.24, false)
+			kit.tube(Vector3(0, -rod - 0.055, 0), Vector3(0, -rod - 0.142, 0), 0.06, P.WHITE, 20, 0.232, false)
+			for k in 4:
+				var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 4.0) * 0.085
+				kit.tube(way + Vector3(0, -rod - 0.1, 0), way + Vector3(0, -rod - 0.3, 0), 0.005, P.STEEL_DARK, 6)
+			kit.tube(Vector3(0, -rod - 0.295, 0), Vector3(0, -rod - 0.31, 0), 0.09, P.STEEL_DARK, 14)
+			return
 		if rod > 0.0:
 			for x: float in [-0.3, 0.3]:
 				kit.box(Vector3(x, -rod * 0.5, 0), Vector3(0.035, rod, 0.035), P.STEEL_DARK)
@@ -248,6 +291,13 @@ static func fixture(style: StringName, rod: float) -> Mesh:
 ## The part that shines, under the pan. A broken one leaves two stumps and a hanging tube.
 static func lens(style: StringName, rod: float, broken: bool) -> Mesh:
 	return Break._make("room_lens_%s_%.2f_%s" % [style, rod, broken], func(kit: Kit) -> void:
+		if style == &"lantern":
+			if broken:
+				kit.tube(Vector3(0, -rod - 0.28, 0), Vector3(0, -rod - 0.295, 0), 0.06, Color.WHITE, 12)
+			else:
+				kit.tube(Vector3(0, -rod - 0.1, 0), Vector3(0, -rod - 0.2, 0), 0.045, Color.WHITE, 14, 0.068)
+				kit.tube(Vector3(0, -rod - 0.2, 0), Vector3(0, -rod - 0.295, 0), 0.068, Color.WHITE, 14, 0.05)
+			return
 		if style == &"bay":
 			if broken:
 				kit.box(Vector3(0, -rod - 0.2, 0), Vector3(0.12, 0.12, 0.12), Color.WHITE)

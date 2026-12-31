@@ -312,10 +312,15 @@ func _find(kind: String) -> Node:
 	return p.find_child(kind, true, false)
 
 
+## At once, whatever is still up.
+func _say_news(title: String, line: String) -> void:
+	_find("WorldNews")._put_out({"title": title, "line": line, "voice": "", "tint": Color("FFB45E"), "urgent": false})
+
+
 ## Everything the world can say at the top of the screen, at the same time.
 func say_all() -> void:
 	p._run_view.announce("SUPPLY RUN", "A crate is down at Copperline Quarry (SALVAGE CACHE). Bring it home.", Color("FF6A1E"))
-	p.public_events._announce("POI POWER GRID SURGE", "Hold Timber Lodge for 90 seconds")
+	_say_news("Horde on the move", "Heading for Timber Lodge")
 	p.zone.atmosphere.time_of_day = 23.0
 	_find("SupplyDrops")._announce("SUPPLY DROP INBOUND", "Red Mesa Airfield")
 	p._drop_view._big.text = "AIRDROP"
@@ -356,7 +361,7 @@ func _check_hud() -> void:
 		if i == 40:
 			p._run_view.announce("CRATE DROPPED", "Anyone can pick it up", Color.RED)
 		if i == 90:
-			p.public_events._announce("CONVOY AMBUSH", "Highway north of town")
+			_say_news("Cargo plane down", "Outside Red Mesa Airfield")
 		await get_tree().process_frame
 		clean = clean and _overlaps().is_empty()
 	ok("nor while they come and go", clean)

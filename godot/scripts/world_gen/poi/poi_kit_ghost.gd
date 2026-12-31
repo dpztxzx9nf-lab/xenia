@@ -100,7 +100,7 @@ static func silver_gulch(b: PoiBuilder) -> void:
 
 static func _ground(b: PoiBuilder) -> void:
 	b.group(&"Ground")
-	var plain := b.clad(Surface.Kind.PLAIN)  # Or its brown would be taken for boards.
+	var plain := b.clad(Surface.Kind.EARTH)  # Or its brown would be taken for boards.
 	b.path([Vector2(-164, 0), Vector2(92, 0)], 16.4, DIRT, 0.1)
 	b.path([Vector2(4, 8), Vector2(2, 30), Vector2(0, 60)], 5.0, DIRT, 0.055)
 	b.path([Vector2(-80, LANE), Vector2(76, LANE)], 5.0, DIRT, 0.05)
@@ -215,6 +215,7 @@ static func _shop(b: PoiBuilder, row: Array) -> void:
 	var back := -deep * 0.5
 	b.use(Tier.SHELL)
 	b.plinth(Rect2(-half - 0.2, back - 0.2, wide + 0.4, deep + 0.4 + WALK), 0.0, P.TIMBER_LIGHT, P.TIMBER_DARK, 0.5, 0.45)
+	_step(b, wide, deep * 0.5 + 0.2 + WALK)
 	var pane := half - 2.1
 	var front: Array = [Parts.doorway(0, 1.4, 2.4, P.TIMBER_DARK), Parts.clear_window(-1.3 - pane * 0.5, 0.8, pane, 1.7), Parts.clear_window(1.3 + pane * 0.5, 0.8, pane, 1.7)]
 	var rear: Array = [Parts.doorway(2.0 - half, 1.2, 2.2, P.TIMBER_DARK)]
@@ -287,8 +288,8 @@ static func _shop(b: PoiBuilder, row: Array) -> void:
 			b.block(Vector3(-0.8, 0.76, -2.6), Vector3(0.8, 0.2, 0.26), P.STEEL_DARK)
 			b.box(Vector3(-0.28, 0.78, -2.6), Vector3(0.34, 0.12, 0.16), P.STEEL_DARK)
 			b.block(Vector3(5.6, 0.46, -1.0), Vector3(1.0, 0.92, 4.4), P.TIMBER)
-			for k in 7:
-				b.pipe(Vector3(5.98, 1.7 + 0.35 * (k % 2), -2.8 + k * 0.6), Vector3(6.1, 1.7 + 0.35 * (k % 2), -2.8 + k * 0.6), 0.14, P.STEEL_DARK, 10)
+			for k: int in [0, 1, 5, 6]:  # The others would hang in front of the window.
+				b.pipe(Vector3(6.1, 1.7 + 0.35 * (k % 2), -2.8 + k * 0.6), Vector3(6.21, 1.7 + 0.35 * (k % 2), -2.8 + k * 0.6), 0.14, P.STEEL_DARK, 10)
 		Inside.COFFINS:
 			City._inner(b, Vector2(-half + 0.3, -1.4), Vector2(half - 0.3, -1.4), 0.0, tall - 0.12, BONE, [[wide - 2.6, 1.4]], P.TIMBER_DARK)
 			for k in 3:
@@ -353,6 +354,23 @@ static func _coffin(b: PoiBuilder, mid: Vector3, turn: Basis) -> void:
 	b.solid_box(mid, Vector3(0.7, 2.0, 0.34), turn)
 
 
+## A plank along the front of the boards wherever the street lies too low to walk up from it.
+static func _step(b: PoiBuilder, wide: float, z: float) -> void:
+	var count := ceili(wide * 0.5)
+	var each := wide / count
+	var from := 0
+	while from < count:
+		var low := b.ground(-wide * 0.5 + (from + 0.5) * each, z + 0.6)
+		var to := from + 1  # In one piece as far as the street is level, for nobody to catch on a seam.
+		while to < count and absf(b.ground(-wide * 0.5 + (to + 0.5) * each, z + 0.6) - low) < 0.04:
+			to += 1
+		if low < -0.26:
+			var x := -wide * 0.5 + (from + to) * 0.5 * each
+			b.block(Vector3(x, low * 0.5 - 0.06, z + 0.3), Vector3((to - from) * each, 0.12, 0.72), P.TIMBER)
+			b.block(Vector3(x, low * 0.75 - 0.1, z + 0.5), Vector3((to - from) * each - 0.2, absf(low) * 0.5, 0.1), P.TIMBER_DARK)
+		from = to
+
+
 ## The saloon and the hotel: 16 deep, stairs along the right wall and a balcony over the street.
 static func _hall(b: PoiBuilder, row: Array, saloon: bool) -> void:
 	var wide: float = row[3]
@@ -362,6 +380,7 @@ static func _hall(b: PoiBuilder, row: Array, saloon: bool) -> void:
 	var top := 3.2
 	b.use(Tier.SHELL)
 	b.plinth(Rect2(-half - 0.2, -8.2, wide + 0.4, 16.4 + WALK), 0.0, P.TIMBER_LIGHT, P.TIMBER_DARK, 0.5, 0.45)
+	_step(b, wide, 8.2 + WALK)
 	var made := _boards(tint)
 	Suburb._shell(b, wide, 16.0, UP, tint, [Parts.doorway(0, 1.7, 2.5, P.TIMBER_DARK), Parts.clear_window(-half * 0.55, 0.8, 3.6, 1.8), Parts.clear_window(half * 0.55, 0.8, 3.6, 1.8)],
 		[Parts.doorway(-half + 2.4, 1.2, 2.2, P.TIMBER_DARK), Parts.clear_window(2.0, 1.2, 1.4, 1.3)], [], [Parts.clear_window(3.0, 1.1, 1.6, 1.5), Parts.clear_window(-3.0, 1.1, 1.6, 1.5)], trim, BONE, made)

@@ -114,6 +114,12 @@ func _driving() -> void:
 	ok("a start to tune from moves the sliders", Feel.count() > 3 and Feel.changed("vehicle_physics.gd REAR_GRIP"))
 	Feel.set_mood("Balanced")
 	ok("and back", Feel.count() == 0, Feel.count())
+	for sky: String in ["Rain", "Snow", "Dry"]:
+		track.set_weather(sky)
+		await _wait(0.2)
+		var felt: float = car.body._grip[0] / float(car.profile["grip"]["asphalt"])
+		ok("the ground can be %s" % sky.to_lower(), felt == 1.0 if sky == "Dry" else felt < 0.9, [car.body.surface, felt])
+		await _shot("ground_%s" % sky.to_lower())
 	await _pad(JOY_BUTTON_RIGHT_SHOULDER)
 	ok("the shoulder buttons go through the tabs", gym.panel._tab == "Gun", gym.panel._tab)
 	gym.set_panel(false)

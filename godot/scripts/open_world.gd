@@ -204,6 +204,7 @@ var stealth: Node
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
+var bounties: Node3D
 var poi_gens
 var extract_beacons
 var benches
@@ -570,6 +571,8 @@ func _furnish() -> void:
 	wildlife = preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player)
 	add_child(wildlife)
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
+	bounties = preload("res://scripts/bounties/bounties.gd").boot(self, zone, player)
+	add_child(bounties)
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
 	add_child(holdouts)
 	add_child(preload("res://scripts/progression/trip.gd").boot(self, zone, player, trading))
@@ -696,6 +699,8 @@ func _become_keeper() -> void:
 		hordes.adopt()
 	if public_events:
 		public_events.take_over()
+	if bounties:
+		bounties.take_over()
 	if tunnel_transit:
 		tunnel_transit.adopt()
 	if matches:
@@ -716,6 +721,8 @@ func _follow(id: int, term: int) -> void:
 			supply_drops.rules.forget()
 		if public_events:
 			public_events.rules.forget()
+		if bounties:
+			bounties.rules.forget()
 		if player_bases:
 			player_bases.watch.attacks.forget()
 		if matches:
@@ -1588,6 +1595,8 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 		"ow_job":
 			if public_events:
 				public_events.accept(from, data)
+			if bounties:
+				bounties.accept(from, data)
 
 
 func _accept_state(from: int, data: Dictionary) -> void:
@@ -2302,7 +2311,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)

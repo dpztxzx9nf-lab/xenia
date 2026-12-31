@@ -213,7 +213,7 @@ func _bite() -> void:
 
 # Food
 
-static func _is_game(whom: Node3D) -> bool:
+static func _is_game(whom: Variant) -> bool:
 	return is_instance_valid(whom) and whom.has_method("bolt")
 
 

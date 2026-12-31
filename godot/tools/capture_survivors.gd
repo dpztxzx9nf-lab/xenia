@@ -42,6 +42,8 @@ func _ready() -> void:
 		await _trapped()
 	if only in ["", "walk"]:
 		await _walk()
+	if only in ["", "raid"]:
+		await _raid()
 	if only in ["", "home", "night"]:
 		await _home(only != "night", only != "home")
 	Save.wipe()
@@ -98,6 +100,68 @@ func _walk() -> void:
 	await ticks(120)
 	var lies: Vector3 = folk.to_local(folk.walkers[0].global_position)
 	await still("down", lies + Vector3(1.6, 1.6, 2.4), lies + Vector3.UP * 0.2)
+
+
+## A guard on the wall, a mechanic at work and somebody who lies in the broken bunkhouse.
+func _raid() -> void:
+	var bases: Node3D = p.player_bases
+	var at := Vector3.INF
+	for guess: Vector3 in [Places.stand([&"camp", 48.0, 36.0]), Places.stand([&"main_street", 70.0, 55.0]), Vector3(90, 0, 70)]:
+		if bases.valid_surface(guess)["ok"]:
+			at = guess
+			break
+	put(at + Vector3(0, 0.2, 3.4))
+	await ticks(30)
+	bases.plant_core(at)
+	bases._yaw = 0.0
+	for row: Array in [["walls", -1, 2], ["generator", 6, 2], ["home", 8, 2], ["bunkhouse", 10, 3]]:
+		bases._set_station(row[0], row[1], row[2])
+	bases._raise()
+	for number in PEOPLE:
+		bases.take_in(number)
+	await ticks(200)
+	p.zone.atmosphere.set_time_of_day(15.0)
+	p.zone.atmosphere.snap()
+	var life: Node3D = folk.lives.values()[0]
+	bases.wear = {"b6": 60.0}
+	var t := 0
+	while t < 1500 and not life.people.values().any(func(each: Object) -> bool: return each.task["kind"] == "repair" and each.there):
+		t += 10
+		await ticks(10)
+	await ticks(60)
+	for each: Object in life.people.values():
+		if each.task["kind"] == "repair":
+			await _beside("repair", each, at, 2.6)
+	bases.wear = {}
+	put(at + Vector3(0, 0.3, -4.0))
+	bases.watch.attacks.send(0, bases, PI * 0.5, [[0, 0], [0, 0], [0, 0], [0, 0]], 40.0)
+	for each: Object in life.people.values():
+		if each.folk.person["trade"] == preload("res://scripts/survivors/survivor_people.gd").Trade.GUARD:
+			t = 0
+			while t < 2400 and not (bases.embattled and each.folk._gun != "" and each.there):
+				t += 10
+				p.player.health = 100.0
+				await ticks(10)
+			await ticks(120)
+			await _beside("guard", each, at, 4.0)
+			var out: Vector3 = (each.folk.position - at).slide(Vector3.UP).normalized()
+			await still("guard_from_outside", each.folk.position + out * 6.0 + out.cross(Vector3.UP) * 3.0 + Vector3.UP * 0.6, each.folk.position + Vector3.UP * 0.8)
+	var part: String = preload("res://scripts/survivors/household.gd").shelter(bases)
+	bases.wear[part] = 100.0
+	for i in 60:
+		bases.suffer([[part, 12.0]])
+	await ticks(90)
+	for each: Object in life.people.values():
+		if each.folk.down:
+			await _beside("down", each, bases.bay_spot(10), 1.9)
+
+
+func _beside(name: String, each: Object, toward: Vector3, far: float) -> void:
+	var spot: Vector3 = each.folk.position
+	var way := (toward - spot).slide(Vector3.UP)
+	way = way.normalized() if way.length() > 0.4 else Vector3.BACK
+	p.player.visible = false
+	await still("%s_%d" % [name, each.number], spot + way.rotated(Vector3.UP, 0.6) * far + Vector3.UP * 1.6, spot + Vector3.UP * 0.8)
 
 
 func _home(day: bool, night: bool) -> void:

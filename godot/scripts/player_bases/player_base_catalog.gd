@@ -33,7 +33,7 @@ const RIG_MINUTES := 15.0
 const SEA_CLEAR := 0.65
 const SLOPE_MAX := 1.35
 
-const KINDS: Array[String] = ["walls", "home", "generator", "vault", "gunsmith", "armory", "garage", "turret", "tower", "garden", "greenhouse", "water"]
+const KINDS: Array[String] = ["walls", "home", "generator", "vault", "gunsmith", "armory", "garage", "turret", "tower", "garden", "greenhouse", "water", "bunkhouse"]
 
 const SPECS := {
 	"walls": {
@@ -164,6 +164,17 @@ const SPECS := {
 		"plot": true,
 		"cash": [50, 100, 180],
 		"scrap": [14, 24, 40],
+	},
+	"bunkhouse": {
+		"short": "Bunkhouse",
+		"title": "BUNKHOUSE",
+		"blurb": "Beds for the survivors you bring home. Without one there is only room for one, on a bedroll in the yard.",
+		"next": ["Two beds", "Four beds", "Six beds"],
+		"bay": true,
+		"lot": true,
+		"cash": [140, 260, 420],
+		"scrap": [40, 60, 90],
+		"beds": [2, 4, 6],
 	},
 }
 
@@ -307,7 +318,7 @@ static func most_of(kind: String) -> int:
 ## Half of the ground that a station covers, for telling who stands in the way of it.
 static func footprint(kind: String) -> Vector2:
 	match kind:
-		"home":
+		"home", "bunkhouse":
 			return Vector2.ONE * LOT_SIZE * 0.5
 		"tower":
 			return Vector2(1.8, 1.8)

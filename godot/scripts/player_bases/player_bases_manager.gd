@@ -791,6 +791,7 @@ func save_state() -> void:
 		"loose": [loose.x, loose.y],
 		"away": _heard_away,
 		"paths": paths,
+		"folk": folk,
 	})
 
 
@@ -838,6 +839,7 @@ func load_state() -> void:
 			if ClanPass.is_uid(uid):
 				crew[uid] = ClanPass.clean_name(data["crew"][uid])
 	paths = Talents.clean(data.get("paths"), owner_uid, crew)
+	folk = Rules.clean_folk(data.get("folk"))
 	_bays.clear()
 	var raw: Variant = data.get("bays", {})
 	if raw is Dictionary:
@@ -877,6 +879,7 @@ func wipe() -> void:
 	banner = false
 	crew = {}
 	paths = {"who": {}, "shelf": 0}
+	folk = []
 	Save.wipe()
 
 
@@ -1903,8 +1906,17 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths,
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": folk,
 	})
+
+
+## A survivor moves in, if there is a bed.
+func take_in(who: int) -> bool:
+	if not _planted or folk.size() >= beds() or folk.any(func(row: Array) -> bool: return row[0] == who):
+		return false
+	folk.append([who, int(Time.get_unix_time_from_system())])
+	save_state()
+	return true
 
 
 ## The bases this player may wake up in, for the choice of where to: their own first.

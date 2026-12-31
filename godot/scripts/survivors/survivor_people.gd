@@ -1,0 +1,61 @@
+extends RefCounted
+## Who the survivors are. All there is to know of one follows from a single number, so that is all
+## that is ever saved or told: the same number is the same person in every game.
+##
+## What stands in these lists is picked by its place. Only ever add at the end of one, or people who
+## live at somebody's base would turn into others. A list that grows changes who is picked, so NAMES
+## and TRADES stay as long as they are.
+
+enum Trade { MEDIC, MECHANIC, GUARD }
+
+const MOST := 10000000
+const TITLES: Array[String] = ["Medic", "Mechanic", "Guard"]
+## The free crew skins that no raider wears.
+const WOMEN: Array[String] = ["imani", "rhea", "mina", "ember"]
+const MEN: Array[String] = ["niko", "rowan", "bone", "field"]
+const NAMES := {
+	true: ["Dana", "Ruth", "Carmen", "Priya", "Nora", "Elena", "Joy", "Tess", "Marisol", "Beth", "Ines", "Hannah", "Lena", "Grace", "Yolanda", "Fern"],
+	false: ["Walt", "Omar", "Luis", "Ray", "Theo", "Gus", "Marcus", "Eli", "Hank", "Samir", "Pete", "Victor", "Cal", "Andre", "Joel", "Ben"],
+}
+## What they did before.
+const PASTS := {
+	Trade.MEDIC: ["was a school nurse", "drove an ambulance", "was a vet's assistant", "worked nights in an emergency room"],
+	Trade.MECHANIC: ["fixed tractors", "ran a tire shop", "wired houses", "kept the county's trucks running"],
+	Trade.GUARD: ["was a park ranger", "worked security at a mall", "hunted all their life", "served two tours"],
+}
+
+const HIDING: Array[String] = ["Is somebody there? In here!", "Quiet. They're right outside.", "Please. I can't get past them alone.", "Don't shoot. I'm not bitten."]
+const FREED: Array[String] = ["Lead the way. I'm right behind you.", "I thought nobody would come.", "Okay. Okay. Let's go.", "Thank you. Just get me out of here."]
+const WAITS: Array[String] = ["I'll stay low. Don't be long.", "Right here. Got it."]
+const COMES: Array[String] = ["Coming.", "Right behind you."]
+const HUNTED: Array[String] = ["Behind us!", "They've seen us!", "Keep them off me!"]
+const FALLS: Array[String] = ["I'm down! Help me!", "Don't leave me here!"]
+const RISES: Array[String] = ["I'm all right. Keep moving.", "That was close. Thank you."]
+const HOME: Array[String] = ["You built all this?", "Walls. A real bed. I could cry.", "I'll pull my weight. You'll see."]
+const DAY: Array[String] = ["Morning watch was quiet.", "Slept a whole night. First time in months.", "I keep listening for them. Habit.", "Good to have dirt under my nails that isn't from hiding.", "Heard an engine out past the ridge. Not ours."]
+const NIGHT: Array[String] = ["Can't sleep. Too quiet.", "Keep the gate shut tonight.", "Lights carry a long way out there."]
+const ALARM: Array[String] = ["They're at the wall!", "I'm staying in here!"]
+const WET: Array[String] = ["At least the barrels will fill.", "I hate this rain. It hides their steps."]
+
+
+static func is_one(told: Variant) -> bool:
+	return ClanPass.number(told) and int(told) > 0 and int(told) < MOST
+
+
+## {seed, name, woman, skin, trade, title, past, lively}
+static func of(number: int) -> Dictionary:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(number * 7919 + 13)
+	var trade := dice.randi_range(0, 2) as Trade
+	var woman := dice.randf() < 0.5
+	var names: Array = NAMES[woman]
+	var skins := WOMEN if woman else MEN
+	return {
+		"seed": number, "woman": woman, "trade": trade, "title": TITLES[trade],
+		"name": names[dice.randi_range(0, 15)], "skin": skins[dice.randi_range(0, 3)],
+		"past": PASTS[trade][dice.randi_range(0, 3)], "lively": dice.randf(),
+	}
+
+
+static func line(from: Array[String], n: int) -> String:
+	return from[posmod(n, from.size())]

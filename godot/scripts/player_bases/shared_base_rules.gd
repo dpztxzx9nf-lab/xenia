@@ -9,10 +9,12 @@ extends RefCounted
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
+const People := preload("res://scripts/survivors/survivor_people.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 
 const MOST_CREW := 11
 const MOST_CASH := 1000000
+const MOST_FOLK := 12
 ## How far from the core somebody may stand to do something in the base. Poses arrive a moment late.
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
@@ -68,6 +70,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
+		"folk": clean_folk(raw.get("folk")),
 		"stash_cash": cash, "stash_scrap": scrap,
 	}
 
@@ -100,6 +103,16 @@ static func allow(purse: Dictionary, amount: float, blast: bool, clock: float) -
 
 static func bunk_of(row: Dictionary) -> Vector3:
 	return Catalog.bunk_stand(WorldNet.vec3(row["at"]), float(row["yaw"]), row["bays"])
+
+
+## The survivors who live there: [who, when they came].
+static func clean_folk(raw: Variant) -> Array:
+	var found: Array = []
+	if raw is Array:
+		for row: Variant in (raw as Array).slice(0, MOST_FOLK):
+			if row is Array and (row as Array).size() >= 2 and People.is_one(row[0]) and ClanPass.number(row[1]) and not found.any(func(had: Array) -> bool: return had[0] == int(row[0])):
+				found.append([int(row[0]), maxi(0, int(row[1]))])
+	return found
 
 
 static func clean_works(raw: Variant) -> Dictionary:

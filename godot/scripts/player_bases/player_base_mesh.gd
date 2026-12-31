@@ -246,7 +246,7 @@ static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots:
 		if lots[k] == "":
 			(free if Catalog.is_lot(i) else bare).append(Transform3D(Basis.IDENTITY, at))
 			continue
-		var size := Vector2.ONE * (Catalog.PLOT_SIZE if i >= Catalog.PLOTS else Catalog.LOT_SIZE if lots[k] == "home" else 3.7)
+		var size := Vector2.ONE * (Catalog.PLOT_SIZE if i >= Catalog.PLOTS else Catalog.LOT_SIZE if lots[k] in ["home", "bunkhouse"] else 3.7)
 		_solid(body, Vector3(size.x, DEEP, size.y), at + Vector3.DOWN * DEEP * 0.5)
 		var slab := Node3D.new()
 		slab.position = at
@@ -376,6 +376,21 @@ static func raise_bunk(trim: Color) -> Node3D:
 	return root
 
 
+## What the first survivor sleeps on, before there is a bunkhouse: a mat, a sleeping bag and a pack
+## for a pillow, with the head at +x.
+static func raise_bedroll() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Bedroll"
+	_stand(root, "bedroll", func(kit: Kit) -> void:
+		var bag := _paint(Color("55683F"), Surface.Kind.CANVAS)
+		kit.box(Vector3(0, 0.02, 0), Vector3(2.0, 0.05, 0.84), _paint(Color("4B5563"), Surface.Kind.CANVAS), Basis.IDENTITY, 0.02)
+		kit.box(Vector3(-0.2, 0.075, 0), Vector3(1.5, 0.1, 0.72), bag, Basis.IDENTITY, 0.045)
+		kit.box(Vector3(0.5, 0.09, 0), Vector3(0.2, 0.1, 0.74), bag.lightened(0.25), Basis.IDENTITY, 0.045)
+		kit.pillow(Vector3(0.78, 0.13, 0), Vector3(0.34, 0.22, 0.5), _paint(Color("7A5A3A"), Surface.Kind.CANVAS))
+		kit.tube(Vector3(0.7, 0.0, 0.66), Vector3(0.7, 0.2, 0.66), 0.06, _paint(STEEL), 8))
+	return root
+
+
 static func _draw_bunk(kit: Kit, trim: Color, outside: bool) -> void:
 	var wood := _paint(WOOD, Surface.Kind.WOOD)
 	for x: float in [-0.92, 0.92]:
@@ -474,7 +489,7 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 	for wall: Array in built["walls"]:
 		_solid(body, wall[0], wall[1], 0.0, wall[2])
 	if not built["plain"].is_empty():
-		var plain := _body(root, "metal" if kind != "home" else "wood")
+		var plain := _body(root, "wood" if kind in ["home", "bunkhouse"] else "metal")
 		for slab: Array in built["plain"]:
 			_solid(plain, slab[0], slab[1], 0.0, slab[2])
 	match kind:
@@ -485,6 +500,11 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 				kit.frame = Transform3D(Basis.IDENTITY, Vector3(-1.25, 0.0, -1.8))
 				_draw_bunk(kit, trim, false)
 				kit.frame = Transform3D.IDENTITY)
+			_solid(_body(root, "stone"), Vector3(1.9, 1.4, 1.0), Vector3(Rooms.DOOR.x, -0.7, Rooms.HALF + 0.5))
+			_raise_door(root, trim)
+		"bunkhouse":
+			body.set_meta(&"surface", "wood")
+			_stand(root, key, func(kit: Kit) -> void: Rooms.draw_bunkhouse(kit, t, trim, accent))
 			_solid(_body(root, "stone"), Vector3(1.9, 1.4, 1.0), Vector3(Rooms.DOOR.x, -0.7, Rooms.HALF + 0.5))
 			_raise_door(root, trim)
 		"tower":

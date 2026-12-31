@@ -39,6 +39,11 @@ const DOOR := Vector3(-0.95, 1.05, 2.15)  # Its middle, how wide and how high.
 const PARAPET := 0.95
 const HATCH := Vector2(1.45, 2.45)  # The gap in the parapet for the ladder, from here to there.
 const LADDER_X := 1.95
+# The bunkhouse, in the same four walls
+const BUNKS: Array[Array] = [[Vector3(-1.2, 0, -1.8), 0.0, Vector3(-1.2, 0, -0.95)], [Vector3(1.05, 0, -1.8), 0.0, Vector3(0.9, 0, -0.95)], [Vector3(1.8, 0, 0.35), PI * 0.5, Vector3(0.95, 0, 0.35)]]
+const BUNK_TOPS: Array[float] = [0.5, 1.52]
+const BENCH := Vector3(1.0, 0.46, 2.78)
+const BENCH_SEATS: Array[float] = [0.68, 1.36]
 # The tower
 const DECK := 1.6  # Half of it.
 const RAIL := 1.05
@@ -83,6 +88,14 @@ static func solids(kind: String, t: int, deck := 0.0) -> Dictionary:
 				plain.append([part[1], part[0], 0.0])
 		for part in _fittings(t):
 			plain.append([part[1], part[0], 0.0])
+	elif kind == "bunkhouse":
+		for part in _home_walls():
+			walls.append([part[1], part[0], 0.0])
+		plain.append([Vector3(HALF * 2.0, 0.16, HALF * 2.0), Vector3(0, TALL + 0.08, 0), 0.0])
+		for k in t:
+			var long: bool = BUNKS[k][1] == 0.0
+			plain.append([Vector3(2.0 if long else 0.9, 1.6, 0.9 if long else 2.0), (BUNKS[k][0] as Vector3) + Vector3.UP * 0.8, 0.0])
+		plain.append([Vector3(1.5, 0.46, 0.4), Vector3(BENCH.x, 0.23, BENCH.z), 0.0])
 	elif kind == "tower":
 		for x: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
@@ -360,6 +373,98 @@ static func draw_home(kit: Kit, t: int, trim: Color, accent: Color) -> void:
 	kit.box(Vector3(DOOR.x, -0.7, HALF + 0.5), Vector3(1.9, 1.4, 1.0), stone, Basis.IDENTITY, 0.0)
 	kit.box(Vector3(DOOR.x, 0.02, HALF + 0.42), Vector3(0.8, 0.03, 0.5), _paint(CLOTH, Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
 	_furnish(kit, t, trim, accent)
+
+
+# The bunkhouse
+
+## Every bed of that tier: [where to stand beside it, the top of the mattress, which way it lies].
+static func beds(t: int) -> Array[Array]:
+	var found: Array[Array] = []
+	for k in t:
+		for high in BUNK_TOPS:
+			found.append([BUNKS[k][2], (BUNKS[k][0] as Vector3) + Vector3.UP * high, float(BUNKS[k][1])])
+	return found
+
+
+## Rough boards and a tin roof with a stove pipe, bunks in twos along the walls, a bench by the door.
+static func draw_bunkhouse(kit: Kit, t: int, trim: Color, accent: Color) -> void:
+	var boards := _paint(WOOD.lerp(trim, 0.3).darkened(0.08), Surface.Kind.WOOD)
+	var inner := _paint(WOOD.lightened(0.22), Surface.Kind.WOOD)
+	var wood := _paint(WOOD.darkened(0.1), Surface.Kind.WOOD)
+	var steel := _paint(STEEL)
+	var dark := _paint(DARK)
+	var stone := _paint(CONCRETE, Surface.Kind.FORMED)
+	for part in _home_walls():
+		var at: Vector3 = part[0]
+		var size: Vector3 = part[1]
+		var along := is_equal_approx(size.z, WALL) and absf(at.z) > HALF - WALL
+		var out := Vector3(0, 0, signf(at.z)) if along else Vector3(signf(at.x), 0, 0)
+		var slim := size - out.abs() * WALL * 0.5
+		kit.box(at + out * WALL * 0.25, slim, boards, Basis.IDENTITY, 0.0)
+		kit.box(at - out * WALL * 0.25, slim, inner, Basis.IDENTITY, 0.0)
+		# Battens over the joints.
+		var long := size.x if along else size.z
+		for k in floori(long / 0.42):
+			var aside := (k + 0.5) * 0.42 - floorf(long / 0.42) * 0.21
+			kit.box(at + out * (WALL * 0.5 + 0.012) + (Vector3(aside, 0, 0) if along else Vector3(0, 0, aside)), Vector3(0.05, size.y, 0.05), boards.darkened(0.12), Basis.IDENTITY, 0.0)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			kit.box(Vector3(x * (HALF - 0.05), TALL * 0.5, z * (HALF - 0.05)), Vector3(0.2, TALL, 0.2), wood, Basis.IDENTITY, 0.0)
+	for k in 12:
+		kit.box(Vector3(-2.09 + k * 0.38, 0.012, 0), Vector3(0.365, 0.024, HALF * 2.0 - WALL * 2.0), _paint(FLOOR.darkened(0.12 + 0.06 * (k * 7 % 3)), Surface.Kind.WOOD), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, TALL + 0.06, 0), Vector3(HALF * 2.0 - 0.02, 0.1, HALF * 2.0 - 0.02), inner, Basis.IDENTITY, 0.0)
+	_frame(kit, Vector3(DOOR.x, DOOR.z * 0.5, HALF), Vector2(DOOR.y, DOOR.z), Basis.IDENTITY, wood, false)
+	_frame(kit, Vector3(0.65, 1.475, HALF), Vector2(1.1, 1.05), Basis.IDENTITY, wood, true)
+	_frame(kit, Vector3(1.05, 1.65, -HALF), Vector2(1.4, 0.8), Basis(Vector3.UP, PI), wood, true)
+	_frame(kit, Vector3(HALF, 1.475, 0.25), Vector2(1.3, 1.05), Basis(Vector3.UP, PI * 0.5), wood, true)
+	_frame(kit, Vector3(-HALF, 1.575, 0.9), Vector2(1.1, 0.85), Basis(Vector3.UP, -PI * 0.5), wood, true)
+	_gable(kit, 1, boards)
+	kit.box(Vector3(DOOR.x, -0.7, HALF + 0.5), Vector3(1.9, 1.4, 1.0), stone, Basis.IDENTITY, 0.0)
+	# The bench by the door.
+	kit.box(Vector3(BENCH.x, BENCH.y - 0.03, BENCH.z), Vector3(1.5, 0.06, 0.38), wood.lightened(0.12), Basis.IDENTITY, 0.01)
+	for side: float in [-0.6, 0.6]:
+		kit.box(Vector3(BENCH.x + side, -0.47, BENCH.z), Vector3(0.09, 1.8, 0.32), wood, Basis.IDENTITY, 0.0)
+	for k in t:
+		kit.frame = Transform3D(Basis(Vector3.UP, BUNKS[k][1]), BUNKS[k][0])
+		_draw_double(kit, wood, trim, accent, k)
+	kit.frame = Transform3D.IDENTITY
+	# A small iron stove in the corner by the door, with its pipe through the roof.
+	kit.box(Vector3(-2.0, 0.42, 0.1), Vector3(0.46, 0.62, 0.5), dark, Basis.IDENTITY, 0.03)
+	for x: float in [-2.17, -1.83]:
+		kit.box(Vector3(x, 0.06, 0.1), Vector3(0.05, 0.12, 0.4), dark, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(-2.0, 0.72, 0.1), Vector3(-2.0, TALL + 1.25, 0.1), 0.065, steel, 9)
+	kit.tube(Vector3(-2.0, TALL + 1.22, 0.1), Vector3(-2.0, TALL + 1.38, 0.1), 0.13, dark, 9, 0.05)
+	kit.box(Vector3(-2.0, 0.012, 0.1), Vector3(0.75, 0.03, 0.8), stone, Basis.IDENTITY, 0.0)
+	# Hooks with what they own: a coat and a bag.
+	kit.box(Vector3(-HALF + WALL + 0.03, 1.75, -0.75), Vector3(0.04, 0.1, 0.9), wood, Basis.IDENTITY, 0.0)
+	kit.pillow(Vector3(-HALF + WALL + 0.13, 1.32, -0.55), Vector3(0.2, 0.8, 0.44), _paint(OLIVE, Surface.Kind.CANVAS), Basis.IDENTITY, 8, 5)
+	kit.pillow(Vector3(-HALF + WALL + 0.14, 1.48, -1.02), Vector3(0.22, 0.42, 0.34), _paint(CLOTH, Surface.Kind.CANVAS), Basis.IDENTITY, 8, 5)
+	kit.batch = "lit"
+	kit.box(Vector3(0.2, TALL - 0.09, 0.1), Vector3(0.34, 0.05, 0.34), accent.lightened(0.6), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	kit.box(Vector3(0.2, TALL - 0.04, 0.1), Vector3(0.42, 0.06, 0.42), dark, Basis.IDENTITY, 0.0)
+
+
+## Two beds, one over the other, along x with the heads at +x.
+static func _draw_double(kit: Kit, wood: Color, trim: Color, accent: Color, k: int) -> void:
+	for x: float in [-0.97, 0.97]:
+		for z: float in [-0.41, 0.41]:
+			kit.box(Vector3(x, 0.92, z), Vector3(0.08, 1.84, 0.08), wood, Basis.IDENTITY, 0.0)
+	for row in BUNK_TOPS.size():
+		var top := BUNK_TOPS[row]
+		for z: float in [-0.42, 0.42]:
+			kit.box(Vector3(0, top - 0.2, z), Vector3(1.94, 0.13, 0.04), wood.lightened(0.06), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, top - 0.17, 0), Vector3(1.9, 0.03, 0.8), wood, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, top - 0.09, 0), Vector3(1.86, 0.15, 0.78), CREAM.darkened(0.1), Basis.IDENTITY, 0.05)
+		var cover: Color = [trim, OLIVE, accent.darkened(0.35), CLOTH][(k * 2 + row) % 4]
+		kit.box(Vector3(-0.28, top - 0.075, 0), Vector3(1.32, 0.17, 0.82), _paint(cover.darkened(0.15), Surface.Kind.CANVAS), Basis.IDENTITY, 0.05)
+		kit.box(Vector3(0.44, top - 0.06, 0), Vector3(0.18, 0.17, 0.83), _paint(cover.lightened(0.2), Surface.Kind.CANVAS), Basis.IDENTITY, 0.05)
+		kit.pillow(Vector3(0.74, top + 0.03, 0), Vector3(0.34, 0.14, 0.56), Color("EFE8D8"))
+	# A rail so that nobody rolls out of the upper one, and rungs up to it.
+	kit.box(Vector3(0.2, 1.72, 0.42), Vector3(1.5, 0.07, 0.035), wood, Basis.IDENTITY, 0.0)
+	for y: float in [0.35, 0.68, 1.01, 1.34]:
+		kit.box(Vector3(-0.78, y, 0.45), Vector3(0.4, 0.05, 0.05), wood.darkened(0.1), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-0.59, 0.88, 0.45), Vector3(0.05, 1.7, 0.05), wood, Basis.IDENTITY, 0.0)
 
 
 static func _frame(kit: Kit, at: Vector3, size: Vector2, turn: Basis, tint: Color, window: bool) -> void:

@@ -28,8 +28,8 @@ func _ready() -> void:
 		if Places.field().slope_at(one["spot"].x, one["spot"].y) < 0.12:
 			meadow = on_land(Vector3(one["spot"].x, 0, one["spot"].y))
 			break
-	for row: Array in [["homes", _check_homes], ["lives", _check_lives], ["birds", _check_birds], ["cost", _check_many]]:
-		if _part in ["", row[0]]:
+	for row: Array in [["homes", _check_homes], ["lives", _check_lives], ["birds", _check_birds], ["cost", _check_many], ["charge", _try_charges]]:
+		if _part == row[0] or _part == "" and row[0] != "charge":
 			await row[1].call()
 	p.queue_free()
 	await ticks(3)
@@ -120,7 +120,10 @@ func _check_lives() -> void:
 	ok("a bison bull that is crowded turns and warns", turned > 0.0 and p.player.health > 98.0, [turned, p.player.health])
 	await stand_at(bison[0].position + Vector3(34, 0, 0), bison[0].position)
 	ok("and leaves off when somebody backs away", live(3.0, func() -> bool: return bison[0].stand == 0) > 0.0 and p.player.health > 98.0, bison[0].stand)
+	quiet()
+	live(20.0)  # Whatever startled them is forgotten.
 	await stand_at(bison[0].position + Vector3(8, 0, 0), bison[0].position)
+	quiet()
 	var hurt := live(25.0, func() -> bool: return p.player.health < 98.0)
 	ok("whoever stays gets run down", hurt > 0.0 and p.player.health > 40.0, [hurt, p.player.health])
 	await empty()
@@ -256,3 +259,21 @@ func _check_many() -> void:
 		worst = maxf(worst, (Time.get_ticks_usec() - began) / 1000.0)
 	var each := (Time.get_ticks_usec() - from) / 300.0 / 1000.0
 	ok("27 animals in view cost little of a 6.9 ms frame", each < 2.0, "%.2f ms, worst %.2f ms" % [each, worst])
+
+
+## How a dozen bulls deal with somebody who stays. Not part of the check, only for tuning.
+func _try_charges() -> void:
+	for i in 12:
+		await empty()
+		await stand_at(meadow + Vector3(8, 0, 0), meadow)
+		var bull: Node3D = herd(["bison_bull"], meadow, 11)[0]
+		var trail := []
+		var least := INF
+		for k in 250:
+			live(0.1)
+			least = minf(least, bull.position.distance_to(w.here)) if bull.stand == 2 else least
+			if trail.is_empty() or trail[-1] != [bull.stand, bull.mood]:
+				trail.append([bull.stand, bull.mood])
+			if p.player.health < 98.0:
+				break
+		print("   charge ", p.player.health < 98.0, " ", snappedf(least, 0.01), " horns ", snappedf(bull._horns(), 0.01), " ", trail)

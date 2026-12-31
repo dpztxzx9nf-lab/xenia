@@ -73,6 +73,7 @@ const COOKED_HEALS := 35.0
 const MEAT_TINT := Color("E2705A")
 const GREEN := Color("6FE07F")
 const RAM_SPEED := 6.0
+const BANDAGE := 50.0  # Of a dog's health.
 
 ## Noises that an animal gets used to: lamps, machines that hum, people at work, a radio.
 const TAME: Array[int] = [Kind.GLOW, Kind.HUM, Kind.TOOLS, Kind.RADIO]
@@ -1021,6 +1022,11 @@ func _mind_flocks() -> void:
 
 # The key
 
+## A hand on a dog keeps the key until it is let go.
+func busy() -> bool:
+	return crew.hands.busy()
+
+
 func offered() -> String:
 	return prompt.offered() if prompt else ""
 
@@ -1033,6 +1039,16 @@ func say(words: String, tint := GREEN) -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	_unasked = 0.0
 	here = to_local(player.global_position)
+	if crew.hands.busy():
+		if free and Input.is_action_pressed("interact") and is_instance_valid(crew.hands.dog):
+			var under: Node3D = crew.hands.dog
+			crew.hands.tick(get_process_delta_time())
+			if under is Dog and under.order == Dog.Order.STRAY and under.trust >= 1.0 and not crew.full():
+				crew.hands.end()
+				recruit(under)
+			prompt.offer("", "")
+			return
+		crew.hands.end()
 	var target := _target() if free else []
 	if target.is_empty():
 		_pressing = false
@@ -1057,6 +1073,19 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				use_fire()
 		&"dog":
 			_offer_dog(node, key, pressed)
+		&"guest":
+			prompt.offer(key, "Pet the %s" % node.called(), GREEN, "%s's dog" % _whose(node.owner_id))
+			if pressed:
+				crew.hands.begin(node)
+		&"stick":
+			prompt.offer(key, "Throw the Stick", GREEN, _who_waits())
+			if pressed:
+				crew.throw_stick(player_view())
+		&"their_stick":
+			prompt.offer(key, "Throw the Stick", GREEN, "%s's dog" % _whose(int(node.get_meta(&"peer", 0))))
+			if pressed:
+				player.act("throw")
+				guests.ask(guests.DogNet.Ask.THROW, int(node.get_meta(&"peer", 0)), node.position, float(player.look_yaw))
 	if target[0] != &"dog":
 		_pressing = false
 
@@ -1077,6 +1106,12 @@ func _target() -> Array:
 		var fire := fire_near(here, REACH + 1.0)
 		if fire.is_finite():
 			look.area([&"fire", null], Transform3D(global_basis, to_global(fire)), AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 1.0, 1.2)))
+	if is_instance_valid(crew.stick) and crew.stick.free_to_take() and crew.stick.visible:
+		look.place([&"stick", crew.stick], crew.stick.global_position, 0.22, Aim.REACH, crew.stick)
+	for row in guests.sticks():
+		row[1].set_meta(&"peer", row[0])
+		if row[1].position.distance_to(row[1].get_meta(&"to")) < 0.1:
+			look.place([&"their_stick", row[1]], row[1].global_position, 0.22, Aim.REACH, row[1])
 	# They are at their person's knee all day, so a tap meant for something else must not send one off.
 	# Whatever has a use right behind one goes first.
 	look.exact = true
@@ -1084,6 +1119,10 @@ func _target() -> Array:
 	for dog in pack:
 		if is_instance_valid(dog) and not dog.downed:
 			_weigh(look, [&"dog", dog])
+	for dogs: Array in guests.shown.values():
+		for dog: Node3D in dogs:
+			if dog.pose != Dog.Pose.HURT:
+				_weigh(look, [&"guest", dog])
 	var found: Variant = look.take()
 	return found if found else []
 
@@ -1092,6 +1131,25 @@ func _weigh(look: Aim, row: Array) -> void:
 	var animal: Node3D = row[1]
 	if animal.position.distance_squared_to(here) < 40.0:
 		look.area(row, animal.global_transform, animal.bulk(), Aim.REACH, animal)
+
+
+func _whose(peer: int) -> String:
+	var friend: Variant = world.remotes.get(peer)
+	return String(friend.label.text).capitalize() if is_instance_valid(friend) and friend.label.text != "" else "A friend"
+
+
+func _who_waits() -> String:
+	for dog in pack:
+		if is_instance_valid(dog) and dog.doing == &"wait_throw":
+			return "%s is waiting" % dog.dog_name
+	return ""
+
+
+## How to send one, until they have done it once.
+func _teach(dog: Dog) -> String:
+	if dog.skills[&"get"] + dog.skills[&"fetch"] + dog.skills[&"go"] > 0.0:
+		return "Hold to pet"
+	return "Hold to pet  ·  Send it from the gadget wheel" if Controller.in_hand() else "Hold to pet  ·  Hold the middle mouse button to send it"
 
 
 func _offer_stray(dog: Dog, key: String, pressed: bool) -> void:
@@ -1109,7 +1167,7 @@ func _offer_stray(dog: Dog, key: String, pressed: bool) -> void:
 		dog.pet()
 		dog.trust = 1.0
 	else:
-		dog.pet()
+		crew.hands.begin(dog)
 	if dog.trust >= 1.0 and not crew.full():
 		recruit(dog)
 
@@ -1120,13 +1178,25 @@ func _offer_dog(dog: Dog, key: String, pressed: bool) -> void:
 	var follows := dog.order == Dog.Order.FOLLOW
 	var state := dog.needs_words()
 	var gives := _can_give(dog)
+	if gives == "" and _can_bandage(dog):
+		_pressing = false
+		prompt.offer(key, "Bandage %s" % dog.dog_name, Cue.AMBER, "Hurt")
+		if pressed:
+			world.survival.satchel.bandages -= 1
+			world.survival.save()
+			dog.bandage(BANDAGE)
+			player.act("wrap", 1.2)
+			WorldSfx.play_pickup(player.global_position)
+			say("%s is patched up" % dog.dog_name)
+			save()
+		return
 	if gives != "":
 		_pressing = false
 		prompt.offer(key, "%s %s" % ["Water" if gives == "water" else "Feed", dog.dog_name], Cue.AMBER, state)
 		if pressed:
 			give(dog)
 		return
-	prompt.offer(key, "%s: %s" % [dog.dog_name, "Stay" if follows else "Follow"], GREEN if state == "" else Cue.AMBER, "Hold to pet" if state == "" else "%s  ·  Hold to pet" % state)
+	prompt.offer(key, "%s: %s" % [dog.dog_name, "Stay" if follows else "Follow"], GREEN if state == "" else Cue.AMBER, _teach(dog) if state == "" else "%s  ·  Hold to pet" % state)
 	if pressed:
 		_pressing = true
 		_held = 0.0
@@ -1135,7 +1205,7 @@ func _offer_dog(dog: Dog, key: String, pressed: bool) -> void:
 			_held += get_process_delta_time()
 			if _held >= HOLD:
 				_pressing = false
-				dog.pet()
+				crew.hands.begin(dog)
 		else:
 			_pressing = false
 			if not follows and not crew.room_along(dog):
@@ -1144,6 +1214,11 @@ func _offer_dog(dog: Dog, key: String, pressed: bool) -> void:
 			dog.toggle_order()
 			WorldSfx.play_ui(true)
 			say("%s comes along" % dog.dog_name if dog.order == Dog.Order.FOLLOW else ("%s is at home here" if dog.order == Dog.Order.HOME else "%s stays here") % dog.dog_name)
+
+
+func _can_bandage(dog: Dog) -> bool:
+	var kit: Variant = world.get("survival")
+	return is_instance_valid(kit) and kit.get("satchel") != null and dog.health < dog.full_health * 0.6 and not is_instance_valid(dog.foe) and kit.satchel.bandages > 0
 
 
 ## "food" or "water" if it badly needs that and there is some in the backpack.
@@ -1362,13 +1437,15 @@ func _bring_back(kept: Dictionary) -> void:
 	if dog.order == Dog.Order.FOLLOW and not crew.room_along():
 		dog.order = Dog.Order.HOME if crew.has_home() else Dog.Order.STAY
 	dog.setup(self, coat, _kept_spot(kept), 0.0)
-	dog.dog_name = kept["name"] if kept.get("name") in Dog.NAMES[coat] else Dog.NAMES[coat][0]
+	dog.dog_name = Breeds.clean_name(kept.get("name"))
+	if dog.dog_name == "":
+		dog.dog_name = Dog.NAMES[coat][0]
 	dog.trust = 1.0
 	dog.bond = Save.number(kept.get("bond"), 0.6, 0.0, 1.0)
 	dog.fights = int(Save.number(kept.get("fights"), 0, 0, 9999))
 	dog.food = Save.number(kept.get("food"), 100.0, 0.0, 100.0)
 	dog.water = Save.number(kept.get("water"), 100.0, 0.0, 100.0)
-	dog.recall(kept)
+	dog.remember(kept)
 	dog.health = Save.number(kept.get("health"), dog.full_health, 1.0, dog.full_health)
 	if kept.get("downed") == true:
 		dog.downed = true

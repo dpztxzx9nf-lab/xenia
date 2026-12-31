@@ -10,7 +10,7 @@ extends RefCounted
 ## legs too when standing still. The other hand keeps the gun, lowered. A hit only jolts the torso,
 ## before the weapon pose, so the gun stays in both hands and keeps pointing where it did.
 
-const KINDS: Array[String] = ["throw", "loot", "consume", "wrap", "hit"]
+const KINDS: Array[String] = ["throw", "loot", "consume", "wrap", "hit", "pet"]
 const HIT_CLIP := "Hit_Knockback"
 
 ## `keys` are [seconds into the action, seconds into the clip]. Only the useful part of a clip is
@@ -26,6 +26,9 @@ const PLANS := {
 	# The same reach, but across to the other forearm, for as long as the bandage takes.
 	"wrap": {"clip": "Consume", "free": "l", "in": 0.16, "out": 0.20, "torso": 0.50, "torso_moving": 0.25, "head": 0.60,
 		"keys": [[0.0, 0.10], [0.30, 0.48], [1.20, 0.86]]},
+	# Down to a dog, for as long as the hand is on it. `touch` says where that is.
+	"pet": {"clip": "Chest_Open", "free": "l", "in": 0.22, "out": 0.24, "torso": 0.70, "torso_moving": 0.55, "head": 0.55,
+		"keys": [[0.0, 0.24], [0.40, 0.58], [600.0, 0.60]]},
 }
 const RELEASED := 0.16  # Seconds into a throw at which the hand is empty.
 const CANCEL_TIME := 0.10
@@ -56,6 +59,9 @@ var h: Node3D
 var kind := ""
 var weight := 0.0  # How much of the action shows, before easing.
 var legs := 0.0  # How much of the lower body the clip has.
+
+## Where the free hand goes in "pet", in the scene, or INF.
+var touch := Vector3.INF
 
 var _dst: Skeleton3D
 var _src: Skeleton3D
@@ -211,7 +217,7 @@ func _interrupted() -> bool:
 		return h.get("_raise_gun") and _age >= RELEASED
 	if h.get("_raise_gun") or h.get("_sprinting"):
 		return true
-	return kind == "loot" and _age > SETTLE and float(h.get("_player_pace")) > LOOT_PACE
+	return kind in ["loot", "pet"] and _age > SETTLE and float(h.get("_player_pace")) > LOOT_PACE
 
 
 func _gun_wanted() -> String:
@@ -448,6 +454,14 @@ func _guide_hand(w: float) -> void:
 	var there := smoothstep(0.08, 0.36, _age) * w
 	var shoulder: Vector3 = h._bone_pos("upperarm_l")
 	var target: Vector3
+	if kind == "pet":
+		if touch.is_finite():
+			# The wrist stays a little above and behind the palm.
+			target = touch + axes.y * 0.05 + axes.z * 0.07
+			h._reach_arm("upperarm_l", "lowerarm_l", "hand_l", (h._bone_pos("hand_l") as Vector3).lerp(target, w), shoulder - axes.y * 0.25 - axes.x * 0.25)
+			h._set_wrist_basis("hand_l", Basis(-axes.y, -axes.z, axes.x), w * 0.8)
+			h._pose_pistol_fingers("l", h.RELAXED_FINGERS, w)
+		return
 	if kind == "consume":
 		var bite := sin(maxf(_age - 0.36, 0.0) * 13.0) * 0.012
 		target = h._bone_pos("Head") - axes.z * (0.165 + bite) - axes.y * (0.115 + bite) - axes.x * 0.05

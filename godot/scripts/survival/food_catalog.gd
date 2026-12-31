@@ -73,6 +73,7 @@ const FOOD := {
 	"fish_potatoes": {"label": "Fish and Potatoes", "food": 80.0, "water": 5.0, "tint": Color("E3B26A")},
 	"fish_stew": {"label": "Fish Stew", "food": 60.0, "water": 40.0, "tint": Color("E07F52")},
 	"grilled_fish": {"label": "Grilled Fish", "food": 45.0, "water": 5.0, "tint": Color("D9A066")},
+	"raw_meat": {"label": "Raw Meat", "food": 0.0, "water": 0.0, "tint": Color("C9564C")},
 	"fish": {"label": "Raw Fish", "food": 0.0, "water": 0.0, "tint": Color("9FB8C4")},
 	"cooked_meat": {"label": "Cooked Meat", "food": 45.0, "water": 0.0, "tint": Color("E2705A")},
 }
@@ -96,7 +97,30 @@ const RECIPES := {
 	"herbal_tea": {"greenhouse_greens": 1},
 }
 
-const MOST := 99
+const MOST := 99  # Bandages.
+const MOST_FOOD := 999  # Of one kind. It only keeps saves sane, CARRY is the real limit.
+
+## What somebody carries on them, in pounds: about a day of meals. The rest has to go home, into the
+## pantry and the fridge (player_bases/base_larder.gd). Whoever is over it keeps all they have, they
+## only cannot take more. The canteen and the whole fish in the creel do not count, they have room of their own.
+const CARRY := 25.0
+const POUNDS := {
+	"potato": 0.5, "corn": 0.5, "tomato": 0.4, "fresh_berries": 0.3, "greenhouse_greens": 0.3,
+	"canned_food": 1.0, "bottled_water": 1.1, "spiced_jerky": 0.3, "herbal_tea": 0.7, "canteen": 0.0,
+	"roast_corn": 0.5, "baked_potato": 0.5, "raw_meat": 0.8, "cooked_meat": 0.7, "fish": 0.6,
+}
+const A_MEAL := 1.2
+
+
+static func pounds(id: String) -> float:
+	return POUNDS.get(id, A_MEAL)
+
+
+static func pounds_of(food: Dictionary) -> float:
+	var sum := 0.0
+	for id: String in food:
+		sum += pounds(id) * int(food[id])
+	return sum
 
 
 static func label(id: String) -> String:
@@ -121,7 +145,7 @@ static func is_drink(id: String) -> bool:
 
 
 static func most(id: String) -> int:
-	return int(FOOD[id].get("most", MOST)) if FOOD.has(id) else 0
+	return int(FOOD[id].get("most", MOST_FOOD)) if FOOD.has(id) else 0
 
 
 static func is_food(id: String) -> bool:

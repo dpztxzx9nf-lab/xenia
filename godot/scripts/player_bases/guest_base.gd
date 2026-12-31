@@ -37,6 +37,7 @@ func follow(told: Dictionary) -> void:
 	var was := wear
 	read_row(told)
 	_show_shelf()
+	_show_larder()
 	_show_wear(was)
 
 

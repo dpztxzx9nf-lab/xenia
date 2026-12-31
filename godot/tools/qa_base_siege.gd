@@ -111,6 +111,8 @@ func _spot() -> Vector3:
 func before(seconds: float, nights_on := 0) -> void:
 	var day: float = siege.day.call()
 	var night := floori(p.zone.atmosphere._seconds / day) + nights_on
+	while Siege.Crew.comes(bases.core_at(), night, bases.nights_held):
+		night += 1  # Those with a truck have a check of their own.
 	p.zone.atmosphere._seconds = Siege.arrives(bases.core_at(), night, day) - seconds
 
 

@@ -188,7 +188,7 @@ func bank_held() -> bool:
 		"weapon": kind,
 		"rarity": _player.loot_rarity_of(kind),
 		"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
-		"reserve": int(_player._ammo.get(kind, {}).get("reserve", 0)),
+		"reserve": _player.spare_with(kind),
 	}
 	stash.append(row)
 	_player.drop_weapon(kind)

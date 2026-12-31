@@ -51,6 +51,7 @@ const ATTACKER_SWINGS := 2.5  # Metres nearer that one in the middle of an attac
 const ARMOR_BREAK_MS := 700  # A break the host reports this soon after a hit was this player's.
 # When the empty cases leave the revolver, in its reload.
 const CASES_OUT := 0.29
+const GrenadeRound := preload("res://scripts/grenade_round.gd")
 const GunFeel := preload("res://scripts/gun_feel.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -155,6 +156,8 @@ var _tracers: Array[Node3D] = []
 var _shot_left := 0.0
 var _audio: Node
 var _ammo: Dictionary = {}
+var _shared := {}  # Spare rounds by caliber, for guns that fire the same one,
+var _shared_by := {}  # and which guns were set to that already.
 var _fire_cd := 0.0
 var _click_left := 0.0  # seconds that the last click still counts
 var _burst := 0.0  # how far along its path the gun has kicked
@@ -699,6 +702,8 @@ func combat_target_center(node: Node3D) -> Vector3:
 
 func resupply_match_ammo() -> void:
 	_ammo.clear()
+	_shared.clear()
+	_shared_by.clear()
 	belts.clear()
 	_reloading = false
 	_reload_left = 0.0
@@ -707,6 +712,8 @@ func resupply_match_ammo() -> void:
 
 func resupply_world_ammo() -> void:
 	_ammo.clear()
+	_shared.clear()
+	_shared_by.clear()
 	belts.clear()
 	_reloading = false
 	_reload_left = 0.0
@@ -721,7 +728,7 @@ func add_ammo(mags := 2) -> Dictionary:
 	for each: String in belts:
 		belts[each]["reserve"] = mini(int(belts[each]["reserve"]) + 100, 200)
 	var kind := ammo_gun()
-	return add_rounds(kind, int(Weapons.spec(kind)["mag"]) * mags)
+	return add_rounds(kind, int(Weapons.spec(kind).get("pack", Weapons.spec(kind)["mag"])) * mags)
 
 
 func add_rounds(kind: String, rounds: int) -> Dictionary:
@@ -1085,10 +1092,23 @@ func loot_spread_scale() -> float:
 	return LootRarity.spread_scale(loot_rarity_of())
 
 
+## The spare rounds that go along when this gun is put away: none that another gun still fires.
+func spare_with(kind: String) -> int:
+	var caliber := String(Weapons.spec(kind).get("caliber", ""))
+	for other: String in _ammo:
+		if caliber != "" and other != kind and Weapons.spec(other).get("caliber", "") == caliber:
+			return 0
+	return int(_ammo.get(kind, {}).get("reserve", 0))
+
+
 ## Drop a carried gun, as a stash locker does. The next owned gun comes to hand.
 func drop_weapon(kind: String) -> void:
 	loot_rarity.erase(kind)
 	_ammo.erase(kind)
+	_shared_by.erase(kind)
+	var caliber := String(Weapons.spec(kind).get("caliber", ""))
+	if caliber != "" and not _ammo.keys().any(func(other: String) -> bool: return Weapons.spec(other).get("caliber", "") == caliber):
+		_shared.erase(caliber)
 	if owned_weapons.has(kind):
 		owned_weapons.erase(kind)
 	if weapon != kind:
@@ -1112,7 +1132,43 @@ func _mag() -> int:
 	return int(_ammo[weapon]["mag"])
 
 
+## Guns that fire the same round share the spare ones. Every system that gives or takes some works on
+## one gun, so whichever of them changed is what the others are set to. A gun just found adds its own
+## only when it brings more.
+func _share_rounds() -> void:
+	for kind: String in _ammo:
+		var caliber := String(Weapons.spec(kind).get("caliber", ""))
+		if caliber == "":
+			continue
+		var spare := int(_ammo[kind]["reserve"])
+		if _shared.get(caliber, -1) == spare:
+			_shared_by[kind] = true  # Or the first round it loads would count as one it came with.
+			continue
+		var was := int(_shared.get(caliber, -1))
+		for other: String in _ammo:
+			if other != kind and String(Weapons.spec(other).get("caliber", "")) == caliber:
+				var theirs := int(_ammo[other]["reserve"])
+				if theirs != was and absi(theirs - was) > absi(spare - was):
+					spare = theirs
+		if not _shared_by.has(kind) and was >= 0:
+			spare = maxi(spare, was)
+		_shared[caliber] = spare
+		for other: String in _ammo:
+			if String(Weapons.spec(other).get("caliber", "")) == caliber:
+				_ammo[other]["reserve"] = spare
+				_shared_by[other] = true
+
+
+## A gun that fires this round and is carried, or "".
+func gun_for(caliber: String) -> String:
+	for kind: String in [weapon] + owned_weapons:
+		if kind != "" and String(Weapons.spec(kind).get("caliber", "")) == caliber:
+			return kind
+	return ""
+
+
 func _tick_combat(delta: float) -> void:
+	_share_rounds()
 	if fortify_lock or match_hold:
 		return
 	# What a tick runs over is taken off the next wait, or every gun is slowed to whole ticks.
@@ -1130,9 +1186,13 @@ func _tick_combat(delta: float) -> void:
 		var after := reload_phase()
 		if _audio:
 			_audio.follow_reload(weapon, before, after, _reload_dry, _reload_rounds)
-		for at: float in WeaponHandling.plan(weapon, _reload_dry, _reload_rounds)["loads"]:
+		var steps := WeaponHandling.plan(weapon, _reload_dry, _reload_rounds)
+		for at: float in steps["loads"]:
 			if before < at and after >= at:
 				_load_rounds(1)
+		if before < float(steps["throws"]) and after >= float(steps["throws"]):
+			for i in maxi(1, _reload_rounds):
+				_eject_casing(i)
 		if weapon == "revolver" and before < CASES_OUT and after >= CASES_OUT:
 			for i in 6:
 				_eject_casing(i)
@@ -1663,16 +1723,31 @@ func _fire_rocket(gun: Dictionary) -> void:
 		return
 	var muzzle := _muzzle()
 	var dir: Vector3 = (aim["dir"] as Vector3).normalized()
+	var lobbed: bool = gun.get("flies", "") == "grenade"
+	if lobbed:
+		dir = _lob_from(muzzle, aim["from"], dir)
 	_show_shot(muzzle, [muzzle + dir * 1.4], float(gun["flash"]))
 	_shot_left = 0.16
 	var rocket := Node3D.new()
-	rocket.set_script(load("res://scripts/rocket.gd"))
+	rocket.set_script(GrenadeRound if lobbed else load("res://scripts/rocket.gd"))
 	var host := get_parent()
 	if host:
 		host.add_child(rocket)
 	else:
 		add_child(rocket)
 	rocket.launch(muzzle + dir * 0.35, dir, self, float(gun["damage"]), float(gun.get("splash", 4.6)), float(gun["range"]))
+
+
+## Up to the distance it is sighted in for, a grenade comes down where the sight points.
+func _lob_from(muzzle: Vector3, eye: Vector3, dir: Vector3) -> Vector3:
+	var start := eye + dir * maxf(0.0, (muzzle - eye).dot(dir))
+	var far := start + dir * GrenadeRound.ZERO
+	var query := PhysicsRayQueryParameters3D.create(start, far, 1)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and start.distance_to(hit["position"]) > 2.0:
+		far = hit["position"]
+	return GrenadeRound.lobbed(muzzle, far)
 
 
 func _fire_bolt(gun: Dictionary) -> void:

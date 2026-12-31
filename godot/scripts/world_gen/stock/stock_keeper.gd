@@ -8,6 +8,7 @@ extends Node
 ## lies on the ground for everybody, see drop_loot.gd. What is empty, and how it gets something in
 ## it again, is the business of world_stock.gd. This keeps every lid as it says.
 
+const GRENADE_CHANCE := 0.12  # That an ammo crate holds a few 40 mm rounds next to the rest, and nothing to throw.
 const Rules := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
@@ -127,7 +128,9 @@ func crate_extras(kind: int) -> Array:
 		var id: String = mods.roll("supply")
 		if id != "":
 			rows.append(["blueprint", 1, id])
-	if is_instance_valid(world.get("throwables")):
+	if kind == CrateMeshes.Kind.AMMO and randf() < GRENADE_CHANCE:
+		rows.append(["40mm", randi_range(2, 3)])
+	elif is_instance_valid(world.get("throwables")):
 		var found: String = world.throwables.roll_for({CrateMeshes.Kind.SUPPLY: "supply", CrateMeshes.Kind.AMMO: "ammo"}.get(kind, ""))
 		if found != "":
 			rows.append([found, 1])

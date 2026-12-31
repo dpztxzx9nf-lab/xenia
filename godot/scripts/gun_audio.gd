@@ -48,8 +48,8 @@ const CLASSES := {
 ## Roster id -> its class, and how high the shot sits within it.
 const GUNS := {
 	"glock": ["pistol", 1.03], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
-	"mpx": ["smg", 1.04], "uzi": ["smg", 0.91],
-	"m4": ["rifle", 1.0], "rattler": ["rifle", 0.90],
+	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "uzi": ["smg", 0.91],
+	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "rattler": ["rifle", 0.90],
 	"scar": ["battle", 0.97], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
 	"lmg_tan": ["lmg", 1.0],
 	"truck_gun": ["lmg", 0.80],  # On a pickup, see vehicles/gun_mount.gd.

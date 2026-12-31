@@ -30,6 +30,14 @@ func _ready() -> void:
 	const DUE := 74 + 24 + 135 + 36 + 124 + 18 + 10 + 420 + 20 + 26 + 16 + 45
 	var got := Old.found("local")
 	ok("all that was built comes back as scrap", got["scrap"] == DUE, [got["scrap"], DUE])
+	# As if the file of the lockers were locked.
+	var stuck := Lockers.new()
+	stuck.stash_path = Old.folder + "stuck.json"
+	_put("stuck.json", {})
+	Old.can_write = func(path: String) -> bool: return path != stuck.stash_path
+	ok("nothing is moved while the lockers cannot be saved", Old.carry_over("local", stuck, null, null).is_empty() and not Old.found("local").is_empty())
+	Old.can_write = Old._can_write
+	stuck.free()
 	ok("nobody else is touched", Old.found("nobody").is_empty() and Old.found("someone")["guns"].size() == 1)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)

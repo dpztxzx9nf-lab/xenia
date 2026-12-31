@@ -30,6 +30,7 @@ const CONTRABAND := {
 	"m4": {"place": "Red Mesa Airfield", "price": 3600, "parts": [Registry.CAN, Registry.ACOG, Registry.LONG_MAG]},
 	"scar": {"place": "Red Mesa Airfield", "price": 4400, "parts": [Registry.ACOG, Registry.LONG_MAG, Registry.RAIL]},
 	"cal50": {"place": "Red Mesa Airfield", "price": 6500, "parts": []},
+	"mgl": {"place": "Red Mesa Airfield", "price": 7500, "parts": []},
 	"lmg_tan": {"place": "Red Mesa Airfield", "price": 5500, "parts": [Registry.OPTIC]},
 }
 ## Ready built and bolted on there and then, for the weapon in hand. No bench and no Scrap.

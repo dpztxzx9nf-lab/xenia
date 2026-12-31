@@ -3,6 +3,8 @@ extends RefCounted
 ## and supplies go into their stash lockers, the vehicle fittings stay on the vehicles, and whatever was
 ## built or lay in a machine comes back as Scrap. The old file is kept beside the new ones as it was.
 
+const Fittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
+const WalletSave := preload("res://scripts/world_gen/wallet_save.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -25,6 +27,7 @@ const JOBS := {"steel": 3, "barricade": 4, "ammo": 10, "armor": 17, "ingot": 26}
 
 ## Where the files are. A check keeps its own somewhere else.
 static var folder := "user://"
+static var can_write := _can_write  # For a test to say no.
 
 
 ## {guns: [stash rows], supplies: {ammo, armor, meds}, vehicles: {id: {armor, fuel, trunk}}, scrap} of one
@@ -79,7 +82,7 @@ static func _empty(got: Dictionary, row: Dictionary) -> void:
 			continue
 		match String(item["id"]):
 			"ammo":
-				got["supplies"]["ammo"] += maxi(1, ceili(float(item["n"]) / maxi(1, int(Weapons.spec(item["weapon"]).get("mag", 1)))))
+				got["supplies"]["ammo"] += maxi(1, ceili(float(item["n"]) / maxi(1, int(Weapons.spec(item["weapon"]).get("pack", Weapons.spec(item["weapon"]).get("mag", 1))))))
 			"armor":
 				got["supplies"]["armor"] += int(item["n"])
 			_:
@@ -94,9 +97,16 @@ static func carry_over(who: String, stash: Node, fittings: Node, wallet: Node) -
 	var got := found(who)
 	if got.is_empty():
 		return {}
+	# Nothing is moved unless all of it can be written down, so that nothing gets lost or comes twice.
+	var written: Array[String] = [stash.stash_path, Fittings.path, WalletSave.PATH]
 	for file: String in [CAMPS, FOUNDRY, WALLS]:
-		if FileAccess.file_exists(folder + file) and not FileAccess.file_exists(folder + file + KEPT):
-			DirAccess.copy_absolute(ProjectSettings.globalize_path(folder + file), ProjectSettings.globalize_path(folder + file + KEPT))
+		if FileAccess.file_exists(folder + file):
+			written.append(folder + file)
+			if not FileAccess.file_exists(folder + file + KEPT) and DirAccess.copy_absolute(ProjectSettings.globalize_path(folder + file), ProjectSettings.globalize_path(folder + file + KEPT)) != OK:
+				return {}
+	if not written.all(can_write) or not _has_room(got):
+		push_warning("What was in the old camps stays there until the saves can be written")
+		return {}
 	stash.take_in(got["guns"], got["supplies"])
 	fittings.take_in(got["vehicles"])
 	if got["scrap"] > 0:
@@ -118,6 +128,19 @@ static func words(got: Dictionary) -> String:
 	if got["scrap"] > 0:
 		parts.append("%d scrap back for what you built" % got["scrap"])
 	return "You have " + " and ".join(parts) if not parts.is_empty() else "Your own base is the place to build now"
+
+
+static func _can_write(path: String) -> bool:
+	return not FileAccess.file_exists(path) or FileAccess.open(path, FileAccess.READ_WRITE) != null
+
+
+# Room on the disk for as much again as is about to be saved.
+static func _has_room(got: Dictionary) -> bool:
+	var path := folder + "old_camps_room.tmp"
+	var words_of := JSON.stringify(got).repeat(4)
+	var fits := QuietSave.put(path, words_of) and FileAccess.get_file_as_string(path).length() == words_of.length()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return fits
 
 
 static func _forget(who: String) -> void:

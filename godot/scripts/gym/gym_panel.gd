@@ -39,6 +39,7 @@ var _about: Label
 var _kick_path: Control
 var _name: LineEdit
 var _keep: Button
+var _next: Button
 var _doomed := ""  # The one that a second press deletes.
 var _sliders := {}  # id: [slider, reading, reset]
 var _picks := {}  # What is chosen, by name: {option: button}
@@ -122,11 +123,28 @@ func _write_figures() -> void:
 
 
 func _feel_line() -> String:
-	if Feel.comparing or Feel.count() == 0:
-		return "REAL GAME"
-	if Presets.is_on(Presets.active):
-		return Presets.active.to_upper()
-	return "%d CHANGED BY YOU" % Feel.count()
+	var now := Presets.current()
+	return "%d CHANGED BY YOU" % Feel.count() if now == Presets.UNSAVED else name_of(now)
+
+
+## What something that can be compared is called on the screen.
+func name_of(stop: String) -> String:
+	return "REAL GAME" if stop == Presets.REAL else "YOUR CHANGES" if stop == Presets.UNSAVED else stop.to_upper()
+
+
+## Something else is being played: the sliders and the list say so too.
+func compared() -> void:
+	if not open:
+		refresh()
+		return
+	var on_next := is_instance_valid(_next) and _next.has_focus()
+	var down := _scroll.scroll_vertical
+	show_tab(_tab)
+	if on_next:
+		_next.grab_focus()
+	elif get_viewport().gui_get_focus_owner() == null:
+		_tabs[_tab].grab_focus()
+	_scroll.set_deferred("scroll_vertical", down)
 
 
 func _write_car(car: Node3D) -> void:
@@ -346,16 +364,37 @@ func _fill_presets() -> void:
 	row.add_child(_name)
 	_keep = Sheet.button("Save", keep_preset)
 	row.add_child(_keep)
+	_heading("Compare with X")
+	var how := HBoxContainer.new()
+	how.add_theme_constant_override("separation", 6)
+	_rows.add_child(how)
+	for ticked: bool in [false, true]:
+		var button := Sheet.button("Only ticked" if ticked else "All", _compare_only.bind(ticked))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Sheet.dress(button, Presets.only_ticked == ticked)
+		how.add_child(button)
+	_next = Sheet.button("Next", gym.compare_next)
+	how.add_child(_next)
 	_heading("Load")
-	_preset_row("Real game", Feel.count() == 0, clear_preset, "")
+	_preset_row("Real game", Presets.current() == Presets.REAL, clear_preset, "")
 	for name: String in Presets.all:
-		_preset_row(name, Presets.is_on(name), load_preset.bind(name), name)
+		_preset_row(name, Presets.current() == name, load_preset.bind(name), name)
 
 
 func _preset_row(title: String, on: bool, use: Callable, name: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_rows.add_child(row)
+	if Presets.only_ticked:
+		var box := Sheet.button("✓" if Presets.is_ticked(name) else " ", Callable())
+		box.custom_minimum_size.x = 44.0
+		box.accessibility_name = "Compare %s" % title
+		Sheet.dress(box, Presets.is_ticked(name))
+		box.pressed.connect(func() -> void:
+			Presets.tick(name, not Presets.is_ticked(name))
+			box.text = "✓" if Presets.is_ticked(name) else " "
+			Sheet.dress(box, Presets.is_ticked(name)))
+		row.add_child(box)
 	var button := Sheet.button(title, use)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -379,6 +418,11 @@ func _preset_row(title: String, on: bool, use: Callable, name: String) -> void:
 			_doomed = ""
 			gone.text = "Delete")
 	row.add_child(gone)
+
+
+func _compare_only(ticked: bool) -> void:
+	Presets.set_only_ticked(ticked)
+	_presets_again.call_deferred()
 
 
 func keep_preset() -> void:
@@ -517,6 +561,8 @@ func _slider(title: String, id: String, least: float, most: float, step: float, 
 	slider.accessibility_name = title
 	slider.set_value_no_signal(Feel.value(id))
 	slider.value_changed.connect(func(to: float) -> void:
+		if Feel.comparing:
+			Feel.compare(false)  # What is moved is felt.
 		Feel.tune(id, Feel.real(id) if absf(to - Feel.real(id)) < step * 0.5 else to)
 		refresh())
 	slider.scrollable = false  # The wheel is for the sheet.
@@ -551,7 +597,7 @@ func refresh() -> void:
 	_count.text = "Nothing changed yet" if many == 0 else "%d changed. Kept for next time" % many
 	Sheet.dress(_feels[0], not Feel.comparing)
 	Sheet.dress(_feels[1], Feel.comparing)
-	_about.text = "Playing the game as everyone has it." if Feel.comparing or many == 0 else "Playing with your own changes. The real game keeps its own."
+	_about.text = "Playing the game as everyone has it." if Feel.comparing or many == 0 else ("Playing %s. The real game keeps its own." % ("with your own changes" if Presets.current() == Presets.UNSAVED else Presets.current()))
 	if is_instance_valid(_keep):
 		_keep.text = "Save over" if Presets.all.has(Presets.tidy(_name.text)) else "Save"
 
@@ -673,7 +719,7 @@ func _process(delta: float) -> void:
 	_note.visible = _note_left > 0.0
 	_hint.visible = not open and not gym.replay.open
 	if _hint.visible:
-		_hint.text = "%s  sliders and places" % Settings.pad_binding_label("pad_context", Settings.values) if Controller.in_hand() else "TAB  sliders and places     B  replay     N  slow motion     G  second camera     X  yours or real     H  start"
+		_hint.text = "%s  sliders and places" % Settings.pad_binding_label("pad_context", Settings.values) if Controller.in_hand() else "TAB  sliders and places     B  replay     N  slow motion     G  second camera     X  next preset     H  start"
 	if gym.replay.open:
 		_write_bar()
 		return

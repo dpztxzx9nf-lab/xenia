@@ -8,14 +8,20 @@ const SAVED := "user://gym_presets.json"
 const WORD := "preset"  # What one is called on the screen.
 const LEFT_OVER := "Before the last load"  # Changes that were in no preset when another was loaded.
 const LONGEST := 28
+const REAL := ""  # The real game, among what is compared.
+const UNSAVED := "*"  # Changes that are in no preset yet.
 
 static var all: Dictionary[String, Dictionary] = {}  # By name, in the order they were made: {id: number}
 static var active := ""  # The one that was saved or loaded last.
+static var only_ticked := false  # Compare what is ticked, or everything.
+static var unticked: Array[String] = []  # What is left out of the first.
 
 
 static func fetch() -> void:
 	all.clear()
 	active = ""
+	only_ticked = false
+	unticked.clear()
 	if not FileAccess.file_exists(SAVED):
 		return
 	var said: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVED))
@@ -35,6 +41,12 @@ static func fetch() -> void:
 		all[name] = tuned
 	var last := String(said.get("active", ""))
 	active = last if all.has(last) else ""
+	only_ticked = said.get("only_ticked") == true
+	var left_out: Variant = said.get("unticked")
+	if left_out is Array:
+		for name: Variant in left_out:
+			if name is String and (name == REAL or all.has(name)):
+				unticked.append(name)
 
 
 static func tidy(name: String) -> String:
@@ -72,6 +84,7 @@ static func load_up(name: String) -> bool:
 
 ## Back to the real game's feel, with nothing changed.
 static func clear() -> void:
+	Feel.compare(false)
 	_keep_left_over("")
 	Feel.reset_all()
 	active = ""
@@ -80,6 +93,7 @@ static func clear() -> void:
 
 static func drop(name: String) -> void:
 	all.erase(name)
+	unticked.erase(name)
 	if active == name:
 		active = ""
 	_put()
@@ -88,6 +102,75 @@ static func drop(name: String) -> void:
 ## Whether what is tuned now is just what this one holds.
 static func is_on(name: String) -> bool:
 	return all.has(name) and Feel.same(all[name])
+
+
+# Comparing
+
+## What one press after another goes through: the real game, what is not saved yet, and the presets.
+static func stops() -> Array[String]:
+	var found: Array[String] = []
+	for name: String in [REAL] + all.keys():
+		if not only_ticked or name not in unticked:
+			found.append(name)
+	if _unsaved():
+		found.insert(1 if REAL in found else 0, UNSAVED)
+	return found
+
+
+## Which of them is played now.
+static func current() -> String:
+	if Feel.comparing or Feel.count() == 0 and not is_on(active):
+		return REAL
+	if is_on(active):
+		return active
+	for name: String in all:
+		if is_on(name):
+			return name
+	return UNSAVED
+
+
+## On to the next one. Says which that is.
+static func step() -> String:
+	var row := stops()
+	if row.is_empty():
+		return current()
+	var next := row[(row.find(current()) + 1) % row.size()]
+	if next == REAL:
+		Feel.compare(Feel.count() > 0)
+		return next
+	Feel.compare(false)
+	if next == UNSAVED:
+		return next
+	if _unsaved():
+		# It stays one of those compared, under a name of its own.
+		var which := 1
+		while all.has("Unsaved %d" % which):
+			which += 1
+		all["Unsaved %d" % which] = Feel.changes()
+	Feel.put_changes(all[next])
+	active = next
+	_put()
+	return next
+
+
+static func set_only_ticked(on: bool) -> void:
+	only_ticked = on
+	_put()
+
+
+static func is_ticked(name: String) -> bool:
+	return name not in unticked
+
+
+static func tick(name: String, on: bool) -> void:
+	unticked.erase(name)
+	if not on:
+		unticked.append(name)
+	_put()
+
+
+static func _unsaved() -> bool:
+	return Feel.count() > 0 and not all.keys().any(is_on)
 
 
 static func _keep_left_over(next: String) -> void:
@@ -102,4 +185,4 @@ static func _put() -> bool:
 	for name: String in all:
 		rows.append({"name": name, "tuned": all[name]})
 	Feel.save()
-	return QuietSave.put(SAVED, JSON.stringify({"active": active, "presets": rows}, "\t", true, true))
+	return QuietSave.put(SAVED, JSON.stringify({"active": active, "only_ticked": only_ticked, "unticked": unticked, "presets": rows}, "\t", true, true))

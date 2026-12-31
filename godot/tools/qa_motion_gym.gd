@@ -127,12 +127,14 @@ func _driving() -> void:
 	await _wait(3.0)
 	ok("it drives on tyres that slip by themselves", car.speed > 15.0 and not car.body.two_wheeled, car.speed)
 	await _shot("driving")
+	Feel.tune("vehicle_physics.gd STEER_BITE", 1.05)
 	await _pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _wait(0.1)
 	ok("one button puts the real game's car under the driver", Feel.comparing and car.speed > 15.0)
 	await _pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _wait(0.1)
-	ok("and the tuned one again", not Feel.comparing)
+	ok("and the tuned one again", not Feel.comparing and Feel.count() == 1)
+	Feel.reset_all()
 	car.autopilot = [0.9, 0.0, 1.0, true]
 	await _wait(0.5)
 	car.autopilot = [0.7, 0.0, 0.0, false]
@@ -279,11 +281,71 @@ func _presets(before: Variant) -> void:
 	gym.panel.load_preset("Heavy")
 	await _wait(0.1)
 	ok("and load", is_equal_approx(player.WALK_SPEED, 5.4))
+	await _compare(before)
 	for name: String in Presets.all.keys():
 		Presets.drop(name)
 	Feel.reset_all()
 	gym.set_panel(false)
 	ok("and can be deleted", Presets.all.is_empty() and _all_real() == before)
+
+
+## One key after another goes through the real game and all presets, or only the ticked ones.
+func _compare(before: Variant) -> void:
+	for name: String in Presets.all.keys():
+		Presets.drop(name)
+	Feel.reset_all()
+	for row: Array in [["A", 4.6], ["B", 5.0], ["C", 5.6]]:
+		Feel.tune("player.gd WALK_SPEED", row[1])
+		Presets.keep(row[0])
+	gym.set_panel(false)
+	var seen: Array = []
+	for i in 5:
+		await _key(KEY_X)
+		seen.append("%s %.1f" % [Presets.current(), player.WALK_SPEED])
+	var real := " %.1f" % Feel.real("player.gd WALK_SPEED")
+	ok("X goes through the real game and all of them", seen == [real, "A 4.6", "B 5.0", "C 5.6", real], seen)
+	ok("the real game is all real on the way", _all_real() == before)
+	await _shot("compare_real")
+	Presets.tick("B", false)
+	Presets.set_only_ticked(true)
+	seen.clear()
+	for i in 4:
+		await _key(KEY_X)
+		seen.append(Presets.current())
+	ok("only the ticked ones", seen == ["A", "C", "", "A"], seen)
+	Presets.tick("", false)
+	seen.clear()
+	for i in 3:
+		await _key(KEY_X)
+		seen.append(Presets.current())
+	ok("without the real game as well", seen == ["C", "A", "C"], seen)
+	await _close()
+	await _open()
+	ok("the ticks are there next time", Presets.only_ticked and not Presets.is_ticked("B") and not Presets.is_ticked("") and Presets.is_ticked("A"))
+	gym.set_panel(true)
+	gym.panel.show_tab("Presets")
+	await _wait(0.1)
+	await _shot("panel_compare")
+	await _key(KEY_X)
+	ok("it works with the panel open too", Presets.current() == "A" and gym.panel._sliders.is_empty(), Presets.current())
+	gym.panel.show_tab("Moving")
+	await _key(KEY_X)
+	ok("and the sliders follow", is_equal_approx(gym.panel._sliders["player.gd WALK_SPEED"][0].value, 5.6), gym.panel._sliders["player.gd WALK_SPEED"][0].value)
+	gym.panel._sliders["player.gd WALK_SPEED"][0].value = 6.2
+	ok("a change is one more to compare", Presets.current() == Presets.UNSAVED and Presets.stops().size() == 3, Presets.stops())
+	gym.set_panel(false)
+	await _key(KEY_X)
+	await _key(KEY_X)
+	await _key(KEY_X)
+	ok("and is not lost on the way round", Presets.current() == "Unsaved 1" and is_equal_approx(player.WALK_SPEED, 6.2), [Presets.current(), player.WALK_SPEED])
+	Presets.set_only_ticked(false)
+	while not Feel.comparing:
+		await _key(KEY_X)
+	gym.set_panel(true)
+	gym.panel.show_tab("Moving")
+	gym.panel._sliders["player.gd WALK_SPEED"][0].value = 4.2
+	ok("a slider moved in the real game is felt at once", is_equal_approx(player.WALK_SPEED, 4.2), player.WALK_SPEED)
+	gym.set_panel(false)
 
 
 func _moving() -> void:

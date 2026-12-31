@@ -247,7 +247,7 @@ static func real(id: String) -> float:
 	return _real.get(id, read(id))
 
 
-## What the slider says, which is not in use while comparing.
+## What the slider says, which is not in use while the real game is being played.
 static func value(id: String) -> float:
 	return _tuned.get(id, real(id))
 

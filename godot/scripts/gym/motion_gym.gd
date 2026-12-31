@@ -132,8 +132,16 @@ func set_dummies(mode: String) -> void:
 	dummies.set_mode(mode)
 
 
-func toggle_compare() -> void:
-	compare(not Feel.comparing)
+## On to the next of what is being compared: the real game, what is not saved yet, and the presets.
+func compare_next() -> void:
+	var was := Presets.current()
+	var now := Presets.step()
+	var row := Presets.stops()
+	if row.is_empty() or row.size() == 1 and now == was:
+		panel.say("Tick more presets to compare" if Presets.only_ticked else "Nothing to compare yet. Move a slider or save a preset")
+	else:
+		panel.say("%s   %d of %d" % [panel.name_of(now), row.find(now) + 1, row.size()])
+	panel.compared()
 
 
 ## Between what was tuned here and the game as everyone has it.
@@ -285,7 +293,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and _press(event.physical_keycode):
 		get_viewport().set_input_as_handled()
 	elif not panel.open and not replay.open and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER and course.track.car_of(player):
-		toggle_compare()  # A driver has no other use for it.
+		compare_next()  # A driver has no other use for it.
 		get_viewport().set_input_as_handled()
 	elif panel.open and event.is_action_pressed("ui_cancel"):
 		set_panel(false)
@@ -307,7 +315,7 @@ func _press(key: Key) -> bool:
 		KEY_G:
 			panel.next_side()
 		KEY_X:
-			toggle_compare()
+			compare_next()
 		KEY_H:
 			if course.track.car_of(player):
 				return false  # The horn.

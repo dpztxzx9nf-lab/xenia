@@ -13,13 +13,20 @@
 
 void light() {
 	float facing = dot(NORMAL, LIGHT);
-	float side = smoothstep(STYLE_FROM, STYLE_TO, facing);
+	// A lamp in the hand shines along the ground. With the sun's edge it would stop ten steps ahead.
+	float side = LIGHT_IS_DIRECTIONAL ? smoothstep(STYLE_FROM, STYLE_TO, facing) : smoothstep(0.0, 0.06, facing);
 #ifdef STYLE_SOFT
 	side = mix(side, mix(0.16, 1.0, smoothstep(0.24, 0.28, facing + (STYLE_WANDER - 0.5) * 0.22)), STYLE_SOFT);
 #endif
 	// The sun's shadows end as crisply. A lamp still fades out, or its pool would be a disc.
 	float reach = smoothstep(0.25, 0.75, ATTENUATION);
-	DIFFUSE_LIGHT += side * (LIGHT_IS_DIRECTIONAL ? reach : reach + 0.4 * ATTENUATION) * LIGHT_COLOR / PI;
+	vec3 falls = side * (LIGHT_IS_DIRECTIONAL ? reach : reach + 0.4 * ATTENUATION) * LIGHT_COLOR / PI;
+	if (!LIGHT_IS_DIRECTIONAL) {
+		// Pale concrete close to a strong lamp keeps its look, and dark tarmac gets all of it.
+		float shown = dot(falls * ALBEDO, vec3(0.3, 0.59, 0.11));
+		falls *= shown > 0.25 ? (0.25 + 0.2 * (1.0 - exp((0.25 - shown) / 0.2))) / shown : 1.0;
+	}
+	DIFFUSE_LIGHT += falls;
 #ifdef STYLE_RIM
 	float outline = smoothstep(0.66, 0.70, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * smoothstep(-0.35, 0.1, facing);
 	DIFFUSE_LIGHT += outline * ATTENUATION * LIGHT_COLOR / PI * STYLE_RIM;

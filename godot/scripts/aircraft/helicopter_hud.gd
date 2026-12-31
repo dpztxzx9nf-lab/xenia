@@ -2,15 +2,15 @@ extends CanvasLayer
 ## What a pilot reads: height over the ground, speed, rotor speed, the searchlight and the keys,
 ## in one strip. On foot beside a helicopter it is only the key to press. One control draws it all.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Gauges := preload("res://scripts/vehicles/vehicle_hud.gd")  # For the colours of its bars.
-const PLATE := Color(UiKit.PLATE, 0.78)  # As in vehicle_hud.gd.
-const CREAM := UiKit.INK
+const PLATE := Glass.PANE
+const CREAM := Glass.INK
 const DIM := Color(1, 1, 1, 0.55)
-const YELLOW := UiKit.AMBER
-const RED := Color("FF4A5E")
+const YELLOW := Glass.GOLD
+const RED := Glass.RED
 const TEAL := Color("63E0C8")
 const TRACK := Color(1, 1, 1, 0.16)
 const STRIP := Vector2(800, 64)
@@ -147,7 +147,6 @@ func _draw_offer(at: Vector2) -> void:
 	var wide := _wide(key, 22, _bold) + 10 + _wide(_offer, 22, _plain)
 	var x := roundf(at.x - wide * 0.5)
 	_plate(Rect2(x - 20, at.y - 21, wide + 38, 42), PLATE)
-	_plate(Rect2(x - 20, at.y - 21, 5, 42), YELLOW, 2)
 	_text(Vector2(x, at.y + 8), key, 22, YELLOW)
 	_text(Vector2(x + wide, at.y + 8), _offer, 22, CREAM, 1, _plain)
 
@@ -155,7 +154,6 @@ func _draw_offer(at: Vector2) -> void:
 func _draw_strip(screen: Vector2) -> void:
 	var box := Rect2(Vector2((screen.x - STRIP.x) * 0.5, screen.y - STRIP.y - 46).round(), STRIP)
 	_plate(box, PLATE)
-	_plate(Rect2(box.position + Vector2(18, 0), Vector2(box.size.x - 36, 3)), YELLOW, 1)
 	var rows := readings()
 	var wide := STRIP.x / rows.size()
 	for i in rows.size():
@@ -182,13 +180,13 @@ func _draw_strip(screen: Vector2) -> void:
 	var bar := Rect2(box.position.x + wide * 2 + 20, box.end.y - 8, wide - 40, 3)
 	_face.draw_rect(bar, TRACK)
 	_face.draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, 3)), TEAL if share >= craft.LIFT_RPM else YELLOW)
-	var trouble := warning()
+	var trouble := Glass.calm(warning())
 	if trouble != "":
 		var span := _wide(trouble, 16, _bold) + 28
-		_plate(Rect2(roundf((screen.x - span) * 0.5), box.position.y - 34, span, 27), PLATE, 6)
+		_plate(Rect2(roundf((screen.x - span) * 0.5), box.position.y - 34, span, 27), PLATE, 13)
 		_text(Vector2(screen.x * 0.5, box.position.y - 15), trouble, 16, RED if craft.is_fuel_empty() or craft.health < Condition.BURNS else Gauges.AMBER, 2)
 	var line := _wide(_hint, 15, _plain) + 28
-	_plate(Rect2(roundf((screen.x - line) * 0.5), box.end.y + 7, line, 26), Color(PLATE, 0.62), 6)
+	_plate(Rect2(roundf((screen.x - line) * 0.5), box.end.y + 7, line, 26), PLATE, 13)
 	_text(Vector2(screen.x * 0.5, box.end.y + 25), _hint, 15, CREAM, 2, _plain)
 
 
@@ -197,7 +195,7 @@ func _gauge(x: float, y: float, wide: float, percent: float, tone: Color) -> voi
 	_face.draw_rect(Rect2(x, y, wide * clampf(percent / 100.0, 0.0, 1.0), 3), tone)
 
 
-func _plate(box: Rect2, color: Color, corner := 8) -> void:
+func _plate(box: Rect2, color: Color, corner := 19) -> void:
 	_skin.bg_color = color
 	_skin.set_corner_radius_all(corner)
 	_face.draw_style_box(_skin, box)
@@ -219,7 +217,4 @@ func _wide(text: String, size: int, font: Font) -> float:
 
 
 func _font(weight: int) -> Font:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
-	font.font_weight = weight
-	return font
+	return Glass.font(weight)

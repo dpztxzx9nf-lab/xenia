@@ -107,8 +107,13 @@ func _say() -> void:
 		_parts.append(part)
 
 
+## The seconds until a body gets up as one of the infected, or 0.
+static func _turns_in(body: Node3D) -> float:
+	return maxf(0.1, snappedf(float(body.get_meta(&"turns_at")) - WorldStimuli.now(), 0.1)) if body.has_meta(&"turns_at") else 0.0
+
+
 static func _row(one: Node3D) -> Array:
-	return [one.slot, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01), snappedf(one.eaten, 0.01) if one.dead else snappedf(one.speed, 0.1), one.holding(), snappedf(one.health, 0.01), one.calls, one.snaps, one.coat]
+	return [one.slot, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01), snappedf(one.eaten, 0.01) if one.dead else snappedf(one.speed, 0.1), _turns_in(one) if one.dead else one.holding(), snappedf(one.health, 0.01), one.calls, one.snaps, one.coat]
 
 
 func accept(from: int, data: Dictionary) -> void:
@@ -182,6 +187,10 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 	life._births = life._births.filter(func(row: Dictionary) -> bool: return row["key"] != key)
 	var kept: Array = []
 	for row: Array in rows:
+		var turns_in := 0.0
+		if float(row[7]) <= 0.0:
+			turns_in = row[6]
+			row[6] = 0
 		var one: Node3D = null
 		for other: Node3D in mine:
 			if other.slot == int(row[0]) and other.coat == row[10]:
@@ -205,6 +214,9 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 				one.hit_from = one.global_position
 				one.die()
 		if one.dead and float(row[7]) <= 0.0:
+			if turns_in > 0.0:
+				# Should this game have to look after it by then.
+				one.set_meta(&"turns_at", WorldStimuli.now() + minf(turns_in, 90.0))
 			if row[5] > one.eaten:
 				one.eaten = clampf(row[5], 0.0, 1.0)
 				_marked[one.get_instance_id()] = one.eaten  # They know.

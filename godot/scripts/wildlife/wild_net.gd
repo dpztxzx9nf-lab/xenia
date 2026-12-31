@@ -2,7 +2,8 @@ extends RefCounted
 ## What the games of several players tell each other of the wild animals, and what the server lets through.
 ## One game thinks for a herd and says how it goes: "g" holds rows of [sort x, y, z, 1 if that player is far off,
 ## [animals]], and an animal is [which, x, y, z, yaw, pace, how it holds itself, health, calls, snaps, coat].
-## Of a dead one the pace is how much of it has been eaten.
+## Of a dead one the pace is how much of it has been eaten, and how it holds itself the seconds until it gets
+## up as one of the infected, or 0.
 ## "h", "d", "b" and "m" in the other message are hits, bodies that were dressed, bites, and what else became
 ## of a body: how much of it is eaten, 1 if the infected killed it or 2 if a dog moved it, and where it is.
 

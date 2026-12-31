@@ -158,7 +158,7 @@ func _share() -> void:
 	ok("a friend's wolves eat of a body here, and it will turn if their infected killed it", is_equal_approx(buck.eaten, 0.4) and buck.has_meta(&"turns_at"), buck.eaten)
 	friend.log.clear()
 	await ticks(30)
-	ok("which the others hear", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 7001 and is_equal_approx(group[4][0][5], 0.4))))
+	ok("which the others hear", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 7001 and is_equal_approx(group[4][0][5], 0.4) and group[4][0][6] > 5.0)))
 	for i in 5:
 		say(WildNet.STATE, {"g": [[8002, 2, 1, 0, [row(0, at, "buck", 0.0 if i > 2 else 2.0, 0, 0.3 if i > 2 else 0.0)]]]})
 		await ticks(8)
@@ -177,6 +177,14 @@ func _share() -> void:
 	friend.log.clear()
 	await ticks(60)
 	ok("once they are silent, this game looks after a herd that is all dead too", far.led_by == 0 and heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[0] == 8002)), far.led_by)
+	# Bitten to death, and whoever looked after it leaves.
+	for i in 5:
+		say(WildNet.STATE, {"g": [[8004, 2, 1, 0, [row(0, at + Vector3(9, 0, 0), "buck", 0.0 if i > 2 else 2.0, 4 if i > 2 else 0)]]]})
+		await ticks(8)
+	var bitten: Node3D = w._groups[Vector3i(8004, 2, 1)][0]
+	ok("a body that will get up is known here", bitten.dead and bitten.has_meta(&"turns_at"))
+	await wait_for(func() -> bool: return w._groups.keys().any(func(name: Vector3i) -> bool: return name.z == 99), 9.0)
+	ok("and gets up here when they are gone", w._groups.keys().any(func(name: Vector3i) -> bool: return name.z == 99))
 	# What a dog carries away, on both sides.
 	var hare: Node3D = herd(6, ["rabbit"], w.here + Vector3(12, 0, 0))[0]
 	hare.hit_from = w.to_global(w.here)

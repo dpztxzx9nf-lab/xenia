@@ -590,7 +590,7 @@ func will_turn(body: Node3D) -> void:
 
 func _mind_bitten() -> void:
 	for body: Variant in carcasses.duplicate():
-		if is_instance_valid(body) and body.has_meta(&"turns_at") and not body.dressed and float(body.get_meta(&"turns_at")) < WorldStimuli.now():
+		if is_instance_valid(body) and body.led_by == 0 and body.has_meta(&"turns_at") and not body.dressed and float(body.get_meta(&"turns_at")) < WorldStimuli.now():
 			var key := Vector3i(roundi(body.position.x), roundi(body.position.z), Share.AWAY_KEY)
 			var risen := raise_one(key, 0, Infected.BECOMES[body.coat], body.position, body.rotation.y)
 			if risen:

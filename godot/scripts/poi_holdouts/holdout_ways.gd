@@ -75,37 +75,43 @@ static func open(i: int, wanted: Vector3, zone: Node3D, taken: Array = [], clear
 
 ## Where the `n`th of `total` sets out, and the corner that it comes round first, or Vector3.INF if
 ## it can walk straight in. Nobody in `people` sees it there if that can be helped. All in world metres.
-func from_afar(i: int, n: int, total: int, zone: Node3D, taken: Array, people: Array) -> Array:
+## `straight` is for an animal, which knows no corners and has to see somebody from there.
+func from_afar(i: int, n: int, total: int, zone: Node3D, taken: Array, people: Array, straight := INF) -> Array:
 	var wanted := Sites.way_in(i, n, total)
 	# The ways round a checkpoint's walls were laid out by hand.
 	if not Sites.is_post(i):
-		if _routes_of != i:
-			_routes = _lay_routes(i, zone)
-			_routes_of = i
 		var stand := Sites.stand_of(i)
-		var side := Vector2(wanted.x - stand.x, wanted.z - stand.z).angle()
-		var best: Array = []
-		var least := INF
-		for route: Array in _routes:
-			var spot: Vector3 = route[0]
-			if taken.any(func(other: Vector3) -> bool: return _flat(other, spot) < APART * 1.5) or people.any(func(other: Vector3) -> bool: return _flat(other, spot) < NOT_AT * 1.7):
-				continue
-			var off := absf(angle_difference(side, Vector2(spot.x - stand.x, spot.z - stand.z).angle()))
-			var cost := off * 4.0 + (31.0 - _flat(spot, stand)) * 0.3
-			if cost < least and people.any(func(other: Vector3) -> bool: return _in_view(other, spot, zone)):
-				cost += 25.0
-			if cost < least:
-				least = cost
-				best = route
+		if _routes_of != i:
+			_routes = lay_routes(stand, zone)
+			_routes_of = i
+		var mine := _routes if straight == INF else _routes.filter(func(route: Array) -> bool: return not route[1].is_finite() and _flat(route[0], stand) < straight)
+		var best := pick(mine, stand, Vector2(wanted.x - stand.x, wanted.z - stand.z).angle(), zone, taken, people)
 		if not best.is_empty():
 			return best
 	return [open(i, wanted, zone, taken), Vector3.INF]
 
 
-## Every way in from further off: open ground that leads straight to the generator, or to a corner
+## Of those routes the best for one that is to come from `side`, or nothing if all are taken.
+static func pick(routes: Array, stand: Vector3, side: float, zone: Node3D, taken: Array, people: Array) -> Array:
+	var best: Array = []
+	var least := INF
+	for route: Array in routes:
+		var spot: Vector3 = route[0]
+		if taken.any(func(other: Vector3) -> bool: return _flat(other, spot) < APART * 1.5) or people.any(func(other: Vector3) -> bool: return _flat(other, spot) < NOT_AT * 1.7):
+			continue
+		var off := absf(angle_difference(side, Vector2(spot.x - stand.x, spot.z - stand.z).angle()))
+		var cost := off * 4.0 + (AFAR[0] - _flat(spot, stand)) * 0.3
+		if cost < least and people.any(func(other: Vector3) -> bool: return _in_view(other, spot, zone)):
+			cost += 25.0
+		if cost < least:
+			least = cost
+			best = route
+	return best
+
+
+## Every way in from further off: open ground that leads straight to `stand`, or to a corner
 ## that does.
-static func _lay_routes(i: int, zone: Node3D) -> Array:
-	var stand := Sites.stand_of(i)
+static func lay_routes(stand: Vector3, zone: Node3D, afar := AFAR) -> Array:
 	var corners: Array[Vector3] = []
 	for far in CORNERS:
 		for k in BEARINGS:
@@ -113,7 +119,7 @@ static func _lay_routes(i: int, zone: Node3D) -> Array:
 			if spot.is_finite() and _lane(spot, stand, LANE_END, zone):
 				corners.append(spot)
 	var routes: Array = []
-	for far in AFAR:
+	for far: float in afar:
 		for k in BEARINGS:
 			var spot := _ground(_out(stand, k, far), zone)
 			if not spot.is_finite():
@@ -193,8 +199,7 @@ func tend(delta: float, i: int, wave: Array, people: Array, zone: Node3D) -> voi
 		return
 	var step := LOOK_EVERY - _wait
 	_wait = LOOK_EVERY
-	for body: Node3D in wave:
-		_come_round(body, step, people, zone)
+	_guide(wave, step, people, zone)
 	var near := people.filter(func(spot: Vector3) -> bool: return _flat(spot, Sites.stand_of(i)) < SIGHT)
 	if near.is_empty():
 		return
@@ -218,6 +223,19 @@ func tend(delta: float, i: int, wave: Array, people: Array, zone: Node3D) -> voi
 			body.velocity = Vector3.ZERO
 		body.reset_physics_interpolation()
 		return  # One at a time.
+
+
+## For a wave that has nobody to bring back, only to lead round its corners.
+func lead(delta: float, wave: Array, people: Array, zone: Node3D) -> void:
+	_wait -= delta
+	if _wait <= 0.0:
+		_guide(wave, LOOK_EVERY - _wait, people, zone)
+		_wait = LOOK_EVERY
+
+
+func _guide(wave: Array, step: float, people: Array, zone: Node3D) -> void:
+	for body: Node3D in wave:
+		_come_round(body, step, people, zone)
 
 
 # On the way to its corner. It turns to people once it is there, or gets no further, or meets one.

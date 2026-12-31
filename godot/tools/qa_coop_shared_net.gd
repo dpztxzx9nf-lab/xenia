@@ -13,6 +13,7 @@ const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
+const Raids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
 var fails := 0
@@ -70,7 +71,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -315,6 +316,49 @@ func _kits() -> void:
 	_stranger.say("ow_pack", {"do": "take", "id": "kqa_2"})
 	await ticks(12)
 	ok("after ten minutes anybody may have it", _stranger.heard("ow_pack", "got").size() == 1)
+
+
+## A whole raid for two: everybody hears how it stands, and its infected are the world's own.
+func _raid() -> void:
+	var raids: Node = _server.raids
+	raids.hold_seconds = 3.0
+	for i in 3:
+		var at: Vector3 = raids.site_at(i)
+		var title: String = raids.rows[i]["name"]
+		put(_stranger, at + Vector3(500, 0, 0))
+		put(_owner, at + Vector3(40, 0, 0))
+		put(_friend, at + Vector3(0.4, 0.1, 1.2))
+		await ticks(40)
+		_owner.say("coop_raid", {"act": "breach", "i": i})
+		await ticks(12)
+		ok("%s: nobody starts a raid from afar" % title, raids.phase_of(i) == Raids.Phase.IDLE)
+		_friend.say("coop_raid", {"act": "breach", "i": i})
+		await ticks(160)
+		var up: Array = raids._up(i)
+		ok("%s: a guest starts it, and the pack is the world's" % title, raids.phase_of(i) == Raids.Phase.PERIMETER and up.size() == Raids.PACK and up.all(func(each: Node3D) -> bool: return _server._zombies.get(each.arena_id) == each), [raids.phase_of(i), up.size()])
+		ok("%s: they come from somewhere near" % title, up.all(func(each: Node3D) -> bool: return _server.zone.to_local(each.global_position).distance_to(at) < 34.0), up.map(func(each: Node3D) -> float: return snappedf(_server.zone.to_local(each.global_position).distance_to(at), 0.1)))
+		ok("%s: everybody hears of it" % title, _owner.log.any(func(data: Dictionary) -> bool: return data["op"] == "coop_raid_state" and int(data["raid"][i][0]) == Raids.Phase.PERIMETER))
+		put(_owner, at + Vector3(-0.4, 0.1, 1.4))
+		for each: Node3D in up:
+			_server._by_id[_owner.id]["health"] = 100.0
+			_server._by_id[_friend.id]["health"] = 100.0
+			each.take_hit(99.0, 0)
+		await ticks(12)
+		ok("%s: with the last of them down the lock is next" % title, raids.phase_of(i) == Raids.Phase.LOCK, [raids.phase_of(i), raids.remaining_of(i)])
+		put(_owner, raids.rows[i]["lock"] + Vector3(0.6, 0.1, 0.8))
+		await ticks(4)
+		_owner.say("coop_raid", {"act": "lock", "i": i})
+		for k in 30:
+			_server._by_id[_owner.id]["health"] = 100.0
+			_server._by_id[_friend.id]["health"] = 100.0
+			await ticks(10)
+			if raids.phase_of(i) == Raids.Phase.VAULT:
+				break
+		ok("%s: held, the vault opens for everybody" % title, raids.phase_of(i) == Raids.Phase.VAULT and _friend.log.any(func(data: Dictionary) -> bool: return data["op"] == "coop_raid_state" and int(data["raid"][i][0]) == Raids.Phase.VAULT), raids.phase_of(i))
+		for guest: Guest in [_owner, _friend]:
+			put(guest, at + Vector3(400, 0, 0))
+		await ticks(60 * 9)
+		ok("%s: once everybody has left it is off" % title, raids.phase_of(i) == Raids.Phase.IDLE and raids._up(i).is_empty(), raids.phase_of(i))
 
 
 func _holdout() -> void:

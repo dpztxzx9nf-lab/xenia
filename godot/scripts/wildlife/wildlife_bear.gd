@@ -186,7 +186,7 @@ func _calm_down() -> void:
 	head_for(home)
 
 
-func _is_open(whom: Node3D) -> bool:
+func _is_open(whom: Variant) -> bool:
 	return life.is_open(whom)
 
 

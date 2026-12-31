@@ -195,7 +195,7 @@ func _settle_down() -> void:
 	_stroll_left = 0.0
 
 
-func _is_open(whom: Node3D) -> bool:
+func _is_open(whom: Variant) -> bool:
 	return life.is_open(whom)
 
 

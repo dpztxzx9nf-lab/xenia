@@ -107,6 +107,7 @@ const SET_DOWN_TIME := 0.7
 const PROGRESS := "user://world_progress.cfg"
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
+const STROLL_FROM := 40.0  # Metres. A slow step is less than a pixel from here, so two are taken as one.
 const UNSEEN_FAR := 40.0  # Behind the camera and further than this, less often still.
 const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less often from here.
 const UNSEEN_NEAR := 3.0  # And no more than thirty times a second from here, however fast the game runs.
@@ -1017,6 +1018,8 @@ func _ease_far_poses() -> void:
 		var tall := tan(deg_to_rad(camera.fov) * 0.5)
 		var view := get_viewport().get_visible_rect().size
 		beside = cos(minf(atan(tall * Vector2(view.aspect(), 1.0).length()) + 0.35, PI * 0.5))
+	# A scope brings them nearer.
+	var stroll := STROLL_FROM * (maxf(tan(deg_to_rad(75.0) * 0.5) / tan(deg_to_rad(camera.fov) * 0.5), 1.0) if camera else 1.0)
 	# Those of a holdout and the like are in the group only, and the fallen of the packs no longer are.
 	var bodies := {}
 	for zombie: CharacterBody3D in _zombies.values():
@@ -1028,6 +1031,7 @@ func _ease_far_poses() -> void:
 		var pace := Vector2(1, 0) if zombie.dead else _pose_pace(zombie.global_position, eye, ahead, beside)
 		zombie.humanoid.pose_every = int(pace.x)
 		zombie.humanoid.pose_rate = pace.y
+		zombie.far_off = zombie.global_position.distance_to(player.global_position) > stroll
 	for id: int in remotes:
 		remotes[id].pose_pace = _pose_pace(remotes[id].global_position, eye, ahead, beside)
 	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
@@ -1050,6 +1054,7 @@ func _pose_pace(at: Vector3, eye: Vector3, ahead: Vector3, beside: float) -> Vec
 		if facing < -0.1:
 			rate = 30.0
 			if gap > UNSEEN_FROM:
+				rate = 12.0 if gap > UNSEEN_FAR else 20.0
 				every = maxi(every, 6 if gap > UNSEEN_FAR else 3)
 	return Vector2(every, rate)
 
@@ -1310,7 +1315,7 @@ func _send_snapshot() -> void:
 	for id: int in _zombies:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
-		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
+		var pace: float = zombie.truly().slide(Vector3.UP).length()
 		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS | int(zombie.wits == null) * Variants.KNOWS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
@@ -1318,7 +1323,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "cal": Climate.calendar(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1617,6 +1622,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	_follow(from, term)
 	_note_packs(data.get("packs"))
 	_follow_clock(data.get("clock"))
+	Climate.follow(data.get("cal"))
 	_show_run(data.get("run"))
 	_show_events(data.get("drop"), data.get("hot"))
 	if poi_gens:
@@ -2795,6 +2801,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.global_position = _open_shared(data.get("spawn"))
 				player.spawn_point = player.global_position
 				_follow_clock(data.get("clock"))
+				Climate.follow(data.get("cal"))
 			var mine := _clean_name(String(data.get("name", "")))
 			if mine != "":
 				_names[Net.local_id] = mine

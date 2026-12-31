@@ -109,6 +109,7 @@ const PROVOKED_FOR := 3.0
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
+const SAUNTER := 2.2  # Metres a second. One that comes faster takes every step.
 const REPLICA_JUMP := 6.0  # Metres between two updates. Nothing on foot is that fast.
 const CORPSE_TIME := 8.0
 const SINK_TIME := 1.2  # The last of that, spent going under.
@@ -1299,10 +1300,39 @@ func _tick_corpse(delta: float) -> void:
 		queue_free()
 
 
+## The world says so of one that is so far off that nobody could tell. While it has nothing on its mind
+## it then takes one step for two, twice as long.
+var far_off := false
+var _owed := 0.0  # Seconds of the step that it let pass,
+var _strides := 1.0  # and how many steps its last one was.
+
+
+## How fast it really gets along, which is not what its body says after a double step.
+func truly() -> Vector3:
+	return get_real_velocity() / _strides
+
+
+func _saunters() -> bool:
+	if not far_off or siege != null or _lunging() or _howl_left > 0.0:
+		return false
+	if replica:
+		return target_speed < SAUNTER
+	if asleep:
+		return is_on_floor()
+	return velocity.length_squared() < SAUNTER * SAUNTER and not _chasing and _lure_left <= 0.0 and _swing_in < 0.0 and _burst_left <= 0.0 and _ambush_left <= 0.0 \
+			and _flinch_t <= 0.0 and _stunned <= 0.0 and _aback <= 0.0 and is_on_floor()
+
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		_tick_corpse(delta)
 		return
+	if _owed <= 0.0 and _saunters():
+		_owed = delta
+		return
+	_strides = 2.0 if _owed > 0.0 else 1.0
+	delta += _owed
+	_owed = 0.0
 	_tick_entrance(delta)
 	if replica:
 		if global_position.distance_squared_to(target_position) > REPLICA_JUMP * REPLICA_JUMP:
@@ -1413,8 +1443,9 @@ func _physics_process(delta: float) -> void:
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
-	velocity = _kept_off(tangent, up, delta) + up * radial
+	velocity = (_kept_off(tangent, up, delta) + up * radial) * _strides
 	move_and_slide()
+	velocity /= _strides
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
@@ -1431,7 +1462,7 @@ func _physics_process(delta: float) -> void:
 		Boot.face_direction(self, up, wits.peer_round(delta))
 	else:
 		Boot.align_to_up(self, up)
-	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
+	var pace := truly().slide(up).length() if arena_id >= 0 else planar.length()
 	_watch(delta, pace)
 	humanoid.animate(delta, pace, _runs() or pace > 4.2, is_on_floor())
 	_tick_voice(delta, pace)
@@ -1723,7 +1754,7 @@ func _better_side(out: Vector3, gap: float, up: Vector3) -> float:
 
 # Something is in the way: try the other side once, then come straight on.
 func _watch_flank(delta: float) -> void:
-	_flank_slow = _flank_slow + delta if get_real_velocity().length() < 0.5 and _stunned <= 0.0 else 0.0
+	_flank_slow = _flank_slow + delta if truly().length() < 0.5 and _stunned <= 0.0 else 0.0
 	if _flank_slow > 0.9:
 		_flank_slow = 0.0
 		_flank_side = -_flank_side
@@ -1739,7 +1770,7 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or breaking > 0.0 or _aback > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
-	if get_real_velocity().length() >= 0.35:
+	if truly().length() >= 0.35:
 		_stuck = 0.0
 	elif _headway(wish, _movement_up()) > 0.5:  # It does not walk into anything while it comes round.
 		_stuck += delta

@@ -5,7 +5,7 @@ extends Node
 
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const RUN := 900.0  # Metres of each road.
-const CARS := {"muscle_car": "crossroads", "pickup_truck": "town_hub", "dune_buggy": "desert_gas"}
+const CARS := {"muscle_car": "crossroads", "pickup_truck": "town_hub", "dune_buggy": "desert_gas", "dirt_bike": "desert_motel"}
 
 const USUAL: Array[String] = ["camp_road", "millbrook_road"]  # Of all of them, without --only.
 
@@ -36,6 +36,7 @@ func _ready() -> void:
 		p._packs[i]["rest"] = 999.0
 	_joints()
 	_ask_time()
+	var driven := 0
 	for road: Dictionary in p.zone.field.roads.lines:
 		if _arg("only") == "" and not String(road["id"]) in USUAL:
 			continue
@@ -44,6 +45,8 @@ func _ready() -> void:
 		for kind: String in CARS:
 			if _arg("class") == "" or _arg("class") == kind:
 				await _drive(road, kind)
+				driven += 1
+	ok("something was driven", driven > 0, driven)
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 

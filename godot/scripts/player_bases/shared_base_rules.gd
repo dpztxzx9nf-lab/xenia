@@ -17,7 +17,7 @@ const MOST_CASH := 1000000
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,

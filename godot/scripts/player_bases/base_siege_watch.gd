@@ -35,6 +35,7 @@ var _stood := false  # Whether the line at the top is about this.
 var _came := {}  # Where a base stands -> the last night that one set out for it.
 var _was: Dictionary[int, int] = {}  # Whose base -> how far its night was when that was last looked at.
 var _called: Dictionary[int, bool] = {}
+var _pushes: Dictionary[int, int] = {}  # Whose base -> the last push that was spoken of.
 var _wail := 0.0
 var _ask_wait := 0.0
 var _hooked := false
@@ -128,6 +129,7 @@ func forget() -> void:
 		News.forget(_id(row[0]))
 	rows = []
 	_was.clear()
+	_pushes.clear()
 	_called.clear()
 	_crates = []
 	siege.forget()
@@ -152,6 +154,7 @@ func _hear(told: Variant, lying: Variant) -> void:
 			if _was[whose] <= Siege.Phase.HERE:
 				News.forget(_id(whose))
 			_was.erase(whose)
+			_pushes.erase(whose)
 			_called.erase(whose)
 	for row: Array in rows:
 		_follow(row)
@@ -175,7 +178,7 @@ func _follow(row: Array) -> void:
 			if last:
 				_called[whose] = true
 			News.tell(_id(whose), {
-				"title": "Horde heading for %s" % place, "line": "%s out, from the %s, %s" % [span(row[5]), WINDS[row[3]], _why(base)],
+				"title": "Horde heading for %s" % place, "line": "%s out, from the %s, %s" % [span(row[5]), WINDS[Siege.side_of(row)], _why(base)],
 				"at": base.core_at(), "ends": float(row[5]), "voice": "raid_minute" if last else "raid_horde", "tint": UiKit.BAD if home else UiKit.AMBER,
 				"urgent": home, "say": was < 0 or last and home,
 			})
@@ -190,6 +193,11 @@ func _follow(row: Array) -> void:
 			if was != phase:
 				_wail = 0.0
 				base.show_alarm(true)
+			var push := Siege.push_of(row)
+			if push > int(_pushes.get(whose, push if was < 0 else 0)) and _near(base):
+				_watch.hud.announce("MORE FROM THE %s" % winds(row), "Mend and reload while they walk", "wave")
+				_watch._play("alarm", base)
+			_pushes[whose] = push
 		Siege.Phase.HELD:
 			if was < 0 or was == phase:
 				return
@@ -268,7 +276,19 @@ func _stand() -> void:
 	if away > _watch.Attacks.LEAVE:
 		_watch.hud.follow(title, "GO BACK AND DEFEND IT  ·  %d m" % roundi(away), true)
 	else:
-		_watch.hud.follow(title, "%d INFECTED LEFT" % row[4])
+		var near: Array = _watch._row_of(row[0])
+		if Siege.push_of(row) > 0 and (near.is_empty() or near[1] in [_watch.Attacks.Phase.WARN, _watch.Attacks.Phase.BREAK]):
+			_watch.hud.follow(title, "MORE FROM THE %s  ·  %d LEFT" % [winds(row), row[4]], true)
+		else:
+			_watch.hud.follow(title, "%d INFECTED LEFT" % row[4])
+
+
+## Where the push that is on its way comes from.
+static func winds(row: Array) -> String:
+	var found := PackedStringArray()
+	for side in Siege.Tactics.sides(Siege.push_of(row), Siege.side_of(row) / 8.0 * TAU):
+		found.append(WINDS[posmod(roundi(side / TAU * 8.0), 8)].to_upper())
+	return " AND ".join(found)
 
 
 func _wail_on(delta: float) -> void:

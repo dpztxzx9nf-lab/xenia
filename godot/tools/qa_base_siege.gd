@@ -271,6 +271,7 @@ func _check_wire() -> void:
 	bases.watch.attacks._wire(bases, one, 0.2)
 	ok("it cuts and holds up whoever is in it", one.health < full and one.chase_speed < 1.5, [full, one.health, one.chase_speed])
 	one.global_position = p.zone.to_global(bases.core_at() + (spot - bases.core_at()) * 1.5)
+	bases.watch.attacks._brief(bases, one)
 	bases.watch.attacks._wire(bases, one, 0.2)
 	ok("and nobody else", one.chase_speed > 2.0)
 	kill_all()

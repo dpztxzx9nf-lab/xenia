@@ -29,6 +29,7 @@ const RIG_SAVE := 30.0  # Seconds.
 const ARMOR := 25  # And for armor.
 const TENDS := 20.0  # Seconds between two looks at the weather over the beds.
 const TENDED_NEAR := 400.0  # Metres from the core in which the weather here is the weather there.
+const BRACE := 1.1  # Seconds of the key to shore up a wall.
 const HOLD := 0.8  # Seconds of the key to plant a core.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
@@ -563,6 +564,16 @@ func mend(part := "") -> bool:
 	return true
 
 
+## Shores up a section in the middle of an attack.
+func brace(part: String) -> bool:
+	last_error = ""
+	if not wear.has(part) or stage_of(part) == 2 or not _pay(0, brace_price()):
+		return false
+	_braced(part)
+	save_state()
+	return true
+
+
 func _mended(part: String) -> void:
 	if part == "":
 		wear = {}
@@ -852,10 +863,12 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	# tap meant for something else never plants it.
 	var look := Aim.new(_player)
 	watch.night.weigh(look)
+	embattled = watch.fighting(self)
 	if _planted:
 		weigh(look, can_build())
 	for guest: Guest in guests.values():
 		if guest._planted and here.distance_to(guest._at) < Rules.REACH:
+			guest.embattled = watch.fighting(guest)
 			guest.weigh(look, guest.can_build())
 	if look.best != null:
 		var found: Array = look.take()
@@ -943,6 +956,16 @@ func _offer_loot(base: Node3D, key: String, pressed: bool) -> void:
 func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> void:
 	var title: String = base.part_title(part)
 	if watch.crowded(base.part_spot(part)):
+		if base.can_brace(part, _zone.to_local(_player.global_position)):
+			prompt.offer(key, "Hold to Shore Up %s" % title, LootHud.GOLD, "%d scrap  ·  %d%% left" % [base.brace_price(), 100 - roundi(float(base.wear.get(part, 0.0)))])
+			if _hold(pressed, BRACE) == &"held":
+				if base.brace(part):
+					_player.act("loot")
+					Sounds.play("hammer", _zone.to_global(base.part_spot(part)) + Vector3.UP)
+					Sounds.play("plank", _zone.to_global(base.part_spot(part)) + Vector3.UP)
+				else:
+					prompt.toast(base.last_error, BAD)
+			return
 		_held = -1.0
 		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
 		return
@@ -957,7 +980,7 @@ func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> vo
 
 
 ## &"held" once the key has been down for long enough, &"tap" when it is let go before that.
-func _hold(pressed: bool) -> StringName:
+func _hold(pressed: bool, long := HOLD) -> StringName:
 	if pressed:
 		_held = 0.0
 	elif _held >= 0.0:
@@ -966,11 +989,11 @@ func _hold(pressed: bool) -> StringName:
 			prompt.progress(-1.0)
 			return &"tap"
 		_held += get_process_delta_time()
-		if _held >= HOLD:
+		if _held >= long:
 			_held = -1.0
 			prompt.progress(-1.0)
 			return &"held"
-	prompt.progress(_held / HOLD if _held > 0.15 else -1.0)
+	prompt.progress(_held / long if _held > 0.15 else -1.0)
 	return &""
 
 
@@ -2082,6 +2105,13 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["ok"] = true
 			else:
 				reply["why"] = "Already repaired"
+		"brace":
+			if data.get("part") is String and Catalog.is_part(data["part"]) and String(data["part"]).begins_with("w") and wear.has(data["part"]) and stage_of(data["part"]) < 2:
+				_braced(data["part"])
+				save_state()
+				reply["ok"] = true
+			else:
+				reply["why"] = "It is broken" if wear.has(data.get("part")) else "Nothing left to do there"
 		"put":
 			if tier_of("vault") > 0:
 				reply["cash"] = mini(cash, maxi(0, vault_room() - stash_cash))

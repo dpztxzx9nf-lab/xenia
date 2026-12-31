@@ -88,6 +88,13 @@ const LURE_NEAR := 1.7
 const LURE_KEEP := 8.0  # Seconds it still heads for where a noise was.
 const LURE_LOITER := 2.5  # And stays once it is there.
 const PREY_NEAR := 7.0  # Someone in plain sight and this close matters more than any lure.
+const RAMS := 2.6  # What a heavy one does to the wall of a base, against what it does to a person.
+const CLIMB_TIME := 2.6
+const CLIMB_GRIPS := 0.22  # Of that, reaching up,
+const CLIMB_UP := 0.70  # until its belly is on the edge,
+const CLIMB_OVER := 0.86  # and until it lets go on the other side.
+const CLIMB_HANGS := 0.95  # Its feet are this far under the edge then,
+const CLIMB_LIES := 0.10  # and its belly this far over it, once it lies there. See _scale_wall in zombie_human.gd.
 const BREAKS_FOR := 2.6  # Seconds after a blow at a base that it stays at it and does not step round.
 # It comes round step by step, and hardly gets ahead until it faces the way it goes.
 const TURNS_ON_PREY := 1.7
@@ -192,6 +199,11 @@ var siege: Node3D
 ## Where it has to pass first on its way to whoever it is after: a gap in a wall. INF for nothing.
 var way_by := Vector3.INF
 var breaking := 0.0
+var holds := false  # It stays where it is, whoever it looks at. See base_attack.gd.
+var _climb := -1.0  # Seconds into going over a wall,
+var _climb_from := Vector3.ZERO  # from here,
+var _climb_to := Vector3.ZERO  # to here,
+var _climb_top := 0.0  # and how high the edge is over where it set out.
 var home := Vector3.ZERO
 var home_range := 0.0
 var arena_id := -1
@@ -420,7 +432,7 @@ func pack_state() -> int:
 			| int(asleep) * Variants.ASLEEP | int(_howl_left > 0.0) * Variants.HOWLS \
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
 			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
-			| int(feeding) * Variants.FEEDS
+			| int(feeding) * Variants.FEEDS | int(humanoid.climbing) * Variants.CLIMBS
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -442,6 +454,7 @@ func show_state(flags: int, quietly: bool = false) -> void:
 		show_lost(sure, quietly)
 	feeding = flags & Variants.FEEDS != 0
 	humanoid.feeding = feeding
+	humanoid.climbing = flags & Variants.CLIMBS != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:
@@ -680,9 +693,59 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 				return true
 		elif zone == Zone.LEGS:
 			_cripple_leg()
+	if climbing() and _climb < CLIMB_TIME * CLIMB_UP and (amount >= 0.8 or crawling):
+		_lose_grip()
 	_flinch(zone)
 	hit_dir = Vector3.ZERO
 	return false
+
+
+# Over a wall
+
+## Haul itself over, from where it stands to `to`, over an edge this high above its feet.
+func climb(to: Vector3, top: float) -> void:
+	_climb = 0.0
+	_climb_from = global_position
+	_climb_to = to
+	_climb_top = top
+	_swing_in = -1.0
+	humanoid.climbing = true
+
+
+func climbing() -> bool:
+	return _climb >= 0.0
+
+
+## Shot off the wall, it drops back where it came from.
+func _lose_grip() -> void:
+	_climb = -1.0
+	humanoid.climbing = false
+	velocity = (_climb_from - _climb_to).slide(_movement_up()).normalized() * 1.2
+	_stunned = maxf(_stunned, 1.1)
+
+
+func _tick_climb(delta: float) -> void:
+	_climb += delta
+	var part := _climb / CLIMB_TIME
+	var up := _movement_up()
+	var across := (_climb_to - _climb_from).slide(up)
+	var over := smoothstep(CLIMB_UP - 0.06, CLIMB_OVER, part)
+	var high := (_climb_top - CLIMB_HANGS) * smoothstep(CLIMB_GRIPS, CLIMB_UP, part)
+	high = lerpf(high, _climb_top + CLIMB_LIES, smoothstep(CLIMB_UP - 0.08, CLIMB_UP + 0.06, part))
+	var end := (_climb_to - _climb_from).dot(up)
+	high = lerpf(high, end, pow(clampf((part - CLIMB_OVER) / (1.0 - CLIMB_OVER), 0.0, 1.0), 1.5))
+	# Right up to the wall first, and then across it.
+	global_position = _climb_from + across * (0.14 * smoothstep(0.0, CLIMB_GRIPS, part) + 0.86 * over) + up * high
+	velocity = Vector3.ZERO
+	Boot.face_direction(self, up, across)
+	humanoid.animate(delta, 0.0, false, false)
+	_tick_voice(delta, 0.0)
+	if part >= 1.0:
+		_climb = -1.0
+		humanoid.climbing = false
+		breaking = 0.0
+		_hit_cd = 0.6
+		WorldSfx.body_fall(global_position, 1.0, false)
 
 
 ## Another game runs this one, and will soon say what this hit did. Until then it is shown as it will
@@ -1359,6 +1422,9 @@ func _physics_process(delta: float) -> void:
 	_aback = maxf(_aback - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
 	breaking = maxf(breaking - delta, 0.0)
+	if climbing():
+		_tick_climb(delta)
+		return
 	_tick_howl(delta)
 	_tick_burst(delta)
 	var up := _movement_up()
@@ -1411,6 +1477,8 @@ func _physics_process(delta: float) -> void:
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
 			beside = true
+		if holds:
+			speed = 0.0
 	elif _goes_by_wits() and wits.hungers():
 		if wits.at_table() or feeding and (wits.meal_place() - global_position).slide(up).length() < FED_STAYS:
 			feeds = true
@@ -1955,7 +2023,7 @@ func _try_hit_player(delta: float) -> void:
 				wits.beats_at_it(HIT_COOLDOWN[kind])
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
-					wall.hurt(_harm(), _goal() - global_position)
+					wall.hurt(_harm() * (RAMS if kind == Kind.BRUTE and wall is BasePart else 1.0), _goal() - global_position)
 				else:
 					wall.hurt(_harm())
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():

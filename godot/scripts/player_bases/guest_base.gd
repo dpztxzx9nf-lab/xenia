@@ -161,6 +161,14 @@ func mend(part := "") -> bool:
 	return true
 
 
+func brace(part: String) -> bool:
+	last_error = ""
+	if not _pay(0, brace_price()):
+		return false
+	host.ask(peer, "brace", {"part": part}, 0, brace_price())
+	return true
+
+
 func toggle_gate() -> void:
 	last_error = _gate_trouble()
 	if last_error == "":

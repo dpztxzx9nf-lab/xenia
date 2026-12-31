@@ -7,6 +7,7 @@ extends RefCounted
 const ClanPass := preload("res://scripts/coop/clan_pass.gd")
 const EVERY := 0.1  # Seconds. What heals bit by bit is told in lumps.
 const BLED := 0.8  # Health. A wound that is all there is to tell waits until it has cost this much.
+const BLED_LATELY := 2.0
 const BASE := 100.0
 const MOST := 145.0  # With every skill and a hearty stew.
 const PLATES := 100.0
@@ -77,6 +78,11 @@ func tick(delta: float) -> void:
 	_bled = 0.0
 
 
+## Whether blood is still coming, going by what was told in the last moments.
+static func is_bleeding(rec: Dictionary, clock: float) -> bool:
+	return clock - float(rec.get("bled_at", -INF)) < BLED_LATELY
+
+
 ## What the server says of this player, with what it has not counted yet. {} from one that does not
 ## count at all.
 func follow(told: Dictionary) -> Dictionary:
@@ -123,6 +129,8 @@ static func count(rec: Dictionary, data: Dictionary, clock: float) -> void:
 	rec["health"] = clampf(had + health, minf(had, 1.0), most)
 	# Blood is the one thing here that can put somebody down.
 	if ClanPass.number(data.get("bled")):
+		if float(data["bled"]) > 0.0:
+			rec["bled_at"] = clock
 		rec["health"] = maxf(0.0, float(rec["health"]) - maxf(0.0, float(data["bled"])))
 	rec["armor"] = clampf(float(rec.get("armor", 0.0)) + armor, 0.0, PLATES)
 

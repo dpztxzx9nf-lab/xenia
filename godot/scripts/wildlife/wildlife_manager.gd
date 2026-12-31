@@ -675,7 +675,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_unasked = 0.0
 	here = to_local(player.global_position)
 	if crew.hands.busy():
-		if free and Input.is_action_pressed("interact"):
+		if free and Input.is_action_pressed("interact") and is_instance_valid(crew.hands.dog):
 			var under: Node3D = crew.hands.dog
 			crew.hands.tick(get_process_delta_time())
 			if under is Dog and under.order == Dog.Order.STRAY and under.trust >= 1.0 and not crew.full():

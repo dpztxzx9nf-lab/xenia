@@ -14,6 +14,7 @@ var dog: Node3D
 var strokes := 0.0  # Seconds that the hand has been on it.
 
 var _clock := 0.0
+var _down := false  # On one knee, also when the dog is gone all at once, with a friend who has left.
 
 
 func _init(manager: Node3D) -> void:
@@ -21,11 +22,12 @@ func _init(manager: Node3D) -> void:
 
 
 func busy() -> bool:
-	return is_instance_valid(dog)
+	return _down
 
 
 func begin(one: Node3D) -> void:
 	dog = one
+	_down = true
 	strokes = 0.0
 	_clock = 0.0
 	life.player.kneeling = true
@@ -43,6 +45,7 @@ func end() -> void:
 		dog.let_go()
 		life.save()
 	dog = null
+	_down = false
 	var player: CharacterBody3D = life.player
 	player.kneeling = false
 	_reach(Vector3.INF)
@@ -53,7 +56,7 @@ func end() -> void:
 ## Once a frame while the key is down.
 func tick(delta: float) -> void:
 	var player: CharacterBody3D = life.player
-	var gap: float = dog.position.distance_to(life.here) if busy() else INF
+	var gap: float = dog.position.distance_to(life.here) if is_instance_valid(dog) else INF
 	if gap > FAR or player.dying or player.is_aiming() or Input.is_action_pressed("attack") or dog.get("downed") == true or is_instance_valid(dog.get("foe")) or life.riding():
 		end()
 		return

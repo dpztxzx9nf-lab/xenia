@@ -104,6 +104,14 @@ func _their_dog() -> void:
 	ok("the friend's game is asked, by way of the server", not asked.is_empty() and int(asked[-1][0]) == friend.id and int(asked[-1][1]) == DogNet.Ask.PET, asked.slice(-1))
 	await keep_telling(1.2, [row(at)])
 	ok("letting go ends it", not w.crew.hands.busy() and not p.player.kneeling)
+	# Its person leaves while the hand is on it.
+	await Facing.at(p, dogs[0].global_transform * dogs[0].bulk().get_center())
+	Input.action_press("interact")
+	var down := await keep_telling(2.0, [row(at)], {}, func() -> bool: return p.player.kneeling)
+	w.guests._forget(friend.id)
+	await ticks(20)
+	ok("a dog that is gone all at once leaves nobody on their knees", down and not p.player.kneeling and not w.crew.hands.busy() and not p.player.humanoid.actions.touch.is_finite(), [down, p.player.kneeling])
+	Input.action_release("interact")
 	say_dogs([])
 	await ticks(20)
 

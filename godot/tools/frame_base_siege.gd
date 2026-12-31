@@ -1,6 +1,7 @@
 extends Node
 ## Frame rate at a base at night: as it was, with wire and a siren, and with a horde at the walls.
 ## In turns, because a laptop slows down as it gets warm. For a real graphics card:
+## A frame over 30 ms is told about by itself, with what came into the game just before it.
 ##   godot --path godot --resolution 1920x1080 res://tools/frame_base_siege.tscn -- --no-signin
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Siege := preload("res://scripts/player_bases/base_siege.gd")
@@ -13,6 +14,9 @@ var p: Node3D
 var bases: Node3D
 var siege: Siege
 var _sums := {}
+var _last := 0
+var _came: Array[String] = []
+var _before: Array[String] = []
 
 
 func _ready() -> void:
@@ -36,6 +40,9 @@ func _ready() -> void:
 	await _wait(30)
 	if not bases.plant_core(spot):
 		print("COST no base: ", bases.last_error)
+	get_tree().node_added.connect(func(node: Node) -> void:
+		_came.append("%s %s" % [node.get_class(), node.get_script().resource_path.get_file() if node.get_script() else node.name]))
+	_last = Time.get_ticks_usec()
 	print("COST GPU %s size %s" % [RenderingServer.get_video_adapter_name(), get_viewport().size])
 	bases.walls_tier = 3
 	bases.nights_held = 4
@@ -56,6 +63,7 @@ func _ready() -> void:
 
 
 func _horde(turn: int) -> void:
+	print("COST horde sets out at %.2f s" % (Time.get_ticks_usec() / 1e6))
 	siege._begin(0, turn + 100)
 	while siege.rows.has(0) and siege.rows[0]["slot"] < 0:
 		await get_tree().process_frame
@@ -102,6 +110,17 @@ func _measure(what: String, first := 2000) -> void:
 	row[1] += FRAMES
 	gap.sort()
 	print("COST %-16s fps %.0f  p99 %.2f ms  worst %.2f ms  draws %d  zombies %d" % [what, FRAMES * 1000.0 / sum, gap[int(FRAMES * 0.99)], gap[-1], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), p._zombies.size()])
+
+
+func _process(_delta: float) -> void:
+	if _last == 0:
+		return
+	var now := Time.get_ticks_usec()
+	if now - _last > 30000:
+		print("COST SLOW %.0f ms  at %.2f s  phase %s  zombies %d  new %s" % [(now - _last) / 1000.0, now / 1e6, siege.rows.get(0, {}).get("phase"), p._zombies.size(), (_before + _came).slice(0, 24)])
+	_last = now
+	_before = _came
+	_came = []
 
 
 func _wait(frames: int) -> void:

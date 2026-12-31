@@ -20,6 +20,7 @@ func _ready() -> void:
 	kit.queue_free()
 	_shares()
 	await _walks()
+	await _far_off()
 	await _shot_legs()
 	await _turns()
 	await _behind()
@@ -56,6 +57,34 @@ func think(all: Array, i: int) -> void:
 	if i % 12 == 0:
 		for made: CharacterBody3D in all:
 			made.player = made.wits.think([player] as Array[Node3D], player, 0.2)
+
+
+## One that is far off takes one step for two. That may change nothing about where it gets to, or when.
+func _far_off() -> void:
+	var near := one(Vector3(-6, 0.1, 4))
+	var far := one(Vector3(6, 0.1, 4))
+	await ticks(20)
+	var starts := [near.global_position, far.global_position]
+	far.far_off = true
+	for made: CharacterBody3D in [near, far]:
+		made._wander_dir = Vector3.FORWARD
+	var moved := 0
+	var strides := [0.0, 0.0]
+	for i in 240:
+		var was := far.global_position
+		await ticks(1)
+		moved += int(was.distance_to(far.global_position) > 0.0001)
+		strides = [strides[0] + near.humanoid._speed, strides[1] + far.humanoid._speed]
+	var ways := [starts[0].distance_to(near.global_position), starts[1].distance_to(far.global_position)]
+	ok("one far off walks in every other step only", moved > 90 and moved < 125, moved)
+	ok("and gets just as far", ways[0] > 2.0 and absf(ways[0] - ways[1]) < 0.12, ways)
+	ok("with its legs at the same pace", absf(strides[0] - strides[1]) < strides[0] * 0.05, strides)
+	ok("and its speed is what it was", absf(near.velocity.length() - far.velocity.length()) < 0.05, [near.velocity, far.velocity])
+	var idles: bool = far._saunters()
+	far._chasing = true
+	ok("until it is after somebody", idles and not far._saunters())
+	near.free()
+	far.free()
 
 
 func _shares() -> void:

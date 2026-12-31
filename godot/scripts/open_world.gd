@@ -107,6 +107,7 @@ const SET_DOWN_TIME := 0.7
 const PROGRESS := "user://world_progress.cfg"
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
+const STROLL_FROM := 40.0  # Metres. A slow step is less than a pixel from here, so two are taken as one.
 const UNSEEN_FAR := 40.0  # Behind the camera and further than this, less often still.
 const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less often from here.
 const UNSEEN_NEAR := 3.0  # And no more than thirty times a second from here, however fast the game runs.
@@ -1016,6 +1017,8 @@ func _ease_far_poses() -> void:
 		var tall := tan(deg_to_rad(camera.fov) * 0.5)
 		var view := get_viewport().get_visible_rect().size
 		beside = cos(minf(atan(tall * Vector2(view.aspect(), 1.0).length()) + 0.35, PI * 0.5))
+	# A scope brings them nearer.
+	var stroll := STROLL_FROM * (maxf(tan(deg_to_rad(75.0) * 0.5) / tan(deg_to_rad(camera.fov) * 0.5), 1.0) if camera else 1.0)
 	# Those of a holdout and the like are in the group only, and the fallen of the packs no longer are.
 	var bodies := {}
 	for zombie: CharacterBody3D in _zombies.values():
@@ -1027,6 +1030,7 @@ func _ease_far_poses() -> void:
 		var pace := Vector2(1, 0) if zombie.dead else _pose_pace(zombie.global_position, eye, ahead, beside)
 		zombie.humanoid.pose_every = int(pace.x)
 		zombie.humanoid.pose_rate = pace.y
+		zombie.far_off = zombie.global_position.distance_to(player.global_position) > stroll
 	for id: int in remotes:
 		remotes[id].pose_pace = _pose_pace(remotes[id].global_position, eye, ahead, beside)
 	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
@@ -1049,6 +1053,7 @@ func _pose_pace(at: Vector3, eye: Vector3, ahead: Vector3, beside: float) -> Vec
 		if facing < -0.1:
 			rate = 30.0
 			if gap > UNSEEN_FROM:
+				rate = 12.0 if gap > UNSEEN_FAR else 20.0
 				every = maxi(every, 6 if gap > UNSEEN_FAR else 3)
 	return Vector2(every, rate)
 

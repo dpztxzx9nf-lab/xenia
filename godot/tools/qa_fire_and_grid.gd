@@ -387,6 +387,16 @@ func _check_grid(stage: Node3D) -> void:
 	row["on"] = true
 	ok("a friend's repair counts here", grid.follow(4, row) and grid.is_substation_online("harbor_basin"))
 	ok("nonsense does not", not grid.follow(4, {"id": "harbor_basin", "on": false, "hp": [NAN, 1, 2]}) and not grid.follow(4, {"id": 7}) and not grid.follow(4, null) and grid.is_substation_online("harbor_basin"))
+	# What is shot at is told, a few times a second and not for every bullet.
+	var told: Array[Dictionary] = []
+	var was := grid.tell
+	grid.tell = func(each: Dictionary) -> void: told.append(each)
+	for i in 5:
+		grid.stations["harbor_basin"].coils[0].wear(2.0)
+	pass_time.call(1.0)
+	ok("scorched coils are told, once", told.size() == 1 and told[0]["on"] and int(told[0]["hp"][0]) < 100, told)
+	grid.tell = was
+	grid.repair_substation("harbor_basin")
 	# Off and on again before the first wave has arrived.
 	pass_time.call(2.2)
 	grid.flip_breaker("north_valley")

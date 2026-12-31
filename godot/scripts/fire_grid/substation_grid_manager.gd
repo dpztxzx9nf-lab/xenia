@@ -42,6 +42,7 @@ const BOLT_CHANCE := 0.25  # ...one time in four.
 const REPAIR_BASE := 8
 const REPAIR_PER_COIL := 10
 const REPAIR_TIME := 1.4  # Seconds that the key is held.
+const TELL_EVERY := 0.3  # Seconds between two words of coils under fire.
 const HEAR_AGAIN := 400  # Milliseconds between two changes heard from one friend.
 const GOLD := Color("F7B317")
 const GOOD := Color("4ED88C")
@@ -66,6 +67,8 @@ var _look_wait := 0.0
 var _hold := 0.0
 var _worked := false  # This press of the key has done its work.
 var _heard: Dictionary[int, int] = {}
+var _worn: Dictionary[String, bool] = {}  # Whose coils were hit since friends were last told.
+var _tell_wait := 0.0
 var _undimmed: Array = []  # Buildings whose windows are still to be looked at.
 var _dim_again := false
 var _homes: Callable  # Returns the nodes of the buildings that have windows, as [node, place].
@@ -398,9 +401,10 @@ func _send_wave(id: String, on: bool, cascade: bool) -> void:
 	_switch_all()
 
 
-func _on_coil_hit(_station: Station, _coil: StaticBody3D, at: Vector3) -> void:
+func _on_coil_hit(station: Station, _coil: StaticBody3D, at: Vector3) -> void:
 	audio.play("arc", at)
 	WorldStimuli.sound(WorldStimuli.Kind.CRASH, at, 24.0, _coil)
+	_worn[String(station.id)] = true
 
 
 func _process(delta: float) -> void:
@@ -409,6 +413,12 @@ func _process(delta: float) -> void:
 
 ## Move the waves on. Checks may call this themselves to let time pass.
 func advance(delta: float) -> void:
+	_tell_wait -= delta
+	if _tell_wait <= 0.0 and not _worn.is_empty():
+		_tell_wait = TELL_EVERY
+		for id in _worn:
+			_tell(stations[id])
+		_worn.clear()
 	_dim_some(delta)
 	var moving := false
 	for id in _waves:

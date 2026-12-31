@@ -55,14 +55,15 @@ func hear(here: Vector3, said: Variant, now: float) -> bool:
 		return false
 	hp = hp.map(func(left: Variant) -> int: return clampi(roundi(float(left)), 0, roundi(Station.COIL_HP)))
 	var on: bool = said["on"]
+	var changed: bool = on != row["on"]
+	var mended: bool = on and hp == _whole()
 	var why := ""
 	var reach := AT_HAND
-	if not on:
+	if not changed and not mended:
+		reach = SHOT_FROM  # As before, and more scorched.
+	elif not on:
 		why = said["why"] if said.get("why") is String and said["why"] in WHYS else "blackout"
 		reach = BOLT_SEEN if why == "lightning" else AT_HAND if why == "breaker" else SHOT_FROM
-	elif hp != row["hp"] and hp != _whole():
-		reach = SHOT_FROM  # Still on, and scorched.
-	var changed: bool = on != row["on"]
 	if here.distance_to(row["at"]) > reach or changed and now - float(row["when"]) < AGAIN:
 		return false
 	if why == "lightning" and changed:
@@ -70,8 +71,12 @@ func hear(here: Vector3, said: Variant, now: float) -> bool:
 			return false
 		row["bolt"] = now
 	# What has tripped is not simply switched on again: it takes a repair, which mends the coils.
-	if on and changed and row["why"] != "breaker" and hp != _whole():
+	if on and changed and row["why"] != "breaker" and not mended:
 		return false
+	# Several may shoot at one at once. Only a repair makes a coil any better.
+	if not mended:
+		for i in hp.size():
+			hp[i] = mini(hp[i], row["hp"][i])
 	if not changed and hp == row["hp"]:
 		return false
 	row.merge({"on": on, "hp": hp, "alone": 0.0}, true)

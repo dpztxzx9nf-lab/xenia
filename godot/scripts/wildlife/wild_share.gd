@@ -132,11 +132,12 @@ func accept(from: int, data: Dictionary) -> void:
 					life.take_away(one)
 			for mark: Array in deeds[3]:
 				var one := _find(mark)
-				if one and one.dead:
+				# Only for the game that thinks for it: the others hear it from there.
+				if one and one.dead and one.led_by == 0:
 					one.eaten = maxf(one.eaten, clampf(mark[4], 0.0, 1.0))
-					if int(mark[5]) == 1:
+					if int(mark[5]) == 1 and not one.has_meta(&"turns_at"):
 						life.will_turn(one)
-					elif int(mark[5]) == 2 and one.led_by == 0 and life.is_small(one) and one.position.distance_to(Vector3(mark[6], mark[7], mark[8])) < DRAGS:
+					elif int(mark[5]) == 2 and life.is_small(one) and one.position.distance_to(Vector3(mark[6], mark[7], mark[8])) < DRAGS:
 						one.laid(Vector3(mark[6], mark[7], mark[8]), mark[9])
 			for bite: Array in deeds[2]:
 				if int(bite[0]) == Net.local_id and Vector3(bite[2], bite[3], bite[4]).distance_to(life.here) < 9.0 and _is_theirs(from, Vector3(bite[2], bite[3], bite[4])):
@@ -204,7 +205,9 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 				one.hit_from = one.global_position
 				one.die()
 		if one.dead and float(row[7]) <= 0.0:
-			one.eaten = maxf(one.eaten, clampf(row[5], 0.0, 1.0))
+			if row[5] > one.eaten:
+				one.eaten = clampf(row[5], 0.0, 1.0)
+				_marked[one.get_instance_id()] = one.eaten  # They know.
 			if WorldStimuli.now() - float(_moved.get(one.get_instance_id(), -INF)) > 3.0:
 				one.laid(Vector3(row[1], row[2], row[3]), row[4])
 		kept.append(one)
@@ -257,6 +260,7 @@ func pass_turning(one: Node3D) -> void:
 
 
 func _mark(one: Node3D, what: int) -> void:
+	_marked[one.get_instance_id()] = one.eaten
 	_marks.append(_name_of(one) + [snappedf(one.eaten, 0.01), what, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01)])
 
 

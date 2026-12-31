@@ -6,6 +6,7 @@ render_mode cull_disabled;
 #include "res://scripts/world_gen/road_wet.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/surface_pbr.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/style_land.gdshaderinc"
+#include "res://scripts/world_gen/surfaces/season.gdshaderinc"
 
 uniform vec3 asphalt : source_color = vec3(0.252, 0.238, 0.310);
 uniform vec3 gravel : source_color = vec3(0.637, 0.525, 0.388);
@@ -51,6 +52,14 @@ void fragment() {
 	float white_out = smoothstep(-18.0, 14.0, height - snowline) * (1.0 - tarmac);
 	float driven = (stripe(abs(x), 1.15, 0.5) * 0.75 + 0.12) * step(0.5, COLOR.r) * (1.0 - smoothstep(edge - 0.8, edge, abs(x)));
 	c = mix(c, mix(snow * 0.96, slush, driven), white_out);
+	if (season_here.x > 0.0) {
+		// Off the tarmac it lies as on the land. On it, wheels have left two dark tracks to each side.
+		float grain = surface_grain(UV * vec2(0.5, 0.21)) + 0.5;
+		float lane = abs(abs(x) - edge * 0.5);
+		float tracks = (1.0 - smoothstep(0.25, 0.75, abs(lane - 0.8))) * tarmac;
+		float lies = season_cover(season_here.x, grain) * mix(1.0, mix(0.72, 0.16, tracks), tarmac);
+		c = mix(c, mix(SEASON_SNOW * (0.9 + 0.2 * grain), slush * 0.7, max(driven, tracks * 0.6)), lies * (1.0 - white_out));
+	}
 	NORMAL = normal;
 	// Tarmac has a dull sheen under a low sun. Dirt and gravel have none.
 	float pool = puddles(UV) * tarmac;

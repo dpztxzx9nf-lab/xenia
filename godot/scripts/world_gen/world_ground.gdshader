@@ -22,14 +22,17 @@ varying vec3 up;
 varying vec2 place;
 varying float cliffy;
 varying float wander;
+varying float lying;  // Snow of the season.
 
 #include "res://scripts/world_gen/surfaces/style_paint.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/style_land.gdshaderinc"
+#include "res://scripts/world_gen/surfaces/season.gdshaderinc"
 
 void vertex() {
 	height = VERTEX.y;
 	up = NORMAL;
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	lying = season_snow(vec4(1.0 - UV.x - UV.y - UV2.y, UV.y, UV.x, UV2.y), height);
 }
 
 // Repeats every 1024 metres, which is how far the floating origin jumps, so nothing slides.
@@ -91,7 +94,15 @@ void fragment() {
 	c = mix(c, mix(dim, bands, day), mesa);
 	float white = smoothstep(-4.0, 4.0, height - snowline + wobble * 45.0 - steep * 130.0 + 14.0);
 	white *= smoothstep(0.4, 0.5, UV.y) * (1.0 - smoothstep(0.30, 0.34, steep));
+	float lain = 0.0;
+	if (lying > 0.0) {
+		float drift = patches(place, 128.0) * 0.55 + patches(place + 91.0, 512.0) * 0.45;
+		float fresh = season_cover(lying, drift) * (1.0 - smoothstep(0.26, 0.36, steep + wobble * 0.05));
+		c = mix(c, SEASON_SNOW * (0.88 + 0.24 * drift), fresh);
+		lain = fresh;
+	}
 	c = mix(c, snow * (0.90 + 0.16 * patches(place, 512.0)), white);  // With soft drifts.
+	white = max(white, lain);
 	float beach = 1.0 - smoothstep(3.0, 3.5, height + wobble * 0.8);
 	c = mix(c, sand, beach * smoothstep(0.1, 0.2, UV2.y));
 	c = style_to_srgb(c);
@@ -99,6 +110,7 @@ void fragment() {
 	float light = dot(c, vec3(0.3, 0.59, 0.11));
 	vec3 earth = leafy < 1.0 ? mix(style_paint(c, 0.88, 45.0, 1.0), c, white) : c;
 	c = mix(earth, mix(c, vec3(0.96, 1.08, 0.56) * (0.30 + 0.52 * light), 0.87), leafy);
+	c = mix(c, season_turf(c), leafy);
 	float px = max(length(fwidth(place)) * 0.7, 0.0008);
 	float level = smoothstep(0.70, 0.86, n.y);
 	if (px < 0.16 && level > 0.0) {

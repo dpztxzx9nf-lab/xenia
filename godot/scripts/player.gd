@@ -793,7 +793,8 @@ func reload_time() -> float:
 
 ## How much longer or shorter a reload is with this weapon's parts and this player's skill.
 func _reload_pace() -> float:
-	return reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale() / maxf(SkillTrees.modifier("reload_speed_mult"), 0.05)
+	var cold: float = survival.hand_scale() if survival and survival.has_method("hand_scale") else 1.0
+	return cold * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale() / maxf(SkillTrees.modifier("reload_speed_mult"), 0.05)
 
 
 ## Fired empty. That stays so for the whole reload, whatever has gone in by then.
@@ -2422,7 +2423,7 @@ func _physics_process(delta: float) -> void:
 		if _jump_asked > 0.0 and can_jump and not (stealth and stealth.blocks_jump()):
 			_jump_asked = 0.0
 			_since_floor = INF
-			radial = JUMP_VELOCITY
+			radial = JUMP_VELOCITY * (survival.jump_scale() if survival and survival.has_method("jump_scale") else 1.0)
 			WorldSfx.play_jump(global_position)
 			WorldStimuli.jumped(global_position, self)
 		elif not is_on_floor():

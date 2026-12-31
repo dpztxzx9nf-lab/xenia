@@ -13,6 +13,7 @@ uniform float close_reach = 0.0;
 uniform float whole = 0.0;
 
 #include "res://scripts/world_gen/surfaces/style_paint.gdshaderinc"
+#include "res://scripts/world_gen/surfaces/season.gdshaderinc"
 
 varying float soft;
 varying float wander;
@@ -29,12 +30,15 @@ void vertex() {
 	if (whole < 0.5 && UV.x < 100.0 && distance((MODEL_MATRIX * vec4(UV.x, 0.0, UV.y, 1.0)).xz, close_from) < close_reach) {
 		VERTEX = vec3(UV.x, 0.0, UV.y);
 	}
+	vec3 was = COLOR.rgb;
 	if (!OUTPUT_IS_SRGB) {
 		COLOR.rgb = style_to_linear(COLOR.rgb);
 	}
 	// WorldShapes.toned() keeps a leaf's tone in alpha, under LEAF_TOP. Bark and stone have 1.
 	float leaf = step(COLOR.a, 0.8) * day;
-	vec3 tone = mix(COOL, WARM, mix(COLOR.a / 0.75, INSTANCE_CUSTOM.x, whole));
+	float own = mix(COLOR.a / 0.75, INSTANCE_CUSTOM.x, whole);
+	bool grows = COLOR.a <= 0.8;
+	vec3 tone = mix(COOL, WARM, own);
 	tone *= mix(BELLY, mix(vec3(1.0), CROWN, smoothstep(0.52, 0.60, NORMAL.y)), smoothstep(-0.16, -0.08, NORMAL.y));
 	COLOR.rgb *= mix(vec3(1.0), tone, leaf);
 	vec3 c = style_to_srgb(COLOR.rgb);
@@ -45,8 +49,15 @@ void vertex() {
 		c = vec3(1.0, 0.99, 0.99) * dot(c, vec3(0.3, 0.59, 0.11)) * (0.90 + dot(MODEL_NORMAL_MATRIX * NORMAL, vec3(0.10, 0.16, 0.06)));
 	} else {
 		c = style_leaf(style_paint(c, 0.88, 45.0, 1.0), 0.8);
+		if (grows) {
+			c = season_leaf(c, was, own);
+		}
 	}
-	COLOR.rgb = style_moonlit(style_to_linear(c), day);
+	c = style_to_linear(c);
+	// Snow lies on whatever looks up, and hangs in the tops of the pines.
+	float up = normalize(MODEL_NORMAL_MATRIX * NORMAL).y;
+	c = mix(c, SEASON_SNOW * mix(0.86, 1.0, own), season_here.x * smoothstep(0.30, 0.62, up) * (grows ? 0.88 : 0.95));
+	COLOR.rgb = style_moonlit(c, day);
 	soft = 1.0;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	at -= floor(at / 256.0) * 256.0;

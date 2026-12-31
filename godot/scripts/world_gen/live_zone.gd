@@ -63,6 +63,7 @@ func build(solids_only := false) -> void:
 	atmosphere.name = "Atmosphere"
 	stage.add_child(atmosphere)
 	atmosphere.setup(field, solids_only)
+	Climate.stand_in(self)
 	atmosphere.sync_clock(Places.FIRST_CLOCK)
 	if not terrain.collision_only:
 		for paint in terrain.daylit_paints():
@@ -242,6 +243,8 @@ func ground_kind(at: Vector3) -> String:
 	var slope := 1.0 - field.normal_at(spot.x, spot.z).y
 	# The same lines that world_ground.gdshader draws, without its wobble.
 	if shares.y > 0.45 and slope < 0.3 and spot.y > SNOW_FROM + slope * 130.0:
+		return "snow"
+	if slope < 0.3 and Climate.snow_from(shares, spot.y, Climate.shares()) > 0.6:
 		return "snow"
 	if shares.z > 0.5:
 		return "concrete" if slope > 0.17 else "sand"

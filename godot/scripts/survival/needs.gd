@@ -29,8 +29,9 @@ static func _drain(delta: float, running: bool) -> Vector2:
 	return Vector2(FULL / FOOD_LASTS, FULL / WATER_LASTS) * delta / 60.0 * (RUNNING if running else 1.0)
 
 
-func tick(delta: float, running: bool) -> void:
-	var less := _drain(delta, running)
+## Cold makes hungrier and heat thirstier, by `hunger` and `thirst`.
+func tick(delta: float, running: bool, hunger := 1.0, thirst := 1.0) -> void:
+	var less := _drain(delta, running) * Vector2(hunger, thirst)
 	food = maxf(food - less.x, 0.0)
 	water = maxf(water - less.y, 0.0)
 

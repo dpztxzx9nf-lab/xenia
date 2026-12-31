@@ -77,8 +77,6 @@ func _build_stage() -> void:
 	kit.chill = 0.0
 	kit.bleeding = false
 	kit.forced_rain = 0.0
-	kit.forced_storm = 0.0
-	kit.forced_night = 0
 	kit.forced_shelter = 0
 	kit.forced_campfire = 0
 	kit.forced_powered = 0
@@ -208,45 +206,118 @@ func _check_hard_fall() -> void:
 	ok("the hard-fall slow also recovers on its own", kit.fall_left <= 0.0)
 
 
-func _check_chill() -> void:
+func _around(air: float, rain := 0.0) -> void:
+	kit.forced_air = air
+	kit.forced_rain = rain
+	kit.forced_shelter = 0
+	kit.forced_campfire = 0
+	kit.forced_powered = 0
+	kit._look_wait = 0.0
+
+
+func _pass(seconds: float) -> void:
+	for i in ceili(seconds * 4.0):
+		kit.tick(0.25)
+
+
+func _bare() -> void:
 	kit.chill = 0.0
+	kit.body.heat = 0.0
+	kit.body.soak = 0.0
+	kit.needs.water = 100.0
+	kit.needs.food = 100.0
+
+
+func _check_chill() -> void:
+	kit.played = kit.EASY_FOR
 	kit.buffs["herbal_tea"] = 0.0
-	kit.forced_rain = 0.8
-	kit.forced_storm = 0.9
-	kit.forced_night = 1
-	kit.forced_shelter = 0
-	kit.forced_campfire = 0
-	kit.forced_powered = 0
-	kit.tick(12.0)
-	ok("cold night rain builds chill", kit.chill > 0.45, kit.chill)
+	_bare()
+	_around(16.0)
+	_pass(300.0)
+	ok("a mild day costs nothing", kit.chill == 0.0 and kit.body.heat == 0.0 and kit.move_scale(true) == 1.0 and kit.body.words() == "")
+	var mild_water: float = kit.needs.water
+	_bare()
+	_around(8.0, 0.9)
+	_pass(180.0)
+	ok("rain soaks and chills on a cool day", kit.body.soak > 0.8 and kit.chill > 0.05 and kit.chill < 0.4, [kit.body.soak, kit.chill])
+	_bare()
+	_around(-6.0)
+	_pass(400.0)
+	var frosty: float = kit.chill
+	ok("light frost makes somebody cold and no more", frosty > 0.2 and frosty < 0.45, frosty)
+	_bare()
+	_around(-28.0)
+	_pass(60.0)
+	ok("a minute of hard frost is a warning", kit.chill > 0.2 and kit.chill < 0.6, kit.chill)
+	_pass(500.0)
+	ok("hard frost goes on until somebody is freezing", kit.chill > 0.85 and kit.body.words() == "Freezing", kit.chill)
 	await ticks(2)
-	ok("chill shows frost on the hud", kit.hud.frost_alpha() > 0.05, kit.hud.frost_alpha())
-	ok("chill slows stamina regeneration", kit.stamina_regen() < 0.95, kit.stamina_regen())
-	var cold: float = kit.chill
+	ok("which shows as frost on the edge of the screen", kit.hud.frost_alpha() > 0.3, kit.hud.frost_alpha())
+	ok("freezing is slower, clumsier and out of breath", kit.move_scale(false) < 0.85 and kit.hand_scale() > 1.3 and kit.jump_scale() < 0.92 and kit.stamina_regen() < 0.65 and kit.aim_sway() > 1.4, [kit.move_scale(false), kit.hand_scale(), kit.jump_scale()])
+	player.health = 100.0
+	kit.on_hurt(10.0)
+	ok("and wounds cost more", player.health < 97.0 and player.health > 94.0, player.health)
+	player.health = 100.0
+	kit.bleeding = false
+	_pass(200.0)
+	ok("but the cold alone takes no health", player.health == 100.0, player.health)
 	kit.forced_campfire = 1
-	kit.tick(3.0)
-	ok("a lit campfire warms chill away", kit.chill < cold - 0.3, kit.chill)
-	kit.chill = 0.8
+	kit._look_wait = 0.0
+	_pass(15.0)
+	ok("a campfire warms within seconds", kit.chill < 0.25, kit.chill)
+	kit.chill = 0.9
 	kit.forced_campfire = 0
-	kit.forced_shelter = 1
-	kit.tick(3.0)
-	ok("a roofed interior warms chill away", kit.chill < 0.3, kit.chill)
-	kit.chill = 0.8
-	kit.forced_shelter = 0
 	kit.forced_powered = 1
-	kit.tick(3.0)
-	ok("a powered clan base warms chill away", kit.chill < 0.3, kit.chill)
-	kit.chill = 0.8
+	kit._look_wait = 0.0
+	_pass(45.0)
+	ok("a heated base warms", kit.chill < 0.15, kit.chill)
+	kit.chill = 0.9
 	kit.forced_powered = 0
+	kit.forced_shelter = 1
+	kit._look_wait = 0.0
+	_pass(90.0)
+	ok("a roof alone helps a lot in hard frost, but is no fire", kit.chill < 0.4 and kit.chill > 0.05, kit.chill)
+	var bare := 0.0
+	for pieces in 4:
+		_bare()
+		_around(-22.0)
+		kit.lining = pieces
+		_pass(600.0)
+		ok("each piece of fur helps", pieces == 0 or kit.chill < bare - 0.1, [pieces, kit.chill])
+		bare = kit.chill
+	kit.lining = 0
+	_bare()
+	kit.played = 0.0
+	_around(-28.0)
+	_pass(600.0)
+	ok("a new player never gets more than chilly", kit.chill <= kit.EASY_CHILL + 0.001 and kit.move_scale(true) > 0.98, [kit.chill, kit.move_scale(true)])
+	kit.played = kit.EASY_FOR
+	_bare()
+	_around(43.0)
+	_pass(300.0)
+	ok("desert heat needs far more water", 100.0 - kit.needs.water > (100.0 - mild_water) * 2.2, [100.0 - mild_water, 100.0 - kit.needs.water])
+	ok("and says so", kit.body.words() == "Overheating", [kit.body.words(), kit.body.heat])
+	var hot: float = kit.body.heat
+	kit.body.soak = 1.0
+	_pass(20.0)
+	ok("a swim cools", kit.body.heat < hot - 0.2, [hot, kit.body.heat])
+	_bare()
+	kit.chill = 0.8
 	kit.grant("herbal_tea")
 	kit.eat("herbal_tea")
-	kit.tick(2.0)
-	ok("herbal tea warms the player and resists more chill", kit.chill < 0.4, kit.chill)
+	ok("hot tea warms at once", kit.chill < 0.6, kit.chill)
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(kit.pack_state()))
+	kit.lining = 2
+	kept["lining"] = 9
+	kept["heat"] = "hot"
+	kit.load_state(kept)
+	ok("a save keeps it, and nonsense in one does no harm", kit.lining == 3 and kit.body.heat == 0.0 and absf(kit.chill - 0.55) < 0.05, [kit.lining, kit.chill])
+	kit.lining = 0
+	_bare()
+	kit.forced_air = NAN
 	kit.buffs["herbal_tea"] = 0.0
 	kit.chill = 0.0
 	kit.forced_rain = 0.0
-	kit.forced_storm = 0.0
-	kit.forced_night = 0
 	kit.forced_shelter = -1
 	kit.forced_campfire = -1
 	kit.forced_powered = -1

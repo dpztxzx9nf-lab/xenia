@@ -171,7 +171,7 @@ func _gather() -> void:
 	track.shader = preload("res://shaders/track_print.gdshader")
 	var find := preload("res://scripts/world_gen/rarity_glow.gd").light(2, 1.0)
 	var seen: Dictionary[Array, bool] = {}
-	for coat: Material in [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override, track]:
+	for coat: Material in [LIMBS.rags(false), LIMBS.rags(true), rim_of_hit, find.material_override, track, preload("res://scripts/survival/breath.gd").paint()]:
 		_add(coat, false, seen)
 	find.free()
 	const FISHING := preload("res://scripts/fishing/fishing.gd")

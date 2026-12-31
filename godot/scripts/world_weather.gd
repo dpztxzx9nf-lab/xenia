@@ -71,6 +71,7 @@ const FLASH_TINT := Color(0.70, 0.80, 1.0)
 
 const FOG_BLINDS := 0.35  # The share of their sight that zombies lose in the thickest fog.
 const RAIN_BLINDS := 0.20
+const FLURRY := 0.45
 
 var state: State = State.CLEAR
 var target_state: State = State.CLEAR
@@ -291,18 +292,19 @@ func _measure(region: RegionalWeather) -> void:
 
 
 ## What one number of a region's weather becomes under this sky.
-func over(which: RegionalWeather.Part, here: float, snow: float) -> float:
-	# What falls as rain elsewhere is snow where it snows anyway.
-	var cold := smoothstep(0.1, 0.6, snow)
+## `cold` is 1 where it freezes, so that what falls is snow. For SNOW, `here` is all that falls.
+func over(which: RegionalWeather.Part, here: float, cold: float) -> float:
 	match which:
 		RegionalWeather.Part.CLOUD:
 			return maxf(here, maxf(_now[Part.CLOUD], hazard_storm))
 		RegionalWeather.Part.GLOOM:
 			return maxf(here, maxf(_now[Part.GLOOM], hazard_storm * 0.85))
 		RegionalWeather.Part.RAIN:
-			return maxf(here, maxf(_now[Part.RAIN], hazard_rain) * (1.0 - cold))
+			return maxf(here, maxf(_now[Part.RAIN], hazard_rain)) * (1.0 - cold)
 		RegionalWeather.Part.SNOW:
-			return maxf(here, maxf(_now[Part.RAIN], hazard_rain) * cold)
+			# A closed winter sky lets a little fall even when it would be dry in summer.
+			var flurry := FLURRY * smoothstep(0.8, 0.95, _now[Part.CLOUD])
+			return maxf(maxf(here, flurry), maxf(_now[Part.RAIN], hazard_rain)) * cold
 		RegionalWeather.Part.DUST:
 			return here * (1.0 - maxf(maxf(_now[Part.RAIN], hazard_rain), maxf(_now[Part.FOG], hazard_fog)))
 		RegionalWeather.Part.WARMTH:

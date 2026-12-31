@@ -1,6 +1,6 @@
 extends Node3D
-## Hunger and thirst, food buffs, bleeding, field bandages, hard-fall recovery and weather chill for
-## the open world.
+## Hunger and thirst, food buffs, bleeding, field bandages, hard-fall recovery, and the cold and the
+## heat of the open world (see body_heat.gd).
 ##
 ## [F] eats or drinks what is needed most, or cooks what is carried at a lit campfire.
 ## That is only while the hint says so. Otherwise a tap on [F] is for the flashlight, as ever.
@@ -13,6 +13,10 @@ const Hud := preload("res://scripts/survival/survival_hud.gd")
 const Sounds := preload("res://scripts/survival/survival_sounds.gd")
 const Save := preload("res://scripts/survival/survival_save.gd")
 const Needs := preload("res://scripts/survival/needs.gd")
+const Breath := preload("res://scripts/survival/breath.gd")
+const SeasonNews := preload("res://scripts/survival/season_news.gd")
+const BodyHeat := preload("res://scripts/survival/body_heat.gd")
+const Fur := preload("res://scripts/survival/fur_lining.gd")
 const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
 const HINT_FOR := 6.0  # Seconds that the line about food stays when nothing is needed.
 
@@ -26,8 +30,14 @@ const BLEED_TICK := 1.6
 const HARD_FALL := 11.0
 const FALL_SLOW := 3.4
 const FALL_SCALE := 0.62
-const CHILL_GAIN := 0.045
-const CHILL_WARM := 0.22
+const LOOK_EVERY := 0.3  # Seconds between two looks at what is around.
+const HEATED := 20.0  # In a base with power, and in a cab.
+const CAB := 17.0
+const DEEP := 13.0  # Under the ground, all year round.
+const CABS: Array[String] = ["pickup_truck", "muscle_car"]
+## The cold stays mild for this many seconds of a new player's first play.
+const EASY_FOR := 1500.0
+const EASY_CHILL := 0.2
 const COOK_REACH := 3.4
 const SAVE_EVERY := 15.0
 const BASE_MAX := 100.0
@@ -41,17 +51,23 @@ var needs := Needs.new()
 ## Seconds left of each food buff.
 var buffs: Dictionary[String, float] = {}
 var bleeding := false
-var chill := 0.0
+var body := BodyHeat.new()
+var chill: float:
+	get:
+		return body.chill
+	set(value):
+		body.chill = clampf(value, 0.0, 1.0)
+var lining := 0  # How many pieces of fur_lining.gd have been sewn.
+var played := 0.0  # Seconds.
 var wrap_left := 0.0
 var fall_left := 0.0
 var burst_left := 0.0
 var burst_rate := 0.0
 ## Checks can pin weather, shelter and indoor warmth without a live world.
 var forced_rain := -1.0
-var forced_storm := -1.0
-var forced_night := -1
-var _warm_until := 0
-var _warm_seen := false
+var forced_air := NAN
+var _around := BodyHeat.Around.new()
+var _look_wait := 0.0
 var forced_shelter := -1
 var forced_campfire := -1
 var forced_powered := -1
@@ -89,6 +105,11 @@ func _ready() -> void:
 	add_child(_voice)
 	restore()
 	_bind_world()
+	if zone and zone.has_method("is_underground"):
+		var breath := Breath.new()
+		breath.setup(player, zone)
+		add_child(breath)
+		add_child(SeasonNews.new())
 
 
 func _exit_tree() -> void:
@@ -122,14 +143,15 @@ func tick(delta: float) -> void:
 		satchel.larder = world.get_node_or_null(^"Wildlife")
 	if satchel.creel == null and world and world.get("fishing"):
 		satchel.creel = world.fishing.creel
-	needs.tick(delta, _running())
+	played += delta
+	needs.tick(delta, _running(), body.hunger(), body.thirst())
 	_hint_left = maxf(_hint_left - delta, 0.0)
 	_tick_buffs(delta)
 	_tick_bleed(delta)
 	_tick_wrap(delta)
 	_tick_fall(delta)
 	_tick_burst(delta)
-	_tick_chill(delta)
+	_tick_body(delta)
 	_apply_body()
 	_save_wait -= delta
 	if _save_wait <= 0.0:
@@ -159,7 +181,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Whether [F] waits here for a tap or a hold, before the flashlight gets it.
 func takes_key() -> bool:
-	return listen_keys and player != null and _hands_free() and (next_meal() != "" or _near_campfire() and _can_cook_any())
+	return listen_keys and player != null and _hands_free() and (next_meal() != "" or _near_campfire() and _can_cook_any() or can_sew())
 
 
 func _process(delta: float) -> void:
@@ -196,7 +218,16 @@ func move_scale(sprinting: bool) -> float:
 		scale *= 0.55
 	if sprinting:
 		scale *= lerpf(Needs.WEAK_RUN, 1.0, needs.strength())
-	return scale
+	return scale * body.pace(sprinting)
+
+
+## Cold legs jump less high, and cold fingers fumble with a magazine.
+func jump_scale() -> float:
+	return 1.0 if _paused() else body.jump()
+
+
+func hand_scale() -> float:
+	return 1.0 if _paused() else body.hands()
 
 
 func sprint_drain() -> float:
@@ -213,15 +244,13 @@ func stamina_regen() -> float:
 		return scale
 	if buffs["hearty_stew"] > 0.0:
 		scale *= float(Catalog.FOOD["hearty_stew"]["stamina_regen"])
-	if chill > 0.25:
-		scale *= lerpf(1.0, 0.62, chill)
-	return scale * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
+	return scale * body.breath() * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
 
 
 func aim_sway() -> float:
 	if _paused():
 		return 1.0
-	var sway := 1.0 + chill * 0.55
+	var sway := body.sway()
 	if buffs["herbal_tea"] > 0.0:
 		sway *= float(Catalog.FOOD["herbal_tea"]["aim_sway"])
 	return sway
@@ -246,6 +275,11 @@ func need_rows() -> Array:
 	return rows
 
 
+## How they feel, in a word, or "".
+func body_words() -> String:
+	return "" if _paused() else body.words()
+
+
 func hint_words() -> String:
 	if _paused():
 		return ""
@@ -255,6 +289,8 @@ func hint_words() -> String:
 		return "[H] Field Bandage    %d left" % satchel.bandages
 	if _near_campfire() and _can_cook_any():
 		return "[F] Cook %s    hold to pick a meal" % Catalog.label(next_dish())
+	if can_sew():
+		return "[F] Sew %s    %s" % [Fur.PIECES[lining]["label"], sew_words()]
 	var next := next_meal()
 	if next != "" and (_hint_left > 0.0 or needs.strength() < 1.0):
 		return "[F] %s %s  x%d    hold for the next" % ["Drink" if Catalog.is_drink(next) else "Eat", Catalog.label(next), satchel.count(next)]
@@ -278,6 +314,9 @@ func on_hurt(amount: float) -> void:
 		bleeding = true
 	if wrap_left > 0.0:
 		cancel_wrap()
+	# Somebody frozen stiff is hurt worse. It goes the way of bleeding, which a server counts too.
+	if player and player.health > 0.0 and body.frail() > 0.0 and not _paused():
+		player.bleed(amount * body.frail())
 
 
 func on_land(approach: float) -> void:
@@ -326,6 +365,8 @@ func eat(id: String) -> bool:
 func wheel_state() -> Array:
 	if _near_campfire() and _can_cook_any():
 		return ["Let go to cook %s" % Catalog.label(next_dish()), _hands_free()]
+	if can_sew():
+		return ["Let go to sew %s" % Fur.PIECES[lining]["label"], _hands_free()]
 	var next := next_meal()
 	if next == "":
 		return ["Nothing to eat or drink", false]
@@ -461,7 +502,7 @@ func cook(id: String) -> bool:
 
 
 func use_field() -> bool:
-	if _near_campfire() and _cook_next():
+	if _near_campfire() and _cook_next() or sew():
 		return true
 	return eat_chosen()
 
@@ -477,7 +518,11 @@ func _apply_food(id: String) -> void:
 		burst_left = float(plan["burst_seconds"])
 		burst_rate = float(plan["burst"]) / burst_left
 	if id == "herbal_tea":
-		chill = maxf(0.0, chill - 0.55)
+		chill -= 0.25
+	elif id == "hearty_stew":
+		chill -= 0.15
+	if float(plan["water"]) >= 25.0 and id != "herbal_tea":
+		body.heat = maxf(0.0, body.heat - 0.12)
 
 
 func _tick_buffs(delta: float) -> void:
@@ -579,42 +624,92 @@ func _tick_burst(delta: float) -> void:
 	burst_left -= step
 
 
-# Weather
+# The cold and the heat
 
-func _tick_chill(delta: float) -> void:
-	var exposed := _exposed()
-	var warming := _warming()
-	if warming:
-		chill = maxf(0.0, chill - CHILL_WARM * delta)
-	elif exposed:
-		var resist := float(Catalog.FOOD["herbal_tea"]["chill_resist"]) if buffs["herbal_tea"] > 0.0 else 0.0
-		chill = minf(1.0, chill + CHILL_GAIN * (1.0 - resist) * delta)
-	else:
-		chill = maxf(0.0, chill - CHILL_WARM * 0.35 * delta)
+func _tick_body(delta: float) -> void:
+	_look_wait -= delta
+	if _look_wait <= 0.0:
+		_look_wait = LOOK_EVERY
+		_look_around()
+	_around.running = _running()
+	_around.hot_drink = buffs["herbal_tea"] > 0.0
+	_around.hot_meal = buffs["hearty_stew"] > 0.0
+	_around.lining = lining
+	body.tick(delta, _around, EASY_CHILL if played < EASY_FOR else 1.0)
 
 
-func _exposed() -> bool:
-	if _warming():
+## A few times a second is enough: a roof does not come and go.
+func _look_around() -> void:
+	var spot := _spot()
+	_around.air = air_here()
+	_around.rain = _rain()
+	_around.fire = 1.0 if _near_campfire() else 0.0
+	_around.roof = _under_roof() if forced_shelter < 0 else forced_shelter == 1
+	_around.room = NAN
+	_around.water = 0.0
+	_around.dogs = 0.0
+	var sky: Node = _atmosphere
+	_around.wind = sky.weather.wind().length() if sky and sky.weather else 0.0
+	if _powered_base() if forced_powered < 0 else forced_powered == 1:
+		_around.room = HEATED
+	elif zone and zone.has_method("is_underground") and zone.is_underground(spot):
+		_around.room = DEEP
+	if world == null:
+		return
+	# With the stove on, the home of a base is warm whether or not it has power.
+	var homes: Variant = world.get("player_bases")
+	if _around.roof and is_instance_valid(homes) and homes.home_near(spot):
+		_around.room = HEATED
+	if world.has_method("_ridden"):
+		var ride: Node3D = world._ridden()
+		if ride and CABS.has(String(ride.get("vehicle_class"))):
+			_around.room = CAB
+	var sea: Variant = world.get("water")
+	if is_instance_valid(sea) and is_instance_valid(sea.get("swimmer")) and sea.swimmer.swimming():
+		_around.water = 1.0
+		_around.room = NAN
+	var life: Variant = world.get("wildlife")
+	if is_instance_valid(life) and life.get("crew") != null and life.crew.has_method("warmth"):
+		_around.dogs = clampf(life.crew.warmth(), 0.0, 1.0)
+
+
+## Degrees Celsius of the open air where the player is.
+func air_here() -> float:
+	if not is_nan(forced_air):
+		return forced_air
+	if zone == null or player == null:
+		return 14.0
+	var spot := _spot()
+	return Climate.temperature(spot.x, spot.z)
+
+
+## In world metres.
+func _spot() -> Vector3:
+	return zone.to_local(player.global_position) if zone and player and player.is_inside_tree() else Vector3.ZERO
+
+
+## Sewing is done by the light of a fire, with nothing better to do there.
+func can_sew() -> bool:
+	return lining < Fur.PIECES.size() and _near_campfire() and is_instance_valid(satchel.larder) and not Fur.plan(lining, satchel.larder.pelts).is_empty()
+
+
+func sew_words() -> String:
+	var parts := PackedStringArray()
+	for row in Fur.plan(lining, satchel.larder.pelts):
+		var label: String = Fur.Goods.PELTS[row[0]]["label"] if Fur.Goods.PELTS.has(row[0]) else "Pelt"
+		parts.append("%d %s%s" % [row[1], label, "s" if row[1] > 1 else ""])
+	return ", ".join(parts)
+
+
+func sew() -> bool:
+	if not can_sew():
 		return false
-	var rain := _rain()
-	var storm := _storm()
-	var night := _night()
-	return rain >= 0.35 or (night and (rain >= 0.15 or storm >= 0.35))
-
-
-func _warming() -> bool:
-	if buffs["herbal_tea"] > 0.0:
-		return true
-	if forced_campfire == 1 or forced_shelter == 1 or forced_powered == 1:
-		return true
-	if forced_campfire == 0 and forced_shelter == 0 and forced_powered == 0:
-		return false
-	# A roof does not come and go: it is looked for a few times a second, not twice a step.
-	var now := Time.get_ticks_msec()
-	if now >= _warm_until:
-		_warm_until = now + 200
-		_warm_seen = _near_campfire() or _under_roof() or _powered_base()
-	return _warm_seen
+	for row in Fur.plan(lining, satchel.larder.pelts):
+		satchel.larder.hand_over(row[0], row[1])
+	lining += 1
+	_play(Sounds.wrap_done())
+	save()
+	return true
 
 
 func _rain() -> float:
@@ -623,19 +718,9 @@ func _rain() -> float:
 	return _climate.rain_intensity if _climate else 0.0
 
 
-func _storm() -> float:
-	if forced_storm >= 0.0:
-		return forced_storm
-	return _climate.storm_intensity if _climate else 0.0
-
-
-func _night() -> bool:
-	if forced_night >= 0:
-		return forced_night == 1
-	return _atmosphere != null and _atmosphere.has_method("is_night") and _atmosphere.is_night()
-
-
 func _near_campfire() -> bool:
+	if forced_campfire >= 0:
+		return forced_campfire == 1
 	if player == null or not is_inside_tree():
 		return false
 	for node in get_tree().get_nodes_in_group("campfires"):
@@ -731,7 +816,7 @@ func _play(stream: AudioStreamWAV) -> void:
 
 
 func pack_state() -> Dictionary:
-	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "needs": needs.pack_state(), "picked": _picked}
+	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
 
 
 func load_state(data: Dictionary) -> void:
@@ -746,11 +831,21 @@ func load_state(data: Dictionary) -> void:
 	if kept is Dictionary:
 		for id in Catalog.IDS:
 			buffs[id] = maxf(float(kept.get(id, 0.0)), 0.0)
-	chill = clampf(float(data.get("chill", 0.0)), 0.0, 1.0)
+	chill = _number(data, "chill", 0.0, 1.0)
+	body.heat = _number(data, "heat", 0.0, 1.0)
+	body.soak = _number(data, "soak", 0.0, 1.0)
+	lining = int(_number(data, "lining", 0.0, Fur.PIECES.size()))
+	# A save from before this was counted is one of somebody who knows their way about.
+	played = _number(data, "played", 0.0, 1e9, 0.0 if data.is_empty() else EASY_FOR)
 	if buffs["hearty_stew"] > 0.0:
 		_raise_stew()
 	else:
 		_clear_stew()
+
+
+static func _number(data: Dictionary, key: String, least: float, most: float, otherwise := 0.0) -> float:
+	var kept: Variant = data.get(key)
+	return clampf(float(kept), least, most) if (kept is float or kept is int) and is_finite(kept) else otherwise
 
 
 func save() -> bool:

@@ -2164,7 +2164,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 				_open_bundle()
 		"put":
 			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
-		"mend":
+		"mend", "brace":
 			if not ok:
 				_refund(asked["cash"], asked["scrap"])
 		"build":

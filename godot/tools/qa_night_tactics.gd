@@ -160,6 +160,11 @@ func _check_brace() -> void:
 	ok("a second player can do it too", answer["ok"] and bases.wear["w10"] == 60.0 - Catalog.BRACES, [answer, bases.wear])
 	answer = bases._answer(7, "0123456789abcdef", {"what": "brace", "n": 2, "part": "b4"})
 	ok("only for walls", not answer["ok"] and Rules.ASKS.has("brace"), answer)
+	scrap = int(p.trading.scrap)
+	for good: bool in [true, false]:
+		bases._asked[50] = {"peer": 7, "what": "brace", "cash": 0, "scrap": 5, "spent": "", "put": 0, "do": ""}
+		bases._hear_answer(7, {"n": 50, "ok": good, "why": ""})
+	ok("scrap comes back only when it was refused", int(p.trading.scrap) == scrap + 5, [scrap, p.trading.scrap])
 	bases.shared = was[0]
 	bases.crew = was[1]
 	bases.mend()

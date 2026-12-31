@@ -38,6 +38,7 @@ const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
 const ServerSolids := preload("res://scripts/coop/server_solids.gd")
+const ServerRoadside := preload("res://scripts/coop/server_roadside.gd")
 const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
 const GridDesk := preload("res://scripts/coop/grid_desk.gd")
@@ -112,6 +113,7 @@ var grid: GridDesk
 var props := PropDesk.new()
 var doors: ServerDoors
 var solids: ServerSolids
+var roadside: ServerRoadside
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -255,6 +257,9 @@ func _build_world() -> void:
 	solids = ServerSolids.new()
 	solids.setup(zone, doors)
 	add_child(solids)
+	roadside = ServerRoadside.new()
+	roadside.setup(zone, doors, _standing_spots)
+	add_child(roadside)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self

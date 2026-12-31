@@ -218,6 +218,7 @@ static var _regions: Array[Dictionary] = []
 static var _waypoints: Array[Dictionary] = []
 static var _drops: Array[Dictionary] = []
 static var _camp := Vector3.INF
+static var _paved: Array[Array] = []
 static var _stood: Dictionary[Vector2, float] = {}  # The ground never changes, and the same places are asked for every frame.
 
 
@@ -259,6 +260,9 @@ static func height_at(x: float, z: float) -> float:
 		var pad := field().poi(slab[0])
 		if (slab[1] as Rect2).has_point(Vector2(x - pad["x"], z - pad["z"])):
 			return maxf(ground, pad["height"] + slab[2])
+	for lot in _lots():
+		if (lot[0] as Rect2).has_point(Vector2(x, z)) and Geometry2D.is_point_in_polygon(Vector2(x, z), lot[1]):
+			return maxf(ground, lot[2])
 	var town := field().poi(&"main_street")
 	var beside := Town.paving_at(x - town["x"], z - town["z"])
 	if beside > 0.0:
@@ -271,6 +275,24 @@ static func height_at(x: float, z: float) -> float:
 	if QUAY.has_point(Vector2(x - port["x"], z - port["z"])):
 		return maxf(ground, QUAY_TOP)
 	return ground
+
+
+## The paved lots of the smaller places: [bounds, outline, height], in world coordinates.
+static func _lots() -> Array[Array]:
+	if _paved.is_empty():
+		var found: Array[Array] = []
+		for place: Array in [[&"desert_rose_motel", PoiKitMesa.ROSE_LOTS], [&"airfield", PoiKitMesa.AIR_LOTS], [&"kelp_bay_port", PoiKitHarbor.LOTS]]:
+			var pad := field().poi(place[0])
+			for row: Array in place[1]:
+				var outline := PackedVector2Array()
+				for spot: Vector2 in row[0]:
+					outline.append(Vector2(pad["x"], pad["z"]) + spot)
+				var bounds := Rect2(outline[0], Vector2.ZERO)
+				for spot in outline:
+					bounds = bounds.expand(spot)
+				found.append([bounds, outline, pad["height"] + Town.LOT])
+		_paved = found
+	return _paved
 
 
 static func camp() -> Vector3:

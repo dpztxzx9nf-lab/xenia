@@ -187,6 +187,19 @@ static func _slab(b: PoiBuilder, outline: Array[Vector2], top: float, tint: Colo
 	b.clad(was)
 
 
+## Lots and driveways of another place: [four corners in order, colour]. They lie LOT over its pad.
+static func lots(b: PoiBuilder, rows: Array[Array]) -> void:
+	b.group(&"Lots")
+	for row in rows:
+		var outline: Array[Vector2] = []
+		outline.assign(row[0])
+		var middle := (outline[0] + outline[1] + outline[2] + outline[3]) * 0.25
+		var spread: Array[Vector2] = []
+		for spot in outline:
+			spread.append((spot - middle).sign() * 0.5)
+		_slab(b, outline, LOT, row[1], spread)
+
+
 ## The kerb: a row of pale stone along the edge of a pavement.
 static func _stone(b: PoiBuilder, from: Vector2, to: Vector2, inward: Vector2) -> void:
 	var was := b.use(Tier.DETAIL)

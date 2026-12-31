@@ -19,13 +19,23 @@ const SECOND_PIER_END := 392.0
 const LIGHT := Vector2(-104, 372)
 const HEADLIGHT := Vector2(94, 76)
 
+## What is paved between the harbour road and the doors: [four corners in order, colour].
+const LOTS: Array[Array] = [
+	[[Vector2(-14.6, 7), Vector2(-3.9, 7), Vector2(-3.9, 35), Vector2(-14.6, 35)], P.ASPHALT],  # The office.
+	[[Vector2(3.9, 18.4), Vector2(15.6, 18.4), Vector2(15.6, 34.4), Vector2(3.9, 34.4)], P.ASPHALT],  # The fish market.
+	[[Vector2(-18.6, 60), Vector2(-4.1, 60), Vector2(-4.6, 72), Vector2(-18.6, 72)], P.ASPHALT],  # Into the net loft's yard
+	[[Vector2(3.7, 66), Vector2(14.6, 66), Vector2(14.6, 78), Vector2(3, 78)], P.ASPHALT],  # and the container yard.
+]
+
 
 static func kelp_bay_port(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.yard(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.crossing(7.6)
+	PoiKitTown.lots(b, LOTS)
+	PoiKitTown._stalls(b, -14.6, 1.0, 7.4, 35.0)
 	_upper_yard(b)
 	b.group(&"HarbourRoad")
-	b.path([Vector2(0, 4), Vector2(0, 60), Vector2(-4, 130), Vector2(-4, 200), Vector2(-4, 262)], 8.0, P.ASPHALT)
+	b.road(PoiKitSuburb.line_of([Vector2(0, 7), Vector2(0, 60), Vector2(-4, 130), Vector2(-4, 200), Vector2(-4, 262)] as Array[Vector2]), 8.0)
 	_quay(b)
 	var top := b.level(QUAY_TOP)
 	b.group(&"Warehouse")
@@ -81,7 +91,7 @@ static func _upper_yard(b: PoiBuilder) -> void:
 	b.group(&"Trees")
 	for spot: Vector2 in [Vector2(-44, -10), Vector2(-46, 14), Vector2(42, 6), Vector2(48, 30), Vector2(-20, 104), Vector2(18, 110)]:
 		PoiParts.tree(b, spot.x, spot.y, 1.1)
-	for z: float in [24.0, 60.0, 100.0, 140.0, 180.0, 220.0]:
+	for z: float in [13.0, 58.0, 100.0, 140.0, 180.0, 220.0]:
 		PoiParts.streetlamp(b, 7.0, z, -90) if z < 130.0 else _path_lamp(b, 6.0, z)
 
 
@@ -546,7 +556,7 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 
 static func headland(b: PoiBuilder) -> void:
 	b.group(&"Turnaround")
-	b.yard(Rect2(-7, -7, 14, 14), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	b.crossing(7.6)
 	b.group(&"Lighthouse")
 	b.push(HEADLIGHT.x, 0, HEADLIGHT.y)
 	var top := maxf(b.survey(Rect2(-7, -7, 14, 14)).y, 0.0) + 0.1

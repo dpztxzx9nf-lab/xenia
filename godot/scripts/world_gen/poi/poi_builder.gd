@@ -33,6 +33,7 @@ const LEAVES := 12
 const SQUARED_FROM := 6000
 const SQUARE := 64.0
 const GUESS := -1
+const GRAVEL := Color("a28663")  # The shoulders of the highways, as in world_road.gdshader.
 ## A triangle with no side longer than this throws no shadow: a tin, a bolt, the end of a letter.
 const FAINT := 0.09
 
@@ -789,4 +790,39 @@ func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
 		for k in lanes:
 			var a: Vector3 = rows[i][k]
 			face([a, rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]], a + Vector3.DOWN * 50.0, tint)
+	clad(was)
+
+
+## A paved road of a place's own, drawn as the highways are: worn shoulders, a white line
+## along each edge and yellow dashes down the middle.
+func road(line: Array[Vector2], wide: float, lift := 0.09) -> void:
+	path(line, wide + 2.4, GRAVEL, lift - 0.065)
+	path(line, wide, PoiMaterials.ASPHALT, lift)
+	var was := use(Tier.DETAIL)
+	var plain := clad(Surface.Kind.PLAIN)
+	for side: float in [-1.0, 1.0]:
+		var edge: Array[Vector2] = []
+		for i in line.size():
+			var way := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+			edge.append(line[i] + Vector2(-way.y, way.x) * side * (wide * 0.5 - 0.3))
+		path(edge, 0.16, PoiMaterials.WHITE, lift + 0.02)
+	var from := 0.0
+	var next := 3.0
+	for i in line.size() - 1:
+		var long := line[i].distance_to(line[i + 1])
+		while next < from + long:
+			var way := (line[i + 1] - line[i]).normalized()
+			var spot := line[i] + way * (next - from)
+			path([spot, spot + way * minf(2.6, from + long - next)] as Array[Vector2], 0.16, PoiMaterials.MUSTARD, lift + 0.02)
+			next += 8.0
+		from += long
+	clad(plain)
+	use(was)
+
+
+## Where roads come together: a round of asphalt just over the highways' own height.
+func crossing(radius: float) -> void:
+	var was := clad(outdoors(Surface.of_landmark(PoiMaterials.ASPHALT)))
+	turned([Vector2(radius + 1.4, -0.3), Vector2(radius - 0.1, -0.02)], 32, [GRAVEL])
+	drum(Vector3(0, -0.4, 0), radius, 0.45, PoiMaterials.ASPHALT, 32)
 	clad(was)

@@ -60,6 +60,9 @@ func _offer_patch(kit: Node, key: String, pressed: bool) -> void:
 	if not kit.may_pick(_name_of(_best)):
 		prompt.say("Picked Clean", GREEN, "It grows back in a while")
 		return
+	if kit.satchel.full():
+		prompt.say(title, GREEN, kit.FULL_WORDS)
+		return
 	prompt.offer(key, "Pick %s" % title, GREEN)
 	if not pressed:
 		return

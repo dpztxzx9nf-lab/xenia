@@ -116,16 +116,25 @@ func _bases() -> void:
 	await ticks(12)
 	var reply: Dictionary = _friend.heard("ow_base", "answer").back()
 	ok("and the friend gets the harvest", int(reply.get("got", 0)) == 4 and int(reply.get("crop", -1)) == 1, reply)
+	_friend.say("ow_base", {"do": "ask", "what": "larder", "n": 6, "to": _owner.id, "k": _friend.secret, "food": {"potato": -3, "raw_meat": 2}})
+	await ticks(12)
+	asked = _owner.heard("ow_base", "ask")
+	ok("the owner hears what the friend moves in the pantry", asked.back().get("food") == {"potato": -3.0, "raw_meat": 2.0}, asked.back())
+	_owner.say("ow_base", {"do": "answer", "n": 6, "ok": true, "to": _friend.id, "food": {"potato": -2, "raw_meat": 2}})
+	await ticks(12)
+	ok("and the friend what really went", _friend.heard("ow_base", "answer").back().get("food") == {"potato": -2.0, "raw_meat": 2.0}, _friend.heard("ow_base", "answer").back())
+	row["larder"] = {"potato": 7, "raw_meat": 2, "canteen": 4}
 	row["bays"]["12"] = {"kind": "garden", "tier": 1}
 	row["farm"] = {"12": {"at": 1000, "beds": [[0, 0.5, 300.0], [-1, 0.0, 0.0]], "nip": [0.25, 0.0], "cover": 900}}
 	_owner.say("ow_base", {"do": "row", "row": row})
 	await ticks(12)
 	var grows := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])
+	ok("everybody hears what is in the pantry", grows["larder"] == {"potato": 7, "raw_meat": 2}, grows["larder"])
 	ok("everybody sees what grows", grows["farm"] == Rules.clean(row)["farm"] and grows["farm"].has("12"), grows["farm"])
 	_friend.say("ow_base", {"do": "ask", "what": "path", "n": 4, "to": _owner.id, "k": _friend.secret, "path": ["scavenger", 2]})
 	_friend.say("ow_base", {"do": "ask", "what": "shelf", "n": 5, "to": _owner.id, "k": _friend.secret, "put": -1})
 	await ticks(12)
-	asked = _owner.heard("ow_base", "ask").slice(2)
+	asked = _owner.heard("ow_base", "ask").slice(3)
 	ok("the owner hears which skill path the friend brings, and what they take off the shelf", asked.size() == 2 and asked[0].get("path") == ["scavenger", 2.0] and asked[1].get("put") == -1.0, asked)
 	_owner.say("ow_base", {"do": "answer", "n": 5, "ok": true, "to": _friend.id, "put": -1})
 	row["paths"] = {"who": {_friend.uid(): ["fighter", 3], _owner.uid(): ["scavenger", 2], _stranger.uid(): ["gunsmith", 3]}, "shelf": 9}

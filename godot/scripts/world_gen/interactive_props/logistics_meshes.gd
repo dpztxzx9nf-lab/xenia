@@ -49,6 +49,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_propeller(kit)
 		elif item == "parcel":
 			_draw_parcel(kit)
+		elif item == "medicine":
+			_draw_medicine(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -196,3 +198,18 @@ static func _draw_parcel(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.11, 0.02), Vector3(0.39, 0.23, 0.012), cord, Basis.IDENTITY, 0.0)
 	kit.tube(Vector3(0.04, 0.224, 0.02), Vector3(0.04, 0.234, 0.02), 0.026, Color("A8322A"), 12)
 	kit.box(Vector3(-0.1, 0.222, -0.06), Vector3(0.11, 0.004, 0.07), Color("F0E6CC"), Basis(Vector3.UP, 0.15), 0.0)
+
+
+## A hard cold box with a lid, two catches and a green cross.
+static func _draw_medicine(kit: Kit) -> void:
+	var shell := Color("D3D0C2")
+	var green := Color("2F6B4F")
+	kit.box(Vector3(0, 0.12, 0), Vector3(0.54, 0.22, 0.34), shell, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0, 0.265, 0), Vector3(0.56, 0.07, 0.36), green, Basis.IDENTITY, 0.018)
+	kit.box(Vector3(0, 0.02, 0), Vector3(0.55, 0.04, 0.35), green.darkened(0.2), Basis.IDENTITY, 0.01)
+	for x: float in [-0.17, 0.17]:
+		kit.box(Vector3(x, 0.235, 0.182), Vector3(0.05, 0.08, 0.014), STEEL, Basis.IDENTITY, 0.004)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.29, 0.17, 0), Vector3(0.024, 0.03, 0.15), INK, Basis.IDENTITY, 0.006)
+	kit.box(Vector3(0, 0.12, 0.171), Vector3(0.12, 0.036, 0.004), green, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.12, 0.172), Vector3(0.036, 0.12, 0.004), green, Basis.IDENTITY, 0.0)

@@ -141,6 +141,8 @@ func tick(delta: float) -> void:
 		return
 	if satchel.larder == null and world:
 		satchel.larder = world.get_node_or_null(^"Wildlife")
+	if satchel.creel == null and world and world.get("fishing"):
+		satchel.creel = world.fishing.creel
 	played += delta
 	needs.tick(delta, _running(), body.hunger(), body.thirst())
 	_hint_left = maxf(_hint_left - delta, 0.0)
@@ -437,10 +439,12 @@ func could_drink() -> bool:
 	return needs.water < Needs.FULL - 2.0 or satchel.count("canteen") < Catalog.most("canteen")
 
 
-## What a dog would be given: raw meat first, then what is worth least to a person, or "".
+## What a dog would be given: raw meat first, then raw fish, then what is worth least to a person, or "".
 func dog_food() -> String:
 	if satchel.count(Catalog.RAW) > 0:
 		return Catalog.RAW
+	if satchel.count(Catalog.FISH) > 0:
+		return Catalog.FISH
 	var least := ""
 	for id in satchel.have():
 		if not Catalog.is_drink(id) and (least == "" or Catalog.fills(id).x < Catalog.fills(least).x):
@@ -454,6 +458,8 @@ func give_food() -> float:
 	if id == "" or not satchel.take(id):
 		return 0.0
 	save()
+	if id == Catalog.FISH:
+		return Catalog.FISH_FEEDS
 	return Catalog.RAW_FEEDS if id == Catalog.RAW else Catalog.fills(id).x
 
 
@@ -463,6 +469,10 @@ func give_back(id: String) -> void:
 		if is_instance_valid(satchel.larder):
 			satchel.larder.set(id, int(satchel.larder.get(id)) + 1)
 			satchel.larder.save()
+	elif id == Catalog.FISH:
+		if satchel.creel:
+			satchel.creel.fillets += 1
+			satchel.creel.save()
 	else:
 		satchel.add(id, 1)
 

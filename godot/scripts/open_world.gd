@@ -412,6 +412,7 @@ func _furnish() -> void:
 	night_lights = NightLights.new()
 	add_child(night_lights)
 	night_lights.setup(zone, player)
+	preload("res://scripts/world_gen/town_clock.gd").new().setup(zone)
 	field_hud = FieldHud.new()
 	field_hud.setup(zone, player)
 	add_child(field_hud)

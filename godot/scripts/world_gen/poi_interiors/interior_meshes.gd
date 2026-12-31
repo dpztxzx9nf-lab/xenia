@@ -262,6 +262,18 @@ static func _chest_lid(kit: Kit, style: StringName, s: Vector3, tint: Color) -> 
 ## The pan of a ceiling light. y = 0 is the ceiling, or the end of its rod, and it hangs down.
 static func fixture(style: StringName, rod: float) -> Mesh:
 	return Break._make("room_light_%s_%.2f" % [style, rod], func(kit: Kit) -> void:
+		if style == &"lantern":
+			# An enamelled shade on its chain, over a glass in a wire cage.
+			kit.tube(Vector3(0, 0, 0), Vector3(0, -0.03, 0), 0.07, P.STEEL_DARK, 14)
+			kit.tube(Vector3(0, 0, 0), Vector3(0, -rod, 0), 0.01, P.STEEL_DARK, 8)
+			kit.tube(Vector3(0, -rod, 0), Vector3(0, -rod - 0.07, 0), 0.045, P.STEEL_DARK, 14)
+			kit.tube(Vector3(0, -rod - 0.05, 0), Vector3(0, -rod - 0.14, 0), 0.07, P.GREEN.darkened(0.25), 20, 0.24, false)
+			kit.tube(Vector3(0, -rod - 0.055, 0), Vector3(0, -rod - 0.142, 0), 0.06, P.WHITE, 20, 0.232, false)
+			for k in 4:
+				var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 4.0) * 0.085
+				kit.tube(way + Vector3(0, -rod - 0.1, 0), way + Vector3(0, -rod - 0.3, 0), 0.005, P.STEEL_DARK, 6)
+			kit.tube(Vector3(0, -rod - 0.295, 0), Vector3(0, -rod - 0.31, 0), 0.09, P.STEEL_DARK, 14)
+			return
 		if rod > 0.0:
 			for x: float in [-0.3, 0.3]:
 				kit.box(Vector3(x, -rod * 0.5, 0), Vector3(0.035, rod, 0.035), P.STEEL_DARK)
@@ -279,6 +291,13 @@ static func fixture(style: StringName, rod: float) -> Mesh:
 ## The part that shines, under the pan. A broken one leaves two stumps and a hanging tube.
 static func lens(style: StringName, rod: float, broken: bool) -> Mesh:
 	return Break._make("room_lens_%s_%.2f_%s" % [style, rod, broken], func(kit: Kit) -> void:
+		if style == &"lantern":
+			if broken:
+				kit.tube(Vector3(0, -rod - 0.28, 0), Vector3(0, -rod - 0.295, 0), 0.06, Color.WHITE, 12)
+			else:
+				kit.tube(Vector3(0, -rod - 0.1, 0), Vector3(0, -rod - 0.2, 0), 0.045, Color.WHITE, 14, 0.068)
+				kit.tube(Vector3(0, -rod - 0.2, 0), Vector3(0, -rod - 0.295, 0), 0.068, Color.WHITE, 14, 0.05)
+			return
 		if style == &"bay":
 			if broken:
 				kit.box(Vector3(0, -rod - 0.2, 0), Vector3(0.12, 0.12, 0.12), Color.WHITE)

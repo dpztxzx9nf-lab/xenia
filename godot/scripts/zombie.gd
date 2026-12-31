@@ -78,6 +78,9 @@ const AMBUSH_TIME := 1.6  # At least. From further off it runs for as long as it
 const DOORS_EVERY := 12  # Physics steps between looks at which doors are near.
 const DOORS_WITHIN := 6.0  # Three metres, and what the quickest covers in that time.
 const STEP := 0.3  # Metres. A kerb or a doorstep this low is only a step up.
+const LEDGE := 0.65  # And this high it gets up onto, on its hands: a boardwalk, a loading dock's foot.
+const HOIST := 1.7  # Metres a second.
+const HOIST_AFTER := 0.3  # Seconds of leaning against it.
 const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
 const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
@@ -277,6 +280,7 @@ var _reeling := false  # Winded by a sprint, not by a missed leap.
 var _ambush_left := 0.0
 var _stuck := 0.0
 var _stuck_at := Vector3.INF
+var _hoist := 0.0  # Seconds that it still pulls itself up.
 var way: Way  # Round what it got stuck at, once it has.
 var _way_goal := Vector3.INF
 var _sidestep_left := 0.0
@@ -1459,6 +1463,9 @@ func _physics_process(delta: float) -> void:
 		radial -= GRAVITY * delta
 	else:
 		radial = min(radial, 0.0)
+	if _hoist > 0.0:
+		_hoist -= delta
+		radial = HOIST
 
 	_update_mood()
 	_listen(delta)
@@ -1869,6 +1876,22 @@ func _step_up(wish: Vector3, up: Vector3) -> void:
 		return
 
 
+# What stops it may be low enough to get up onto, if there is somewhere to stand and room to do it.
+func _reach_up(ahead: Vector3) -> void:
+	var up := _movement_up()
+	for far: float in [0.5, 0.8]:
+		var over := global_position + ahead * far
+		var ray := PhysicsRayQueryParameters3D.create(over + up * (LEDGE + 0.05), over + up * 0.05, 1, [get_rid()])
+		var top := get_world_3d().direct_space_state.intersect_ray(ray)
+		if top.is_empty() or top["collider"] is CharacterBody3D or (top["normal"] as Vector3).dot(up) < 0.75:
+			continue
+		var high := ((top["position"] as Vector3) - global_position).dot(up)
+		var raised := up * (high + 0.06)
+		if high <= LEDGE and not test_move(global_transform, raised) and not test_move(global_transform.translated(raised), ahead * far):
+			_hoist = (high + 0.12) / HOIST
+			return
+
+
 # One that has walked into something and stands there goes round it, one way and then the other.
 func _step_round(wish: Vector3, delta: float) -> Vector3:
 	_sidestep_left = maxf(_sidestep_left - delta, 0.0)
@@ -1882,6 +1905,8 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 		_stuck_at = global_position
 	elif _headway(wish, _movement_up()) > 0.5:  # It does not walk into anything while it comes round.
 		_stuck += delta
+		if _stuck > HOIST_AFTER and _stuck - delta <= HOIST_AFTER:
+			_reach_up(wish.slide(_movement_up()).normalized())
 	if _stuck > STUCK_AFTER:
 		_stuck = 0.0
 		if siege == null:

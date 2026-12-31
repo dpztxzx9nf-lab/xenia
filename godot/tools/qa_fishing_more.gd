@@ -4,6 +4,7 @@ extends "res://tools/qa_fishing.gd"
 ## godot --headless --path godot res://tools/qa_fishing_more.tscn -- --no-signin --what=server --insecure --port=7823
 
 const Friend := preload("res://tools/net_guest.gd")
+const Dog := preload("res://scripts/wildlife/companion_dog.gd")
 
 var friend: Friend
 var server: Node
@@ -122,6 +123,8 @@ func _together(port: int) -> void:
 	ok("their line runs out to the water", await until(func() -> bool: return angler.call()._end.distance_to(out) < 0.5 and angler.call()._rod.lure.visible))
 	friend.state = {"rod": [5, out.x, out.y, out.z, 0.7, -0.5, muskie, 11.0, fish["key"], 1, 0]}
 	ok("a fish on their hook is gone from our water", await until(func() -> bool: return not f.waters.near(Vector2(out.x, out.z), 40.0).any(func(row: Dictionary) -> bool: return row["key"] == fish["key"])))
+	var dog := _dog()
+	ok("our dog watches the fish on their line", await until(func() -> bool: return dog.doing == &"angle" and dog.speed < 0.1, 9.0), [dog.doing, dog.speed])
 	p.player.weapon = ""
 	await Facing.at(p, body.global_position + Vector3.UP * 1.1)
 	ok("we may lend a hand", await until(func() -> bool: return "Lend a Hand" in str(f.offered()), 4.0), f.offered())
@@ -131,6 +134,11 @@ func _together(port: int) -> void:
 	friend.state = {"rod": [6, me.x + 0.5, me.y + 1.0, me.z + 2.0, 0, 0, muskie, 11.0, fish["key"], 1, 0]}
 	ok("what they land is there to see", await until(func() -> bool: return angler.call()._shown != null))
 	ok("and our hands are free again", await until(func() -> bool: return f.helping == 0, 3.0))
+	ok("our dog begs for it", await until(func() -> bool: return dog.pose == Dog.Pose.BEG or dog.pose == Dog.Pose.TRACK, 6.0), [dog.doing, dog.pose])
+	friend.state = {"rod": [6, me.x + 0.5, me.y + 1.0, me.z + 2.0, 0, 0, muskie, 11.0, fish["key"], 1, 1]}
+	ok("but not if it is infected", await until(func() -> bool: return dog.pose in [Dog.Pose.GUARD, Dog.Pose.COWER], 6.0), [dog.doing, dog.pose])
+	p.get_node("Wildlife").crew.dogs.erase(dog)
+	dog.queue_free()
 	for junk: Variant in [[], "rod", [1], [5, "a", {}, 3, 4, 5, 6, 7, 8, 9, 10], [6, 1e30, 0, 0, 0, 0, 999, -4, [], "x", {}], [77, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [-3], [9, "me"], {"a": 1}]:
 		friend.state = {"rod": junk}
 		await ticks(12)
@@ -140,6 +148,18 @@ func _together(port: int) -> void:
 	await _late(fish["key"], port)
 	friend.close()
 	await _gone()
+
+
+func _dog() -> Dog:
+	var wild: Node3D = p.get_node("Wildlife")
+	var dog := Dog.new()
+	dog.soul = 7
+	dog.order = Dog.Order.FOLLOW
+	dog.setup(wild, "lab", wild.here + Vector3(1.5, 0, 0), 0.0)
+	dog.dog_name = "Biscuit"
+	wild.add_child(dog)
+	wild._take_on(dog)
+	return dog
 
 
 ## The other way round: what the friend is told of our rod, and their hand on our line.

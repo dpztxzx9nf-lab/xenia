@@ -179,6 +179,29 @@ static func _mean(land: Vector4, height: float, seasons: Vector4) -> float:
 	return land.dot(land_means(seasons)) - maxf(height - HIGH_FROM, 0.0) * PER_METRE
 
 
+## The two that day_mean() asks for, or nothing where there is no open world.
+static func place(x: float, z: float) -> Dictionary:
+	return {"land": _field.biome_weights(x, z), "tall": _field.height_at(x, z)} if _field else {}
+
+
+## What plants and soil go by: the mean of the day at a place, so many real seconds from now, or
+## before now if negative. `land` is WorldField.biome_weights() and `height` its height there.
+static func day_mean(land: Vector4, height: float, ahead := 0.0) -> float:
+	return _mean(land, height, shares(_year_in(ahead)))
+
+
+## For how many seconds from then on that mean stays as it is, or close enough.
+static func steady_for(ahead: float) -> float:
+	if held():
+		return INF
+	var into := fposmod(_year_in(ahead), 1.0)
+	return maxf((TURN_FROM - into) * SEASON_SECONDS, 1.0) if into < TURN_FROM else maxf(minf(1.0 - into, (1.0 - TURN_FROM) / 16.0) * SEASON_SECONDS, 1.0)
+
+
+static func _year_in(ahead: float) -> float:
+	return fposmod(year() + (0.0 if held() else ahead / SEASON_SECONDS), 4.0)
+
+
 ## How much snow lies at a world place, 0 to 1. The peaks above the snow line always have some.
 static func snow_at(x: float, z: float) -> float:
 	if _field == null:

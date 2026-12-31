@@ -1,16 +1,18 @@
 extends Node
 ## Stills of fishing, from the bank to the card.
-## godot --path godot --fixed-fps 60 --resolution 1280x720 res://tools/capture_fishing.tscn -- --no-signin --out=<folder> --what=river|eyes|big|shore|log
+## godot --path godot --fixed-fps 60 --resolution 1280x720 res://tools/capture_fishing.tscn -- --no-signin --out=<folder> --what=river|eyes|big|shore|log [--dogs=lab,pointer]
 
 const Fishing := preload("res://scripts/fishing/fishing.gd")
 const Creel := preload("res://scripts/fishing/fish_creel.gd")
 const Fight := preload("res://scripts/fishing/fish_fight.gd")
 const Guest := preload("res://scripts/fishing/fish_guest.gd")
+const Dog := preload("res://scripts/wildlife/companion_dog.gd")
 
 var p: Node3D
 var f: Fishing
 var out := "user://"
 var what := "river"
+var _dogs: PackedStringArray = []
 var _yaw := 0.0
 var _pitch := -0.12
 var _held := false  # The view is held still.
@@ -22,6 +24,8 @@ func _ready() -> void:
 			out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--what="):
 			what = arg.trim_prefix("--what=")
+		elif arg.begins_with("--dogs="):
+			_dogs = arg.trim_prefix("--dogs=").split(",")
 	# Nothing is drawn between the stills, which is far quicker without a graphics card. It needs
 	# --fixed-fps 60, and must go if fishing ever gets GPU particles.
 	RenderingServer.render_loop_enabled = false
@@ -72,6 +76,14 @@ func _ready() -> void:
 		await _shoot("log")
 		get_tree().quit()
 		return
+	var wild: Node3D = p.get_node("Wildlife")
+	for i in _dogs.size():
+		var dog := Dog.new()
+		dog.soul = 7 + i
+		dog.order = Dog.Order.FOLLOW
+		dog.setup(wild, _dogs[i], wild.here + Vector3(2.0, 0, i * 2.0 - 1.0), 0.0)
+		wild.add_child(dog)
+		wild._take_on(dog)
 	await _shoot(what + "-offer")
 	f.take_out()
 	await _wait(50)
@@ -80,7 +92,7 @@ func _ready() -> void:
 	await _wait(35)
 	await _shoot(what + "-wind")
 	Input.action_release("attack")
-	await _wait(70)
+	await _wait(70 if _dogs.is_empty() else 420)
 	await _shoot(what + "-wait")
 	var id: String = {"river": "smallmouth", "eyes": "rainbow_trout", "big": "flathead", "shore": "striper"}[what]
 	var fish := {"key": "x", "id": id, "kilos": {"river": 2.4, "eyes": 1.6, "big": 58.0, "shore": 7.5}[what], "infected": false, "legend": "ferryman" if what == "big" else "",
@@ -106,7 +118,7 @@ func _ready() -> void:
 	await _wait(30)
 	if f.phase == Fishing.Phase.FIGHT:
 		f._land()
-	await _wait(75)
+	await _wait(75 if _dogs.is_empty() else 270)
 	await _shoot(what + "-catch")
 	get_tree().quit()
 

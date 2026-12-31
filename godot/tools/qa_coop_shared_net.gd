@@ -117,7 +117,7 @@ func _bases() -> void:
 	var reply: Dictionary = _friend.heard("ow_base", "answer").back()
 	ok("and the friend gets the harvest", int(reply.get("got", 0)) == 4 and int(reply.get("crop", -1)) == 1, reply)
 	row["bays"]["12"] = {"kind": "garden", "tier": 1}
-	row["farm"] = {"12": {"at": 1000, "beds": [[0, 0.5, 300.0], [-1, 0.0, 0.0]]}}
+	row["farm"] = {"12": {"at": 1000, "beds": [[0, 0.5, 300.0], [-1, 0.0, 0.0]], "nip": [0.25, 0.0], "cover": 900}}
 	_owner.say("ow_base", {"do": "row", "row": row})
 	await ticks(12)
 	var grows := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])

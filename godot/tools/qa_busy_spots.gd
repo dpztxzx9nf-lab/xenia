@@ -7,6 +7,8 @@ extends Node
 ##                                  village), "sprint" (to and fro along the same street with a rifle), and "base night", which is a fully built base after dark.
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
+## --levers=season                  only what the seasons brought, told as milliseconds against the same round with all of it on.
+## --hold=3.4                       a time of the year to hold (3.4 winter, 1.4 summer). Works in a release build too.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
 const CalmSky := preload("res://tools/calm_sky.gd")
 const Fps := preload("res://tools/qa_places_fps.gd")
@@ -15,6 +17,17 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower", "garden", "greenhouse", "garden", "water"]
 ## "still" stops every script and all physics, so what is left is drawing.
 const LEVERS := ["none", "no hud", "no infected", "no player", "no sun shadow", "no lamps", "no glow", "no msaa", "half size", "no 3d", "still", "still no infected", "still no sun shadow", "still no hud", "still no 3d"]
+## "mild" is spring, which has neither snow nor dry grass. "plain shaders" have no season in them at all.
+const SEASON_LEVERS := ["none", "mild", "plain shaders", "old lamps", "no room eyes", "no breath", "still", "still mild", "still plain shaders"]
+const SEASONED := ["world_ground", "world_road", "world_foliage", "poi/poi_matte", "poi/poi_leaves", "surfaces/surface_painted"]
+const SEASON_ROUNDS := 14
+const NO_SEASON := """const vec3 SEASON_SNOW = vec3(0.6);
+const vec4 season_here = vec4(0.0);
+float season_snow(vec4 land, float tall) { return 0.0; }
+float season_cover(float lies, float pattern) { return 0.0; }
+vec3 season_turf(vec3 c) { return c; }
+vec3 season_leaf(vec3 c, vec3 was, float tone) { return c; }
+"""
 const Rooms := preload("res://tools/qa_props_fps.gd")
 const Limbs := preload("res://scripts/zombie_limbs.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -23,6 +36,9 @@ const ROUNDS := 5
 const BLOCK := 50
 const SETTLE := 5
 var p: Node
+var _levers := LEVERS
+var _rounds := ROUNDS
+var _year := 0.4
 var _undo: Array[Callable] = []
 var _fight := false
 var _shot_wait := 0.0
@@ -39,7 +55,13 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
-		levers = levers or arg == "--levers"
+		levers = levers or arg.begins_with("--levers")
+		if arg == "--levers=season":
+			_levers = SEASON_LEVERS
+			_rounds = SEASON_ROUNDS
+		if arg.begins_with("--hold="):
+			_year = float(arg.trim_prefix("--hold="))
+			Climate.hold(_year)
 	Save.path = "user://qa_busy_spots.json"
 	Save.wipe()
 	p = load("res://scenes/play.tscn").instantiate()
@@ -199,9 +221,10 @@ func _measure(spot: String, levers: bool) -> void:
 		print("PROF-OFF")
 		await get_tree().create_timer(0.5).timeout
 		return
-	var names := LEVERS if levers else ["none"]
+	var names := _levers if levers else ["none"]
 	var sums := {}
-	for i in ROUNDS if levers else 12:
+	var means := {}  # Of every round, by lever.
+	for i in _rounds if levers else 12:
 		for lever: String in names:
 			_pull(lever)
 			await _wait(SETTLE)
@@ -214,6 +237,7 @@ func _measure(spot: String, levers: bool) -> void:
 				before = now
 				row[1] += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 				row[2] += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
+			means.get_or_add(lever, []).append(row[0].slice(-BLOCK).reduce(func(a: float, b: float) -> float: return a + b) / BLOCK)
 			row[3] = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 			row[4] = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 			while not _undo.is_empty():
@@ -225,6 +249,15 @@ func _measure(spot: String, levers: bool) -> void:
 		gaps.sort()
 		print("COST %-20s %-20s fps %.0f  mean %.2f  middle %.2f  p99 %.2f  worst %.1f  gpu %.2f  cpu %.2f  draws %d  triangles %d  infected %d" % [spot, lever, gaps.size() * 1000.0 / sum, sum / gaps.size(),
 			gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.99)], gaps[-1], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4], get_tree().get_nodes_in_group(&"zombies").size()])
+	for lever: String in names:
+		var beside := "still" if lever.begins_with("still") else "none"
+		if lever == beside or _levers != SEASON_LEVERS:
+			continue
+		var apart: Array = range(means[lever].size()).map(func(i: int) -> float: return means[beside][i] - means[lever][i])
+		apart.sort()
+		var mean: float = apart.reduce(func(a: float, b: float) -> float: return a + b) / apart.size()
+		var spread := sqrt(apart.reduce(func(a: float, b: float) -> float: return a + (b - mean) * (b - mean), 0.0) / (apart.size() - 1) / apart.size())
+		print("SAVES %-20s %-20s %.3f ms, give or take %.3f, middle %.3f" % [spot, lever, mean, spread, apart[apart.size() / 2]])
 
 
 func _pull(lever: String) -> void:
@@ -264,8 +297,41 @@ func _pull(lever: String) -> void:
 			_flip(root, &"msaa_3d", Viewport.MSAA_DISABLED)
 		"half size":
 			_flip(root, &"scaling_3d_scale", 0.5)
+		"mild":
+			_season(0.4)
+			_undo.append(_season.bind(_year))
+		"plain shaders":
+			for name: String in SEASONED:
+				_recut(load("res://scripts/world_gen/%s.gdshader" % name), '#include "res://scripts/world_gen/surfaces/season.gdshaderinc"', NO_SEASON)
+		"old lamps":
+			for name: String in SEASONED:
+				_recut(load("res://scripts/world_gen/%s.gdshader" % name), '#include "res://scripts/world_gen/surfaces/style_light.gdshaderinc"', _old_lamps())
+		"no room eyes":
+			_flip(p.zone.atmosphere._eyes, &"_wait", 1e9)
+		"no breath":
+			for part in root.find_children("Breath*", "CPUParticles3D", true, false):
+				_flip(part, &"process_mode", Node.PROCESS_MODE_DISABLED)
+				_flip(part, &"visible", false)
 		"no 3d":
 			_flip(root, &"disable_3d", true)
+
+
+func _season(year: float) -> void:
+	Climate.hold(year)
+	var weather: Node = p.zone.atmosphere.weather
+	p.zone.atmosphere._seasons.tick(0.0, weather._x, weather._z, 0.0)
+
+
+## A lamp's light as it was before it counted what other lamps gave.
+func _old_lamps() -> String:
+	var code: String = load("res://scripts/world_gen/surfaces/style_light.gdshaderinc").code
+	return code.replace("float had = dot(DIFFUSE_LIGHT * ALBEDO, vec3(0.3, 0.59, 0.11));", "").replace("lamp_shows(had + adds) - lamp_shows(had)", "lamp_shows(adds)")
+
+
+## The same shader with one line of it changed, on everything that wears it.
+func _recut(shader: Shader, line: String, to: String) -> void:
+	assert(shader.code.contains(line), shader.resource_path)
+	_flip(shader, &"code", shader.code.replace(line, to))
 
 
 func _flip(what: Object, key: StringName, to: Variant) -> void:

@@ -841,13 +841,32 @@ func _shore() -> Vector3:
 
 
 ## For whoever watches: [where the fish is, how wild it is from 0 to 1, whether it is out of the
-## water]. Empty with nothing on the line.
-func on_the_line() -> Array:
+## water, its kilos, whether it is infected, where the one with the rod stands, and
+## from the middle of the fish to its end]. Somebody else's
+## counts as well from within `reach` of the player. Empty with nothing on the line.
+func on_the_line(reach := 8.0) -> Array:
+	var here := zone.to_local(player.global_position)
+	var about := [_hooked.get("kilos", 1.0), _hooked.get("infected", false), here]
 	if phase == Phase.FIGHT and fight:
-		return [lure, 1.0 if fight.mood in [Fight.Mood.LEAP, Fight.Mood.SHAKE] else 0.0 if fight.mood in [Fight.Mood.REST, Fight.Mood.SULK] else 0.5, false]
+		return [lure, 1.0 if fight.mood in [Fight.Mood.LEAP, Fight.Mood.SHAKE] else 0.0 if fight.mood in [Fight.Mood.REST, Fight.Mood.SULK] else 0.5, false] + about + [Vector3.ZERO]
 	if phase == Phase.SHOW and is_instance_valid(_body):
-		return [_body.position, 0.0, true]
+		return [_body.position, 0.0, true] + about + [_body.basis.z * 0.5]
+	for other: Angler in _anglers.values():
+		if other.place().distance_to(player.global_position) < reach:
+			var theirs := other.on_the_line()
+			if not theirs.is_empty():
+				return theirs
 	return []
+
+
+## [where the bait is, 0 with nothing near it, 0.5 with a fish that looks at it, 1 with one that has
+## it in its mouth]. Empty while no line is out.
+func line_out() -> Array:
+	if phase != Phase.WAIT:
+		return []
+	if guest == null or guest.doing == Guest.Doing.LEAVES:
+		return [lure, 0.0]
+	return [lure, {Guest.Doing.BITES: 1.0, Guest.Doing.LOOKS: 0.5}.get(guest.doing, 0.0)]
 
 
 func _tick_show(delta: float) -> void:

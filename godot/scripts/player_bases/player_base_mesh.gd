@@ -45,7 +45,7 @@ static var _kept: Dictionary[String, Dictionary] = {}
 ## so before it raises one.
 static var solids_only := false
 static var _lit: StandardMaterial3D
-static var _earth: StandardMaterial3D
+static var _earth: ShaderMaterial
 static var _pane: StandardMaterial3D
 
 
@@ -204,16 +204,19 @@ static func _bolt(kit: Kit, at: Vector3, tint: Color, out := Vector3.BACK) -> vo
 
 # The yard and the pads
 
-static func raise_yard(ground: Ground) -> MeshInstance3D:
+static func earth() -> ShaderMaterial:
 	if _earth == null:
-		_earth = Kit.painted()
-		_earth.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_earth.roughness = 0.96
+		_earth = ShaderMaterial.new()
+		_earth.shader = preload("res://scripts/player_bases/base_yard.gdshader")
 		_earth.render_priority = -1
+	return _earth
+
+
+static func raise_yard(ground: Ground) -> MeshInstance3D:
 	var vis := MeshInstance3D.new()
 	vis.name = "Yard"
 	vis.mesh = ground.yard(Catalog.COMPOUND)
-	vis.material_override = _earth
+	vis.material_override = earth()
 	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return vis
 
@@ -570,6 +573,9 @@ static func growth_key(kind: String, tier: int, row: Dictionary) -> String:
 	var words := PackedStringArray([kind, str(tier)])
 	for bed: Array in row["beds"]:
 		words.append("%d.%d.%d" % [bed[0], Farm.stage(bed), 1 if bed[2] > 0.0 else 0])
+	for nip: float in row.get("nip", []):
+		words.append(str(Farm.nipped(nip)))
+	words.append("%s%s" % ["c" if row.get("cloth", false) else "", "w" if row.get("warm", false) else ""])
 	return "|".join(words)
 
 

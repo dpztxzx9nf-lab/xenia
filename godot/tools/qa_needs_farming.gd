@@ -48,6 +48,8 @@ func _ready() -> void:
 	_wipe()
 	_needs()
 	_growing()
+	_seasons()
+	Climate.hold(0.4)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	for i in 12:
@@ -66,6 +68,7 @@ func _ready() -> void:
 	await _beds()
 	await _barrels()
 	_mates()
+	await _frost()
 	await _old_base()
 	await _in_the_way()
 	p.queue_free()
@@ -118,6 +121,118 @@ func _growing() -> void:
 	ok("but not what is ripe", Farm.drip(farm, bays, 910000) and farm["14"]["water"] == before - 1.0, [before, farm["14"]["water"]])
 	var wild := Farm.clean({"12": {"at": INF, "beds": [[99, 7, -3], "x"]}, "14": {"at": 5, "water": 1e9, "food": {}}, "9": {"at": 1}}, bays)
 	ok("nonsense from others is cut down to what can be", wild["12"]["beds"] == [[4, 1.0, 0.0], [-1, 0.0, 0.0]] and wild["14"]["water"] == 12.0 and wild["14"]["food"] == 0.0 and wild.size() == 2, wild)
+
+
+## The same from the calendar alone: valley, mountain and coast, a whole year round.
+func _seasons() -> void:
+	var valley := {"land": Vector4(1, 0, 0, 0), "tall": 20.0, "warm": false}
+	var heated := valley.merged({"warm": true}, true)
+	var coast := {"land": Vector4(0, 0, 0, 1), "tall": 5.0, "warm": false}
+	var best := {}
+	for season: Array in [["spring", 0.4], ["summer", 1.4], ["autumn", 2.4], ["winter", 3.4]]:
+		Climate.hold(season[1])
+		var pace: Array = range(5).map(func(crop: int) -> float: return snappedf(Farm.suits(crop, Farm.air_in("garden", {"at": 0}, valley)), 0.01))
+		best[season[0]] = pace
+		print("      %s, valley: %s   coast: %s   glass: %s   heated: %s" % [season[0], pace,
+			range(5).map(func(crop: int) -> float: return snappedf(Farm.suits(crop, Farm.air_in("garden", {"at": 0}, coast)), 0.01)),
+			range(5).map(func(crop: int) -> float: return snappedf(Farm.suits(crop, Farm.air_in("greenhouse", {"at": 0}, valley)), 0.01)),
+			range(5).map(func(crop: int) -> float: return snappedf(Farm.suits(crop, Farm.air_in("greenhouse", {"at": 0}, heated)), 0.01))])
+	ok("potatoes and greens love spring, corn and tomatoes summer", best["spring"][0] > 1.2 and best["spring"][4] > 1.2 and best["spring"][2] < 0.8 and best["summer"][1] > 1.2 and best["summer"][2] > 1.2 and best["summer"][4] < 0.8, best)
+	ok("nothing grows in the open in a valley winter", best["winter"].max() == 0.0)
+	Climate.hold(3.4)
+	ok("a heated greenhouse grows everything in winter", range(5).all(func(crop: int) -> bool: return Farm.suits(crop, Farm.air_in("greenhouse", {"at": 0}, heated)) > 0.9))
+	var plot := {"kind": "garden", "tier": 2}
+	var bays := {"12": plot, "14": {"kind": "water", "tier": 3}}
+	var full := {"at": 1000, "beds": [[2, 1.0, 0.0], [0, 1.0, 0.0], [4, 0.5, 0.0], [1, 0.5, 0.0]], "nip": [0.0, 0.0, 0.0, 0.0], "cover": 0}
+	var hit := Farm.stand(full, plot, 1000 + 7200, valley)
+	ok("two hours of frost take half of the tomatoes, none of the ripe potatoes and greens", Farm.gives(hit["beds"][0], hit["nip"][0]) == 2 and Farm.gives(hit["beds"][1], hit["nip"][1]) == 4 and Farm.gives(hit["beds"][2], hit["nip"][2]) == 5 and hit["nip"][3] == 1.0, hit)
+	ok("what hurt them before they were ripe still counts", Farm.gives([0, 1.0, 0.0], 1.0) == 2)
+	ok("and never more than half", Farm.stand(full, plot, 900000, valley)["nip"] == hit["nip"])
+	var farm := {"12": full.duplicate(true)}
+	ok("a cloth goes over them once", Farm.wants_cloth(full, valley) and Farm.act(farm, bays, {"do": "cover", "bay": 12}, 1000, valley)["ok"] and not Farm.act(farm, bays, {"do": "cover", "bay": 12}, 1100, valley)["ok"])
+	ok("and keeps the frost off", Farm.stand(farm["12"], plot, 1000 + 7200, valley)["nip"] == [0.0, 0.0, 0.0, 0.0] and not Farm.wants_cloth(farm["12"], valley), farm)
+	var late := Farm.stand({"at": 100000, "beds": [[2, 1.0, 0.0]], "nip": [0.0], "cover": 100000 + 300 - int(Farm.CLOTH_LASTS)}, {"kind": "garden", "tier": 1}, 100000 + 900, valley)
+	ok("until it is worn out, even if nobody is there", absf(late["nip"][0] - 0.5) < 0.02, late)
+	ok("it is saved and told", Farm.clean({"12": farm["12"]}, bays)["12"] == farm["12"], farm["12"])
+	Farm.act(farm, bays, {"do": "pick", "bay": 12, "bed": 0}, 1200, valley)
+	Farm.act(farm, bays, {"do": "plant", "bay": 12, "bed": 0, "crop": 2}, 1200, valley)
+	ok("tomatoes wait for warmer days", Farm.stand(farm["12"], plot, 9000, valley)["beds"][0][1] == 0.0)
+	ok("and the drip lines do not water what waits", not Farm.drip({"13": {"at": 5000, "beds": [[2, 0.5, 0.0]], "nip": [0.0], "cover": 0}, "14": {"at": 5000, "water": 9.0, "food": 0.0}}, {"13": {"kind": "garden", "tier": 3}, "14": bays["14"]}, 5000, valley))
+	var before := {"at": 1000, "beds": [[2, 1.0, 0.0]]}
+	ok("a garden from before the seasons keeps what it had", Farm.stand(before, plot, 90000, valley)["nip"][0] == 0.0 and Farm.stand(before, plot, 90000, valley)["beds"][0][1] == 1.0)
+	Climate.hold(1.4)
+	var dry := {"land": Vector4(0, 0, 1, 0), "tall": 20.0, "warm": false}
+	ok("the soil dries faster in the summer sun", Farm.stand({"at": 0, "beds": [[1, 0.0, 1200.0]], "nip": [0.0], "cover": 0}, plot, 600, dry)["beds"][0][2] < 1.0)
+	ok("where a cloth gives shade", Farm.wants_cloth({"at": 5, "beds": [[2, 0.1, 100.0]], "cover": 0}, dry))
+	Climate.release()
+	# From here on the real calendar: the frost has to come once in a year, and be foretold.
+	var clock := Farm.now()
+	var turns := 0
+	var told := 0
+	var cold := false
+	for k in 19 * 12:
+		var ahead := k * 300.0
+		var now := Climate.day_mean(valley["land"], 20.0, ahead) < Farm.FROST
+		turns += int(now != cold and k > 0)
+		cold = now
+	for left in [100.0, 5000.0, 20000.0]:
+		var t: float = -left
+		var steps := 0
+		while t < 0.0:
+			t += Climate.steady_for(t)
+			steps += 1
+		told += steps
+	ok("frost comes and goes once a year, looked back upon in few steps", turns >= 1 and turns <= 3 and told < 60, [turns, told])
+	var old := {"at": clock - 60 * 60 * 24 * 60, "beds": [[2, 0.2, 1200.0], [1, 1.0, 0.0]], "nip": [0.0, 0.0], "cover": 0}
+	var from := Time.get_ticks_usec()
+	var after := Farm.stand(old, plot, clock, valley)
+	ok("two months away are worked out in no time", Time.get_ticks_usec() - from < 4000 and after["nip"][0] == 1.0, [Time.get_ticks_usec() - from, after])
+	from = Time.get_ticks_usec()
+	Farm.stand(old, plot, clock, coast)
+	print("      two months at the coast: %d us" % (Time.get_ticks_usec() - from))
+
+
+## In the game itself, at a real base in winter.
+func _frost() -> void:
+	Climate.hold(3.4)
+	bases._farm["12"] = {"at": Farm.now(), "beds": [[2, 0.5, 900.0], [-1, 0.0, 0.0]], "nip": [0.0, 0.0], "cover": 0}
+	bases.shut_down = false
+	var said := await _face(12, Vector3(-0.72, 0.36, 0.72), Vector3(-0.72, 0, 2.2))
+	ok("in frost the garden asks for a cloth", said.contains("Cover the Beds from the Cold"), said)
+	bases._frost_told = false
+	bases._tends = 0.0
+	bases._mind_farm(0.1)
+	ok("and the news said so", bases._frost_told)
+	var scrap: int = p.trading.within_reach().y
+	await _press()
+	await ticks(50)
+	ok("which costs scrap and lies over the beds", p.trading.within_reach().y == scrap - Farm.CLOTH_SCRAP and bases._farm["12"]["cover"] > 0 and bases.growth(12)["cover"] > 0, [scrap, p.trading.within_reach(), bases._farm["12"]])
+	Climate.hold(2.4)
+	bases._farm["12"] = {"at": Farm.now(), "beds": [[1, 0.5, 0.0], [-1, 0.0, 0.0]], "nip": [0.0, 0.0], "cover": 0}
+	await ticks(50)
+	ok("dry corn in autumn is watered before it is covered", bases.offered().contains("Water the Corn"), bases.offered())
+	Climate.hold(3.4)
+	bases._bays["0"] = {"kind": "generator", "tier": 1}
+	bases._mind_farm(0.1)
+	bases._farm["13"] = {"at": Farm.now() - 300, "beds": [[2, 0.1, 2700.0]], "nip": [0.0], "cover": 0}
+	bases._tends = 100.0
+	bases.toggle_power()
+	bases._mind_farm(0.1)
+	var grown: float = bases.growth(13)["beds"][0][1]
+	ok("what grew while it was heated stays when the power goes", grown > 0.5 and not bases.powered(), bases.growth(13))
+	bases._farm["13"]["at"] -= 300
+	bases.toggle_power()
+	bases._mind_farm(0.1)
+	ok("and the cold time does not count once it is back", absf(bases.growth(13)["beds"][0][1] - grown) < 0.02, bases.growth(13))
+	bases._bays.erase("0")
+	bases._mind_farm(0.1)
+	bases._farm["12"] = {"at": Farm.now(), "beds": [[2, 0.5, 900.0], [-1, 0.0, 0.0]], "nip": [0.0, 0.0], "cover": Farm.now()}
+	await ticks(50)
+	ok("then it says why nothing grows", bases.offered().contains("Too Cold"), bases.offered())
+	said = await _face(12, Vector3(0.72, 0.36, 0.72), Vector3(0.72, 0, 2.2))
+	ok("an empty bed says it is too cold for that seed", said.contains("Plant") , [said, bases._seed_words("garden", bases.growth(12), bases.farm_sky())])
+	Climate.hold(0.4)
+	await ticks(4)
 
 
 func _tap(key: Key, seconds := 0.0) -> void:
@@ -378,6 +493,12 @@ func _mates() -> void:
 	ok("a stranger may not pick", not stranger["ok"], stranger)
 	var mate: Dictionary = bases._answer(7, "fedcba9876543210", {"what": "farm", "n": 2, "farm": {"do": "pick", "bay": 12, "bed": 0}})
 	ok("a clan mate may", mate["ok"] and mate["got"] == 5 and mate["crop"] == 4 and bases.growth(12)["beds"][0][0] == -1, mate)
+	Climate.hold(3.4)
+	bases._farm["12"] = {"at": Farm.now(), "beds": [[2, 1.0, 0.0], [-1, 0.0, 0.0]], "nip": [0.0, 0.0], "cover": 0}
+	var over: Dictionary = bases._answer(7, "fedcba9876543210", {"what": "farm", "n": 4, "farm": {"do": "cover", "bay": 12}})
+	var again: Dictionary = bases._answer(7, "fedcba9876543210", {"what": "farm", "n": 5, "farm": {"do": "cover", "bay": 12}})
+	ok("a mate can cover the beds, once, and everybody hears of it", over["ok"] and not again["ok"] and bases.pack()["farm"]["12"]["cover"] > 0, [over, again])
+	Climate.hold(0.4)
 	var odd: Dictionary = bases._answer(7, "fedcba9876543210", {"what": "farm", "n": 3, "farm": {"do": 5, "bay": "x", "bed": []}})
 	ok("nonsense changes nothing", not odd["ok"], odd)
 	bases.crew = {}

@@ -72,7 +72,7 @@ static func piece() -> Node3D:
 		for i in 14:
 			var a := lerpf(0.24, LONG, i / 14.0)
 			var b := lerpf(0.24, LONG, (i + 1) / 14.0)
-			kit.turned([Vector2(lerpf(0.0056, 0.0015, i / 14.0), a), Vector2(lerpf(0.0056, 0.0015, (i + 1) / 14.0), b)], BLANK if i != 5 else Kit.BRASS, Vector3.ZERO, ahead, 6)
+			kit.turned([Vector2(lerpf(0.0075, 0.0026, i / 14.0), a), Vector2(lerpf(0.0075, 0.0026, (i + 1) / 14.0), b)], BLANK if i != 5 else Kit.BRASS, Vector3.ZERO, ahead, 6)
 		# The rings that the line runs through hang below it.
 		for i in 6:
 			var z := lerpf(0.42, LONG, sqrt(i / 5.0))

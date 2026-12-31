@@ -140,7 +140,7 @@ func _show(delta: float) -> void:
 			_hold.ease_to(0.95 + 0.25 * _tension, _lean, 0.0, _tension, delta)
 			_hold.turn += delta * 6.0
 		SHOW:
-			_hold.ease_to(1.12, -0.12, 0.0, 0.0, delta)
+			_hold.ease_to(0.30, 0.42, 0.0, 0.0, delta)
 	_rod.wind(_hold.turn)
 	if phase in [READY, WIND]:
 		_rod.bend(_rod.tip() + Vector3.DOWN, 0.03)
@@ -151,7 +151,7 @@ func _show(delta: float) -> void:
 	_rod.bend(end, {FIGHT: 0.25 + _tension * 0.85, SHOW: 0.2}.get(phase, 0.06))
 	_rod.string_to(end, 0.35 if phase == WAIT else 0.05, _tension)
 	_rod.lure.visible = phase in [FLY, WAIT]
-	_rod.lure.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.5), end)
+	_rod.lure.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.5), end)
 	_show_catch(delta)
 
 

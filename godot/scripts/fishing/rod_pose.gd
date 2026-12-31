@@ -28,12 +28,12 @@ class Hold extends RefCounted:
 
 
 ## Where the rod and both fists are, right one first, in the space of `middle`, whose -z is ahead.
-static func along(at: Vector3, hold: Hold) -> Array[Transform3D]:
+static func along(at: Vector3, hold: Hold, eyes := false) -> Array[Transform3D]:
 	var back := maxf(-hold.swing, 0.0)
 	var thrown := maxf(hold.swing, 0.0)
-	var up := lerpf(hold.lift, 2.25, back)
+	var up := lerpf(hold.lift, 1.95 if eyes else 2.25, back)
 	up = lerpf(up, 0.12, thrown)
-	var spot := at + Vector3(0.04, 0.30, 0.20) * back + Vector3(-0.02, 0.05, -0.16) * thrown
+	var spot := at + (Vector3(0.10, 0.04, 0.02) if eyes else Vector3(0.04, 0.30, 0.20)) * back + Vector3(-0.02, 0.05, -0.16) * thrown
 	spot += Vector3(hold.lean * 0.10, hold.strain * 0.05, hold.strain * 0.08)
 	# A little to the left at rest, so that the tip is in the middle of the picture.
 	var turned := Basis(Vector3.UP, 0.13 * (1.0 - back) - hold.lean * 0.85) * Basis(Vector3.RIGHT, up)
@@ -67,4 +67,4 @@ static func hold_it(h: Node3D, rod: Node3D, hold: Hold, after := Callable()) -> 
 
 ## The same for first_person_preview.gd.
 static func in_view(_view: Node3D, hold: Hold) -> Array[Transform3D]:
-	return along(EYE_HOLD, hold)
+	return along(EYE_HOLD, hold, true)

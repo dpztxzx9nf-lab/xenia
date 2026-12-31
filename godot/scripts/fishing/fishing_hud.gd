@@ -113,7 +113,7 @@ func _draw_face() -> void:
 	_face.draw_set_transform(Vector2(_face.size.x * 0.5, _face.size.y), 0.0, Vector2.ONE * by)
 	if _note_left > 0.0 and not fight:
 		Glass.write(_face, Vector2(0, -124), note, 18, Color(1, 1, 1, clampf(_note_left * 2.0, 0.0, 1.0)), 0.5)
-	if not fight and not _card.visible:
+	if not fight:
 		_draw_keys(-88.0)
 	_face.draw_set_transform(_face.size * 0.5, 0.0, Vector2.ONE * by)
 	if bite > 0.0 and not fight:
@@ -186,7 +186,7 @@ func _advice() -> String:
 func _draw_card() -> void:
 	var by := _by()
 	var eased := 1.0 - pow(1.0 - _card_in, 3.0)
-	var at := Vector2(_card.size.x * 0.5 - CARD.x * 0.5 * by, _card.size.y - (CARD.y + 60.0) * by + (1.0 - eased) * 40.0)
+	var at := Vector2(_card.size.x * 0.75 - CARD.x * 0.5 * by, _card.size.y * 0.5 - CARD.y * 0.5 * by + (1.0 - eased) * 40.0)
 	_card.modulate.a = eased
 	_card.draw_set_transform(at, 0.0, Vector2.ONE * by)
 	Glass.fill(_card, Rect2(Vector2.ZERO, CARD), Glass.SHEET, 24.0)
@@ -199,12 +199,3 @@ func _draw_card() -> void:
 		y += float(row[1]) * 0.86
 		Glass.write(_card, Vector2(CARD.x * 0.5, y), row[0], row[1], row[2], 0.5, 700 if row[1] > 20 else 600)
 		y += 9.0
-	_card.draw_set_transform(Vector2(_card.size.x * 0.5, _card.size.y), 0.0, Vector2.ONE * by)
-	if not keys.is_empty():
-		var wide := -26.0
-		for row in keys:
-			wide += Glass.key_wide(row[0], 15) + 8.0 + Glass.wide(row[1], 16) + 26.0
-		var x := -wide * 0.5
-		for row in keys:
-			x += Glass.key(_card, Vector2(x, -32), row[0], 15) + 8.0
-			x += Glass.write(_card, Vector2(x, -26), row[1], 16) + 26.0

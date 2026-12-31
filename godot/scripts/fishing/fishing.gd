@@ -115,6 +115,8 @@ static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
 
 func _ready() -> void:
 	process_priority = 200  # After every body and the first person view are posed.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # All of it is placed on every frame.
+	_stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	luck.randomize()
 	waters = Waters.new(zone)
 	creel = Creel.new()
@@ -547,6 +549,7 @@ func _tick_guest(delta: float) -> void:
 			_rumble(0.15, 0.0, 0.06)
 		Guest.Told.BITE:
 			_dip = 1.0
+			hud.tell("", 0.0)
 			hud.about = ""
 			shadows.splash(lure, 0.5, Catalog.way(guest.fish["id"]) == Catalog.Way.STRIKE)
 			_rumble(0.5, 0.4, 0.22)
@@ -795,17 +798,20 @@ func _tell_all(who: String, id: String, kilos: float, legend: String) -> void:
 		world.social.push("%s landed %s, %s" % [who, Catalog.name_of(id, false, legend) if legend != "" else "a " + Catalog.name_of(id), Catalog.weight_words(kilos)], BLUE)
 
 
-## A dry place between the player and the water for what is too large to hold up.
+## A dry place by the water, to the player's right where the view is free, for what is too large to hold up.
 func _shore() -> Vector3:
 	var here := zone.to_local(player.global_position)
 	var way := Vector3(_swims.x - here.x, 0, _swims.y - here.z).normalized()
-	for far: float in [1.9, 1.5, 1.1, 0.8]:
-		var spot := here + way * far + way.cross(Vector3.UP) * 0.5
+	for far: float in [1.9, 1.4, 0.9, 0.4, 0.0]:
+		var spot := here + way * far + way.cross(Vector3.UP) * 1.2
 		var query := PhysicsRayQueryParameters3D.create(zone.to_global(spot + Vector3.UP * 1.0), zone.to_global(spot + Vector3.DOWN * 1.2), 1, [player.get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty() and waters.at(spot.x, spot.z).is_empty() or not hit.is_empty() and zone.to_local(hit["position"]).y > float(_hooked["level"]) + 0.05:
 			return zone.to_local(hit["position"])
-	return here + way * 0.9
+	# With water all around it floats at the surface alongside.
+	var beside := here + way * 1.2 + way.cross(Vector3.UP) * 1.2
+	beside.y = _hooked["level"]
+	return beside
 
 
 func _tick_show(delta: float) -> void:
@@ -824,13 +830,13 @@ func _show_catch(age: float, _delta: float) -> void:
 	var calm := exp(-age * 0.7)
 	if _laid.is_finite():
 		var here := zone.to_local(player.global_position)
-		var way := Vector3(_laid.x - here.x, 0, _laid.z - here.z).normalized()
+		var way := Vector3(_swims.x - here.x, 0, _swims.y - here.z).normalized().rotated(Vector3.UP, 0.25)
 		var side := way.cross(Vector3.UP)
 		var flat: bool = Catalog.FISH[id]["build"] in ["flat", "ray"]
 		var thick := FishMesh.across(id) * 0.5 * long if not flat else 0.04 * long
 		var flop := absf(sin(age * 7.0)) * 0.22 * calm
 		_body.position = _laid + Vector3.UP * (thick + flop + 0.01)
-		_body.basis = (Basis(side, Vector3.UP, side.cross(Vector3.UP)) * Basis(Vector3.BACK, 0.0 if flat else PI * 0.5)).scaled_local(Vector3.ONE * long)
+		_body.basis = (Basis(way, Vector3.UP, side) * Basis(Vector3.BACK, 0.0 if flat else PI * 0.5)).scaled_local(Vector3.ONE * long)
 		FishMesh.move(_body, 1.7 * calm, 12.0, 0.25 * sin(age * 7.0) * calm)
 		if flop < 0.02 and calm > 0.2 and _noise_wait <= 0.0:
 			_noise_wait = 0.4
@@ -884,7 +890,7 @@ func _hold_rod(delta: float) -> void:
 		Phase.FIGHT:
 			hold.ease_to(0.95 + 0.25 * fight.tension, Input.get_axis("move_left", "move_right") if not _locked() else 0.0, 0.0, fight.tension, delta)
 		Phase.SHOW:
-			hold.ease_to(1.12 if not _laid.is_finite() else 0.5, -0.12, 0.0, 0.0, delta)
+			hold.ease_to(0.30, 0.42 if not _laid.is_finite() else 0.0, 0.0, 0.0, delta)
 	rod.wind(hold.turn)
 	var in_eyes: bool = is_instance_valid(player.camera_rig) and player.camera_rig.in_eye_view()
 	rod.shown = _eye_rod if in_eyes and is_instance_valid(_eye_rod) and _eye_rod.is_inside_tree() else rod.rod
@@ -901,7 +907,7 @@ func _show_line() -> void:
 			_put_lure(lure, 0.0)
 			rod.string_to(zone.to_global(lure), 0.15)
 		Phase.WAIT:
-			var bob := 0.012 * sin(clock * 2.3) - _dip * 0.11
+			var bob := 0.012 * sin(clock * 2.3) - _dip * 0.10 * _looms(lure)
 			rod.bend(zone.to_global(lure), 0.05 + 0.10 * _dip + (0.12 if _pace > 0.0 else 0.0))
 			_put_lure(lure + Vector3.UP * bob, clock)
 			var slack := 0.02 if _pace > 0.0 or _dip > 0.7 else 0.35
@@ -928,7 +934,12 @@ func _put_lure(at: Vector3, clock: float) -> void:
 		turn = Basis(Vector3.UP, atan2(at.x - here.x, at.z - here.z)) * Basis(Vector3.BACK, clock * 9.0 if _pace > 0.0 else 0.3)
 	elif bait in ["worm", "live"]:
 		turn = Basis(Vector3.RIGHT, 0.10 * sin(clock * 1.9)) * Basis(Vector3.BACK, 0.08 * sin(clock * 1.4))
-	rod.lure.global_transform = Transform3D(turn.scaled(Vector3.ONE * 1.5), zone.to_global(at))
+	rod.lure.global_transform = Transform3D(turn.scaled(Vector3.ONE * _looms(at)), zone.to_global(at))
+
+
+## A float is drawn larger the further out it is, or nobody would see it go under.
+func _looms(at: Vector3) -> float:
+	return clampf(zone.to_local(player.global_position).distance_to(at) * 0.24, 1.4, 4.5)
 
 
 func _show_fish(delta: float) -> void:

@@ -274,6 +274,8 @@ func _check_animals() -> void:
 		if one == null:
 			ok("a %s to look at" % sort[0], false)
 			continue
+		if sort[0] == "buck":  # Something ahead of it gave it a fright first.
+			one.raise_alarm(at + Vector3(Wildfire.WAY.x, 0, Wildfire.WAY.y) * 20.0)
 		await _wait(150)
 		if not is_instance_valid(one):
 			ok("a %s runs from it" % sort[0], false, "gone")

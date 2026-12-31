@@ -409,12 +409,12 @@ func _drive_out(eye: Vector3) -> void:
 			if due < -90.0 or due > RUNS_FROM:
 				continue
 			var from: Vector3 = life.to_local(zone.to_global(at - Vector3(Wildfire.WAY.x, 0, Wildfire.WAY.y) * 20.0))
-			if one.has_method("bolt"):
+			if one.has_method("run_from_fire"):
+				one.run_from_fire(from)
+			elif one.has_method("bolt"):
 				one.bolt(from)
 			elif one.has_method("flee"):
 				one.flee(from)
-			elif one.has_method("run_from_fire"):
-				one.run_from_fire(from)
 
 
 func _tell(fire: Dictionary, burns: bool) -> void:

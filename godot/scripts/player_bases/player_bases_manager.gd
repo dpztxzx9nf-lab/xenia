@@ -10,7 +10,7 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Guest := preload("res://scripts/player_bases/guest_base.gd")
-const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
+const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
 const Watch := preload("res://scripts/player_bases/base_attack_watch.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
@@ -707,7 +707,7 @@ func toggle_share() -> void:
 
 
 func set_clan(tag: String) -> void:
-	clan_tag = Terminal.clean_tag(tag)
+	clan_tag = ClanTag.clean_tag(tag)
 	if banner:
 		_raise()
 	save_state()
@@ -1643,9 +1643,15 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 		"vault":
 			_offer_vault(base, key, pressed)
 		"garage":
-			prompt.offer(key, "Repair and Refuel")
-			if pressed:
-				_use_garage(base)
+			var craft := _vehicle_on_pad(base._garage_pad())
+			var next: Array = _world.fittings.next_for(craft) if craft and is_instance_valid(_world.get("fittings")) else []
+			prompt.offer(key, "Repair and Refuel", LootHud.GOLD, "Hold to fit %s for %d scrap" % [next[2], _world.fittings.price_of(next)] if not next.is_empty() else "")
+			match _hold(pressed):
+				&"tap":
+					_use_garage(base)
+				&"held":
+					if not next.is_empty():
+						_fit(craft, next)
 		"generator":
 			var name_of := "Tycoon Rig  T%d" % base.tier_of("generator")
 			var loot: bool = base == self and int(rig_cash) + int(rig_scrap) > 0
@@ -1757,6 +1763,18 @@ func _use_garage(base: Node3D) -> void:
 	if craft.has_method("add_fuel"):
 		craft.add_fuel(Catalog.tier_stat("garage", "fuel", tier))
 	prompt.toast("Pad serviced the vehicle", UiKit.GOOD)
+
+
+func _fit(craft: Node3D, part: Array) -> void:
+	if _world.fittings.fit_next(craft):
+		prompt.toast("Fitted %s" % part[2], GOOD)
+	else:
+		prompt.toast("Need %d scrap" % _world.fittings.price_of(part), BAD)
+
+
+## Whether a vehicle stands on the garage pad of a base this player may use.
+func on_garage(craft: Node3D) -> bool:
+	return craft != null and ([self] + guests.values().filter(func(guest: Guest) -> bool: return guest.lets_me_in())).any(func(base: Node3D) -> bool: return _vehicle_on_pad(base._garage_pad()) == craft)
 
 
 func _vehicle_on_pad(pad: Vector3) -> Node3D:

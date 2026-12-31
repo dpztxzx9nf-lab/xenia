@@ -199,19 +199,12 @@ func _harvest_hordes() -> void:
 			if pack is Dictionary and int(pack.get("left", 0)) >= 4:
 				var at: Vector3 = pack.get("at", Vector3.ZERO)
 				keep_threat(Vector2(at.x, at.z), clampf(float(pack["left"]) / 8.0, 0.4, 1.8))
-	var night := false
-	if zone and zone.get("atmosphere"):
-		night = zone.atmosphere.is_night()
-	if night and host.get("clan_bases"):
-		for row: Dictionary in host.clan_bases.markers():
-			if row.get("claimed", false):
-				keep_threat(row["at"], 1.35 if row.get("power", false) else 0.8)
 
 
 func _harvest_bases() -> void:
-	if host == null or host.get("clan_bases") == null:
+	if host == null or host.get("hideouts") == null:
 		return
-	for row: Dictionary in host.clan_bases.markers():
+	for row: Dictionary in host.hideouts.markers():
 		if row.get("claimed", false) and row.get("power", false):
 			keep_power(row["at"], 1.4)
 

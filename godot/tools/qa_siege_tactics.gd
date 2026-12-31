@@ -563,17 +563,6 @@ func _check_cctv() -> void:
 	ok("the other one still works", viewer.status_text() == "LIVE")
 	await tap(KEY_ESCAPE)
 	ok("Escape only puts the pad away", not viewer.is_open() and is_instance_valid(p) and p.is_inside_tree())
-	# A camera in a clan base goes dark with its breaker.
-	var bases: Node3D = p.clan_bases
-	bases.claim(0, "QA")
-	bases.set_power(0, true)
-	second.global_position = bases.to_global(bases.spot_of(0, Vector3(0, 2.5, 0)))
-	siege._follow_breakers()
-	ok("in a powered clan base it is live", second.state() == Cam.State.LIVE)
-	bases.set_power(0, false)
-	siege._follow_breakers()
-	ok("and that base's blackout cuts it", second.state() == Cam.State.OUTAGE)
-	bases.release(0)
 
 
 ## Everything goes along when the floating origin moves.

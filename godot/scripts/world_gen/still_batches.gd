@@ -31,7 +31,7 @@ const HELD := &"held_shadow"
 const BRANCHES: Array[StringName] = [
 	&"CampSupplies", &"PoiInteriors", &"PoiGenerators", &"PoiStashLockers", &"PoiExtractBeacons", &"WorldWeaponBenches",
 	&"Wallet", &"BunkerVaults", &"SearchableWrecks", &"WorldDestruction", &"CoopRaids",
-	&"VehicleGear", &"MmoArenas", &"ClanBases", &"PoiHoldouts", &"BlackMarket",
+	&"VehicleGear", &"MmoArenas", &"PoiHoldouts", &"BlackMarket",
 ]
 ## Those whose parts each move, but as a whole.
 const MOVING: Array[StringName] = []
@@ -43,7 +43,7 @@ const HINGED: Array[StringName] = [&"Hinge", &"Lever", &"Wheel", &"Leaf", &"Lid"
 const MAKERS: Array[String] = [
 	"breachable_walls.gd", "breach_panel.gd", "multi_story_building.gd", "poi_room.gd", "cash_register.gd", "world_gun_range.gd",
 	"world_time_trial.gd", "world_zombie_arena.gd", "bunker_view.gd", "roof_floodlight_bar.gd",
-	"wood_fence.gd", "glass_pane.gd", "fort_watchtower.gd", "fort_sandbags.gd", "clan_base_generator.gd", "storm_drain_grates.gd",
+	"wood_fence.gd", "glass_pane.gd", "storm_drain_grates.gd",
 ]
 
 

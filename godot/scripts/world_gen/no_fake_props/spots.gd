@@ -168,7 +168,6 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"cove_cannery": [&"gull_cove", 60.0, 78.0, 0.0],
 	&"cove_smokery": [&"gull_cove", -48.0, 82.0, 0.0],
 	&"cove_yard": [&"gull_cove", 78.0, 14.0, 90.0],
-	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
 ## [building, kind, x, z, yaw, how far over the ground to look for what it stands on, paint].
@@ -230,7 +229,7 @@ const CONTAINERS: Array[Array] = [
 	[&"cove_yard", TOOLBOX, 6.1, 0.6, -90.0, 0.92, RED],
 ]
 
-## The SimReady props of Main Town's gas station, its cottages and the farm:
+## The SimReady props of Main Town's gas station and its cottages:
 ## [building, what, x, z, yaw, how far over the ground to look for what it stands on].
 const SIMREADY: Array[Array] = [
 	[&"gas_station", &"crate", -8.5, -7.6, -90.0, 0.1],
@@ -246,15 +245,6 @@ const SIMREADY: Array[Array] = [
 	[&"home_5", &"sofa", -4.6, 0.6, 90.0, 0.1],
 	[&"home_5", &"table", -3.3, 0.6, 90.0, 0.1],
 	[&"home_6", &"cabinet", 0.45, -3.4, 0.0, 0.1],
-	[&"farm", &"crate", -9.4, -2.6, 90.0, 0.1],
-	[&"farm", &"locker", -5.75, -1.5, -90.0, 0.1],
-	[&"farm", &"pallet", -11.7, 0.0, 90.0, 0.1],
-	[&"farm", &"pallet", 8.0, -6.65, 0.0, 0.1],
-	[&"farm", &"bucket", 6.6, -6.2, 40.0, 0.1],
-]
-## Step ladders, as [building, x, z, yaw]. This one leads up onto the farm's hay.
-const STEP_LADDERS: Array[Array] = [
-	[&"farm", 6.83, -8.1, -90.0],
 ]
 
 const FENCE_LONG := 2.4

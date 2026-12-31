@@ -297,7 +297,6 @@ func night() -> void:
 	var sky: Node = p.zone.atmosphere
 	sky.set_process(false)
 	sky.set("time_of_day", 0.0)
-	p.clan_bases.set_process(false)
 	WorldStimuli.darkness = 1.0
 
 

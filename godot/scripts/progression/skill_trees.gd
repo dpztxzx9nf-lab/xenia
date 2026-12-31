@@ -55,7 +55,7 @@ const TREES: Array[Dictionary] = [
 			]},
 			{"title": "WORKSHOP", "perks": [
 				{"id": "field_repair", "title": "Field Repair", "tip": "Patch your armor with Raw Salvage from the backpack."},
-				{"id": "master_smith", "title": "Master Smith", "tip": "-20% crafting and foundry Scrap cost."},
+				{"id": "master_smith", "title": "Master Smith", "tip": "-20% crafting Scrap cost."},
 				{"id": "grease_monkey", "title": "Grease Monkey", "tip": "+25% fuel economy and vehicle repair."},
 				{"id": "nest_optics", "title": "Nest Optics", "tip": "+20% turret damage and range."},
 				{"id": "cheap_frames", "title": "Cheap Frames", "tip": "-15% base station Cash and Scrap cost."},
@@ -308,7 +308,7 @@ static func workout_left() -> float:
 	return maxf(0.0, (_warm_until - Time.get_ticks_msec()) / 1000.0)
 
 
-## What crafting, the foundry and fortifications cost.
+## What crafting and fortifications cost.
 static func scaled_cost(amount: int) -> int:
 	return _cost(amount, "craft_cost_mult")
 

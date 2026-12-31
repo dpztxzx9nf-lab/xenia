@@ -40,7 +40,6 @@ const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
 const ServerSolids := preload("res://scripts/coop/server_solids.gd")
 const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
-const OutpostDesk := preload("res://scripts/coop/outpost_desk.gd")
 const GridDesk := preload("res://scripts/coop/grid_desk.gd")
 const BoatDesk := preload("res://scripts/water/boat_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
@@ -112,7 +111,6 @@ var grid: GridDesk
 var props := PropDesk.new()
 var doors: ServerDoors
 var solids: ServerSolids
-var outposts: OutpostDesk
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -256,9 +254,6 @@ func _build_world() -> void:
 	solids = ServerSolids.new()
 	solids.setup(zone, doors)
 	add_child(solids)
-	outposts = OutpostDesk.new()
-	outposts.setup(zone, solids.outposts, _tell_of_outposts)
-	add_child(outposts)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self
@@ -386,7 +381,6 @@ func _simulate(delta: float) -> void:
 		_pass_boat(row)
 	for row: Dictionary in grid.tick(delta, _standing_spots()):
 		_link.broadcast(row, true)
-	outposts.tick(_standing_spots())
 	shared.tick(delta)
 	tunnel_transit.serve_tick(delta)
 	_pack_clock -= delta
@@ -523,13 +517,6 @@ func _accept_flare(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> v
 		return
 	rec["flare_ok"] = now + 2500
 	_link.broadcast({"op": "ow_flare", "id": rec["id"], "p": WorldNet.pack_vec3(spot), "v": WorldNet.pack_vec3(velocity.limit_length(25.0))}, true, from)
-
-
-func _tell_of_outposts(data: Dictionary, who: int) -> void:
-	if who == 0:
-		_link.broadcast(data, true)
-	elif _by_id.has(who):
-		_link.send_to(_by_id[who]["peer"], data, true)
 
 
 func _standing_spots() -> Array:
@@ -977,9 +964,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			if rec.get("body") and props.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001):
 				_link.broadcast({"op": PropDesk.OP, "id": rec["id"], "k": data["k"], "p": data["p"], "s": data["s"]}, true, from)
 				doors.follow(data)
-		OutpostDesk.HELD, OutpostDesk.FIRES, OutpostDesk.FLIP:
-			if rec.get("body") and not (data["op"] == OutpostDesk.FLIP and rec.get("downed", false)):
-				outposts.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data)
 		GridDesk.OP:
 			if rec.get("body") and grid.known(data.get("row")):
 				var word := grid.message(data["row"]["id"])
@@ -1248,7 +1232,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
-		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets() + outposts.packets(int(rec["id"])):
+		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets():
 			_link.send_to(rec["peer"], packet, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data
@@ -1494,7 +1478,6 @@ func _forget_player(rec: Dictionary) -> void:
 		boats.leave(id)
 		noise.forget(id)
 		props.forget(id)
-		outposts.forget(id)
 		_by_id.erase(id)
 		shared.matches.gone(id)
 		tunnel_transit.gone(id)

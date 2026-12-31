@@ -30,8 +30,6 @@ var hud: Hud
 var props: Props  # The wall switches, the rack, the lockers and the map boards.
 ## This player's camp in world metres, or infinite.
 var camp := Vector3.INF
-## The id of the clan base that is this player's main home, or "" for the first one they hold.
-var home := ""
 
 var _host: Node
 var _zone: Node3D
@@ -94,9 +92,6 @@ func _ready() -> void:
 	var forts: Node = _host.forts
 	forts.fire_placed.connect(_on_fire_placed)
 	forts.fire_packed.connect(_on_fire_packed)
-	_host.clan_bases.changed.connect(_mark)
-	_host.clan_bases.terminal.homed.connect(_on_homed)
-	_host.clan_bases.terminal.main_home = func(i: int) -> bool: return main_home() == i
 	if not WorldSfx.silent:
 		for k in 3:
 			var voice := AudioStreamPlayer3D.new()
@@ -106,7 +101,6 @@ func _ready() -> void:
 			add_child(voice)
 			_voices.append(voice)
 	var kept := Save.read()
-	home = String(kept.get("home", ""))
 	var before: Variant = kept.get("camp")
 	if before is Array and before.size() == 3 and WorldNet.vec3(before).is_finite():
 		camp = WorldNet.vec3(before)
@@ -255,11 +249,11 @@ func _keep_fire(spot: Vector3) -> void:
 
 
 func _keep() -> void:
-	Save.write(camp, home)
+	Save.write(camp)
 	_mark()
 
 
-# What the compass and the world show of the camp and the homes.
+# What the compass and the world show of the camp.
 func _mark() -> void:
 	if camp.is_finite():
 		if _camp_kit == null:
@@ -273,48 +267,20 @@ func _mark() -> void:
 	if compass == null:
 		return
 	compass.camp_at = Vector2(camp.x, camp.z) if camp.is_finite() else Vector2.INF
-	var main := main_home()
-	compass.home_at = _host.clan_bases.markers()[main]["at"] if main >= 0 else Vector2.INF
 
 
 # Homes, and waking up again
-
-func _on_homed(i: int) -> void:
-	home = String(_host.clan_bases.bases[i]["id"])
-	_keep()
-	hud.toast("%s is your main home now" % _host.clan_bases.bases[i]["name"], GREEN)
-
-
-## The base this player wakes up in, or -1.
-func main_home() -> int:
-	var bases: Node = _host.clan_bases
-	var first := -1
-	for i: int in bases.base_count():
-		if bases.is_mine(i):
-			if String(bases.bases[i]["id"]) == home:
-				return i
-			if first < 0:
-				first = i
-	return first
-
 
 ## Everywhere this player could wake up, best first: {kind, i, name}, and `at` for a bunk.
 func choices() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	if not are_open():
 		return found
-	var bases: Node = _host.clan_bases
 	var own: Variant = _host.get("player_bases")
 	if is_instance_valid(own):
 		found.append_array(own.bunks())
-	var main := main_home()
-	if main >= 0:
-		found.append({"kind": "base", "i": main, "name": bases.bases[main]["name"]})
 	if camp.is_finite():
 		found.append({"kind": "camp", "i": 0, "name": "Your Camp"})
-	for i: int in bases.base_count():
-		if i != main and bases.is_mine(i):
-			found.append({"kind": "base", "i": i, "name": bases.bases[i]["name"]})
 	found.append({"kind": "hub", "i": 0, "name": "Vault Hub"})
 	return found
 
@@ -379,8 +345,6 @@ func wake_spot(slot: int) -> Vector3:
 
 static func _spot_for(kind: String, i: int, at: Vector3, slot: int) -> Vector3:
 	match kind:
-		"base":
-			return Sites.yard_of(i, slot)
 		"camp":
 			# Beside the fire, not in it.
 			var beside := at + Vector3(0, 0.05, 1.35)
@@ -415,10 +379,6 @@ func handle_home(rec: Dictionary, data: Dictionary) -> void:
 	match data.get("kind"):
 		"hub":
 			rec["home"] = {}
-		"base":
-			var i := _whole(data.get("i"), Sites.Bases.SITES.size())
-			if i >= 0:
-				rec["home"] = {"kind": "base", "i": i}
 		"bunk":
 			# In a base of their own, or one whose owner lets them in. It may be gone by the time
 			# they get up, and then it is still a place to stand.

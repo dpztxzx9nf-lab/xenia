@@ -188,7 +188,7 @@ func note_extract(xp: int) -> void:
 	_touch()
 
 
-## A clan base held under full power from nightfall to first light.
+## A night that the player's own base came through.
 func note_dawn(xp: int) -> void:
 	if xp <= 0:
 		return

@@ -11,7 +11,6 @@ extends RefCounted
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
-const Bases := preload("res://scripts/world_gen/clan_base_sites.gd")
 
 const HUB_ID := "vault_hub"
 const HUB_NAME := "Vault Hub"
@@ -285,14 +284,11 @@ static func bay_at(spot: Vector3, slack := 0.0) -> Dictionary:
 	return best
 
 
-## True when this public list would ever name a player or clan base.
+## True when this public list would ever name a player's base.
 static func lists_a_base() -> bool:
 	for row in Vaults.STATIONS:
 		var titled := String(row["name"]).to_lower()
 		var id := String(row["id"]).to_lower()
 		if titled.contains("base") or id.contains("base") or id.contains("clan"):
 			return true
-		for site in Bases.SITES:
-			if titled == String(site["name"]).to_lower() or id == String(site["id"]).to_lower():
-				return true
 	return false

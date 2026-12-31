@@ -723,7 +723,7 @@ func _draw_side() -> void:
 		_text(_side, Vector2(x + 26, y + 58), "Ways underground found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
 		y += 25.0
 	if flat and _zoom < DETAIL:
-		_text(_side, Vector2(x, y + 58), "Zoom in for vaults, bases and parked vehicles", 14, DIM, false)
+		_text(_side, Vector2(x, y + 58), "Zoom in for vaults and parked vehicles", 14, DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
 	_text(_side, Vector2(x, foot - 48), "Drag to %s   ·   Wheel to zoom   ·   G for the %s" % (["move", "globe"] if flat else ["spin", "flat map"]), 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "Click for a waypoint   ·   Right click to clear it", 14, DIM, false)
@@ -857,11 +857,11 @@ func drain_rows() -> Array[Dictionary]:
 	return rows
 
 
-## Every clan base, as clan_bases.gd describes them.
+## Every hideout, as hideouts.gd describes them.
 func base_marks() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
-	if play_root and play_root.get("clan_bases"):
-		found = play_root.clan_bases.markers()
+	if play_root and play_root.get("hideouts"):
+		found = play_root.hideouts.markers()
 	return found
 
 

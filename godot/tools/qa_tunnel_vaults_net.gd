@@ -101,7 +101,6 @@ func _ready() -> void:
 	await _share_a_pod()
 	await _crowd()
 	await _wake(_new, {}, func(at: Vector3) -> bool: return Sites.inside(at), "in the hub")
-	await _wake(_new, {"op": "ow_home", "kind": "base", "i": 1, "of": 3}, func(at: Vector3) -> bool: return at.distance_to(Sites.yard_of(1, 0)) < 0.5, "in the yard they named")
 	var camp := Places.stand([&"camp", 24.0, 0.0])
 	await _wake(_new, {"op": "ow_home", "kind": "camp", "i": 0, "of": 2, "p": WorldNet.pack_vec3(camp)}, func(at: Vector3) -> bool: return at.distance_to(camp) < 2.0, "beside their camp")
 	await _wake(_old, {}, func(at: Vector3) -> bool: return at.distance_to(Places.arrival(1)) < 0.5, "in the plaza, as an old game always did")

@@ -38,7 +38,7 @@ const GOOD := Color("4ED8C8")
 const GOLD := Color("F7B317")
 const DULL := Color("9AA7B8")
 const KITS := {"barricade": "wood", "roadblock": "metal"}
-const MELTS := {"ingot": 45, "marine_part": 15}  # The Scrap that one of these comes to.
+const MELTS := {"ingot": 45, "marine_part": 15, "steel": 8, "salvage": 1}  # The Scrap that one of these comes to.
 
 var pack := Trunk.new(PACK_SLOTS)
 var hud: LootHud
@@ -537,7 +537,7 @@ func use_item(source: Trunk, index: int) -> bool:
 			_changed()
 			return true
 		"salvage":
-			return _patch_armor(source)
+			return _patch_armor(source) if SkillTrees.modifier("field_repair_bonus") >= 0.5 else _melt_all(source, index)
 		"bundle":
 			return _unpack(source, index)
 		"barricade", "roadblock":
@@ -547,7 +547,7 @@ func use_item(source: Trunk, index: int) -> bool:
 			close_trunk()
 			forts.begin_kit(KITS[item])
 			return true
-		"ingot", "marine_part":
+		"ingot", "marine_part", "steel":
 			var wallet: Variant = _world.get("trading")
 			if not is_instance_valid(wallet):
 				return false
@@ -558,10 +558,19 @@ func use_item(source: Trunk, index: int) -> bool:
 	return false
 
 
+## Raw salvage comes by the armful, and is worth little apiece.
+func _melt_all(source: Trunk, index: int) -> bool:
+	var wallet: Variant = _world.get("trading")
+	if not is_instance_valid(wallet):
+		return false
+	var got := source.take(index, int(source.slots[index]["n"]))
+	wallet.add_scrap(int(got["n"]) * MELTS["salvage"])
+	_changed()
+	return true
+
+
 ## Field Repair: plates cut from raw salvage, wherever the player stands.
 func _patch_armor(source: Trunk) -> bool:
-	if SkillTrees.modifier("field_repair_bonus") < 0.5:
-		return _refuse("Melt it down at a smelter")
 	if source.count("salvage") < PATCH_COSTS:
 		return _refuse("Needs %d Raw Salvage" % PATCH_COSTS)
 	var good: float = _player.add_armor(PATCH)

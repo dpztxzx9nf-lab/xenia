@@ -27,9 +27,8 @@ var tilt := deg_to_rad(-22.0)
 var dead := false
 var broken := false
 var viewed := false
-## The whole grid, and the breaker of the clan base it stands in.
+## The whole grid.
 var grid_powered := true
-var base_powered := true
 var on_ceiling := false
 var led: MeshInstance3D
 
@@ -68,18 +67,12 @@ func setup(title: String, ceiling: bool) -> void:
 func state() -> State:
 	if dead:
 		return State.DESTROYED
-	return State.LIVE if grid_powered and base_powered else State.OUTAGE
+	return State.LIVE if grid_powered else State.OUTAGE
 
 
 func set_grid_powered(powered: bool) -> void:
 	grid_powered = powered
 	_show_led()
-
-
-func set_base_powered(powered: bool) -> void:
-	if base_powered != powered:
-		base_powered = powered
-		_show_led()
 
 
 func set_viewed(on: bool) -> void:

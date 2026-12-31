@@ -11,7 +11,6 @@ extends Node
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const HurtEdge := preload("res://scripts/hurt_edge.gd")
 const Hud := preload("res://scripts/combat_hud.gd")
-const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
 const SAVES := {
 	"bases": preload("res://scripts/player_bases/player_base_save.gd"),
 	"mods": preload("res://scripts/weapon_mods/weapon_mod_save.gd"),
@@ -61,7 +60,6 @@ func _file(id: String) -> String:
 func _clean_up() -> void:
 	var made: Array = [SKILLS, BUILDS, "user://xenia_career_%s.json" % NAME]
 	made.append_array(SAVES.keys().map(_file))
-	made.append(_file("clan_bases"))
 	for path: String in made:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -72,7 +70,6 @@ func _own_saves() -> void:
 	for path in FIXED:
 		if FileAccess.file_exists(path):
 			_kept[path] = FileAccess.get_file_as_bytes(path)
-	ClanBases.save_path = _file("clan_bases")
 	Career.use_qa_account(NAME)
 	WeaponBuild._path = BUILDS
 	WeaponBuild._load()

@@ -12,7 +12,7 @@ extends Node3D
 ## the zombies settles it.
 ##
 ## For a grid that can fail: `set_grid_powered(false)` cuts every camera to static until it is
-## called with true again. A clan base's own breaker does that for the cameras in its yard.
+## called with true again.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Parts := preload("res://scripts/siege_tactics/siege_parts.gd")
@@ -174,16 +174,6 @@ func set_grid_powered(powered: bool) -> void:
 	viewer.set_grid_powered(powered)
 
 
-## A camera in a clan base runs off that base's breaker.
-func _follow_breakers() -> void:
-	var bases: Variant = _world.get("clan_bases")
-	if not is_instance_valid(bases):
-		return
-	for camera in cameras:
-		var i: int = bases.base_at(bases.to_local(camera.global_position))
-		camera.set_base_powered(i < 0 or not bases.claimed(i) or bases.powered(i))
-
-
 # The keys
 
 func can_use() -> bool:
@@ -265,7 +255,6 @@ func _process(delta: float) -> void:
 	_power_wait -= delta
 	if _power_wait <= 0.0:
 		_power_wait = 0.25
-		_follow_breakers()
 	if kit != "" and not can_use():
 		take_out("")
 	if kit != "":
@@ -369,7 +358,6 @@ func put_camera(at: Transform3D, ceiling := false) -> Cam:
 	_stand(made, at)
 	cameras.append(made)
 	viewer.add(made)
-	_follow_breakers()
 	Parts.play("hammer", made.global_position)
 	return made
 
@@ -745,14 +733,9 @@ func _shake(at: Vector3) -> void:
 
 # The CCTV pad
 
-## Whoever has put up a camera carries it. At a clan terminal there is always one.
+## Whoever has put up a camera carries it.
 func has_pad() -> bool:
-	return not cameras.is_empty() or _at_terminal()
-
-
-func _at_terminal() -> bool:
-	var bases: Variant = _world.get("clan_bases")
-	return is_instance_valid(bases) and bases.by_terminal()
+	return not cameras.is_empty()
 
 
 func open_pad() -> void:
@@ -773,8 +756,6 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			hud.toast("The way in is blocked", Parts.HAZARD)
 	elif free and can_use():
 		what = _use(pressed)
-	elif _at_terminal() and can_use():
-		hud.offer("C", "CCTV Cameras")
 		_offered = ""
 		return
 	# Only what was already on offer is used, so one press never does two things.

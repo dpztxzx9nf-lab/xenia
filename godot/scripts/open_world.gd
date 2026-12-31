@@ -40,7 +40,10 @@ const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd"
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
-const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
+const News := preload("res://scripts/world_gen/world_news.gd")
+const OldCamps := preload("res://scripts/world_gen/old_camps.gd")
+const VehicleFittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
+const MilestoneWatch := preload("res://scripts/milestone_watch.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
@@ -214,7 +217,7 @@ var bounties: Node3D
 var poi_gens
 var extract_beacons
 var benches
-var clan_bases: ClanBases
+var fittings: VehicleFittings
 var trading: Wallet  # Cash and Scrap, for every reward and price.
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
@@ -250,9 +253,7 @@ var _skill_boxes: Dictionary = {}
 var _skill_vaults: Dictionary = {}
 var _skill_raids := 0
 var _skill_extracts := 0
-var _skill_dawns := 0
 var _skill_forts := 0
-var _skill_foundry := 0
 var _skill_seeded := false
 var _skill_public := false
 var hud: WorldHud
@@ -323,8 +324,8 @@ func _ready() -> void:
 		_become_keeper()
 	Joining.beat(0.92)
 	_spawn_buggies()
-	if clan_bases and clan_bases.garage:
-		clan_bases.garage.apply_all()
+	if fittings:
+		fittings.apply_all()  # Before the trunks are filled again, some of which are bigger for it.
 	logistics = Logistics.new()
 	logistics.setup(self, zone, player)
 	add_child(logistics)
@@ -496,13 +497,18 @@ func _furnish() -> void:
 	benches.setup(zone, player)
 	benches.generators = poi_gens
 	add_child(benches)
-	clan_bases = ClanBases.new()
-	clan_bases.setup(zone, player, no_fake, landmarks)
-	clan_bases.changed.connect(func() -> void: field_hud.bases = clan_bases.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
-	add_child(clan_bases)
 	trading = Wallet.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
+	fittings = VehicleFittings.new()
+	fittings.setup(self, stash._slot_key())
+	add_child(fittings)
+	var milestones := MilestoneWatch.new()
+	milestones.setup(self, player)
+	add_child(milestones)
+	var had := OldCamps.carry_over(stash._slot_key(), stash, fittings, trading)
+	if not had.is_empty():
+		News.over(&"old_camps", "The claimable camps are gone", OldCamps.words(had))
 	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
 	Joining.beat(0.80)
 	throwables = Throwables.install(self, zone, player)
@@ -847,8 +853,7 @@ func _process(delta: float) -> void:
 		_present(&"extracts", extract_beacons, extract_beacons.stirs, delta)
 		if field_hud:
 			field_hud.extracts = extract_beacons.map_spots()
-	if clan_bases:
-		_present(&"bases", clan_bases, clan_bases.stirs, delta)
+	WorldStimuli.darkness = zone.atmosphere.get_light_trigger_factor()
 	if trading and ledger and _ledger_turn == 2:
 		trading.tick_world(_trade_wait)
 		_trade_wait = 0.0
@@ -939,14 +944,8 @@ func _tick_skills() -> void:
 		_skill_seeded = true
 		_skill_raids = int(raids.get("completed")) if raids else 0
 		_skill_extracts = int(extract_beacons.completed) if extract_beacons else 0
-		_skill_dawns = Career.dawns_held
 		if forts and forts.get("_placed") is Dictionary:
 			_skill_forts = (forts.get("_placed") as Dictionary).size()
-		if clan_bases and clan_bases.get("foundry"):
-			var start_tiers := 0
-			for row: Dictionary in clan_bases.foundry.rows:
-				start_tiers += int(row.get("tier", 1))
-			_skill_foundry = start_tiers
 		return
 	if loot:
 		for crate in loot.crates:
@@ -987,9 +986,6 @@ func _tick_skills() -> void:
 	if extract_beacons and int(extract_beacons.completed) > _skill_extracts:
 		skill_trees.award_xp(SkillTrees.XP["raid"] * (int(extract_beacons.completed) - _skill_extracts), "raid")
 		_skill_extracts = int(extract_beacons.completed)
-	if Career.dawns_held > _skill_dawns:
-		skill_trees.award_xp(SkillTrees.XP["siege"] * (Career.dawns_held - _skill_dawns), "siege")
-		_skill_dawns = Career.dawns_held
 	if public_events and public_events.phase == PublicWorldEvents.Phase.DONE:
 		if not _skill_public:
 			_skill_public = true
@@ -1003,15 +999,7 @@ func _tick_skills() -> void:
 		if placed > _skill_forts:
 			skill_trees.award_xp(SkillTrees.XP["craft"] * (placed - _skill_forts), "craft")
 			_skill_forts = placed
-	if clan_bases and clan_bases.get("foundry"):
-		var tiers := 0
-		for row: Dictionary in clan_bases.foundry.rows:
-			tiers += int(row.get("tier", 1))
-		if _skill_foundry == 0:
-			_skill_foundry = tiers
-		elif tiers > _skill_foundry:
-			skill_trees.award_xp(SkillTrees.XP["craft"] * (tiers - _skill_foundry), "craft")
-			_skill_foundry = tiers
+
 
 
 func _tick_place() -> void:
@@ -1467,9 +1455,6 @@ static func _numbers(row: Variant, count: int) -> bool:
 # Everyone else: draw what the keeper sends
 
 func _on_net_message(from: int, data: Dictionary) -> void:
-	if from == 0 and Net.using_dedicated and data.get("t") == "ow_base_flip" and clan_bases:
-		clan_bases.obey(data)
-		return
 	if not Net.peers.has(from):
 		return
 	match String(data.get("t", "")):
@@ -1507,15 +1492,6 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_gen":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
-		"ow_bases":
-			if clan_bases:
-				clan_bases.accept(from, data.get("b"))
-		"ow_foundry":
-			if clan_bases:
-				clan_bases.foundry.accept(from, data.get("f"))
-		"ow_base_flip":
-			if clan_bases and remotes.has(from) and remotes[from].got_state:
-				clan_bases.accept_flip(data, zone.to_local(remotes[from].global_position), from == _keeper)
 		"ow_lift":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_extract(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -2361,7 +2337,7 @@ func _refill() -> void:
 func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
-	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
+	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
 	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])

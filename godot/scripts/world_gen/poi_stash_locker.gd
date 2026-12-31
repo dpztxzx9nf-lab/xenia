@@ -18,6 +18,7 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const SLOTS := 8
+const MOST := 40  # What was carried over from the old camps may be more than one can put in.
 const OPEN_ANGLE := deg_to_rad(102.0)
 const OPEN_TIME := 0.42
 const STASH_PATH := "user://xenia_stash.json"
@@ -329,13 +330,21 @@ func load_stash() -> void:
 				"mag": maxi(0, int(row.get("mag", 0))),
 				"reserve": maxi(0, int(row.get("reserve", 0))),
 			})
-			if stash.size() >= SLOTS:
+			if stash.size() >= MOST:
 				break
 	var bag: Variant = mine.get("supplies", {})
 	if typeof(bag) == TYPE_DICTIONARY:
 		supplies["ammo"] = maxi(0, int(bag.get("ammo", 0)))
 		supplies["armor"] = maxi(0, int(bag.get("armor", 0)))
 		supplies["meds"] = maxi(0, int(bag.get("meds", 0)))
+
+
+## Guns and supplies that come from elsewhere, all of them, whether there is room or not.
+func take_in(guns: Array, more: Dictionary) -> void:
+	stash.append_array(guns)
+	for kind: String in more:
+		supplies[kind] = int(supplies.get(kind, 0)) + int(more[kind])
+	save_stash()
 
 
 func _slot_key() -> String:
@@ -494,7 +503,13 @@ func _build_ui() -> void:
 	col.add_child(_held)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
-	col.add_child(_list)
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.follow_focus = true
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roll.add_child(_list)
+	col.add_child(roll)
 	_note = Label.new()
 	_note.add_theme_font_size_override("font_size", 15)
 	_note.add_theme_color_override("font_color", UiKit.MUTED)

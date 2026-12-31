@@ -481,19 +481,8 @@ func _ground(local: Vector3) -> Vector3:
 
 
 func _on_garage(craft: Node3D) -> bool:
-	var bases: Variant = world.get("clan_bases") if world else null
-	if bases == null or bases.get("garage") == null:
-		return false
-	var garage: Variant = bases.garage
-	if not garage.has_method("vehicle_on_bay"):
-		return false
-	var count := 0
-	if bases.get("bases") is Array:
-		count = (bases.bases as Array).size()
-	for i in count:
-		if garage.vehicle_on_bay(i) == craft:
-			return true
-	return false
+	var bases: Variant = world.get("player_bases") if world else null
+	return is_instance_valid(bases) and bases.on_garage(craft)
 
 
 func _hub_of(craft: Node3D) -> Node3D:

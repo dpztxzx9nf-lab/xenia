@@ -214,7 +214,8 @@ func settle(thing: Variant) -> void:
 ## Somebody else has opened it, so nobody here is paid for it or told of it.
 func _show_open(thing: Variant) -> void:
 	if thing is Dictionary:
-		if thing.has("node"):
+		# What is far off may not have been built.
+		if is_instance_valid(thing.get("node")):
 			thing["node"].set_meta(NOT_MINE, true)
 		thing["of"].show_open(thing)
 		return
@@ -235,7 +236,7 @@ func _show_open(thing: Variant) -> void:
 
 func _shut(thing: Variant) -> void:
 	if thing is Dictionary:
-		if thing.has("node"):
+		if is_instance_valid(thing.get("node")):
 			thing["node"].remove_meta(NOT_MINE)
 		thing["of"].refill(thing)
 		return

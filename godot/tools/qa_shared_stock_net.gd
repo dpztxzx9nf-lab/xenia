@@ -197,13 +197,14 @@ func _check_kinds() -> void:
 	var mods := p.get_node(^"WeaponMods")
 	var known: int = mods.unlocked.size()
 	var food: int = p.survival.satchel.food.get("canned_food", 0)
+	var medicine: int = p.survival.satchel.antibiotics
 	_server.shared.drops.loot.forget()
 	for id: int in p.supply_drops._things.keys():
 		p.supply_drops._forget_thing(id)
-	_server.shared.drops.loot.spill([["cash", 60], ["food", 2, "canned_food"], ["fuel_can", 1], ["salvage", 3], ["frag", 1], ["blueprint", 1, ""], ["bandage", 1]], spot + Vector3.UP * 0.8, spot + Vector3(0, 0, 1))
+	_server.shared.drops.loot.spill([["cash", 60], ["food", 2, "canned_food"], ["fuel_can", 1], ["salvage", 3], ["frag", 1], ["blueprint", 1, ""], ["bandage", 1], ["antibiotics", 1]], spot + Vector3.UP * 0.8, spot + Vector3(0, 0, 1))
 	await ticks(90)
 	var things: Dictionary = p.supply_drops._things
-	ok("all of it lies there", things.size() == 7 and things.values().all(func(one: Dictionary) -> bool: return is_instance_valid(one["node"])), things.values().map(func(one: Dictionary) -> Array: return [one["row"], one["node"]]))
+	ok("all of it lies there", things.size() == 8 and things.values().all(func(one: Dictionary) -> bool: return is_instance_valid(one["node"])), things.values().map(func(one: Dictionary) -> Array: return [one["row"], one["node"]]))
 	ok("and nobody has any of it yet", p.trading.cash == 0 and p.logistics.pack.used() == 0 and p.throwables.total() == 0 and mods.unlocked.size() == known)
 	for id: int in things.keys():
 		if not things.has(id):
@@ -220,6 +221,7 @@ func _check_kinds() -> void:
 		await ticks(30)
 	ok("whoever takes it has it", p.trading.cash == 60 and p.logistics.pack.count("fuel_can") == 1 and p.logistics.pack.count("salvage") == 3 and p.throwables.counts["frag"] == 1 \
 			and mods.unlocked.size() == known + 1 and int(p.survival.satchel.food.get("canned_food", 0)) == food + 2, [food, p.trading.cash, p.logistics.pack.slots, p.throwables.counts, mods.unlocked.size() - known, p.survival.satchel.food])
+	ok("medicine too", p.survival.satchel.antibiotics == medicine + 1, p.survival.satchel.antibiotics)
 	ok("and it is gone for all", lying().is_empty() and things.is_empty(), [lying(), things])
 	# A can that somebody else took a moment ago, which this game has not heard of.
 	var can: Node3D = p.logistics.supplies.supplies.filter(func(one: Node3D) -> bool: return not one.once)[0]

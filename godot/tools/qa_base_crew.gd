@@ -350,3 +350,24 @@ func _check_handover() -> void:
 	now.age = Crew.LIES
 	await ticks(30)
 	ok("nothing is left to walk into once the truck has gone", not is_instance_valid(block) and siege.crews.is_empty())
+	await _tidy()
+	crew = send()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
+	var behind: Array = crew.squad.members.duplicate()
+	crew.squad.leave()
+	crew.squad = null
+	siege.crews.clear()
+	siege.rows.clear()
+	m._take_over()  # As if their truck had gone, and the game that ran them after it.
+	var them: RefCounted = behind[0].squad
+	ok("those a truck left behind are nobody's to send out again", them.busy and them.roles.size() == behind.size() and m.spare_crew() != them and them.way_home != Vector2.ZERO)
+	for one: Node3D in behind:
+		down(one)
+	await ticks(60)
+	ok("until the last of them is gone", not them.busy and them.roles.is_empty())
+	crew = send()
+	await follow(func() -> bool: return crew._alone > 1.0 or crew.stage == Crew.Stage.WORK, 30.0)
+	crew.section = 0
+	crew.fuse = 5.0
+	crew._leave_truck()
+	ok("no charge ticks on once nobody is left", crew.fuse <= 0.0 and crew.section < 0 and int(crew.pack()[8]) == -1)

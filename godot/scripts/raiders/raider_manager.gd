@@ -100,7 +100,10 @@ func _form_squads() -> void:
 
 
 ## A crew that nobody has any use for just now, or null.
-func spare_crew() -> Crew:
+## One that nobody has sent out, or the one with that number if it is only waiting to be told.
+func spare_crew(number := -1) -> Crew:
+	if number >= 0 and number < squads.size() and squads[number] is Crew and squads[number].plan == null:
+		return squads[number]
 	for squad in squads:
 		if squad is Crew and not squad.busy:
 			return squad
@@ -394,11 +397,17 @@ func _take_over() -> void:
 		raider.squad.members.append(raider)
 	for squad in squads:
 		if _living(squad):
-			if squad is Crew:
+			if squad is Crew and squad.plan:
 				continue
 			squad.roles.assign(squad.members.map(func(one: Npc) -> int: return one.role))
 			squad.numbers.assign(squad.members.map(func(one: Npc) -> int: return one.number))
 			squad.spot = flat(squad.leader().global_position)
+			if squad is Crew:
+				# Their truck may have gone without them. If not, base_siege.gd still claims them.
+				squad.busy = true
+				if player:
+					squad.way_home = squad.spot + flat(player.global_position).direction_to(squad.spot) * 260.0
+				continue
 			var best := INF
 			for i in squad.points.size():
 				if squad.points[i].distance_to(squad.spot) < best:

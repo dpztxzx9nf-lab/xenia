@@ -118,7 +118,7 @@ static func comes(core: Vector3, on_night: int, held: int) -> bool:
 	return held >= FIRST and posmod(on_night + roundi(core.x / 8.0) + roundi(core.z / 8.0) * 5, EVERY) == 0
 
 
-func setup(of: RefCounted, base: Node3D, who: int, on_night: int, hands: int) -> void:
+func setup(of: RefCounted, base: Node3D, who: int, on_night: int, hands: int, number := -1) -> void:
 	siege = of
 	raiders = of.raiders
 	whose = who
@@ -127,7 +127,7 @@ func setup(of: RefCounted, base: Node3D, who: int, on_night: int, hands: int) ->
 	size = size_for(base.nights_held, hands)
 	_up = size
 	charges = CHARGES + int(size >= 5)
-	squad = raiders.spare_crew()
+	squad = raiders.spare_crew(number)
 	squad.join(self)
 
 
@@ -315,10 +315,6 @@ func _work(base: Node3D, step: float, people: Array) -> void:
 		if _aboard > 0:
 			_drive_off()
 		else:
-			carrier = 0
-			bag = Vector3.INF
-			fuse = 0.0
-			section = -1
 			_leave_truck()
 		return
 	_dust = maxf(0.0, _dust - step)
@@ -388,6 +384,7 @@ func _go_unseen(base: Node3D, step: float) -> void:
 		_leave_truck()
 		return
 	_alone += step
+	_burn(base, step, [])
 	var guns := 0
 	for bay: int in base.live_turrets():
 		guns += int(base.bay_of(bay)["tier"])
@@ -417,6 +414,10 @@ func _put_away() -> void:
 
 ## It stands there with nobody to drive it, and others may be sent out in their place.
 func _leave_truck() -> void:
+	carrier = 0
+	bag = Vector3.INF
+	fuse = 0.0
+	section = -1
 	_turn(Stage.STAYS)
 	squad.leave()
 	squad = null
@@ -832,12 +833,8 @@ func adopt(row: Array, gone: float) -> void:
 			squad.leave()
 			squad = null
 		return
+	squad.way_home = Vector2(stop.x + cos(side) * 260.0, stop.z + sin(side) * 260.0)
 	# There may be a crew at another base as well, so only those who came with this one.
-	for other: RefCounted in raiders.squads:
-		if other.index == int(row[19]) and other != squad and other.get_script() == squad.get_script() and not other.busy:
-			squad.leave()
-			squad = other
-			squad.join(self)
 	for one: Node3D in raiders.raiders:
 		if one.dead or one.squad != squad or squad.index != int(row[19]):
 			continue

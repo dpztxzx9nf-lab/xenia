@@ -184,13 +184,13 @@ func _begin(whose: int, night: int) -> void:
 
 
 ## People come this time. Also for checks.
-func begin_crew(whose: int, night: int, from := INF) -> Crew:
+func begin_crew(whose: int, night: int, from := INF, number := -1) -> Crew:
 	var base: Node3D = attacks.bases.call()[whose]
 	_begin(whose, night)
 	var crew := Crew.new()
 	crew.id = _next
 	_next += 1
-	crew.setup(self, base, whose, night, hands.call(whose))
+	crew.setup(self, base, whose, night, hands.call(whose), number)
 	crew.side = _dry_side(base) if from == INF else from
 	crews.append(crew)
 	rows[whose].merge({"slot": BY_ROAD, "crew": crew, "size": crew.size, "left": crew.size, "side": crew.side, "eta": lead_of(base), "prize": prize_of(base)}, true)
@@ -565,9 +565,9 @@ func adopt(told: Array, lying: Array, gone: float, by_truck: Array = []) -> void
 
 func _take_on_crew(each: Array, base: Node3D, by_truck: Array, gone: float) -> void:
 	var told := Crew.checked(by_truck).filter(func(row: Array) -> bool: return int(row[1]) == each[0])
-	if told.is_empty() or raiders == null or raiders.spare_crew() == null:
+	if told.is_empty() or raiders == null or raiders.spare_crew(int(told[-1][19])) == null:
 		return
-	var crew := begin_crew(each[0], each[2], side_of(each) / 8.0 * TAU)
+	var crew := begin_crew(each[0], each[2], side_of(each) / 8.0 * TAU, int(told[-1][19]))
 	crew.adopt(told[-1], gone)
 	_next = maxi(_next, crew.id + 1)
 	rows[each[0]].merge({"phase": each[1], "size": each[6], "left": each[4], "side": crew.side, "eta": maxf(0.0, float(each[5]) - gone), "prize": prize_of(base)}, true)

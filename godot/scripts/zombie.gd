@@ -31,6 +31,8 @@ const GRAVITY := 9.8 * 1.85
 const ACCEL := 18.0
 const MAX_HEALTH := 3.0
 const HIT_RANGE := 1.55
+const BODY_GAP := 0.72  # Between its middle and that of a player, as their two bodies leave it.
+const OUT_SPEED := 2.5
 const HIT_REACH := 2.0
 const HIT_HEIGHT := 2.1
 # Each kind strikes in its own way. A runner springs from further out and covers the gap
@@ -1407,7 +1409,7 @@ func _physics_process(delta: float) -> void:
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
-	velocity = tangent + up * radial
+	velocity = _kept_off(tangent, up, delta) + up * radial
 	move_and_slide()
 
 	up = _movement_up()
@@ -1782,6 +1784,25 @@ func _spacing(up: Vector3) -> Vector3:
 		var dist := maxf(gap.length(), 0.05)
 		push += gap / dist * (1.0 - dist / 0.85)
 	return push
+
+
+## Nobody online has a body here that would stop it, and a leap would end inside whoever it was at,
+## where no shot can find it. So it stays an arm's length off by itself, and is moved out when they
+## walk into it.
+func _kept_off(tangent: Vector3, up: Vector3, delta: float) -> Vector3:
+	if not is_instance_valid(player) or player is CollisionObject3D or not _chasing:
+		return tangent
+	var off := global_position - player.global_position
+	if absf(off.dot(up)) > 1.5:
+		return tangent
+	off = off.slide(up)
+	var gap := off.length()
+	var out := off / gap if gap > 0.05 else Vector3.FORWARD.rotated(up, float(arena_id) * 2.4).slide(up).normalized()
+	var comes := -tangent.dot(out)
+	var may := (gap - BODY_GAP) / maxf(delta, 0.001)  # Below zero when it is already too close.
+	if comes <= may:
+		return tangent
+	return tangent + out * (comes - maxf(may, -OUT_SPEED))
 
 
 ## Where it wants to be: at the noise or the light it goes to see, or else at whoever it is after.

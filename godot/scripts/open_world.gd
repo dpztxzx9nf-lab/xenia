@@ -216,6 +216,7 @@ var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
 var bounties: Node3D
+var survivors: Node3D
 var stories: Node3D
 var poi_gens
 var extract_beacons
@@ -609,6 +610,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	bounties = preload("res://scripts/bounties/bounties.gd").boot(self, zone, player)
 	add_child(bounties)
+	survivors = preload("res://scripts/survivors/survivors.gd").boot(self, zone, player)
+	add_child(survivors)
 	stories = preload("res://scripts/missions/stories.gd").boot(self, zone, player)
 	add_child(stories)
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
@@ -745,6 +748,8 @@ func _become_keeper() -> void:
 		public_events.take_over()
 	if bounties:
 		bounties.take_over()
+	if survivors:
+		survivors.take_over()
 	if stories:
 		stories.take_over()
 	if tunnel_transit:
@@ -769,6 +774,8 @@ func _follow(id: int, term: int) -> void:
 			public_events.rules.forget()
 		if bounties:
 			bounties.rules.forget()
+		if survivors:
+			survivors.rules.forget()
 		if stories:
 			stories.rules.forget()
 		if player_bases:
@@ -1281,6 +1288,8 @@ func _pick_targets() -> void:
 			open.append(body)
 		if _standing(body) and _is_prey(body):
 			pressed.append(body)
+	if survivors:
+		open.append_array(survivors.prey())
 	var others: Array[Node3D] = []
 	for band in get_tree().get_nodes_in_group(&"raider_manager"):
 		others.append_array(band.prey())
@@ -1503,6 +1512,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_dogs":
 			if wildlife and not Net.using_dedicated:
 				wildlife.guests.accept(from, data)
+		"ow_walk":
+			if survivors and not Net.using_dedicated:
+				survivors.hear_walkers(from, data)
 		"ow_fish":
 			if fishing and from == _keeper and not Net.using_dedicated:
 				fishing.waters.hear_gone(data.get("gone"))
@@ -1591,7 +1603,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story":
 			_hear_shared(from, data)
 		"ow_fight":
 			if fights:
@@ -1632,6 +1644,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 				public_events.accept(from, data)
 			if bounties:
 				bounties.accept(from, data)
+		"ow_folk":
+			if survivors:
+				survivors.accept(from, data)
 		"ow_story":
 			if stories:
 				stories.accept(from, data)
@@ -2363,7 +2378,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, hideouts, benches, landmarks, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2859,7 +2874,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true
@@ -2877,6 +2892,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_dogs":
 			if wildlife:
 				wildlife.guests.accept(int(data.get("id", 0)), data)
+		"ow_walk":
+			if survivors:
+				survivors.hear_walkers(int(data.get("id", 0)), data)
 		"ow_fish":
 			if fishing:
 				fishing.waters.hear_gone(data.get("gone"))

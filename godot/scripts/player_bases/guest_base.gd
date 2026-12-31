@@ -212,3 +212,9 @@ func use_vault() -> void:
 func withdraw_vault(cash: int, scrap: int) -> bool:
 	host.ask(peer, "take", {"cash": cash, "scrap": scrap})
 	return true
+
+
+## Somebody who lives here is helped up.
+func aid(who: int) -> bool:
+	host.ask(peer, "aid", {"bay": who})
+	return true

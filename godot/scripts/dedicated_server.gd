@@ -48,6 +48,7 @@ const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const FriendAid := preload("res://scripts/survival/friend_aid.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
+const WalkNet := preload("res://scripts/survivors/walk_net.gd")
 const DogNet := preload("res://scripts/wildlife/dog_net.gd")
 const FishLedger := preload("res://scripts/fishing/fish_ledger.gd")
 
@@ -855,6 +856,8 @@ func _pick_targets() -> void:
 		elif not shared.holdouts.presses(zone.to_local(body.global_position)):
 			continue
 		pressed.append(body)
+	for rec in _by_id.values():
+		open.append_array(WalkNet.prey(rec, zone, Time.get_ticks_msec()))
 	var others: Array[Node3D] = raiders.prey()
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
@@ -1013,7 +1016,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
@@ -1037,6 +1040,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_mark(rec, data)
 		"ow_emote":
 			_accept_emote(rec, data)
+		WalkNet.OP:
+			_accept_walkers(from, rec, data)
 		"ow_dogs":
 			_accept_dogs(from, rec, data)
 		"ow_wild", "ow_wild_do":
@@ -1421,6 +1426,17 @@ func _accept_dogs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> vo
 			_link.send_to(other["peer"], packet, false)
 
 
+## The survivors who walk with a player, for those who are near enough to see them.
+func _accept_walkers(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var packet := WalkNet.server_accept(rec, data, Time.get_ticks_msec(), zone, func(who: int, harm: float) -> void:
+		_link.send_to(rec["peer"], {"op": "ow_folk", "do": "bit", "who": who, "d": snappedf(harm, 0.1)}, true))
+	if packet.is_empty():
+		return
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other["body"].global_position.distance_to(rec["body"].global_position) < WalkNet.SEEN_FROM:
+			_link.send_to(other["peer"], packet, false)
+
+
 ## The wild animals that a player's game thinks for, and what was done to one of them.
 func _accept_wild(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
 	var packet := WildNet.server_accept(rec, data, Time.get_ticks_msec())
@@ -1508,6 +1524,7 @@ func _forget_player(rec: Dictionary) -> void:
 		_link.broadcast({"op": "left", "id": id, "name": rec.get("name", "Survivor")}, true)
 		_feed("leave", {"id": id, "name": rec.get("name", "Survivor")})
 		shared.left(rec)
+		WalkNet.drop(rec)
 
 
 func _park_buggies() -> void:

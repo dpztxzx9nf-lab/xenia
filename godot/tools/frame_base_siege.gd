@@ -1,5 +1,6 @@
 extends Node
-## Frame rate at a base at night: as it was, with wire and a siren, and with a horde at the walls.
+## Frame rate at a base at night: as it was, with wire and a siren, with all that can be built round it, and with a
+## horde at the walls of both.
 ## In turns, because a laptop slows down as it gets warm. For a real graphics card:
 ## A frame over 30 ms is told about by itself, with what came into the game just before it.
 ##   godot --path godot --resolution 1920x1080 res://tools/frame_base_siege.tscn -- --no-signin
@@ -55,14 +56,31 @@ func _ready() -> void:
 		bases.fitted = {"wire": 2, "siren": 1}
 		bases._raise()
 		await _measure("wire and siren")
-		await _horde(turn)
+		await _horde(turn, "horde")
+		# What held nights teach: the walkway, a lit floodlight, a burning side of the trench, two guns.
+		bases.fitted = {"wire": 2, "siren": 1, "walk": 1, "floods": 1, "trench": 1, "gun": 2}
+		bases.flood = 1
+		bases._raise()
+		await _burn()
+		await _measure("all works")
+		await _burn()
+		await _horde(turn + 50, "horde, all works")
+		bases.flood = -1
+		bases._ditch_left = 0.0
 	for what: String in _sums:
 		print("COST MEAN %-16s %.2f ms  fps %.0f" % [what, _sums[what][0] / _sums[what][1], 1000.0 * _sums[what][1] / _sums[what][0]])
 	Save.wipe()
 	get_tree().quit()
 
 
-func _horde(turn: int) -> void:
+func _burn() -> void:
+	bases.ditch = 1
+	bases._ditch_left = 90.0
+	bases._show_works()
+	await _wait(20)
+
+
+func _horde(turn: int, what: String) -> void:
 	print("COST horde sets out at %.2f s" % (Time.get_ticks_usec() / 1e6))
 	siege._begin(0, turn + 100)
 	while siege.rows.has(0) and siege.rows[0]["slot"] < 0:
@@ -77,7 +95,7 @@ func _horde(turn: int) -> void:
 	var since := Time.get_ticks_msec()
 	while siege.rows.has(0) and siege.rows[0]["phase"] != Siege.Phase.HERE and Time.get_ticks_msec() - since < 20000:
 		await get_tree().process_frame
-	await _measure("horde", 9000)
+	await _measure(what, 9000)
 	siege.call_off(0)
 	bases.watch.attacks.stand_down(0, false)
 	for each: Node in p._zombies.values():

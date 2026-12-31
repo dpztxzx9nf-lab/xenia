@@ -189,7 +189,7 @@ func shift_world(_by: Vector3) -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if _player.traversal:
 		stores.tick(false, key, false)
-		hud.offer(_jump_name(), "Let Go")
+		hud.offer("" if _player.gun_post else _jump_name(), "Let Go")  # A gun on a wall says so itself.
 		return
 	if _askers.is_empty():
 		_askers = [Aim.Asker.new(stores.tick, func() -> String: return stores.hud.offered()), Aim.Asker.new(_tick_climbs, func() -> String: return hud.offered())]

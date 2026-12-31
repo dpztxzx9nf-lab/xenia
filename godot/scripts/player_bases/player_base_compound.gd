@@ -14,6 +14,9 @@ const FX := preload("res://scripts/combat_fx.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Sounds := preload("res://scripts/siege_tactics/siege_parts.gd")
+const Works := preload("res://scripts/player_bases/base_works.gd")
+const Blaze := preload("res://scripts/player_bases/base_blaze.gd")
+const WallGun := preload("res://scripts/player_bases/wall_gun.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -51,6 +54,8 @@ var shut_down := false  # The generator, by somebody's own hand: no power, and n
 var walls_tier := 0
 var nights_held := 0  # Nights that this base came through.
 var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
+var flood := -1  # The side that the floodlight shines on, or -1.
+var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKING.
 var stash_cash := 0
 var stash_scrap := 0
 var last_error := ""
@@ -90,8 +95,10 @@ var _gate_y := 0.0
 var _gate_stood := []  # [place, whether it was locked] when it was last drawn
 var _guns: Array[Gun] = []
 var _beams: Array[Node3D] = []
+var _blazes := -1  # The side whose fire is shown.
 var _aim_wait := 0.0
 var _aims: Dictionary[int, float] = {}  # bay -> where its gun or its light last looked
+var _guns_up: Dictionary[int, WallGun] = {}  # The section it stands at -> the gun there
 var _ladders: Dictionary[String, Node3D] = {}  # What it is and where -> the ladder there
 var _stood_as: Dictionary = {}  # bay -> its kind and tier as last raised, for what is new to come up
 var _stood_at := Vector3.INF
@@ -180,6 +187,8 @@ func read_row(told: Dictionary) -> void:
 	walls_tier = told["walls"]
 	nights_held = told["held"]
 	fitted = told["works"]
+	flood = told["flood"]
+	ditch = told["ditch"]
 	stash_cash = told["stash_cash"]
 	stash_scrap = told["stash_scrap"]
 	crew = told["crew"]
@@ -207,6 +216,24 @@ func wall_top(section: int) -> float:
 	_survey()
 	var turn := section / 7 * PI * 0.5
 	return _at.y + _ground.span(Catalog.section_offset(section), Vector2(Look.PANEL * 0.5, Look.wall_thickness(walls_tier) * 0.5), turn).y + Look.wall_height(walls_tier)
+
+
+## How high the planks of the walkway are behind a section, in world metres. INF if there are none.
+func deck_top(section: int) -> float:
+	if tier_of("walk") <= 0 or walls_tier <= 0 or not Works.has_deck(section) or stage_of("w%d" % section) == 2:
+		return INF
+	_survey()
+	return _at.y + Works.deck_at(_ground, walls_tier, section / 7, Catalog.section_offset(section % 7).x)
+
+
+## The side that draws infected with its light, or -1.
+func lit_side() -> int:
+	return flood if tier_of("floods") > 0 and powered() else -1
+
+
+## The side of the trench that burns, or -1. Nobody is there to put it out while its owner is away.
+func burning_side() -> int:
+	return ditch if tier_of("trench") > 0 and not is_absent() else -1
 
 
 ## Whether a place is inside the walls, if there are any.
@@ -292,6 +319,7 @@ func _raise() -> void:
 		_stood_as = {}
 		_stood_at = Vector3.INF
 		_hang_ladders()
+		_hang_guns()
 		return
 	_survey()
 	_keep_bare(Catalog.COMPOUND)
@@ -320,8 +348,9 @@ func _raise() -> void:
 		_root.add_child(station)
 		_fit_out(i, held, station)
 		_add_ramp(i, held, station)
-	_hang_ladders()
 	_shown_wear = _worn_parts()
+	_hang_ladders()
+	_hang_guns()
 	_raise_walls()
 	if tier_of("wire") > 0:
 		_root.add_child(Look.raise_wire(_ground, tier_of("wire")))
@@ -329,6 +358,10 @@ func _raise() -> void:
 		var mast := Look.raise_siren(trim)
 		mast.position = Catalog.MAST + Vector3.UP * _ground.height(Catalog.MAST.x, Catalog.MAST.z)
 		_root.add_child(mast)
+	if tier_of("floods") > 0:
+		_root.add_child(Works.raise_floods(_ground, trim))
+	if tier_of("trench") > 0:
+		_root.add_child(Works.raise_ditch(_ground, trim))
 	_mark_bays()
 	if banner and not solids_only:
 		var flag := Look.raise_banner(trim, accent, clan_tag)
@@ -649,7 +682,11 @@ func _hang_ladders() -> void:
 			at.y = low
 			var tall := _tops[i] + top - low
 			var frame := Transform3D(Basis(Vector3.UP, _yaw), _at) * Transform3D(Basis(Vector3.UP, turn), at)
-			wanted["%d|%s|%.2f|%s" % [i, kind, tall, frame.origin.snappedf(0.05)]] = [frame, tall, Vector3(0, tall, -over)]
+			wanted["%d|%s|%.2f|%s" % [i, kind, tall, frame.origin.snappedf(0.05)]] = [frame, tall, Vector3(0, tall, -over), true]
+		if tier_of("walk") > 0 and walls_tier > 0:
+			for row: Array in Works.ladders(_ground, walls_tier, _worn_walls()):
+				var frame: Transform3D = Transform3D(Basis(Vector3.UP, _yaw), _at) * (row[0] as Transform3D)
+				wanted["walk|%.2f|%s" % [row[1], frame.origin.snappedf(0.05)]] = [frame, row[1], Vector3(0, row[1], -0.5), false]
 	var known: Dictionary = _ladder_book()
 	for key: String in _ladders.keys():
 		if not wanted.has(key):
@@ -664,9 +701,38 @@ func _hang_ladders() -> void:
 			var ladder := Ladder.new()
 			ladder.name = "BaseLadder"
 			add_child(ladder)
+			ladder.hoops = wanted[key][3]
 			ladder.setup(wanted[key][0], wanted[key][1], wanted[key][2])
 			_ladders[key] = ladder
 			known[_ladder_id(key)] = ladder
+
+
+## The guns stay where they are while the rest of the base is put up anew, because somebody may be at one.
+func _hang_guns() -> void:
+	var wanted: Dictionary[int, Transform3D] = {}
+	if _root and not solids_only and tier_of("walk") > 0 and walls_tier > 0:
+		for row: Array in Works.guns(_ground, walls_tier, tier_of("gun"), _worn_walls()):
+			wanted[row[0]] = Transform3D(Basis(Vector3.UP, _yaw), _at) * (row[1] as Transform3D)
+	for section: int in _guns_up.keys():
+		if not wanted.has(section) or not _guns_up[section].transform.is_equal_approx(wanted[section]):
+			_guns_up[section].take_down()
+			_guns_up.erase(section)
+	for section in wanted:
+		if not _guns_up.has(section):
+			var gun := WallGun.new()
+			gun.base = self
+			gun.transform = wanted[section]
+			add_child(gun)
+			_guns_up[section] = gun
+
+
+## Whether somebody at this place, in world metres, stands at one of the guns.
+func at_gun(spot: Vector3) -> bool:
+	if tier_of("gun") <= 0 or tier_of("walk") <= 0 or walls_tier <= 0:
+		return false
+	_survey()
+	return Works.guns(_ground, walls_tier, tier_of("gun"), _worn_walls()).any(func(row: Array) -> bool:
+		return (Transform3D(Basis(Vector3.UP, _yaw), _at) * (row[1] as Transform3D)).origin.distance_to(spot) < 2.0)
 
 
 func _ladder_id(key: String) -> StringName:
@@ -848,16 +914,24 @@ func _raise_walls() -> void:
 		old.queue_free()
 	if walls_tier <= 0:
 		return
+	var worn := _worn_walls()
+	var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
+	var walls := Look.raise_walls(_ground, walls_tier, Catalog.TRIM[trim_i], Catalog.ACCENT[accent_i], gate_locked, was, worn, self)
+	_root.add_child(walls)
+	if tier_of("walk") > 0:
+		walls.add_child(Works.raise_deck(_ground, walls_tier, Catalog.TRIM[trim_i], worn))
+	if not solids_only:
+		_slide(walls.get_node(^"Gate"))
+	_gate_stood = [_at, gate_locked]
+
+
+## Section of the wall -> 1 for battered or 2 for broken, as it is drawn.
+func _worn_walls() -> Dictionary:
 	var worn := {}
 	for part: String in _shown_wear:
 		if part.begins_with("w"):
 			worn[int(part)] = _shown_wear[part]
-	var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
-	var walls := Look.raise_walls(_ground, walls_tier, Catalog.TRIM[trim_i], Catalog.ACCENT[accent_i], gate_locked, was, worn, self)
-	_root.add_child(walls)
-	if not solids_only:
-		_slide(walls.get_node(^"Gate"))
-	_gate_stood = [_at, gate_locked]
+	return worn
 
 
 # Wear and repairs
@@ -1006,6 +1080,9 @@ func _show_wear(was := {}) -> void:
 	_shown_wear = now
 	if before != walls.call(now):
 		_raise_walls()
+		if tier_of("walk") > 0:
+			_hang_ladders()
+			_hang_guns()
 	_mark_bays()
 
 
@@ -1130,6 +1207,7 @@ func _aim(delta: float, zombies: Variant) -> void:
 	_tend(delta)
 	_swing_door(delta)
 	_sound_alarm(delta)
+	_show_works()
 	_aim_wait -= delta
 	var look := _aim_wait <= 0.0
 	if look:
@@ -1182,6 +1260,24 @@ func _aim(delta: float, zombies: Variant) -> void:
 		beam.rotation.x = rotate_toward(beam.rotation.x, tilt, 0.8 * delta)
 
 
+## The floodlight that is on, and the side of the trench that burns.
+func _show_works() -> void:
+	var floods := _root.get_node_or_null(^"Floods") as Node3D
+	if floods:
+		Works.show_flood(floods, lit_side())
+	var burns := burning_side()
+	if burns == _blazes:
+		return
+	_blazes = burns
+	var old := _root.get_node_or_null(^"Blaze")
+	if old:
+		old.die_down()
+	if burns >= 0:
+		var blaze := Blaze.new()
+		_root.add_child(blaze)
+		blaze.setup(_ground, burns)
+
+
 func _nearest(zombies: Variant, from: Vector3, reach: float) -> Node3D:
 	var best: Node3D = null
 	if zombies is Dictionary:
@@ -1224,6 +1320,7 @@ func _clear_view() -> void:
 	_lamps.clear()
 	_guns.clear()
 	_beams.clear()
+	_blazes = -1
 	_lit.clear()
 	_signs.clear()
 
@@ -1269,6 +1366,15 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		for piece: Node in _root.get_children():
 			if piece.has_meta(&"talent"):
 				look.area(["talent", piece.get_meta(&"talent"), self], (piece as Node3D).global_transform, Talents.BOXES[piece.get_meta(&"talent")])
+		for gun: WallGun in _guns_up.values():
+			look.area(["gun", gun, self], gun.global_transform, WallGun.BOX)
+		if tier_of("floods") > 0:
+			for side in Works.SIDES:
+				# From the yard, and from the walkway above.
+				look.area(["flood", side, self], _root.global_transform * Transform3D(Works.turned(side), Works.pole_spot(_ground, side)), AABB(Vector3(-0.22, 0.7, -0.3), Vector3(0.44, 3.3, 0.45)))
+		if tier_of("trench") > 0:
+			for side in Works.SIDES:
+				look.area(["ditch", side, self], _root.global_transform * Transform3D(Works.turned(side), Works.lever_spot(_ground, side)), AABB(Vector3(-0.28, 0.0, -0.28), Vector3(0.56, 1.5, 0.56)))
 	if not lets_in or walls_tier <= 0:
 		return
 	var tall := Look.wall_height(walls_tier)
@@ -1333,6 +1439,9 @@ func next_tier(kind: String, bay: int) -> int:
 		var nights: int = Catalog.WORKS[kind]["nights"][step - 1]
 		if nights_held < nights:
 			last_error = "Hold your base through %d %s first" % [nights - nights_held, ("more " if nights_held > 0 else "") + ("night" if nights - nights_held == 1 else "nights")]
+			return 0
+		if kind == "gun" and (tier_of("walk") <= 0 or walls_tier <= 0):
+			last_error = "It stands on the walkway. Build that first"
 			return 0
 		return step
 	if bay < 0 or bay >= Catalog.BAYS:

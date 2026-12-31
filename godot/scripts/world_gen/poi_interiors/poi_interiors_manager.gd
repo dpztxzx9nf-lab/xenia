@@ -299,7 +299,7 @@ func _on_swing() -> void:
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if _player and _player.traversal:
-		hud.offer(_jump_name(), "Let Go")
+		hud.offer("" if _player.gun_post else _jump_name(), "Let Go")  # A gun on a wall says so itself.
 		return
 	var target := _in_reach() if free else null
 	if target == null:

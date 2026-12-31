@@ -188,6 +188,42 @@ const WORKS := {
 		"cash": [220],
 		"scrap": [80],
 	},
+	"walk": {
+		"short": "Walkway",
+		"title": "WALKWAY",
+		"blurb": "Planks along the inside of the wall, with ladders up. Shoot over the edge standing, and duck behind it. Where the wall goes down, they go with it.",
+		"next": ["All the way round, but for the gate"],
+		"nights": [1],
+		"cash": [180],
+		"scrap": [70],
+	},
+	"gun": {
+		"short": "Wall Gun",
+		"title": "WALL GUN",
+		"blurb": "A heavy machine gun over the wall. It covers one side only, and whoever works it cannot see behind. When its belts are used up it takes scrap.",
+		"next": ["Beside the gate. Needs the walkway", "A second one over the back wall"],
+		"nights": [4, 8],
+		"cash": [380, 560],
+		"scrap": [160, 240],
+	},
+	"floods": {
+		"short": "Floodlights",
+		"title": "FLOODLIGHTS",
+		"blurb": "A light on a pole on each side. One shines at a time, and those of a horde who hang back come to where it shines. So you choose where to fight them.",
+		"next": ["Switch one on at its pole. Needs power"],
+		"nights": [3],
+		"cash": [240],
+		"scrap": [90],
+	},
+	"trench": {
+		"short": "Fire Trench",
+		"title": "FIRE TRENCH",
+		"blurb": "A trench of fuel outside the wire. Light one side of it from the lever inside the wall, and whoever comes through burns.",
+		"next": ["Burns for 18 seconds, then has to fill up again"],
+		"nights": [5],
+		"cash": [320],
+		"scrap": [140],
+	},
 }
 const WIRE_GAP := 4.1  # Metres to either side of the gate that stay clear.
 const WIRE_OUT := 2.4  # Metres from the middle of the wall to the middle of the wire.

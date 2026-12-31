@@ -247,6 +247,16 @@ func _check_unseen() -> void:
 	await follow(func() -> bool: return crew._alone > 20.0, 60.0)
 	await hide()
 	ok("whoever hurries home still finds them at it", await follow(func() -> bool: return living().size() == crew.size, 20.0), living().size())
+	await _tidy()
+	await hide()
+	crew = send()
+	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK and living().size() == crew.size, 30.0)
+	var first: Node3D = crew.squad.members[0]
+	crew.carrier = first.raider_id
+	crew._to_truck(bases, first, crew.stop, 0.0)
+	crew._away = Crew.AWAY_FOR + 1.0
+	await stand(bases.core_at() + Vector3(0, 0, -900.0))
+	ok("whoever sat in the truck already gets away with it", await follow(func() -> bool: return crew.stage == Crew.Stage.OFF and crew.loot, 10.0), crew.stage)
 
 
 func _check_guns() -> void:

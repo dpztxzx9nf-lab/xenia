@@ -366,6 +366,15 @@ func _get_out(step: float) -> void:
 
 ## Nobody is near to see it. The guns get some of them, and the rest take what they came for.
 func _go_unseen(base: Node3D, step: float) -> void:
+	var rest := living().size() + _due.size()
+	if _aboard > 0 or _flees and rest > 0:
+		# They were on their way out already, so nothing keeps the rest from getting in.
+		loot = loot or carrier != 0
+		_aboard += rest
+		_due.clear()
+		_put_away()
+		_drive_off()
+		return
 	if not squad.members.is_empty():
 		_up = living().size()
 		_due.assign(living().map(func(one: Node3D) -> int: return one.role))

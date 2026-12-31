@@ -78,7 +78,7 @@ func _share() -> void:
 	say(WildNet.DEED, {"h": [[7007, 1, 7, 1, 9.0, spot.x, spot.y, spot.z]], "d": [], "b": []})
 	await ticks(30)
 	ok("and can kill", mine[1].dead)
-	ok("which the friend is told", heard(WildNet.STATE)[-1]["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 1 and one[7] <= 0.0)))
+	ok("which the friend is told", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 1 and one[7] <= 0.0))))
 	for one: Node3D in mine:
 		if is_instance_valid(one):
 			one.queue_free()

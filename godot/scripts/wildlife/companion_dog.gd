@@ -1106,8 +1106,12 @@ func _go_fetch() -> bool:
 	if not is_instance_valid(errand_on) or errand_on.get("dressed") == true or errand_on.is_queued_for_deletion():
 		_errand_off()
 		return false
+	# Another dog has it by now, or brings it already.
+	if is_instance_valid(errand_on.get("held_by")) or errand_on.has_meta(&"dog"):
+		_errand_off()
+		return false
 	if _walk_to(errand_at, 0.55, fastest()):
-		if errand_on.get("held_by") == null and errand_on.has_method("take_hit"):
+		if errand_on.has_method("take_hit"):
 			var body := errand_on
 			_errand_done()
 			_pick_up(body)

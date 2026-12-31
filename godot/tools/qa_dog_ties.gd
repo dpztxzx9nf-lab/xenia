@@ -177,6 +177,29 @@ func _check_fetch() -> void:
 	dog.mauled(900.0, w.player.global_position)
 	ok("one that goes down drops it, and nothing is lost", is_instance_valid(other) and dog.cargo == null and other.is_processing() and not other.has_meta(&"dog"))
 	other.queue_free()
+	# Two of them after one thing.
+	for game: bool in [true, false]:
+		dog = await fresh("lab")
+		var mate := own("greyhound", Vector3(-2, 0, 0))
+		var prize: Node3D
+		if game:
+			prize = w.add_rabbit(on_land(w.here + Vector3(10, 0, 0)))
+			prize.hit_from = p.player.global_position
+			prize.take_hit(5.0)
+		else:
+			prize = Spill.put(p, ["cash", 5], at + Vector3.UP * 0.3, at)
+			prize.age = 5.0
+		await both(2)
+		for one: Dog in [dog, mate]:
+			one.send(&"fetch", prize, w.to_local(prize.global_position))
+		var most := [0]
+		live(14.0, func() -> bool:
+			var bearers := [dog, mate].filter(func(one: Dog) -> bool: return is_instance_valid(one.cargo) or is_instance_valid(one.carries)).size()
+			most[0] = maxi(most[0], bearers)
+			return false)
+		ok("two sent for one %s do not both carry it" % ("rabbit" if game else "find"), most[0] == 1 and dog.cargo == null and mate.cargo == null and dog.errand == &"" and mate.errand == &"", most[0])
+		if is_instance_valid(prize):
+			prize.queue_free()
 
 
 func _check_stick() -> void:
@@ -274,13 +297,17 @@ func _check_names_and_saves() -> void:
 	var card: DogCard = p.hud.kit.dogs if p.hud.get("kit") else null
 	ok("the list of dogs is there to name them", card != null)
 	if card:
-		card.present(true, 0.3)
-		card._start_naming(0)
+		p.hud.kit._open_pack()
+		await both(20)
+		card._names[0].pressed.emit()
+		await both(20)
+		ok("the backpack stays open meanwhile", p.hud.kit.is_open() and p.hud.kit.visible and card.typing() and card._field.is_visible_in_tree())
 		ok("a click on a name writes a new one, and the game hears no keys", card.typing() and p.player.chat_controls_locked)
 		card._field.text = "Waffles"
 		card._name_it(true)
 		ok("which it answers to from then on", w.companion.dog_name == "Waffles" and not card.typing() and not p.player.chat_controls_locked, w.companion.dog_name)
-		card.present(false, 0.1)
+		await both(3)
+		p.hud.kit._close_pack()
 
 
 func _check_net() -> void:

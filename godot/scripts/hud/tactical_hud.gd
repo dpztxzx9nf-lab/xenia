@@ -79,7 +79,7 @@ func _fit() -> void:
 
 func _process(delta: float) -> void:
 	var hide := player == null or Boot.map_open or bool(player.get("dying")) \
-			or bool(player.get("chat_controls_locked")) or bool(player.get("match_controls_locked"))
+			or bool(player.get("chat_controls_locked")) and not dogs.typing() or bool(player.get("match_controls_locked"))
 	visible = not hide
 	if hide:
 		if bag.open:

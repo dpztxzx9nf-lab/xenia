@@ -314,6 +314,7 @@ func tick(delta: float, bodies: Array) -> void:
 					row["left"] = 0
 					_clear_pack(i)
 					claimed.erase(i)
+					_sync()  # Nobody else sees it ready again without that.
 			Phase.PERIMETER:
 				_watch_pack(i)
 			Phase.HOLD:

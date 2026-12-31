@@ -77,7 +77,11 @@ func _raid_rules() -> void:
 	ok("the vault cools down after the claim window", raids.phase_of(1) == Raids.Phase.COOL and float(raids.rows[1]["cool"]) > 0.0, [raids.phase_of(1), raids.rows[1]["cool"]])
 	raids.cooldown = 0.5
 	raids.rows[1]["cool"] = 0.2
+	var told: Array = []
+	raids.tell = func(rows: Array) -> void: told.append(rows)
 	raids.tick(0.3, bodies)
+	ok("and everybody else is told so", not told.is_empty() and told[-1][1][0] == Raids.Phase.IDLE, told.size())
+	raids.tell = Callable()
 	ok("cooldown reset returns the site to idle", raids.phase_of(1) == Raids.Phase.IDLE, raids.phase_of(1))
 	ok("the raid can be started again", raids.start(1, raids.site_at(1)))
 	var packed := raids.pack()

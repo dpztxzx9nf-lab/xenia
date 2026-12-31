@@ -827,6 +827,9 @@ func follow(rows_told: Variant) -> void:
 func adopt() -> void:
 	bands.clear()
 	heed.clear()
+	var fire := Wildfire.now()
+	if not fire.is_empty() and Wildfire.burned(fire) > CAUGHT.x:
+		_fire = fire["id"]  # Whoever ran them before has sent some out of the forest already.
 	var roads := Places.field().roads
 	var known := checked(told)
 	for slot in SLOTS:

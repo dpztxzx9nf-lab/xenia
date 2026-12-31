@@ -6,6 +6,7 @@ extends RefCounted
 ## back. What was tuned is kept in a file of its own, and `as_text` is what goes back into the
 ## source with scripts/apply-feel.py.
 
+const Legacy := preload("res://scripts/gym/legacy_feel.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const HandlingScript := preload("res://scripts/weapon_handling.gd")
 const SAVED := "user://gym_feel.cfg"
@@ -249,7 +250,7 @@ static func real(id: String) -> float:
 	return _real.get(id, read(id))
 
 
-## What the slider says, which is not in use while comparing.
+## What the slider says, which is not in use while the real game is being played.
 static func value(id: String) -> float:
 	return _tuned.get(id, real(id))
 
@@ -265,13 +266,15 @@ static func count() -> int:
 static func tune(id: String, to: float) -> void:
 	if not known(id):
 		return
+	if comparing:
+		compare(false)  # What is moved is felt.
 	if not _real.has(id):
 		_real[id] = read(id)
 	if absf(to - _real[id]) < NEAR:
 		_tuned.erase(id)
 	else:
 		_tuned[id] = to
-	_write(id, _real[id] if comparing else value(id))
+	_write(id, value(id))
 
 
 ## Three ways for the cars to start tuning from.
@@ -317,6 +320,32 @@ static func same(as_these: Dictionary) -> bool:
 	return as_these.keys().all(func(id: String) -> bool: return _tuned.has(id) or not known(id) or absf(float(as_these[id]) - real(id)) < NEAR)
 
 
+## Every number that can be tuned, as the game has it now: {id: number}.
+static func everything() -> Dictionary:
+	var found := {}
+	for group: String in GROUPS:
+		for row: Array in GROUPS[group]:
+			found[id_of(row)] = real(id_of(row))
+	for row: Array in ALL_GUNS:
+		found[id_of(row)] = real(id_of(row))
+	for kind: String in Weapons.DEFS:
+		for row: Array in gun_rows(kind):
+			found[row[1]] = real(row[1])
+	return found
+
+
+## Changes that were made when the game had an older feel, so that they still feel the same: what
+## they left alone gets the number that it had then. `base` says how many feels had been retired.
+static func since(these: Dictionary, base: int) -> Dictionary:
+	var full := these.duplicate()
+	if base >= 0 and base < Legacy.ALL.size():
+		var then: Dictionary = Legacy.ALL[base]["feel"]
+		for id: String in then:
+			if not full.has(id) and known(id) and absf(then[id] - real(id)) >= NEAR:
+				full[id] = then[id]
+	return full
+
+
 ## The real game's feel for a moment, without losing what was tuned.
 static func compare(on: bool) -> void:
 	comparing = on
@@ -330,14 +359,18 @@ static func enter() -> void:
 	var file := ConfigFile.new()
 	if file.load(SAVED) != OK or not file.has_section("tuned"):
 		return
+	var kept := {}
 	for id: String in file.get_section_keys("tuned"):
-		var kept: Variant = file.get_value("tuned", id)
-		if (kept is float or kept is int) and is_finite(kept):
-			tune(id, kept)
+		var number: Variant = file.get_value("tuned", id)
+		if (number is float or number is int) and is_finite(number):
+			kept[id] = float(number)
+	put_changes(since(kept, int(file.get_value("about", "base", 0))))
 
 
 static func save() -> void:
 	var file := ConfigFile.new()
+	if not _tuned.is_empty():
+		file.set_value("about", "base", Legacy.ALL.size())
 	for id: String in _tuned:
 		file.set_value("tuned", id, _tuned[id])
 	QuietSave.put(SAVED, file.encode_to_text())

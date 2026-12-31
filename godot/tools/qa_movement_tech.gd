@@ -265,7 +265,8 @@ func _drop_onto(at: Vector3) -> void:
 
 func _slide_distance(at: Vector3, facing: Vector3) -> float:
 	_place(at, facing)
-	await ticks(18)
+	await ticks(30)
+	ok("stands on the ramp before the slide", player.is_on_floor(), player.global_position)
 	player.cam_forward = facing
 	player.velocity = facing.normalized() * 7.8
 	var start := player.global_position
@@ -279,8 +280,9 @@ func _slide_distance(at: Vector3, facing: Vector3) -> float:
 
 
 func _check_slopes() -> void:
-	var down := await _slide_distance(Vector3(18.0, 4.6, -4.4), Vector3(0.0, -0.32, -1.0).normalized())
-	var uphill := await _slide_distance(Vector3(18.0, 4.6, 4.4), Vector3(0.0, 0.32, 1.0).normalized())
+	# Both ways on the same ramp, which rises away from the middle.
+	var down := await _slide_distance(Vector3(18.0, 3.6, -14.0), Vector3(0.0, -0.32, 1.0).normalized())
+	var uphill := await _slide_distance(Vector3(18.0, 1.9, -9.0), Vector3(0.0, 0.32, -1.0).normalized())
 	ok("downhill slide travels farther than uphill", down > uphill + 0.25, [down, uphill])
 
 

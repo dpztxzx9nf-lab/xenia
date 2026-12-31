@@ -35,8 +35,8 @@ const SHOWN_AT := 1.3  # When it has turned to face whoever opened the crate.
 const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("3DDC97"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF"), Color("FF9A4A")]
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
 const TIERS: Array[Color] = [Color("5FD36B"), Color("A96BFF"), Color("FF7A2E")]
-const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "mac1014", "deagle", "svch", "crossbow"]
-const HEAVY: Array[String] = ["bolt", "cal50", "lmg_tan", "rpg"]
+const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "aug", "mac1014", "deagle", "svch", "crossbow"]
+const HEAVY: Array[String] = ["bolt", "cal50", "lmg_tan", "rpg", "m79", "mgl"]
 
 const BRASS := Color("F0A92E")
 const COPPER := Color("D0662C")
@@ -97,7 +97,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 		add_child(_light)
 	else:
 		var shown := MeshInstance3D.new()
-		shown.mesh = mesh_of(kind) if kind < Kind.CASH else Small.mesh_of(Kind.keys()[kind].to_lower(), which, count)
+		shown.mesh = _grenades() if kind == Kind.AMMO and Weapons.spec(which).get("caliber", "") == "40mm" else mesh_of(kind) if kind < Kind.CASH else Small.mesh_of(Kind.keys()[kind].to_lower(), which, count)
 		shown.material_override = paint_of(kind)
 		shown.scale = LIFE.get(kind, Vector3.ONE)
 		shown.rotation.x = FLAT.get(kind, 0.0)
@@ -255,6 +255,25 @@ static func mesh_of(what: Kind) -> Mesh:
 		_meshes[what] = kit.commit(holder, null)["main"].mesh
 		holder.free()
 	return _meshes[what]
+
+
+## A bandolier's worth of 40 mm rounds standing in their tray.
+static func _grenades() -> Mesh:
+	if not _meshes.has(-1):
+		var kit := Kit.new()
+		kit.ground_shade = false
+		kit.box(Vector3(0, -0.075, 0), Vector3(0.20, 0.05, 0.14), OLIVE.darkened(0.15), Basis.IDENTITY, 0.010)
+		kit.box(Vector3(0, -0.045, 0), Vector3(0.205, 0.012, 0.145), INK, Basis.IDENTITY, 0.0)
+		for x: float in [-0.058, 0.0, 0.058]:
+			for z: float in [-0.030, 0.030]:
+				var foot := Vector3(x, -0.050, z)
+				kit.tube(foot, foot + Vector3(0, 0.052, 0), 0.0215, WHITE.darkened(0.30), 12)
+				kit.tube(foot + Vector3(0, 0.052, 0), foot + Vector3(0, 0.072, 0), 0.0205, OLIVE, 12)
+				kit.tube(foot + Vector3(0, 0.072, 0), foot + Vector3(0, 0.106, 0), 0.0200, BRASS, 12, 0.008)
+		var holder := Node3D.new()
+		_meshes[-1] = kit.commit(holder, null)["main"].mesh
+		holder.free()
+	return _meshes[-1]
 
 
 ## Lit a little from within, so it reads in the shade of a hangar.

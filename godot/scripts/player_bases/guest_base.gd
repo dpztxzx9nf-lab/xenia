@@ -30,6 +30,7 @@ func follow(told: Dictionary) -> void:
 	row = told
 	var was := wear
 	read_row(told)
+	_show_shelf()
 	_show_wear(was)
 
 
@@ -37,7 +38,7 @@ func follow(told: Dictionary) -> void:
 func stand(yes: bool) -> void:
 	_planted = yes
 	_near = _gap() < (LET_GO if _near else BUILT_NEAR)
-	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays, fitted])
+	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays, fitted, Talents.PATHS.map(talent)])
 	if look == _drawn:
 		return
 	_drawn = look
@@ -133,6 +134,15 @@ func toggle_gate() -> void:
 	last_error = _gate_trouble()
 	if last_error == "":
 		host.ask(peer, "gate", {"locked": not gate_locked})
+
+
+## The bundles are out of the pack already. What does not fit comes back.
+func fill_shelf(n: int) -> void:
+	host.ask(peer, "shelf", {"put": n})
+
+
+func take_bundle() -> void:
+	host.ask(peer, "shelf", {"put": -1})
 
 
 func toggle_power() -> void:

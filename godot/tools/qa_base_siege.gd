@@ -237,6 +237,9 @@ func _check_crate() -> void:
 	next.hordes = p.hordes
 	next.adopt([], siege.pack()["crates"], 0.0)
 	ok("whoever runs the zombies next has the same crate", next.crates.size() == 1 and next.crates[0]["for"] == siege.crates[0]["for"] and next.crates[0]["rows"].slice(0, 6) == siege.crates[0]["rows"].slice(0, 6), siege.pack()["crates"])
+	ok("the night just held counts for what is in it", siege.crates[0]["for"][1] == 1, siege.crates[0]["for"])
+	next.adopt([], siege.pack()["crates"], 800.0)
+	ok("and it lies there no longer for being handed on", absf(next.crates[0]["left"] - siege.crates[0]["left"] + 800.0) < 1.0, [next.crates[0]["left"], siege.crates[0]["left"]])
 	var at: Vector3 = siege.crates[0]["at"]
 	ok("it lands outside the walls, near by", not bases.walls_in(at) and Attacks._flat(at, bases.core_at()) < 32.0)
 	ok("not before it is down", not siege.open(siege.crates[0]["id"], at))

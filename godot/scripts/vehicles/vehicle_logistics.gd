@@ -577,16 +577,26 @@ func _patch_armor(source: Trunk) -> bool:
 
 ## A Supply Bundle is a magazine for the gun in hand and a bandage.
 func _unpack(source: Trunk, index: int) -> bool:
+	if not open_bundle():
+		return _refuse("Ammo and bandages are full")
+	source.take(index)
+	_changed()
+	return true
+
+
+## Gives what is in a bundle, as far as there is room for it. False if there is none at all.
+func open_bundle() -> bool:
 	var got: Dictionary = _player.add_ammo(1)
 	var kit: Variant = _world.get("survival")
-	if is_instance_valid(kit):
-		kit.grant_bandage(1)
-	elif int(got["amount"]) <= 0:
-		return _refuse("Ammo already full")
-	source.take(index)
+	var words := PackedStringArray()
+	if int(got["amount"]) > 0:
+		words.append("+%d %s rounds" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", "")])
+	if is_instance_valid(kit) and kit.grant_bandage(1) > 0:
+		words.append("+1 Bandage")
+	if words.is_empty():
+		return false
 	WorldSfx.play_pickup(_player.global_position)
-	hud.toast("+%d %s rounds, +1 Bandage" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", "")] if int(got["amount"]) > 0 else "+1 Bandage", GOOD)
-	_changed()
+	hud.toast(", ".join(words), GOOD)
 	return true
 
 

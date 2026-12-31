@@ -232,10 +232,14 @@ func _pay_up() -> String:
 		last_cost = Vector2i(floori(_host.rig_cash * RIG_COST), floori(_host.rig_scrap * RIG_COST))
 		_host.rig_cash -= last_cost.x
 		_host.rig_scrap -= last_cost.y
-	if _host.has_method("lose_shelf"):
-		_host.lose_shelf(ceili(_host.on_shelf() * COST) if _host.has_method("on_shelf") else 1)
+	var bundles: int = _host.lose_shelf(ceili(_host.on_shelf() * COST))
 	_host.save_state()
-	return "$%d and %d scrap lost. The rest is safe" % [last_cost.x, last_cost.y] if last_cost != Vector2i.ZERO else "There was nothing stored to lose"
+	var lost := PackedStringArray()
+	if last_cost != Vector2i.ZERO:
+		lost.append("$%d and %d scrap" % [last_cost.x, last_cost.y])
+	if bundles > 0:
+		lost.append("%d from the supply shelf" % bundles)
+	return "%s lost. The rest is safe" % ", ".join(lost) if not lost.is_empty() else "There was nothing stored to lose"
 
 
 func _held_words(base: Node3D) -> String:

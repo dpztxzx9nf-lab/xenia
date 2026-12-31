@@ -8,6 +8,7 @@ extends RefCounted
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
+const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 
 const MOST_CREW := 11
@@ -16,7 +17,7 @@ const MOST_CASH := 1000000
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -65,7 +66,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
-		"farm": Farm.clean(raw.get("farm"), bays),
+		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
 		"stash_cash": cash, "stash_scrap": scrap,
 	}
 

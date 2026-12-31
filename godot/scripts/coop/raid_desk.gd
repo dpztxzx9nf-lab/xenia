@@ -164,7 +164,7 @@ func _fire_one(whose: int, base: Node3D, bay: int) -> void:
 				least = gap
 				best = zombie
 	if best != null:
-		host.wound(best, Catalog.tier_stat("turret", "damage", tier) * TURRET_WOUND)
+		host.wound(best, Catalog.tier_stat("turret", "damage", tier) * TURRET_WOUND * base.turret_scale())
 
 
 func _sees(from: Vector3, to: Vector3, base: Node3D, bay: int) -> bool:

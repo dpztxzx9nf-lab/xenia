@@ -281,7 +281,8 @@ func _send_plane(whose: int, base: Node3D, came: int) -> void:
 		if bad < least - 0.5:
 			least = bad
 			best = at
-	crates.append({"id": _next, "whose": whose, "at": best, "age": -PLANE_AFTER, "open": false, "left": LIES, "for": [came, mini(base.nights_held, 99), mini(hands.call(whose), 4)], "rows": rows_for(came, base.nights_held, mini(hands.call(whose), 4), dice)})
+	var nights := mini(base.nights_held + 1, 99)  # With this one, which its owner's game has yet to count.
+	crates.append({"id": _next, "whose": whose, "at": best, "age": -PLANE_AFTER, "open": false, "left": LIES, "for": [came, nights, mini(hands.call(whose), 4)], "rows": rows_for(came, nights, mini(hands.call(whose), 4), dice)})
 	_next += 1
 
 
@@ -357,7 +358,7 @@ func adopt(told: Array, lying: Array, gone: float) -> void:
 		_begin(whose, each[2])
 		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": each[3] / 8.0 * TAU, "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
 	for each: Array in checked_crates(lying):
-		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
+		crates.append({"id": int(each[0]), "whose": int(each[1]), "at": Vector3(each[2], each[3], each[4]), "age": float(each[5]) + gone, "open": each[6] != 0, "left": LINGER if each[6] != 0 else LIES - PLANE_AFTER - float(each[5]) - gone, "for": [int(each[7]), int(each[8]), int(each[9])], "rows": rows_for(int(each[7]), int(each[8]), int(each[9]), dice)})
 		_next = maxi(_next, int(each[0]) + 1)
 
 

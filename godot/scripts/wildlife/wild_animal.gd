@@ -43,6 +43,9 @@ var away := INF
 
 ## A dog has it in its mouth, or has laid it at its person's feet.
 var held_by: Node3D
+var _laid := Vector3.INF  # Where a friend's game says that this body is, while it is on its way there.
+var _laid_yaw := 0.0
+var _laid_for := 0.0
 var brought := false
 ## Which of its herd it is, for the games of everybody else. -1 is known in this game only.
 var slot := -1
@@ -434,12 +437,38 @@ func _follow_lead(delta: float) -> void:
 
 func _lie(delta: float) -> void:
 	_gone_for += delta
-	if not is_instance_valid(held_by):
+	if not _is_moved(delta):
 		_settle(false, delta)
 	if away < SEEN_FROM and _gone_for < 4.0:
 		rig.pose(delta)
 	elif away > 60.0 and _gone_for > CARCASS_TIME or eaten >= 1.0 and away > 45.0 or dressed and _gone_for > 1.5:
 		queue_free()
+
+
+## A dog of a friend carries this body, or has put it down somewhere else.
+func laid(at: Vector3, yaw: float) -> void:
+	if _gone_for < 2.0 or is_instance_valid(held_by) or not _laid.is_finite() and position.distance_to(at) < 0.3:
+		return
+	_laid = at
+	_laid_yaw = yaw
+	_laid_for = 0.0
+
+
+## Whether something other than the ground says where this body is.
+func _is_moved(delta: float) -> bool:
+	if is_instance_valid(held_by):
+		_laid = Vector3.INF
+		return true
+	if not _laid.is_finite():
+		return false
+	_laid_for += delta
+	position = position.lerp(_laid, 1.0 - exp(-7.0 * delta)) if position.distance_to(_laid) < 12.0 else _laid
+	rotation.y = lerp_angle(rotation.y, _laid_yaw, 1.0 - exp(-9.0 * delta))
+	if _laid_for > 1.2:
+		position = _laid
+		_laid = Vector3.INF
+		_settle(true)
+	return true
 
 
 # Zombies give as good as they get

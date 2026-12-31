@@ -4,7 +4,7 @@ extends RefCounted
 ## [animals]], and an animal is [which, x, y, z, yaw, pace, how it holds itself, health, calls, snaps, coat].
 ## Of a dead one the pace is how much of it has been eaten.
 ## "h", "d", "b" and "m" in the other message are hits, bodies that were dressed, bites, and what else became
-## of a body: how much of it is eaten, and 1 if the infected killed it.
+## of a body: how much of it is eaten, 1 if the infected killed it or 2 if a dog moved it, and where it is.
 
 const Shapes := preload("res://scripts/wildlife/wild_shapes.gd")
 const Birds := preload("res://scripts/wildlife/bird_body.gd")
@@ -52,7 +52,7 @@ static func clean_deeds(data: Dictionary) -> Array:
 		var list: Variant = data.get(["h", "d", "b", "m"][i])
 		if list is Array:
 			for row: Variant in list.slice(0, MOST_DEEDS):
-				if _numbers(row, [8, 4, 5, 6][i]):
+				if _numbers(row, [8, 4, 5, 10][i]):
 					made[i].append(row)
 	for hit: Array in made[0]:
 		hit[4] = clampf(hit[4], 0.0, HARDEST_HIT)

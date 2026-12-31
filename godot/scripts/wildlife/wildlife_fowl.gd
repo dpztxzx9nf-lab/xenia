@@ -299,7 +299,7 @@ func die() -> void:
 
 func _lie(delta: float) -> void:
 	var land := floor_y(position) if away < NEAR else _surface(position)
-	if position.y > land + 0.12:
+	if position.y > land + 0.12 and not is_instance_valid(held_by) and not _laid.is_finite():
 		# It comes down in a tumble.
 		velocity = Vector3(velocity.x * exp(-0.7 * delta), velocity.y - 9.8 * delta, velocity.z * exp(-0.7 * delta))
 		position += velocity * delta

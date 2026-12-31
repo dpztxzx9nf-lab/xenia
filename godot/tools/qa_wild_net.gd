@@ -153,7 +153,7 @@ func _share() -> void:
 	var buck: Node3D = herd(1, ["buck"], w.here + Vector3(20, 0, 0))[0]
 	buck.hit_from = w.to_global(w.here)
 	buck.take_hit(90.0)
-	say(WildNet.DEED, {"m": [[7001, 1, 1, 0, 0.4, 1]]})
+	say(WildNet.DEED, {"m": [[7001, 1, 1, 0, 0.4, 1, 0, 0, 0, 0]]})
 	await ticks(20)
 	ok("a friend's wolves eat of a body here, and it will turn if their infected killed it", is_equal_approx(buck.eaten, 0.4) and buck.has_meta(&"turns_at"), buck.eaten)
 	friend.log.clear()
@@ -169,6 +169,27 @@ func _share() -> void:
 	w.will_turn(far)
 	await wait_for(func() -> bool: return heard(WildNet.DEED).any(func(data: Dictionary) -> bool: return data["m"].any(func(mark: Array) -> bool: return is_equal_approx(mark[4], 0.5) and mark[5] == 1)), 3.0)
 	ok("they are told what happened to it here", heard(WildNet.DEED).any(func(data: Dictionary) -> bool: return data["m"].any(func(mark: Array) -> bool: return mark[0] == 8002 and mark[5] == 1)), heard(WildNet.DEED))
+	# What a dog carries away, on both sides.
+	var hare: Node3D = herd(6, ["rabbit"], w.here + Vector3(12, 0, 0))[0]
+	hare.hit_from = w.to_global(w.here)
+	hare.take_hit(90.0)
+	await wait_for(func() -> bool: return hare._gone_for > 2.2, 5.0)
+	var there: Vector3 = hare.position + Vector3(-6, 0, 3)
+	there.y = Spawns.Places.height_at(there.x, there.z)
+	say(WildNet.DEED, {"m": [[7006, 1, 6, 0, 0.0, 2, there.x, there.y + 0.4, there.z, 1.0]]})
+	await wait_for(func() -> bool: return hare.position.distance_to(there) < 0.35 and not hare._laid.is_finite(), 4.0)
+	ok("a friend's dog can carry a rabbit away here", hare.position.distance_to(there) < 0.35, hare.position - there)
+	for i in 34:
+		say(WildNet.STATE, {"g": [[8003, 2, 6, 0, [row(0, at if i < 24 else at + Vector3(5, 0, 0), "rabbit", 1.0 if i < 3 else 0.0)]]]})
+		await ticks(8)
+	var theirs_too: Node3D = w._groups[Vector3i(8003, 2, 6)][0]
+	ok("and theirs lies where their dog put it", theirs_too.dead and Vector2(theirs_too.position.x - at.x - 5.0, theirs_too.position.z - at.z).length() < 0.4, theirs_too.position - at)
+	friend.log.clear()
+	theirs_too.held_by = p
+	theirs_too.position += Vector3(0, 0, 4)
+	await ticks(60)
+	theirs_too.held_by = null
+	ok("they are told where a dog of this game takes it", heard(WildNet.DEED).any(func(data: Dictionary) -> bool: return data["m"].any(func(mark: Array) -> bool: return mark[0] == 8003 and mark[5] == 2 and absf(mark[8] - theirs_too.position.z) < 0.1)), heard(WildNet.DEED))
 	# A flood.
 	var other := {"id": 5}
 	var passed := 0

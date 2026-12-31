@@ -12,6 +12,7 @@ const NEAR := 95.0  # As close as this to one of the others, a herd is told of o
 const SEEN_FROM := 250.0
 const FAR_OFF := 150.0  # Whoever is further away than this lets somebody closer think for it.
 const CLOSE := 110.0
+const DRAGS := 30.0  # A dog moves a body by no more than this between two messages.
 const FORGET_TAKEN := 60.0
 const AWAY_KEY := 99  # The sort of one that got up again.
 
@@ -29,6 +30,7 @@ var _bites: Array = []
 var _marks: Array = []
 var _marked: Dictionary[int, float] = {}  # How much of a friend's body was eaten when they were last told.
 var _mark_wait := 0.0
+var _moved: Dictionary[int, float] = {}  # When a dog of this game last had a friend's body in its mouth.
 
 
 func _init(manager: Node3D) -> void:
@@ -42,7 +44,7 @@ func together() -> bool:
 func tick(delta: float) -> void:
 	_mark_wait -= delta
 	if _mark_wait <= 0.0:
-		_mark_wait = 1.5
+		_mark_wait = 0.4
 		_mind_meals()
 	_deed_wait -= delta
 	if _deed_wait <= 0.0 and (not _hits.is_empty() or not _dressed.is_empty() or not _bites.is_empty() or not _marks.is_empty()):
@@ -132,8 +134,10 @@ func accept(from: int, data: Dictionary) -> void:
 				var one := _find(mark)
 				if one and one.dead:
 					one.eaten = maxf(one.eaten, clampf(mark[4], 0.0, 1.0))
-					if mark[5] > 0.5:
+					if int(mark[5]) == 1:
 						life.will_turn(one)
+					elif int(mark[5]) == 2 and one.led_by == 0 and life.is_small(one) and one.position.distance_to(Vector3(mark[6], mark[7], mark[8])) < DRAGS:
+						one.laid(Vector3(mark[6], mark[7], mark[8]), mark[9])
 			for bite: Array in deeds[2]:
 				if int(bite[0]) == Net.local_id and Vector3(bite[2], bite[3], bite[4]).distance_to(life.here) < 9.0 and _is_theirs(from, Vector3(bite[2], bite[3], bite[4])):
 					life.hurt_me(bite[1], Vector3(bite[2], bite[3], bite[4]))
@@ -201,6 +205,8 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 				one.die()
 		if one.dead and float(row[7]) <= 0.0:
 			one.eaten = maxf(one.eaten, clampf(row[5], 0.0, 1.0))
+			if WorldStimuli.now() - float(_moved.get(one.get_instance_id(), -INF)) > 3.0:
+				one.laid(Vector3(row[1], row[2], row[3]), row[4])
 		kept.append(one)
 	for other: Node3D in mine:
 		if other not in kept and not other.dead:
@@ -247,19 +253,34 @@ func pass_dressed(one: Node3D) -> void:
 ## The infected of this game killed a friend's animal.
 func pass_turning(one: Node3D) -> void:
 	if _known(one):
-		_marks.append(_name_of(one) + [snappedf(one.eaten, 0.01), 1])
+		_mark(one, 1)
 
 
-## What the animals of this game ate of a body that a friend's game looks after.
+func _mark(one: Node3D, what: int) -> void:
+	_marks.append(_name_of(one) + [snappedf(one.eaten, 0.01), what, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01)])
+
+
+## What the animals of this game ate of a body that a friend's game looks after, and where its dogs took it.
 func _mind_meals() -> void:
 	var now: Dictionary[int, float] = {}
 	for body: Variant in life.carcasses:
-		if is_instance_valid(body) and body.led_by != 0 and body.eaten > 0.0 and _known(body):
-			var id: int = body.get_instance_id()
+		if not is_instance_valid(body) or body.led_by == 0 or not _known(body):
+			continue
+		var id: int = body.get_instance_id()
+		if is_instance_valid(body.held_by):
+			_moved[id] = WorldStimuli.now()
+			_mark(body, 2)
+		elif _moved.has(id):
+			# Once more, where it was put down.
+			if WorldStimuli.now() - _moved[id] < 1.5:
+				_mark(body, 2)
+			elif WorldStimuli.now() - _moved[id] > 4.0:
+				_moved.erase(id)
+		if body.eaten > 0.0:
 			now[id] = _marked.get(id, 0.0)
 			if body.eaten > now[id] + 0.05:
 				now[id] = body.eaten
-				_marks.append(_name_of(body) + [snappedf(body.eaten, 0.01), 0])
+				_mark(body, 0)
 	_marked = now
 
 

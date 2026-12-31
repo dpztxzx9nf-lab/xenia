@@ -10,9 +10,9 @@ const RING := 233.0
 const CORE := 125.0
 const ICON := 38.0
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
-const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "rod", "whistle"]
-const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "rod": "Fishing Rod", "whistle": "Whistle", "backpack": "Backpack"}
-const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "rod": "", "whistle": "", "backpack": "Tab"}
+const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "rod", "whistle", "send"]
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "rod": "", "whistle": "", "send": "", "backpack": "Tab"}
 
 ## True while it is up, so the view does not turn with it.
 static var is_open := false
@@ -194,6 +194,7 @@ func _read_states() -> void:
 	_states["rod"] = angler.wheel_state() if is_instance_valid(angler) else ["Nowhere to fish", false]
 	var animals: Variant = world.get("wildlife")
 	_states["whistle"] = animals.crew.whistle_words() if is_instance_valid(animals) else ["No dogs yet", false]
+	_states["send"] = animals.crew.errands.words() if is_instance_valid(animals) else ["No dogs yet", false]
 	_states["backpack"] = ["Let go to open", not player.in_match]
 
 
@@ -221,8 +222,9 @@ func _do(what: String) -> void:
 		"rod":
 			world.fishing.wheel()
 		"whistle":
-			WorldSfx.play_ui(true)
 			world.wildlife.crew.whistle()
+		"send":
+			world.wildlife.crew.errands.send()
 		"backpack":
 			world.hud.kit._open_pack()
 

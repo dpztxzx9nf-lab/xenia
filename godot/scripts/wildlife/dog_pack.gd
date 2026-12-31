@@ -11,6 +11,9 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Rabbit := preload("res://scripts/wildlife/wildlife_rabbit.gd")
 const Deer := preload("res://scripts/wildlife/wildlife_deer.gd")
 const Cue := preload("res://scripts/wildlife/wildlife_hud.gd")
+const Hands := preload("res://scripts/wildlife/dog_hands.gd")
+const Errands := preload("res://scripts/wildlife/dog_errands.gd")
+const Stick := preload("res://scripts/wildlife/dog_stick.gd")
 const NEEDS := "res://scripts/survival/needs.gd"
 
 const MOST := 8  # In all.
@@ -20,6 +23,8 @@ const HEARD_FOR := 6.0  # A bark is news to the others for this long.
 const TRACK_EVERY := 1.0
 const TRACK_LASTS := 90.0
 const MOST_TRACKS := 24
+const STICK_AFTER := Vector2(150.0, 320.0)  # Seconds until one of them thinks of a stick again.
+const THROWN := 0.16  # Seconds until it leaves the hand, as in anim_action_mocap.gd.
 
 ## Yard of a base, from its core, where there may be room to lie. The first free ones are taken.
 const YARD: Array[Vector2] = [
@@ -49,6 +54,14 @@ var quiet_for := 0.0  # Seconds without a foe near any of them.
 var howled := 0.0  # Seconds left in which a howl is still answered.
 var foes: Array[Node3D] = []
 
+var hands: Hands  # The player's, on a dog.
+var errands: Errands
+var stick: Stick
+var stick_again := 40.0
+
+var _throw_in := -1.0
+var _throw_way := Vector3.FORWARD
+
 var _look_wait := 0.0
 var _was := Vector3.INF
 var _warned: Dictionary[int, float] = {}
@@ -63,6 +76,8 @@ var _room := SphereShape3D.new()
 
 func _init(manager: Node3D) -> void:
 	life = manager
+	hands = Hands.new(manager)
+	errands = Errands.new(manager)
 	_room.radius = 0.45
 	if ResourceLoader.exists(NEEDS):
 		needs = load(NEEDS)
@@ -73,6 +88,8 @@ func tick(delta: float) -> void:
 		if not is_instance_valid(dogs[i]) or dogs[i].is_queued_for_deletion():
 			dogs.remove_at(i)
 	howled = maxf(0.0, howled - delta)
+	errands.tick(delta)
+	_mind_stick(delta)
 	_mind_person(delta)
 	_look_wait -= delta
 	if _look_wait > 0.0 or dogs.is_empty():
@@ -108,12 +125,11 @@ func _mind_weather() -> void:
 	if weather == null:
 		return
 	var part := RegionalWeather.Part
-	var warm := weather.part(part.WARMTH)
-	var snow := weather.part(part.SNOW)
 	rain = weather.part(part.RAIN)
 	wind = weather.wind()
-	heat = clampf(warm * (1.0 - night * 0.8), 0.0, 1.0)
-	cold = clampf(0.12 + snow * 0.75 + night * 0.22 + rain * 0.2 - warm * 0.5, 0.0, 1.0)
+	var air: float = Climate.temperature(life.here.x, life.here.z)
+	heat = clampf(inverse_lerp(18.0, 38.0, air), 0.0, 1.0)
+	cold = clampf(inverse_lerp(14.0, -16.0, air) + rain * 0.2, 0.0, 1.0)
 
 
 func under_roof(at: Vector3) -> bool:
@@ -132,6 +148,83 @@ func full() -> bool:
 
 func room_along(for_one: Node3D = null) -> bool:
 	return along().filter(func(dog: Node3D) -> bool: return dog != for_one).size() < ALONG
+
+
+# Sticks
+
+func _mind_stick(delta: float) -> void:
+	if not is_instance_valid(stick):
+		stick = null
+		return
+	if _throw_in >= 0.0:
+		_throw_in -= delta
+		if _throw_in < 0.0:
+			stick.show()
+			stick.throw(_hand(), _throw_way)
+			life.Audio.play("flap", stick.global_position)
+	stick.tick(delta)
+	var far: float = stick.position.distance_to(life.here)
+	if stick.by == null and (far > 60.0 or not stick.live and far > 14.0 or stick.idle > stick.LASTS):
+		stick.queue_free()
+		stick = null
+
+
+## Whether now is a time to go and find one: outdoors, in the light, with nothing going on.
+func may_play(dog: Node3D) -> bool:
+	return stick == null and WorldStimuli.now() > stick_again and quiet_for > 14.0 and still > 12.0 and night < 0.6 and not aiming and life.player.health > 30.0 \
+			and dog.position.distance_to(life.here) < 14.0 and not dogs.any(func(other: Node3D) -> bool: return other != dog and other.doing == &"find_stick") \
+			and not under_roof(life.here) and not life.under_ground(life.here)
+
+
+func take_stick(dog: Node3D) -> void:
+	stick_again = WorldStimuli.now() + life.dice.randf_range(STICK_AFTER.x, STICK_AFTER.y)
+	if stick == null:
+		stick = Stick.new(life)
+		life.add_child(stick)
+	stick.held(dog)
+
+
+## By the player, or by a friend who has it at their feet and looks along `way`.
+func throw_stick(way: Vector3) -> bool:
+	if not is_instance_valid(stick) or not stick.free_to_take() or _throw_in >= 0.0:
+		return false
+	life.player.act("throw")
+	_throw_in = THROWN
+	_throw_way = way
+	stick.hide()
+	return true
+
+
+func _hand() -> Vector3:
+	return life.here + Vector3.UP * 1.5 + _throw_way * 0.5
+
+
+# Close by
+
+## How many others lie against the player.
+func beside(but: Node3D = null) -> int:
+	return dogs.filter(func(dog: Node3D) -> bool: return dog != but and dog.doing == &"beside").size()
+
+
+## The warmth of the dogs that lie against the player, 0 to 1. Two of them are as good as a blanket.
+func warmth() -> float:
+	var sum := 0.0
+	for dog in dogs:
+		if dog.doing == &"beside" and dog.speed < 0.1 and dog.position.distance_to(life.here) < 1.3:
+			sum += 0.6
+	return minf(sum, 1.0)
+
+
+## [who, where] of a person near here who is down, or badly hurt in the case of their own. `who` is null for that one.
+func fallen_near(at: Vector3) -> Array:
+	if (life.player.dying or life.player.health < 22.0) and life.here.distance_to(at) < 40.0:
+		return [null, life.here]
+	for friend: Variant in life.world.remotes.values():
+		if is_instance_valid(friend) and friend.has_method("is_down") and friend.is_down():
+			var spot: Vector3 = life.to_local(friend.global_position)
+			if spot.distance_to(at) < 25.0 and spot.distance_to(life.here) < 40.0:
+				return [friend, spot]
+	return []
 
 
 func names() -> Array:
@@ -406,6 +499,8 @@ func whistle_words() -> Array:
 	if dogs.is_empty():
 		return ["No dogs yet", false]
 	var with := along().size()
+	if _out().size() > 0:
+		return ["Let go to call them back", true]
 	if _callable().is_empty():
 		return ["Let go to make them stay" if with > 1 else "Let go to make it stay", with > 0]
 	return ["Let go to call them in", true]
@@ -417,7 +512,19 @@ func _callable() -> Array[Node3D]:
 	return waiting.slice(0, maxi(0, ALONG - along().size()))
 
 
+## Those that are off on an errand.
+func _out() -> Array[Node3D]:
+	return dogs.filter(func(dog: Node3D) -> bool: return dog.errand != &"" and not dog.downed)
+
+
 func whistle() -> void:
+	life.Audio.play("whistle", life.player.global_position + Vector3.UP * 1.6)
+	var out := _out()
+	if not out.is_empty():
+		for dog in out:
+			dog.recall()
+		life.say("%s comes back" % out[0].dog_name if out.size() == 1 else "They come back")
+		return
 	var waiting := _callable()
 	if waiting.is_empty():
 		for dog in along():

@@ -194,6 +194,8 @@ var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
 var _aim_latched := false
 var _crouch_latched := false
+## Down on one knee for something low, such as a dog. See wildlife/dog_hands.gd.
+var kneeling := false
 var _stand_hold := false
 var _sprint_latched := false
 var _stance_input_devices: Dictionary = {}
@@ -2070,7 +2072,7 @@ func _update_stance_inputs() -> bool:
 	elif Input.is_action_just_pressed("crouch") and not _modal_held_actions.has(&"crouch"):
 		_crouch_latched = not _crouch_latched
 	return not chat_controls_locked and not overlay_locked \
-			and (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch")))
+			and (kneeling or (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch"))))
 
 
 func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -> bool:

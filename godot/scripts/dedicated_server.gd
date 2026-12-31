@@ -1017,8 +1017,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 					if other != rec:
 						_link.send_to(from, {"op": "look", "id": other["id"], "look": other.get("look", {}), "name": other["name"]}, true)
 				_send_buggies(from)
-				for row: Dictionary in boats.rows_for_newcomer():
-					_link.send_to(from, row, true)
 				if forts:
 					_link.send_to(from, {"op": "fort_all", "rows": forts.pack_all()}, true)
 			var look = data.get("look", {})

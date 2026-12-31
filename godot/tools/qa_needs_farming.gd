@@ -146,6 +146,7 @@ func _seasons() -> void:
 	var full := {"at": 1000, "beds": [[2, 1.0, 0.0], [0, 1.0, 0.0], [4, 0.5, 0.0], [1, 0.5, 0.0]], "nip": [0.0, 0.0, 0.0, 0.0], "cover": 0}
 	var hit := Farm.stand(full, plot, 1000 + 7200, valley)
 	ok("two hours of frost take half of the tomatoes, none of the ripe potatoes and greens", Farm.gives(hit["beds"][0], hit["nip"][0]) == 2 and Farm.gives(hit["beds"][1], hit["nip"][1]) == 4 and Farm.gives(hit["beds"][2], hit["nip"][2]) == 5 and hit["nip"][3] == 1.0, hit)
+	ok("what hurt them before they were ripe still counts", Farm.gives([0, 1.0, 0.0], 1.0) == 2)
 	ok("and never more than half", Farm.stand(full, plot, 900000, valley)["nip"] == hit["nip"])
 	var farm := {"12": full.duplicate(true)}
 	ok("a cloth goes over them once", Farm.wants_cloth(full, valley) and Farm.act(farm, bays, {"do": "cover", "bay": 12}, 1000, valley)["ok"] and not Farm.act(farm, bays, {"do": "cover", "bay": 12}, 1100, valley)["ok"])

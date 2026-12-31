@@ -224,7 +224,7 @@ static func draw_growth(kit: Kit, kind: String, tier: int, row: Dictionary) -> v
 		for k in rows:
 			for n in many:
 				var at := top + Vector3((k + 0.5) / rows * room - room * 0.5, 0.03, ((n + 0.5) / many - 0.5) * (box.size.z - 0.22))
-				_plant(kit, Farm.CROPS[beds[i][0]], stage, at, k * 7 + n * 3 + i * 5, Farm.nipped(row["nip"][i]) if row.has("nip") and Farm.tender(beds[i]) else 0)
+				_plant(kit, Farm.CROPS[beds[i][0]], stage, at, k * 7 + n * 3 + i * 5, Farm.nipped(row["nip"][i]) if row.has("nip") else 0)
 	if row.get("warm", false):
 		_heater(kit)
 

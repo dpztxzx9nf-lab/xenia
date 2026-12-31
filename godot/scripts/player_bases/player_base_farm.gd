@@ -212,7 +212,7 @@ static func tender(bed: Array) -> bool:
 
 ## How many come out of a bed.
 static func gives(bed: Array, nip: float) -> int:
-	return maxi(1, roundi(int(GIVES[CROPS[bed[0]]]) * (1.0 - (NIP_TAKES * nip if tender(bed) else 0.0))))
+	return maxi(1, roundi(int(GIVES[CROPS[bed[0]]]) * (1.0 - NIP_TAKES * nip)))
 
 
 ## Seconds until frost gets at the beds of a bay as they stand, 0 if it does now, and INF if none is near.

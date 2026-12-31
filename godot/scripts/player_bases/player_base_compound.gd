@@ -60,6 +60,7 @@ var wear: Dictionary = {}
 var bites: Dictionary = {}
 ## What lies in front of the broken vault for anybody to take: cash and scrap.
 var loose := Vector2i.ZERO
+var embattled := false  # Infected are at it right now.
 var solids_only := false  # Nobody looks at it: the server.
 var trade: Node
 ## Those the owner has let into the clan: ClanPass uid -> name.
@@ -199,6 +200,13 @@ func core_at() -> Vector3:
 
 func bunk_spot() -> Vector3:
 	return Catalog.bunk_stand(_at, _yaw, _bays)
+
+
+## How high the edge of a section of the wall is, in world metres.
+func wall_top(section: int) -> float:
+	_survey()
+	var turn := section / 7 * PI * 0.5
+	return _at.y + _ground.span(Catalog.section_offset(section), Vector2(Look.PANEL * 0.5, Look.wall_thickness(walls_tier) * 0.5), turn).y + Look.wall_height(walls_tier)
 
 
 ## Whether a place is inside the walls, if there are any.
@@ -939,6 +947,24 @@ func mend_price(part := "") -> Vector2i:
 	return Vector2i(ceili(sum.x - 0.001), ceili(sum.y - 0.001))
 
 
+## Whether a part can be shored up from here while infected are at it: a section that still stands, from
+## inside of it.
+func can_brace(part: String, spot: Vector3) -> bool:
+	return part.begins_with("w") and stage_of(part) < 2 and float(wear.get(part, 0.0)) >= 5.0 and walls_in(spot)
+
+
+func brace_price() -> int:
+	return maxi(1, roundi(Catalog.BRACE_SCRAP * mend_scale()))
+
+
+func _braced(part: String) -> void:
+	var was := wear.duplicate()
+	wear[part] = float(wear.get(part, 0.0)) - Catalog.BRACES
+	if wear[part] <= 0.0:
+		wear.erase(part)
+	_show_wear(was)
+
+
 ## Why the gate cannot be worked, or nothing.
 func _gate_trouble() -> String:
 	if walls_tier <= 0:
@@ -1247,9 +1273,11 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		return
 	var tall := Look.wall_height(walls_tier)
 	for part: String in wear:
-		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2):
+		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2 or embattled and gate_locked):
 			look.area(["repair", part, self], _zone.global_transform * Transform3D(Basis(Vector3.UP, _yaw + int(part) / 7 * PI * 0.5), part_spot(part)), AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.3), Vector3(Look.PANEL, tall if stage_of(part) < 2 else 0.9, 0.6)))
 	var gate := _root.get_node_or_null(^"Perimeter/Gate") as Node3D
+	if embattled and gate_locked and float(wear.get("w%d" % Catalog.GATE, 0.0)) >= 5.0:
+		return  # Nobody wants it open now, and it can be shored up.
 	if gate == null or stage_of("w%d" % Catalog.GATE) == 2:
 		return
 	if gate_locked:

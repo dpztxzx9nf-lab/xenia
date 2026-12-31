@@ -34,8 +34,8 @@ static func disarm(player: Node3D) -> void:
 
 
 static func hold_weapon(player: Node3D, kept: String) -> void:
-	if player == null:
-		return
+	if player == null or player.get("weapon") == null:
+		return  # Another player's gun is what their own state says.
 	if String(player.get("weapon")) != "":
 		return
 	if kept != "" and player.has_method("_set_weapon"):

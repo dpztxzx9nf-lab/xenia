@@ -33,6 +33,8 @@ extends RefCounted
 ##                with the boost. A full tank lasts a dirt bike about 14 minutes flat out, a pickup
 ##                11, a buggy 9 and a muscle car under 7.
 ##   trunk        slots in the trunk
+##   gun_like     has a gun for the second seat, and its rounds count as from this one (gun_mount.gd)
+##   bed          behind this, over the side, is the bed that the gun stands in
 ##   engine_at    where smoke comes from when the engine is hurt
 
 const DEFAULT := "dune_buggy"
@@ -65,7 +67,7 @@ const PROFILES := {
 		"sway": [0.0078, 0.0076, 62.0, 6.4, 0.030],
 		"exhausts": [Vector3(0.30, 0.41, 1.59)], "flame": [0.085, 0.62],
 		"hull": [[Vector3(1.52, 0.72, 3.16), Vector3(0, 0.80, -0.06)], [Vector3(1.24, 0.82, 1.42), Vector3(0, 1.57, 0.22)]],
-		"half_width": 0.76, "nose": 1.64, "tail": 1.52, "door": 1.25,
+		"half_width": 0.76, "nose": 1.64, "tail": 1.52, "door": 1.25, "gun_like": "lmg_tan",
 		"plough": 0.88, "knock": 1.0, "brute_kill": 1.0,
 		"dial_top": 100.0, "chase": Vector2(5.0, 1.75), "engine_db": 0.0,
 		"tank": 40.0, "burn": [0.008, 0.072, 0.09], "trunk": 6, "engine_at": Vector3(0, 0.98, 1.22),
@@ -91,7 +93,7 @@ const PROFILES := {
 		"sway": [0.0086, 0.0062, 54.0, 8.4, 0.024],
 		"exhausts": [Vector3(0.66, 0.50, 2.52)], "flame": [0.105, 0.72],
 		"hull": [[Vector3(1.80, 0.66, 4.62), Vector3(0, 1.02, 0.02)], [Vector3(1.60, 0.74, 1.40), Vector3(0, 1.70, -0.08)]],
-		"half_width": 0.97, "nose": 2.45, "tail": 2.48, "door": 1.48,
+		"half_width": 0.97, "nose": 2.45, "tail": 2.48, "door": 1.48, "bed": 0.72, "gun_like": "cal50",
 		"plough": 0.97, "knock": 1.9, "brute_kill": 0.70,
 		"dial_top": 100.0, "chase": Vector2(7.0, 2.25), "engine_db": 2.0,
 		"tank": 80.0, "burn": [0.012, 0.120, 0.14], "trunk": 12, "engine_at": Vector3(0, 1.36, -1.75),

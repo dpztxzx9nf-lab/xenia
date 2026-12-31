@@ -77,7 +77,7 @@ func begin(seat: int) -> void:
 	_seat_flash = 1.0
 	is_open = false
 	row = 0
-	_seat_text = "Seat %d" % (seat + 1)
+	_seat_text = "Seat %d" % (seat + 1) if seat < 2 else "Gun"
 	_word_keys()
 	_last_health = buggy.health
 
@@ -106,7 +106,7 @@ func open() -> void:
 	is_open = true
 	_menu_at = Vector2.INF
 	_menu_grow = 0.0
-	row = 0 if _seat == 0 else 1
+	row = 0 if _seat == 0 else 1  # A rider cannot work the ignition.
 	WorldSfx.play_2d("ui_click", -14.0)
 
 
@@ -116,18 +116,18 @@ func close() -> void:
 
 
 func step(by: int) -> void:
-	row = posmod(row + by, buggy.dash_options(_seat).size())
+	row = posmod(row + by, buggy.dash_options(mini(_seat, 1)).size())
 	WorldSfx.play_2d("ui_hover", -14.0)
 
 
 func choose() -> void:
-	var option: Array = buggy.dash_options(_seat)[row]
+	var option: Array = buggy.dash_options(mini(_seat, 1))[row]
 	if not option[3]:
 		if _seat != 0:
 			note("ONLY THE DRIVER CAN DO THAT")
 		return
 	WorldSfx.play_2d("ui_click", -12.0)
-	var said: String = buggy.use_dash(option[0], buggy.occupant(_seat))
+	var said: String = buggy.use_dash(option[0], buggy.occupant(mini(_seat, 1)))
 	if said != "":
 		note(said)
 
@@ -179,6 +179,10 @@ func _word_keys() -> void:
 	_hint_list.append(["DOWN" if _with_pad else "N", "RADIO"])
 	if buggy.seat_count() > 1:
 		_hint_list.push_front(["Y" if _with_pad else "1  2", "SEATS"])
+		if buggy.model.mount and _seat != 2:
+			_hint_list.insert(1, ["Y" if _with_pad else "3", "GUN"])
+	if _seat == 2:
+		_hint_list = [[_short("attack"), "FIRE"], [_short("reload"), "NEW BELT"], ["Y" if _with_pad else "1  2", "SEATS"], [_key("toggle_camera_view"), "VIEW"]]
 	if _seat == 0:
 		_hint_list.append([_short("jump"), "DRIFT"])
 		_hint_list.append(["RB" if _with_pad else _short("sprint"), "BOOST"])
@@ -218,7 +222,7 @@ func _draw_prompt(screen: Vector2) -> void:
 	if seat < 0 or player.get("dying") == true or player.get("match_controls_locked") == true:
 		return
 	var ready: bool = buggy.can_enter(player, seat)
-	var text := ("DRIVE" if seat == 0 else "RIDE") if ready else "LOCKED"
+	var text: String = ["DRIVE", "RIDE", "MAN THE GUN ON"][seat] if ready else "LOCKED"
 	if _prompt_seen != seat * 2 + int(ready):
 		_prompt_seen = seat * 2 + int(ready)
 		_prompt_list = [[_key("interact"), text + "  " + buggy.class_title()]]
@@ -265,6 +269,9 @@ func _draw_card(screen: Vector2) -> void:
 	if _seat == 0 and (buggy.boosting or buggy.boost_wait > 0.0 or buggy.boost < 0.995):
 		_gauge(right, y - 5.0, "boost", buggy.boost, Color(ORANGE, maxf(pulse, 0.75)) if buggy.boosting else (Glass.SOFT if buggy.boost_wait > 0.0 or not buggy.boost_ready() else Glass.BLUE), fade)
 		y -= 25.0
+	if _seat == 2:
+		_draw_belt(right, y - 8.0, fade)
+		return
 	var mph := roundi(absf(buggy.speed) * buggy.MPH)
 	if mph != _speed_seen:
 		_speed_seen = mph
@@ -273,6 +280,20 @@ func _draw_card(screen: Vector2) -> void:
 	var red := float(buggy.profile["redline"]) * 0.93 / _dial_top()
 	Glass.write(_face, Vector2(right - unit - 8.0, y - 4.0), _speed_text, 62, Color(Glass.INK, fade), 1.0)
 	Glass.write(_face, Vector2(right, y - 32.0), gear_label(), 19, Color(Glass.RED if _revs >= red else Glass.SOFT, fade), 1.0, 700)
+
+
+## The gunner has the rounds there where the driver has the speed.
+func _draw_belt(right: float, y: float, fade: float) -> void:
+	var mount: Node3D = buggy.model.mount
+	if not is_instance_valid(mount.user):
+		return
+	var rounds: Dictionary = mount.bag()
+	var spare := Glass.write(_face, Vector2(right, y), "/ %d" % int(rounds["reserve"]), 24, Color(Glass.SOFT, Glass.SOFT.a * fade), 1.0)
+	var few: bool = int(rounds["mag"]) <= int(mount.gun["belt"]) / 5
+	Glass.write(_face, Vector2(right - spare - 10.0, y), str(int(rounds["mag"])), 62, Color(Glass.RED if few else Glass.INK, fade), 1.0)
+	Glass.write(_face, Vector2(right, y - 62.0), "New belt" if mount.reloading > 0.0 else String(mount.gun["title"]), 19, Color(Glass.SOFT, fade), 1.0, 700)
+	if mount.reloading > 0.0:
+		Glass.bar(_face, Rect2(right - GAUGE, y - 54.0 + 62.0, GAUGE, 5.0), 1.0 - mount.reloading / float(mount.gun["reload"]), Glass.INK, 1, fade)
 
 
 func _gauge(right: float, y: float, id: String, share: float, tone: Color, fade: float) -> void:
@@ -327,7 +348,7 @@ func _draw_seat_card(screen: Vector2) -> void:
 	var seats: int = buggy.seat_count()
 	for i in seats:
 		var at := box.position + Vector2((14 if seats > 1 else 25) + i * 22, 11)
-		var mine := i == _seat
+		var mine := i == mini(_seat, 1)
 		var taken: bool = not buggy.seat_free(i)
 		var tone := YELLOW if mine else (TEAL if taken else Color(1, 1, 1, 0.22))
 		_plate(Rect2(at + Vector2(3, 0), Vector2(12, 13)), tone, 4)
@@ -348,7 +369,7 @@ func _draw_menu(screen: Vector2, size: float) -> void:
 	_face.modulate.a = 1.0
 	_plate(box, Color(PLATE_DARK, PLATE_DARK.a * grown))
 	_text(box.position + Vector2(18, 30), "Dashboard", 18, Color(Glass.SOFT, grown))
-	var rows: Array = buggy.dash_options(_seat)
+	var rows: Array = buggy.dash_options(mini(_seat, 1))
 	for i in rows.size():
 		var line := Rect2(box.position + Vector2(10, 42 + i * 38), Vector2(MENU.x - 20, 34))
 		var here := i == row

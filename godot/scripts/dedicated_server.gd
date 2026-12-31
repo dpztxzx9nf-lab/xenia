@@ -16,6 +16,7 @@ const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Vehicles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
@@ -325,6 +326,7 @@ func _tick_restart() -> void:
 
 func _simulate(delta: float) -> void:
 	_tick_revives(delta)
+	_tick_lifts()
 	for rec in _players.values():
 		if rec.get("authed", false):
 			_tick_player(rec, delta)
@@ -357,7 +359,7 @@ func _tick_player(rec: Dictionary, delta: float) -> void:
 		if not _help_near(rec):
 			rec["down_left"] = minf(float(rec["down_left"]), TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0)
 		if not rec.get("helped", false):
-			rec["down_left"] = float(rec["down_left"]) - delta
+			rec["down_left"] = float(rec["down_left"]) - delta * (WorldNet.LIFTED_BLEEDS if int(rec.get("lifted_by", 0)) != 0 else 1.0)
 		if float(rec["down_left"]) <= 0.0:
 			_respawn_player(rec)
 	rec["fire_cd"] = maxf(float(rec.get("fire_cd", 0.0)) - delta, 0.0)
@@ -392,6 +394,35 @@ func _tick_revives(delta: float) -> void:
 		other["health"] = REVIVE_HEALTH
 		other["body"].set_meta("downed", false)
 		_link.broadcast({"op": "revived", "id": target, "health": REVIVE_HEALTH, "by": rec["id"], "tick": _tick}, true)
+
+
+## Whoever is carried is where their carrier is, until one of them is up, down, seated or gone.
+func _tick_lifts() -> void:
+	for rec in _by_id.values():
+		rec["lifted_by"] = 0
+	for rec in _by_id.values():
+		var other: Dictionary = _by_id.get(int(rec.get("lifting", 0)), {})
+		if other.is_empty() or rec["downed"] or not other["downed"] or int(other["lifted_by"]) != 0 or _rider_seat(int(rec["id"])) >= 0 \
+				or rec["body"].global_position.distance_to(other["body"].global_position) > WorldNet.LIFT_LOST:
+			rec["lifting"] = 0
+			continue
+		other["lifted_by"] = rec["id"]
+		other["body"].global_position = rec["body"].global_position
+		other["last_pose"] = rec["body"].global_position
+		if other.has("pose"):
+			other["pose"]["p"] = WorldNet.pack_vec3(rec["body"].global_position)
+
+
+func _handle_lift(rec: Dictionary, data: Dictionary) -> void:
+	var target := int(data["id"]) if ClanPass.number(data.get("id")) else 0
+	rec["lifting"] = 0
+	var other: Dictionary = _by_id.get(target, {})
+	if rec["downed"] or other.is_empty() or other == rec or not other["downed"] or int(other.get("lifted_by", 0)) != 0:
+		return
+	if rec["body"].global_position.distance_to(other["body"].global_position) > WorldNet.REVIVE_RANGE + 0.6:
+		return
+	rec["lifting"] = target
+	rec["reviving"] = 0
 
 
 func _help_near(rec: Dictionary) -> bool:
@@ -850,6 +881,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_hits(rec, data)
 		"reviving", "revive", "ow_revive":
 			_handle_revive(rec, data)
+		"lift":
+			_handle_lift(rec, data)
 		"giveup":
 			if rec["downed"] and float(rec["down_left"]) < WorldNet.DOWNED_RESPAWN - 1.0:
 				_respawn_player(rec)
@@ -1081,6 +1114,9 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	var last: Vector3 = rec.get("last_pose", pos)
 	var now := Time.get_ticks_msec()
 	var elapsed := float(now - int(rec.get("pose_at", now))) / 1000.0
+	if int(rec.get("lifted_by", 0)) != 0:
+		rec["pose_at"] = now
+		return
 	if rec.get("downed", false):
 		# Crawl only: a downed survivor may inch, not sprint.
 		if pos.distance_to(last) > 1.35 * maxf(elapsed, 0.05) + 0.4:
@@ -1114,7 +1150,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 func _hear_shot(rec: Dictionary, quiet: bool) -> void:
 	if not rec.get("downed", false) and not zone.in_camp(rec["body"].global_position):
 		Variants.hear_shot(_zombies.values(), rec["body"], quiet)
-		WorldStimuli.gunshot(String(rec.get("pose", {}).get("w", "")), rec["body"].global_position, quiet, rec["body"])
+		WorldStimuli.gunshot(_gun_of(rec), rec["body"].global_position, quiet, rec["body"])
 
 
 func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
@@ -1135,7 +1171,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0,
 		return
 	var zombie: CharacterBody3D = _zombies[id]
 	zombie.hit_from = rec["body"].global_position
-	zombie.hit_by = String(rec.get("pose", {}).get("w", ""))
+	zombie.hit_by = _gun_of(rec)
 	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.SLAM)
 	zombie.hit_limb = clampi(limb, 0, 12)
 	zombie.hit_dir = Zombie.blow_dir(rec["body"]) if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
@@ -1217,19 +1253,19 @@ func _broadcast_snapshots() -> void:
 				"s": pose.get("s", 0.0), "spr": pose.get("spr", false), "tac": pose.get("tac", false),
 				"cr": pose.get("cr", false), "fl": pose.get("fl", true), "raise": pose.get("raise", false),
 				"rl": pose.get("rl", -1.0), "pitch": pose.get("pitch", 0.0), "w": pose.get("w", ""),
-				"dn": other.get("downed", false), "hp": other.get("health", 100.0), "rv": other.get("reviving", 0),
+				"dn": other.get("downed", false), "hp": other.get("health", 100.0), "rv": other.get("reviving", 0), "lf": other.get("lifting", 0),
 				"kills": int(other.get("kills", 0)), "zk": int(other.get("zombie_kills", 0)),
 				"drops": int(other.get("drops", 0)), "ping": _peer_ping(other),
 				"em": String(other.get("emote", "")),
 			})
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures the kind of reload and the place in a pod pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {
 			"op": "snap",
 			"tick": _tick,
-			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1)}.merged(Mends.told_by(rec)),
+			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1), "lf": rec.get("lifting", 0)}.merged(Mends.told_by(rec)),
 			"players": players,
 			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
 		}, false)
@@ -1352,6 +1388,17 @@ func _buggy_packet(id: String, sure: bool) -> Dictionary:
 	}
 
 
+## What they shoot with: the gun in hand, or the one on the vehicle that they work.
+func _gun_of(rec: Dictionary) -> String:
+	var pose: Dictionary = rec.get("pose", {})
+	if pose.has("mg"):
+		var id := _buggy_of(int(rec["id"]))
+		var on_board := String(Vehicles.of(Highway.class_of(id)).get("gun_like", "")) if id != "" else ""
+		if on_board != "":
+			return on_board
+	return String(pose.get("w", ""))
+
+
 func _rider_seat(player_id: int) -> int:
 	for id in Highway.IDS:
 		var seat := Highway.seat_of(_buggies[id]["state"], player_id)
@@ -1434,11 +1481,17 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 	var flags := int(state["b"])
 	match wish:
 		"sit":
-			if Highway.seat_of(state, me) >= 0 or here.distance_to(there) > 6.0:
+			# Newer games say which seat. The other one than theirs is a move across.
+			var asked := int(data["seat"]) if Sync._is_number(data.get("seat"), 1.0) and data["seat"] >= 0 else -1
+			var from := Highway.seat_of(state, me)
+			if from >= 0 and (asked < 0 or asked == from or asked >= Highway.seats_of(id) or int(seats[asked]) != 0):
 				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
 				return
-			var seat := 1 if int(seats[0]) != 0 else 0
-			if int(seats[seat]) != 0:
+			if from < 0 and here.distance_to(there) > 6.0:
+				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+				return
+			var seat := asked if asked >= 0 else (1 if int(seats[0]) != 0 else 0)
+			if int(seats[seat]) != 0 and asked < 0:
 				seat = 1 - seat
 			if int(seats[seat]) != 0 or seat >= Highway.seats_of(id):
 				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
@@ -1446,9 +1499,14 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 			if ((flags >> 1) & 1) == 1 and int(state["k"]) != me:
 				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
 				return
+			if from >= 0:
+				seats[from] = 0
 			seats[seat] = me
 			if seat == 0:
 				row["runner"] = me
+			elif from == 0:
+				row["runner"] = 0
+				row["driver_n"] = 0
 		"leave":
 			var seat := Highway.seat_of(state, me)
 			if seat < 0:

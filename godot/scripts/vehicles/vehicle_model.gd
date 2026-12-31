@@ -10,6 +10,7 @@ const ShadowDouble := preload("res://scripts/shadow_double.gd")
 const Shapes := preload("res://scripts/vehicles/vehicle_mesh.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const PAINT := preload("res://scripts/vehicles/vehicle_paint.gdshader")
+const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 
 const CREAM := Color("FFF4D6")
 const YELLOW := Color("F7B317")
@@ -60,6 +61,7 @@ var tail_at := Vector3(0, 0.35, 2.15)  # The brake light's glow on the road.
 var arm_from := Vector3(0.24, 0.41, 0.0)
 var spring_from := Vector3(0.40, 0.76, 0.05)
 var knuckle_in := 0.13
+var mount: Mount  # The gun that the second seat can work, on the classes that carry one.
 var _paint := ShaderMaterial.new()
 var _body: MeshInstance3D
 var _shadow: MeshInstance3D
@@ -108,6 +110,9 @@ func _ready() -> void:
 	_build_dials()
 	_build_lamps()
 	_build_wheels()
+	if Mount.fits(kind):
+		mount = Mount.new(kind)
+		hub.add_child(mount)
 	dress(variant)
 	show_lights(false, false)
 	show_radio(false)

@@ -162,30 +162,30 @@ func _bed(kit: Shapes) -> void:
 
 # What each region carries
 
+# All of it stands against the cab: behind that is the gunner's floor.
+
 func _toolbox(kit: Shapes) -> void:
-	kit.box(Vector3(0, 1.16, 1.02), Vector3(1.30, 0.46, 0.42), METAL, Basis.IDENTITY, 0.03)
-	kit.box(Vector3(0, 1.41, 1.02), Vector3(1.36, 0.05, 0.48), METAL.lightened(0.15), Basis.IDENTITY, 0.015)
+	kit.box(Vector3(0, 1.08, 0.83), Vector3(1.30, 0.30, 0.22), METAL, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0, 1.245, 0.83), Vector3(1.34, 0.04, 0.25), METAL.lightened(0.15), Basis.IDENTITY, 0.012)
 	for x: float in [-0.40, 0.40]:
-		kit.box(Vector3(x, 1.33, 1.245), Vector3(0.10, 0.09, 0.03), FRAME, Basis.IDENTITY, 0.01)
+		kit.box(Vector3(x, 1.19, 0.952), Vector3(0.09, 0.08, 0.02), FRAME, Basis.IDENTITY, 0.006)
 
 
 func _camping(kit: Shapes) -> void:
-	for i in 3:
-		kit.turned(Vector3(0, 1.03 + (0.20 if i == 2 else 0.0), 1.06 + [0.0, 0.25, 0.125][i]), [[-0.56, 0.06], [-0.54, 0.12], [0.54, 0.12], [0.56, 0.06]], [Color("DE9A26"), Color("8A5A32"), Color("C64F2E")][i], 18)
-	for x: float in [-0.30, 0.02]:
-		kit.shell(Transform3D(Basis.IDENTITY, Vector3(x, 1.13, 1.72)), [[-0.10, 0.12, 0.18], [-0.08, 0.14, 0.21], [0.08, 0.14, 0.21], [0.10, 0.12, 0.18]], Color("CF3527"), 6.0)
-		kit.pipe([Vector3(x - 0.07, 1.32, 1.72), Vector3(x - 0.07, 1.40, 1.72), Vector3(x + 0.07, 1.40, 1.72), Vector3(x + 0.07, 1.32, 1.72)], 0.016, Color("CF3527"), false, 8)
+	for i in 2:
+		kit.turned(Vector3(-0.10, 1.03 + i * 0.21, 0.83), [[-0.50, 0.06], [-0.48, 0.11], [0.48, 0.11], [0.50, 0.06]], [Color("DE9A26"), Color("8A5A32")][i], 18)
+	kit.shell(Transform3D(Basis.IDENTITY, Vector3(0.58, 1.13, 0.82)), [[-0.09, 0.12, 0.18], [-0.07, 0.14, 0.21], [0.07, 0.14, 0.21], [0.09, 0.12, 0.18]], Color("CF3527"), 6.0)
+	kit.pipe([Vector3(0.51, 1.32, 0.82), Vector3(0.51, 1.40, 0.82), Vector3(0.65, 1.40, 0.82), Vector3(0.65, 1.32, 0.82)], 0.016, Color("CF3527"), false, 8)
 
 
 func _spare(kit: Shapes) -> void:
-	kit.frame = Transform3D(Basis(Vector3.RIGHT, -0.30) * Basis(Vector3.UP, -PI * 0.5), Vector3(0, 1.38, 1.13))
+	kit.frame = Transform3D(Basis(Vector3.RIGHT, -0.06) * Basis(Vector3.UP, -PI * 0.5), Vector3(0, 1.38, 0.95))
 	_draw_tyre(kit, 0)
 	kit.frame = Transform3D.IDENTITY
-	kit.box(Vector3(0.0, 1.05, 1.92), Vector3(0.90, 0.26, 0.44), Color("C98B4A"), Basis.IDENTITY, 0.03)
 
 
 func _freight(kit: Shapes) -> void:
-	for load: Array in [[Vector3(-0.30, 1.15, 1.16), Vector3(0.54, 0.46, 0.60), "C98B4A"], [Vector3(0.30, 1.11, 1.20), Vector3(0.52, 0.38, 0.66), "2F8F8A"], [Vector3(-0.05, 1.10, 1.92), Vector3(0.80, 0.36, 0.56), "D5532E"]]:
+	for load: Array in [[Vector3(-0.36, 1.11, 0.85), Vector3(0.62, 0.38, 0.26), "C98B4A"], [Vector3(0.34, 1.07, 0.85), Vector3(0.66, 0.30, 0.26), "2F8F8A"]]:
 		var tone := Color(load[2])
 		kit.box(load[0], load[1], tone, Basis.IDENTITY, 0.02)
 		for y: float in [-0.36, 0.36]:
@@ -200,7 +200,7 @@ func _has_markers() -> bool:
 
 ## Lamps on the hoop.
 func _draw_markers(kit: Shapes) -> void:
-	for x: float in [-0.48, -0.16, 0.16, 0.48]:
+	for x: float in [-0.56, -0.34, 0.34, 0.56]:  # The gun looks out between them.
 		kit.shell(Transform3D(Basis.IDENTITY, Vector3(x, 2.215, 0.78)), [[0.07, 0.04, 0.04], [0.05, 0.085, 0.085], [-0.040, 0.095, 0.095]], FRAME, 2.0)
 		kit.shell(Transform3D(Basis.IDENTITY, Vector3(x, 2.215, 0.78)), [[-0.035, 0.082, 0.082], [-0.055, 0.070, 0.070], [-0.062, 0.02, 0.02]], Color("FFE9A8"), 2.0)
 		kit.box(Vector3(x, 2.08, 0.79), Vector3(0.05, 0.12, 0.05), FRAME, Basis.IDENTITY, 0.0)

@@ -115,7 +115,7 @@ func sat_down(seat: int) -> void:
 			_take_over()
 		else:
 			_asked = SEAT_GRACE
-			_send(0, {"t": "vehicle_ask", "id": vehicle_id, "do": "sit"})
+			_send(0, {"t": "vehicle_ask", "id": vehicle_id, "do": "sit", "seat": seat})
 		return
 	if seat == 0 or _runner == 0 or not _present(_runner):
 		_take_over()

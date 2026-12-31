@@ -47,6 +47,7 @@ const LEAVE_RANGE := TeamJob.LEAVE_RANGE
 const WARN_AT := 0.75  # Of that. From here the screen says to turn back.
 const STAND_EVERY := 0.15
 const BETWEEN := 8.0
+const HOUND_SEES := 36.0
 const WAVES := 4
 const RESTOCK := 3  # Magazines after each wave but the last.
 const HUM_RADIUS := 58.0
@@ -925,7 +926,6 @@ func _wave_count(number: int) -> int:
 
 func _spawn_wave(number: int) -> void:
 	var count := _wave_count(number)
-	var home := sites[active]
 	for n in count:
 		var way := ways.from_afar(active, n, count, zone, _where_all(), [zone.to_local(player.global_position)] if player else [])
 		var kind := Zombie.Kind.WALKER
@@ -936,7 +936,7 @@ func _spawn_wave(number: int) -> void:
 		_make_zombie(way[0], kind)
 		Ways.set_out(pack.back(), way[1], zone)
 	if number >= 2:
-		_spawn_infected(home, number >= 3)
+		_spawn_infected(number >= 3)
 
 
 func _make_zombie(local: Vector3, kind: int) -> void:
@@ -962,18 +962,13 @@ func _make_zombie(local: Vector3, kind: int) -> void:
 	pack.append(zombie)
 
 
-func _spawn_infected(home: Vector3, wolves: bool) -> void:
+func _spawn_infected(wolves: bool) -> void:
 	var wildlife := host.get_node_or_null("Wildlife") if host else null
 	if wildlife == null or not wildlife.has_method("add_infected"):
 		return
 	var spots := 1 if not wolves else 2
 	for n in spots:
-		var out := Vector2.from_angle(float(n) * 2.2 + 1.1) * 12.0
-		var at := home + Vector3(out.x, 0.0, out.y)
-		at.y = Places.height_at(at.x, at.z)
-		if Sites.is_post(active):
-			at = Sites.way_in(active, Sites.POST_WAYS.size() - 1 - n, spots)
-		at = Ways.open(active, at, zone, _where_all())
+		var at: Vector3 = ways.from_afar(active, n * 3 + 1, 7, zone, _where_all(), [zone.to_local(player.global_position)] if player else [], HOUND_SEES)[0]
 		var beast: Node3D = wildlife.add_infected(at, n == 0, float(n) * 1.4)
 		if beast:
 			beast.set_meta(&"holdout", true)

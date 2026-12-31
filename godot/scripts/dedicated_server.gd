@@ -35,6 +35,7 @@ const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
+const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
@@ -97,6 +98,7 @@ var bunkers: Node3D
 var drains: Node3D  # The tunnels under the street grates.
 var vaults: Node3D  # The hub that people arrive in.
 var tunnel_transit: Node3D
+var raids: CoopRaids
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
@@ -231,6 +233,13 @@ func _build_world() -> void:
 	add_child(tunnel_transit)
 	shared = SharedDesk.serve(self, zone)
 	add_child(shared)
+	raids = CoopRaids.new()
+	raids.boot_rules()
+	raids.host = self
+	raids.zone = zone
+	raids.spots_of = _standing_spots
+	raids.tell = func(rows: Array) -> void: _link.broadcast({"op": "coop_raid_state", "t": "coop_raid_state", "raid": rows}, true)
+	add_child(raids)
 	hordes = Hordes.new()
 	hordes.setup(self, zone)
 	hordes.generators = _gens
@@ -466,14 +475,18 @@ func _tick_gens(delta: float) -> void:
 		_link.broadcast({"op": "poi_gen", "i": i, "on": false, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
 
 
+func _standing_spots() -> Array:
+	var spots: Array = []
+	for rec: Dictionary in _players.values():
+		if rec.get("authed", false) and not rec.get("downed", false) and rec.get("body"):
+			spots.append(zone.to_local(rec["body"].global_position))
+	return spots
+
+
 func _tick_extract(delta: float) -> void:
 	if _extract == null:
 		return
-	var bodies: Array = []
-	for rec: Dictionary in _players.values():
-		if rec.get("authed", false) and not rec.get("downed", false) and rec.get("body"):
-			bodies.append(zone.to_local(rec["body"].global_position))
-	_extract.tick(delta, bodies)
+	_extract.tick(delta, _standing_spots())
 	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * maxi(_players.size() - 1, 0))
 	for wave: Dictionary in _extract.take_waves():
 		var at: Vector3 = wave["at"]
@@ -900,6 +913,9 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_handle_gen(rec, data)
 		"poi_lift":
 			_handle_extract(rec, data)
+		"coop_raid":
+			if rec.get("body") and not rec.get("downed", false):
+				raids.handle(data, zone.to_local(rec["body"].global_position))
 		"ow_bunker":
 			if rec.get("body"):
 				bunkers.handle(data, rec["body"])

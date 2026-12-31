@@ -700,6 +700,8 @@ func _become_keeper() -> void:
 		_packs[live.get_meta("pack")]["awake"] = true
 	if holdouts:
 		holdouts.take_over()
+	if raids:
+		raids.take_over()
 	if supply_drops:
 		supply_drops.take_over()
 	if stock:

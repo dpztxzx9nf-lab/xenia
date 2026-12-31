@@ -1,0 +1,124 @@
+extends Node
+## Stills of the places of the missions and of what a player sees there.
+## godot --path godot --resolution 1280x720 res://tools/capture_missions.tscn -- --no-signin --out=<folder> --what=0..5|call|note|journal
+
+const Stories := preload("res://scripts/missions/stories.gd")
+const Plan := Stories.Plan
+## Step -> [[where to stand, in the space of the place, tilt, third person]].
+const VIEWS := {
+	0: [[Vector3(1.6, 0, 3.2), -0.3], [Vector3(-6, 0, 11), 0.0]],
+	1: [[Vector3(0.0, 0, 0.85), -0.45], [Vector3(0.9, 0, 1.7), -0.2]],
+	2: [[Vector3(0.15, 0, 1.3), 0.0], [Vector3(1.4, 0, 5.2), 0.0], [Vector3(-8.5, 0, -2.5), -0.1]],
+	3: [[Vector3(0, 0, 4.5), 0.0]],
+	4: [[Vector3(0.0, 0, 1.7), -0.25], [Vector3(0.6, 0, 4.4), 0.0]],
+	5: [[Vector3(0.3, 0, 2.0), 0.0], [Vector3(-1.2, 0, 3.4), 0.0]],
+}
+
+var p: Node3D
+var s: Stories
+var out := "user://"
+var what := "0"
+var _yaw := 0.0
+var _pitch := 0.0
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="):
+			out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--what="):
+			what = arg.trim_prefix("--what=")
+	RenderingServer.render_loop_enabled = false
+	Career.use_qa_account("capture_missions")
+	Stories.Save.path = "user://capture_missions_%s.json" % what
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Stories.Save.path))
+	p = load("res://scenes/play.tscn").instantiate()
+	add_child(p)
+	await _wait(12)
+	for i in p._packs.size():
+		p._send_to_sleep(i)
+		p._packs[i]["rest"] = 1e9
+	if is_instance_valid(p.first_steps):
+		p.first_steps.queue_free()
+	p.zone.atmosphere._seconds = 1440.0
+	s = p.stories
+	match what:
+		"call":
+			await _wait(60)
+			s.call_out(0)
+			await _wait(150)
+			await _shoot("call")
+		"note", "journal":
+			s.steps[0] = 3 if what == "journal" else 0
+			await _stand(0, Vector3(1.0, 0, 1.5))
+			if what == "note":
+				s.ui.read(Plan.step_of(0)["note"])
+			else:
+				s.open_journal()
+			await _wait(10)
+			await _shoot(what)
+		_:
+			for word in what.split(","):
+				var step := int(word)
+				s.steps[0] = step
+				s._say_held()
+				if step == 5:
+					p.logistics.pack.add("medicine")
+				for i: int in VIEWS[step].size():
+					var view: Array = VIEWS[step][i]
+					await _stand(step, view[0], i == 0)
+					_pitch = view[1]
+					if step == 3:
+						await _wait(260)
+						print("foes ", s._foes, " zombies ", p._zombies.size(), " health ", p.player.health)
+						for zombie: Node3D in p._zombies.values():
+							print("  ", p.zone.to_local(zombie.global_position), " ", zombie.kind, " ", zombie._chasing)
+					await _shoot("step%d-%d" % [step, i])
+					print("prompt: ", s.offered(), "  at ", p.zone.to_local(p.player.global_position))
+	get_tree().quit()
+
+
+func _stand(step: int, off: Vector3, far := true) -> void:
+	var at := Plan.at_of(step)
+	var spot := at * off
+	var under: bool = Plan.step_of(step)["spot"][0] in [&"room", &"pad"]
+	if not under:
+		spot.y = Plan.Places.height_at(spot.x, spot.z)
+	p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.15)
+	p.player.velocity = Vector3.ZERO
+	var way := at.origin - spot
+	_yaw = atan2(-way.x, -way.z)
+	if far:
+		p.zone.terrain.flush()
+		p.zone.pois.flush()
+		await _hold_at(spot, 60, 20)
+		await _hold_at(spot, 120)
+	await _wait(90)
+
+
+func _hold_at(spot: Vector3, frames: int, pause := 0) -> void:
+	for i in frames:
+		p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.15)
+		p.player.velocity = Vector3.ZERO
+		await _wait(1, pause)
+
+
+func _shoot(called: String) -> void:
+	await _wait(12)
+	RenderingServer.render_loop_enabled = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(out.path_join("%s.jpg" % called), 0.92)
+	RenderingServer.render_loop_enabled = false
+	print("WROTE ", called)
+
+
+func _wait(frames: int, pause := 0) -> void:
+	for i in frames:
+		p.player.health = 100.0
+		p.player.look_yaw = _yaw
+		p.player.camera_rig.yaw = _yaw
+		p.player.camera_rig.pitch = _pitch
+		await get_tree().physics_frame
+		if pause:
+			OS.delay_msec(pause)

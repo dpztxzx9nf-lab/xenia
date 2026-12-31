@@ -172,6 +172,9 @@ func _lights() -> void:
 	var was: bool = circuit.on
 	shared._do(Desk.Kind.SWITCH, at, Desk.OFF if was else Desk.ON, 0.0, false)
 	ok("a friend at the light switch turns the light here too", circuit.on != was and told.is_empty())
+	shared._do(Desk.Kind.SWITCH, at, Desk.State.WHOLE, 0.0, false)
+	ok("long after everybody has left it is as it was at first", circuit.on == circuit.at_first)
+	circuit.turn(not was)
 	circuit.flip()
 	ok("and what is switched here is told", circuit.on == was and told == [[circuit, Desk.Kind.SWITCH, Desk.ON if was else Desk.OFF]], told.size())
 	var bulb: Node3D = circuit.fixtures[0]

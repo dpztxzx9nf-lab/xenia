@@ -204,11 +204,10 @@ func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
 	if thing == null:
 		return
 	if kind == Desk.Kind.SWITCH:
-		if state != Desk.State.WHOLE:
-			var was: bool = thing.on
-			thing.turn(state == Desk.ON)
-			if was != thing.on and not quiet and thing.middle().distance_to(world.player.global_position) < HEARD:
-				world.no_fake._play("switch", thing.middle())
+		var was: bool = thing.on
+		thing.turn(state == Desk.ON if state != Desk.State.WHOLE else thing.at_first)
+		if was != thing.on and state != Desk.State.WHOLE and not quiet and thing.middle().distance_to(world.player.global_position) < HEARD:
+			world.no_fake._play("switch", thing.middle())
 		return
 	if state == Desk.State.WHOLE and (kind != Desk.Kind.DOOR or _is_broken(thing)):
 		if not _is_broken(thing):

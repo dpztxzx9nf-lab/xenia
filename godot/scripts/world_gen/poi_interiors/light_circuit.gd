@@ -23,6 +23,7 @@ const PLANKS_WITHIN := 0.9
 const MEND_SECONDS := 300.0
 
 var on := false
+var at_first := false  # As the place was left, before anybody saw to the switch.
 var powered := true
 var fixtures: Array[Fixture] = []
 var switches: Array[Switch] = []
@@ -54,6 +55,7 @@ func setup(plan: Dictionary, starts_on: bool) -> void:
 		add_child(made)
 		switches.append(made)
 	on = starts_on
+	at_first = starts_on
 	refresh()
 
 

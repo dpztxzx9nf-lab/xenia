@@ -411,7 +411,9 @@ func _process(_delta: float) -> void:
 	# Between two drops, and down in the tunnels, there is nothing to do about it.
 	var here := zone.to_local(player.global_position)
 	var below: bool = Vaults.inside(here) or Transit.inside(here) >= 0
-	_panel.visible = live and not below and not Boot.map_open
+	var mine: bool = live and phase == Run.Phase.CARRY and state["carrier"] == Net.local_id
+	# Somebody on their first steps has a line of their own, also while they ride.
+	_panel.visible = live and not below and not Boot.map_open and (mine or not hushed)
 	_banner.visible = not Boot.map_open
 	_mate.visible = false
 	if not live:
@@ -426,7 +428,6 @@ func _process(_delta: float) -> void:
 	_build_chute(CHUTE_STEPS)
 	_show_cargo(true)
 	var camera := get_viewport().get_camera_3d()
-	var mine: bool = phase == Run.Phase.CARRY and state["carrier"] == Net.local_id
 	var gap := 0.0
 	var goal := Vector3.ZERO
 	if phase == Run.Phase.CARRY:

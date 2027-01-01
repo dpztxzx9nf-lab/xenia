@@ -120,6 +120,16 @@ func _walk(what: String, screen: Node, opens: Callable, is_up: Callable) -> void
 		ok("%s: the D-pad gets to all %d buttons" % [what, all], lost.is_empty(), lost)
 		var out := seen.filter(func(one: Control) -> bool: return not top.is_ancestor_of(one))
 		ok("%s: and nowhere else" % what, out.is_empty(), out.map(func(one: Control) -> String: return str(one.get_path())))
+	# D-pad up is the use button as well, and the others call up things of their own.
+	var before: Array = _behind()
+	for way: JoyButton in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN]:
+		await pad(way)
+		await ticks(3)
+		if not is_up.call():
+			break
+	ok("%s: the D-pad does not shut it" % what, is_up.call())
+	var after: Array = _behind()
+	ok("%s: nor reach the game behind it" % what, before == after, [before, after])
 	var low: bool = p.player.net_crouching
 	await pad(JOY_BUTTON_B)
 	await ticks(6)
@@ -131,6 +141,11 @@ func _walk(what: String, screen: Node, opens: Callable, is_up: Callable) -> void
 	if p.hud.pause.is_open:
 		p.hud.pause.resume()
 	await ticks(5)
+
+
+## What the D-pad does in the game: the light, the wheel, what is thrown, and decoys.
+func _behind() -> Array:
+	return [p.player.get_node(^"TacticalFlashlight").on, p.hud.wheel.visible, p.throwables.selected, p.throwables.counts.values(), p.stealth.decoys.thrown.size(), p.hud.pause.is_open]
 
 
 func _layer_of(one: Node) -> Node:

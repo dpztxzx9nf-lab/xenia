@@ -364,10 +364,10 @@ func has_kick() -> bool:
 
 
 ## True if this press is a kick, whatever else shares its key. With a controller the button
-## does its other job while aiming a gun.
+## does its other job while aiming a gun, but not for somebody who is being held.
 func wants_kick(event: InputEvent) -> bool:
 	return has_kick() and event.is_action_pressed("kick") and not event.is_echo() and _player.is_physics_processing() \
-			and not (event is InputEventJoypadButton and _player.is_aiming())
+			and not (event is InputEventJoypadButton and _player.is_aiming() and not _player.is_gripped())
 
 
 func _unhandled_input(event: InputEvent) -> void:

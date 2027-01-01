@@ -97,6 +97,7 @@ func mind_lock(key: int) -> void:
 		lock = Padlock.new()
 		lock.position = lock_spot()
 		lock.visible = not looted
+		lock.opens = func() -> void: get_tree().call_group(&"lock_keepers", &"force_open", self)
 		_hinge.add_child(lock)
 
 

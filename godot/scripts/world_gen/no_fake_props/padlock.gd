@@ -3,12 +3,14 @@ extends MeshInstance3D
 ## in every game, and there is something better behind it. Anybody can force it with a few loud
 ## seconds of the key. With Lock Picks it takes one, and nobody hears.
 
+const FX := preload("res://scripts/combat_fx.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 
 const ONE_IN := 4
+const KATANA_IN := 20  # Behind one in so many of them hangs a katana.
 const FORCED := 3.5  # Seconds.
 const PICKED := 1.0
 const KNOCK_EVERY := 0.8
@@ -16,6 +18,8 @@ const HEARD := 24.0  # Metres, by the infected.
 const SEEN_FROM := 45.0
 
 static var _shape: Mesh
+## Opens what it hangs on, as if it had been forced.
+var opens := Callable()
 
 
 static func falls_on(key: int) -> bool:
@@ -29,6 +33,19 @@ func _init() -> void:
 	mesh = _shape
 	material_override = WorldStyle.loose(0.4, 0.35)
 	visibility_range_end = SEEN_FROM
+	add_to_group(&"padlocks")
+
+
+## One blow of a sledgehammer.
+func smash() -> bool:
+	if not visible or not opens.is_valid():
+		return false
+	var at := global_position
+	preload("res://scripts/melee_sounds.gd").play("smash_metal", at)
+	FX.armor_spark(get_tree().current_scene, at, global_basis.z)
+	WorldStimuli.crash(at, HEARD, self)
+	opens.call()
+	return true
 
 
 static func _draw() -> Mesh:
@@ -60,6 +77,8 @@ static func _draw() -> Mesh:
 ## What is behind it, besides what any locker holds: a gun that is at least Rare, and a bundle.
 static func extra(player: Node, dice: RandomNumberGenerator, at: Vector3, night: bool) -> Array[Array]:
 	var guns := LootCrates.GUNS.filter(func(gun: String) -> bool: return gun != player.weapon)
+	if dice.randi() % KATANA_IN == 0:
+		return [["gun", 1, "katana", Rarity.Tier.RARE], ["bundle", 1]]
 	return [["gun", 1, guns[dice.randi() % guns.size()], maxi(Rarity.Tier.RARE, Worth.tier("poi_crate", dice, at, night))], ["bundle", 1]]
 
 

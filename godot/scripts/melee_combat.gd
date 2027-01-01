@@ -250,7 +250,7 @@ func struck(node: Node, how: int, plated: bool, first: bool) -> void:
 		sparks += 1
 	elif node is Node3D:
 		var feet: Vector3 = (node as Node3D).global_position
-		var metal: bool = _player.weapon in ["crowbar", "iron_club", "camp_hatchet", "fire_axe"]
+		var metal: bool = _player.weapon in ["crowbar", "iron_club", "camp_hatchet", "fire_axe", "sledgehammer", "shovel"]
 		FX.melee_impact(_player.get_parent(), feet + up * 0.04, along + up * 0.25, metal)
 		if first:
 			_sound("crunch", at)

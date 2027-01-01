@@ -575,6 +575,8 @@ func hurt(whom: Node3D, by: Node3D, harm: float, rounds: float) -> void:
 
 ## An animal got this player, from there. On the world server that is where health is kept.
 func hurt_me(harm: float, from: Vector3) -> void:
+	if player.guards(to_global(from), harm):
+		return
 	player.note_attacker(to_global(from))
 	if Net.using_dedicated:
 		Net.send({"op": "ow_bitten", "d": snappedf(harm, 0.1)})

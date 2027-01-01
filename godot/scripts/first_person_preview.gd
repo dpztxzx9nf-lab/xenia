@@ -466,8 +466,8 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	fist.origin += sway
 	_model.transform = tool
 	_place_arm(0, fist, _fist, SHOULDERS[0])
-	if gun.has("left"):
-		_place_arm(1, Melee.fist(tool, tool * Vector3(float(gun["left"]), 0.0, 0.0), true), _fist, SHOULDERS[1])
+	if Melee.two_handed(gun):
+		_place_arm(1, Melee.fist(tool, tool * Vector3(Melee.left_at(gun, tool), 0.0, 0.0), true), _fist, SHOULDERS[1])
 	elif gun.has("guard"):
 		var drop := Vector3(-0.04, -0.22, 0.06) * _run
 		_place_arm(1, Transform3D(Melee.GUARD_TURN, (gun["guard"] as Vector3) + drop - sway * 0.7), _fist, SHOULDERS[1] + Vector3(-0.06, 0.0, 0.0))

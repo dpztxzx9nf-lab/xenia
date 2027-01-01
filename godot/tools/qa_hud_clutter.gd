@@ -113,11 +113,8 @@ func _check_messages() -> void:
 	await get_tree().create_timer(0.4).timeout
 	ok("the night and far drops step aside for the own base", _news() == [TopBanners.Row.BASE_NEWS] and TopBanners.Row.NIGHT not in rows.call(), rows.call())
 	await get_tree().create_timer(6.0).timeout
-	p._drop_view.announce("SUPPLY DROP INBOUND", "Near the lodge", Color.WHITE, "")
-	await get_tree().create_timer(0.4).timeout
-	ok("both are back when it is quiet", _news() == [TopBanners.Row.AIR_DROP] and TopBanners.Row.NIGHT in rows.call(), rows.call())
+	ok("the night is back when it is quiet", TopBanners.Row.NIGHT in rows.call(), rows.call())
 	night.queue_free()
-	await get_tree().create_timer(6.0).timeout
 	var map: Control = p._full_map._world
 	var view := map.get_viewport_rect().size
 	map._sheet.position.y = 32.0

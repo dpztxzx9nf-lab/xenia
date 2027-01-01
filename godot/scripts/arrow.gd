@@ -80,10 +80,10 @@ func _drop() -> void:
 
 func _land(hit: Dictionary, dir: Vector3) -> void:
 	set_physics_process(false)
-	_streak.hide()
 	_aside = Vector3.ZERO
 	var target := hit.get("target") as Node3D
 	_draw_at(hit["position"] - dir * (half - (SINK if target == null else IN_BODY)), dir)
+	_streak.hide()
 	if target:
 		_hold_on(target, hit["position"])
 	elif not hit.get("sticks", false):

@@ -68,6 +68,7 @@ var _dice := RandomNumberGenerator.new()
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _till_wait := 0.0
+var _at_safe: Till
 var _full_told := false
 var _moved := Vector2i.ZERO  # Went into the bank with the first start since there is one.
 
@@ -128,16 +129,44 @@ func tick_world(delta: float) -> void:
 
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
+	if busy():
+		_tick_tills(free, key, pressed)
+		return
 	if _askers.is_empty():
 		_askers = [market, Aim.Asker.new(_tick_tills, func() -> String: return prompt.offered())].filter(is_instance_valid)
 	Aim.choose(_askers, free and player != null and zone != null, key, pressed)
 
 
+## The player has a pick in a safe, so the key is for that.
+func busy() -> bool:
+	var locks: Variant = world.get("locks") if world else null
+	return is_instance_valid(locks) and locks.busy(self)
+
+
+## The knocking on a safe sounds as it does on a door.
+func _play_any(cue: String, at: Vector3) -> void:
+	var props: Variant = world.get("no_fake")
+	if is_instance_valid(props):
+		props._play(cue, at)
+
+
 func _tick_tills(free: bool, key: String, pressed: bool) -> void:
-	var till := _till_aimed() if free else null
+	var locks: Variant = world.get("locks") if world else null
+	var at_it: bool = is_instance_valid(locks) and locks.busy(self)
+	var till: Till = _at_safe if at_it else _till_aimed() if free else null
 	if till == null:
+		if is_instance_valid(locks):
+			locks.rest(self)
 		prompt.offer("", "")
 		return
+	if till.locked() and is_instance_valid(locks):
+		_at_safe = till
+		if locks.tick(self, prompt, key, pressed, till, get_process_delta_time(), _play_any):
+			crack(till)
+			prompt.offer("", "")
+		return
+	if is_instance_valid(locks):
+		locks.rest(self)
 	prompt.offer(key, "Crack the %s" % till.title())
 	if pressed:
 		crack(till)

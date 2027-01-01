@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/sound_normal.gdshaderinc"
 // Boots, kneepads and other things worn over the body, once a limb under them is gone. As the
 // ordinary paint, except that it ends where the limb does.
 
@@ -13,6 +14,7 @@ void vertex() {
 }
 
 void fragment() {
+	NORMAL = sound_normal(NORMAL, VIEW);
 	if (camera_fade) {
 		vec2 px = floor(FRAGCOORD.xy);
 		float grain = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));

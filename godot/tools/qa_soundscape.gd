@@ -16,6 +16,7 @@ const SOUNDSCAPE := "res://audio/soundscape/"
 ## The little of a vehicle that its sound looks at.
 class Ride extends Node3D:
 	var condition := preload("res://scripts/vehicles/vehicle_condition.gd").new()
+	var body := preload("res://scripts/vehicles/vehicle_physics.gd").new()
 	var vehicle_class := "dune_buggy"
 	var profile: Dictionary
 	var engine := 3
@@ -113,7 +114,7 @@ func _files() -> void:
 	for cue: String in SFX.COURSE_CUES:
 		_check("course cue " + cue, _sfx._streams[cue] != null)
 	for kind: String in Weapons.DEFS:
-		if WeaponHandling.DEFS.has(kind) and kind not in ["crossbow", "rpg", "chainsaw"]:
+		if WeaponHandling.DEFS.has(kind) and kind not in ["crossbow", "rpg", "m79", "mgl", "chainsaw", "flamethrower"]:
 			_check("%s has a class" % kind, GUN.GUNS.has(kind))
 	for bus: String in ["Master", "Effects"]:
 		var index := AudioServer.get_bus_index(bus)

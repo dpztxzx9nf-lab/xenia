@@ -168,6 +168,12 @@ func rod_state() -> Array:
 	return said if said is Array else []
 
 
+## The lock they have a pick in, as lock_work.gd wrote it. Empty while they are at none.
+func lock_state() -> Array:
+	var said: Variant = null if _buf.is_empty() else _buf[-1].get("lp")
+	return said if said is Array else []
+
+
 ## Where they point the gun on a vehicle, and how far a new belt has come. Nothing without one.
 func at_gun() -> Array:
 	return [] if _buf.is_empty() else Mount.heard(_buf[-1].get("mg"))

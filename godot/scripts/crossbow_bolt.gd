@@ -120,13 +120,13 @@ func _draw_at(at: Vector3, dir: Vector3) -> void:
 
 func _land(hit: Dictionary, dir: Vector3) -> void:
 	set_physics_process(false)
-	_streak.hide()
 	var holder := hit.get("holder") as Node3D
 	if not hit.get("sticks", false):
 		queue_free()
 		return
 	_aside = Vector3.ZERO
 	_draw_at(hit["position"] - dir * (half - SINK), dir)
+	_streak.hide()
 	if holder:
 		reparent(holder)
 	_stuck = _stuck.filter(is_instance_valid)

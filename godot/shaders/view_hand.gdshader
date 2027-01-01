@@ -4,12 +4,14 @@ render_mode specular_disabled;
 // texture. The nails and the creases at the joints are drawn from where each point lies on its
 // finger, so they stay sharp this close to the eye.
 #include "res://shaders/view_arm.gdshaderinc"
+#include "res://shaders/view_gore.gdshaderinc"
 uniform vec4 skin : source_color = vec4(1.0);
 // The wrist, then four for each finger: see hand_pose.gd.
 uniform mat4 joints[21];
 varying vec4 finger;
 
 void vertex() {
+	gore_at = VERTEX;
 	float height = VERTEX.y;
 	mat4 moved = mat4(0.0);
 	for (int i = 0; i < 4; i++) {
@@ -53,4 +55,7 @@ void fragment() {
 	color = mix(color, mix(skin.rgb, vec3(0.98, 0.80, 0.76), 0.42) * mix(1.0, 1.10, smoothstep(0.55, 0.75, plate.y)), nail);
 	ALBEDO = color * SHADE;
 	ROUGHNESS = mix(0.9, 0.55, nail);
+	float smeared = gore_cover();
+	ALBEDO = mix(ALBEDO, gore_color() * SHADE, smeared);
+	ROUGHNESS = mix(ROUGHNESS, 0.42, smeared);
 }

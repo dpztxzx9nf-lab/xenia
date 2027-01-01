@@ -203,7 +203,7 @@ func _paint_wrap() -> void:
 		var share: float = clampf(1.0 - kit.wrap_left / kit.aid_time, 0.0, 1.0)
 		_wrap_fill.anchor_right = share
 		_wrap_fill.offset_right = 0.0
-		_wrap_label.text = kit.AID_WORDS.get(kit.aid, "")
+		_wrap_label.text = kit.aid_words()
 
 
 func _paint_edge(delta: float) -> void:

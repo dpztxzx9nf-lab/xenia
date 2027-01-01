@@ -549,6 +549,9 @@ func use_item(source: Trunk, index: int) -> bool:
 			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
 			_changed()
 			return true
+		"painkillers", "adrenaline", "duct_tape", "poncho":
+			var kit: Variant = _world.get("survival")
+			return is_instance_valid(kit) and kit.quick.use(item, source)
 		"salvage":
 			return _patch_armor(source) if SkillTrees.modifier("field_repair_bonus") >= 0.5 else _melt_all(source, index)
 		"bundle":
@@ -740,8 +743,8 @@ func save() -> void:
 		if _own_wear(craft):
 			row["fuel"] = snappedf(craft.fuel, 0.1)
 			row["health"] = snappedf(craft.health, 0.1)
-			if craft.has_method("tires_mask"):
-				row["tires"] = craft.tires_mask()
+			if craft.has_method("tires_told"):
+				row["tires"] = craft.tires_told()
 		rows[id] = row
 	var data := {"vehicles": rows, "pack": pack.pack_rows()}
 	if data != _saved and Save.write(Save.owner_key(owner_name), data):

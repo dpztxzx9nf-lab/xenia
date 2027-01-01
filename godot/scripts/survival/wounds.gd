@@ -46,6 +46,9 @@ const BLEEDING := 1
 const LAME := 2
 const SPLINTED := 4
 const BITTEN := 8
+const MASKED := 16  # Covered in the blood of the infected, see quick_items.gd.
+const NUMB := 32  # They feel nothing of their leg.
+const ALL := 63
 const SEEN := {"bleeding": "is bleeding", "leg": "has a broken leg", "bite": "was bitten"}
 
 const WORDS: Array[String] = ["", "Bitten", "Fever", "Burning up", "Dying"]
@@ -173,11 +176,11 @@ func told(bleeding: bool) -> int:
 
 ## What another game sent, or 0 if that is nonsense.
 static func heard(said: Variant) -> int:
-	return int(said) & 15 if (said is int or said is float) and is_finite(float(said)) and absf(float(said)) < 1000.0 else 0
+	return int(said) & ALL if (said is int or said is float) and is_finite(float(said)) and absf(float(said)) < 1000.0 else 0
 
 
 static func limp_of(seen: int) -> float:
-	return 0.0 if not seen & LAME else (0.4 if seen & SPLINTED else 1.0)
+	return 0.0 if not seen & LAME or seen & NUMB else (0.4 if seen & SPLINTED else 1.0)
 
 
 ## What somebody else can do something about, worst first.

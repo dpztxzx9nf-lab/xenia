@@ -272,20 +272,33 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 
 # Shots at them
 
-const WIDE := 0.34
-const TALL := 1.75
+## The parts of a body that stop a shot, as the animation holds them: from bone, to bone, how thick.
+const PARTS: Array[Array] = [
+	["Head", "neck_01", 0.13], ["neck_01", "spine_02", 0.17], ["spine_02", "pelvis", 0.17],
+	["upperarm_l", "lowerarm_l", 0.08], ["lowerarm_l", "hand_l", 0.08], ["upperarm_r", "lowerarm_r", 0.08], ["lowerarm_r", "hand_r", 0.08],
+	["thigh_l", "calf_l", 0.11], ["calf_l", "foot_l", 0.09], ["thigh_r", "calf_r", 0.11], ["calf_r", "foot_r", 0.09],
+]
+const REACH := 1.5  # Nobody's body is further than this from where they stand.
 
 ## Who of them a shot from there to there went through, both in the scene, or -1.
 func struck(from: Vector3, to: Vector3) -> int:
 	var best := -1
 	var least := INF
 	for k in people.size():
-		if people[k].folk.down:
+		var folk := people[k].folk
+		if folk.down or folk.humanoid == null:
 			continue
-		var foot := people[k].folk.global_position
-		var high := 0.5 if people[k].spot == "bed" and people[k].there else TALL
-		var pair := Geometry3D.get_closest_points_between_segments(from, to, foot + Vector3.UP * 0.2, foot + Vector3.UP * (high - 0.2))
-		if pair[0].distance_to(pair[1]) < WIDE and from.distance_to(pair[0]) < least:
-			least = from.distance_to(pair[0])
-			best = k
+		var mid := folk.global_position + Vector3.UP * 0.9
+		if Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) > REACH:
+			continue
+		var bones: Skeleton3D = folk.humanoid._dst
+		for part in PARTS:
+			var pair := Geometry3D.get_closest_points_between_segments(from, to, joint(bones, part[0]), joint(bones, part[1]))
+			if pair[0].distance_to(pair[1]) < part[2] and from.distance_to(pair[0]) < least:
+				least = from.distance_to(pair[0])
+				best = k
 	return best
+
+
+static func joint(bones: Skeleton3D, title: String) -> Vector3:
+	return bones.global_transform * bones.get_bone_global_pose(bones.find_bone(title)).origin

@@ -21,6 +21,7 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Level := Standing.Level
 
 const OP := "ow_town"
+const ANSWER := 5.0  # Seconds to wait for word on a gift.
 const SHOWN := 90.0
 const GONE := 110.0
 const HEARD := 750.0  # Smoke can be seen from so far off, the first time.
@@ -48,6 +49,7 @@ var _me := -1
 var _teller := -1
 var _slow := 0.0
 var _held := -1.0
+var _asked: Dictionary = {}  # A gift that waits for its answer.
 var _foes: Dictionary[int, Array] = {}
 var _halted: Dictionary[int, bool] = {}  # Where they have told this player to put the gun away.
 var _halt_wait := 0.0
@@ -323,17 +325,38 @@ func _offer_table(i: int, key: String, pressed: bool) -> void:
 		leave(i, gift[0], gift[1])
 
 
+## Somebody else may fill the store in the same moment. So online the thing stays in the pack until
+## whoever keeps the stores says that it was taken.
 func leave(i: int, store: int, what: String) -> bool:
-	if i >= told.size() or not _has(what) or not _take(what):
+	if i >= told.size() or not _has(what) or not _asked.is_empty():
+		return false
+	var badly := store == _short(i)
+	if not _decides():
+		_asked = {"i": i, "store": store, "what": what, "badly": badly, "left": ANSWER}
+		_send({"do": "give", "i": i, "store": store, "what": what}, _teller)
+		return true
+	if not rules.give(i, store, what, here(), 0.5):
+		return false
+	_flush(true)
+	return _left(i, store, what, badly)
+
+
+## The answer to what was asked above.
+func _answered(took: bool) -> void:
+	var asked := _asked
+	_asked = {}
+	if asked.is_empty():
+		return
+	if took:
+		_left(asked["i"], asked["store"], asked["what"], asked["badly"])
+	elif lives.has(asked["i"]):
+		lives[asked["i"]].says(_one_of(lines(asked["i"])["full"]))
+
+
+func _left(i: int, store: int, what: String, badly: bool) -> bool:
+	if not lives.has(i) or not _has(what) or not _take(what):
 		return false
 	player.act("loot")
-	if _decides():
-		if not rules.give(i, store, what, here(), 0.5):
-			return false
-		_flush(true)
-	else:
-		_send({"do": "give", "i": i, "store": store, "what": what}, _teller)
-		told[i][0][store] = mini(100, told[i][0][store] + int(Town.GROUPS[i]["stores"][store]["takes"][what]))
 	var row: Dictionary = Town.GROUPS[i]["stores"][store]
 	if _level(i) == Level.SHUT:
 		lives[i].says(_one_of(lines(i)["shut_gift"]))
@@ -343,7 +366,7 @@ func leave(i: int, store: int, what: String) -> bool:
 		Spill.burst(world, to_global(Town.spot(i, "table")) + Vector3.UP * 1.0, [row["gives"][chats % row["gives"].size()]], "From %s" % Town.GROUPS[i]["name"])
 	_meet(i)
 	# What is needed badly is worth more to them.
-	_change(i, StringName("gave_%s" % row["id"]), WORTH["gave"] * (1.5 if store == _short(i) else 1.0) * float(row["takes"][what]) / 12.0)
+	_change(i, StringName("gave_%s" % row["id"]), WORTH["gave"] * (1.5 if badly else 1.0) * float(row["takes"][what]) / 12.0)
 	return true
 
 
@@ -536,12 +559,17 @@ func _tick_shared(delta: float) -> void:
 	if me != _me or teller != _teller:
 		_me = me
 		_teller = teller
+		_asked = {}
 		if not _runs_world():
 			rules.forget()
 			told = []
 			_nights.clear()
 			if me != 0:
 				_send({"do": "hello"}, _teller)
+	if not _asked.is_empty():
+		_asked["left"] -= delta
+		if _asked["left"] <= 0.0:
+			_asked = {}
 	if me != 0 and not _runs_world():
 		return
 	var spots: Array = [here()]
@@ -564,8 +592,16 @@ func accept(from: int, data: Dictionary) -> void:
 			if _runs_world():
 				_send({"rows": rules.pack()}, from)
 		"give", "hurt":
-			if _runs_world() and is_instance_valid(body) and not body.is_down() and rules.asked(data, to_local(body.global_position), 1.4):
+			if not _runs_world():
+				return
+			var done: bool = is_instance_valid(body) and not body.is_down() and rules.asked(data, to_local(body.global_position), 1.4)
+			if done:
 				_flush(true)
+			if data["do"] == "give":
+				_send({"do": "took" if done else "no"}, from)
+		"took", "no":
+			if Net.using_dedicated or from == _teller:
+				_answered(data["do"] == "took")
 		_:
 			if data.has("rows") and (Net.using_dedicated or not _runs_world() and int(world._keeper) in [0, from]):
 				_hear(Rules.checked(data["rows"]))

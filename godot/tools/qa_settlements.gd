@@ -149,6 +149,22 @@ func _table() -> void:
 	homes.rules.rows[0]["stores"] = [90.0, 10.0, 90.0]
 	await ticks(60)
 	ok("metal is counted out", homes.leave(0, 1, "scrap") and p.trading.scrap == 25, p.trading.scrap)
+	# Online, the thing is only gone once the answer is there.
+	homes.rules.rows[0]["stores"] = [90.0, 10.0, 90.0]
+	homes._hear(homes.rules.pack())
+	p.trading.scrap = 25
+	homes._me = 5
+	var sent: bool = homes.leave(0, 1, "scrap")
+	lying = p.loot.loose.size()
+	var stood := Standing.of(WHO)
+	ok("online it stays in the pack until they have it", sent and p.trading.scrap == 25 and not homes.leave(0, 1, "scrap"), p.trading.scrap)
+	homes._answered(false)
+	ok("turned down, nothing is lost or gained", p.trading.scrap == 25 and p.loot.loose.size() == lying and Standing.of(WHO) <= stood, [p.trading.scrap, p.loot.loose.size() - lying])
+	homes.leave(0, 1, "scrap")
+	homes._answered(true)
+	homes._answered(true)
+	ok("taken, it is paid once", p.trading.scrap == 5 and p.loot.loose.size() == lying + 1 and Standing.of(WHO) > stood, [p.trading.scrap, p.loot.loose.size() - lying])
+	homes._me = 0
 	ok("not from across the yard", not homes.rules.give(0, 1, "scrap", at(Vector3(2.6, 0, 12.0))))
 	Standing.did(WHO, &"stood", 45.0)
 	await go(Vector3(3.9, 0, -1.9), 60)
@@ -187,6 +203,14 @@ func _gun() -> void:
 	ok("what stands in their yard is theirs", box != null, homes._ours.size())
 	box.searched.emit(box)
 	ok("taking it is stealing", Standing.of(WHO) < -10.0 and Standing.deeds(WHO)[-1][0] == "stole", Standing.of(WHO))
+	# Shots go by the body as it is held, not by where it stands.
+	for each: Life.Person in life.people:
+		var bones: Skeleton3D = each.folk.humanoid._dst
+		var head := Life.joint(bones, "Head")
+		var aside := each.folk.global_basis.x * 3.0
+		var k := life.people.find(each)
+		ok("through the head of %s is a hit" % each.folk.person["name"], life.struck(head + aside, head - aside) == k, each.spot)
+		ok("a hand above it is not", life.struck(head + aside + Vector3.UP * 0.35, head - aside + Vector3.UP * 0.35) == -1, [each.spot, head.y - each.folk.global_position.y])
 	# A shot at Cole.
 	var cole: Life.Person = life.people[1]
 	var chest := cole.folk.global_position + Vector3.UP * 1.3

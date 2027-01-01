@@ -46,6 +46,8 @@ func _ready() -> void:
 	_owner.say(OP, {"do": "give", "i": 0, "store": 0, "what": "scrap"})
 	await ticks(20)
 	ok("at the table it counts", absf(row["stores"][0] - 32.0) < 1.0, row["stores"])
+	ok("who gave is told so, and what is no gift is turned down", answers(_owner) == ["no", "no", "took", "no"], answers(_owner))
+	ok("nobody else hears that", answers(_friend).is_empty(), answers(_friend))
 	ok("and the friend sees it", int(heard(_friend)[-1]["rows"][0][0][0]) == 32, heard(_friend)[-1]["rows"])
 	_owner.say(OP, {"do": "hurt", "i": 0, "k": 1})
 	await ticks(40)
@@ -76,4 +78,8 @@ func _ready() -> void:
 
 
 func heard(guest: Guest) -> Array:
-	return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == OP)
+	return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == OP and data.has("rows"))
+
+
+func answers(guest: Guest) -> Array:
+	return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == OP and data.has("do")).map(func(data: Dictionary) -> String: return data["do"])

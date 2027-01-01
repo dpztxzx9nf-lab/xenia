@@ -566,8 +566,11 @@ func _handle_settled(rec: Dictionary, data: Dictionary) -> void:
 		"hello":
 			_tell(rec, {"op": "ow_town", "rows": settled.pack()})
 		"give", "hurt":
-			if not rec["downed"] and settled.asked(data, _spot(rec), SLACK):
+			var done: bool = not rec["downed"] and settled.asked(data, _spot(rec), SLACK)
+			if done:
 				_tell_all({"op": "ow_town", "rows": settled.pack()})
+			if data["do"] == "give":
+				_tell(rec, {"op": "ow_town", "do": "took" if done else "no"})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

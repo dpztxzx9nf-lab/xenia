@@ -21,6 +21,7 @@ const WOOD := Color("7A5636")
 const POST := Color("60432E")
 const PLANK := Color("A87B4C")
 const INK := Color("0F0A07")
+const INK_SIZE := 43
 const SHEETS: Array[Color] = [Color("CDBE9C"), Color("C4B48F"), Color("D1C4A5"), Color("C7B893"), Color("CDBE9C")]  # Dark enough to read in the sun.
 const PINS: Array[Color] = [Color("C8402F"), Color("3E6FA8"), Color("C8402F"), Color("D9A441"), Color("3E6FA8")]
 
@@ -52,12 +53,12 @@ func setup(which: int, stall: Transform3D, covered: bool) -> void:
 		var sheet := _show(_sheets[i], 34.0)
 		sheet.position = Vector3(SPOTS[i].x, SPOTS[i].y, 0.048)
 		sheet.rotation.z = TILTS[i]
-		var text := _words("", 43, 0.00104, INK)
+		var text := _words("", INK_SIZE, 0.00104, INK)
 		text.shaded = false  # The shine of the sun on it made black ink pale.
 		text.name = "Text"
 		text.width = (PAPER.x - 0.05) / text.pixel_size
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.position = Vector3(0, -0.018, 0.004)
+		text.position = Vector3(0, -0.018, 0.018)  # Over the corners that curl up, or they hide the last lines.
 		text.visibility_range_end = READ_FROM
 		sheet.add_child(text)
 		sheet.visible = false
@@ -100,7 +101,19 @@ func pin(jobs: Array[Dictionary], gone: Callable) -> void:
 				said += "\n+ %s" % String(Registry.SPECS[job["part"]]["short"]).capitalize()
 			elif job["plan"]:
 				said += "\n+ blueprint"
-			(papers[i].get_node(^"Text") as Label3D).text = said
+			_write(papers[i].get_node(^"Text"), said)
+
+
+## As large as the paper allows.
+static func _write(text: Label3D, said: String) -> void:
+	text.text = said
+	var size := INK_SIZE
+	while size > 26:
+		var room := (PAPER - Vector2(0.05, 0.06)) / text.pixel_size
+		if text.font.get_multiline_string_size(said, HORIZONTAL_ALIGNMENT_CENTER, room.x, size).y + said.count("\n") <= room.y:
+			break
+		size -= 1
+	text.font_size = size
 
 
 static func _words(said: String, size: int, pixel: float, tint: Color) -> Label3D:

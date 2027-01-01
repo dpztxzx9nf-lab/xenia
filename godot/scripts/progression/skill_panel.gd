@@ -641,7 +641,7 @@ func _tick_toast(delta: float) -> void:
 		if _toast_left <= 0.0:
 			_toast.visible = false
 		_toast.queue_redraw()
-	elif not _told.is_empty() and not open:
+	elif not _told.is_empty() and not open and not Boot.map_open:  # Over the map or the Gunsmith it would hide what one looks at.
 		_saying = _told.pop_front()
 		_toast_left = HINT_LIFE if _saying.has("small") else TOAST_LIFE
 		_toast.visible = true

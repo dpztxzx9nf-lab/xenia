@@ -369,7 +369,10 @@ func collect(supply: Supplies.Supply) -> bool:
 		if pack.room_for({"id": supply.item, "n": 1}) >= supply.amount:
 			supply.ask.call()
 		return false
-	var got := pack.add(supply.item, supply.amount)
+	var found := {"id": supply.item, "n": supply.amount}
+	if supply.since > 0.0:
+		found["since"] = supply.since
+	var got := pack.put(found)
 	if got < 1:
 		return false
 	supplies.collect(supply, got)

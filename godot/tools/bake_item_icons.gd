@@ -70,15 +70,15 @@ func _ready() -> void:
 		await _snap(shown, pair[1], TILT, THING)
 	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine", "book_guns", "book_cars", "book_locks"] + Goods.Gadgets.IDS.filter(func(id: String) -> bool: return id != "road_flare"):
 		await _snap(Goods.make(id), id, Vector3(12, 12, 42) if id == "fishing_rod" else TILT, THING)
+	for id: String in ["town_corn", "town_fish", "town_water"]:
+		await _snap(_dimmed(Goods.make(id)), id, TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
 	var looks: Array[String] = []
 	for item: String in AmmoTypes.all():  # One picture for all the rifle rounds of a kind.
 		if AmmoTypes.look_of(item) not in looks:
 			looks.append(AmmoTypes.look_of(item))
-			var box: MeshInstance3D = Goods.make(item)
-			box.material_override = _dim()
-			await _snap(box, looks[-1], Vector3(24, 24, 0), THING)
+			await _snap(_dimmed(Goods.make(item)), looks[-1], Vector3(24, 24, 0), THING)
 	for part in GunParts.all():
 		await _snap(Attachments.alone(part), GunParts.item_of(part), Vector3(16, 24, 0), PART)
 	# What lies on the ground, and is traded.
@@ -102,14 +102,14 @@ func _wanted(id: String) -> bool:
 static func _small(what: String, which := "") -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = Small.mesh_of(what, which, 1)
-	shown.material_override = _dim()
-	return shown
+	return _dimmed(shown)
 
 
-static func _dim() -> Material:
+static func _dimmed(shown: MeshInstance3D) -> MeshInstance3D:
 	var paint := Kit.painted()
 	paint.albedo_color = Color(0.66, 0.66, 0.66)  # The light in here is made for dark guns.
-	return paint
+	shown.material_override = paint
+	return shown
 
 
 func _light(turn: Vector3, tint: Color, energy: float) -> void:

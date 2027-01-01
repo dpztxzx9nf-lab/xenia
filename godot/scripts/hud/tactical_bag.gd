@@ -703,7 +703,7 @@ func _leave_in_world(item: Dictionary) -> void:
 		return
 	var supplies: Variant = logistics.get("supplies") if logistics else null
 	if supplies and supplies.has_method("leave") and id in Trunk.ITEMS:
-		supplies.leave(id, int(item.get("n", 1)), at)
+		supplies.leave(id, int(item.get("n", 1)), at).since = float(item.get("since", 0.0))
 
 
 func _can_stack(a: Dictionary, b: Dictionary) -> bool:

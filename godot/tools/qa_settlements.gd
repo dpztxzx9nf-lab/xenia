@@ -306,9 +306,9 @@ func _gun() -> void:
 	var cole: Life.Person = life.people[1]
 	var chest := cole.folk.global_position + Vector3.UP * 1.3
 	var from: Vector3 = p.player.global_position + Vector3.UP * 1.5
-	p.player.net_shot.emit(from, [chest + Vector3.UP * 2.5])
+	p.player.rounds_landed.emit(from, [chest + Vector3.UP * 2.5])
 	ok("a shot past them hits nobody", Standing.deeds(WHO)[-1][0] == "stole")
-	p.player.net_shot.emit(from, [from + (chest - from) * 1.3])
+	p.player.rounds_landed.emit(from, [from + (chest - from) * 1.3])
 	await ticks(40)
 	ok("a shot at one of them does", Standing.level(WHO) == Level.SHUT and cole.folk.down, [Standing.of(WHO), cole.folk.down])
 	homes.rules.rows[0]["downs"][1] = 0.4

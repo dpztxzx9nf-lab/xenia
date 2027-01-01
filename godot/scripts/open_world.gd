@@ -2101,6 +2101,7 @@ func _shift_world(by: Vector3) -> void:
 		_culler.still.realign()
 	Zombie.FX.shift_world(self, by)
 	player.spawn_point += by
+	player.rounds.shift(by)
 	player.camera_rig._follow += by
 	player.camera_rig.reset_physics_interpolation()
 	player.camera_rig.camera.reset_physics_interpolation()

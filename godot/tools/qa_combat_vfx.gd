@@ -117,7 +117,9 @@ func _classes() -> void:
 		player._shoot(Weapons.spec(gun))
 		await ticks(3)
 		var pellets := int(Weapons.spec(gun)["pellets"])
-		ok(gun + " draws one streak a bullet", pool.thrown[Kind.TRACER] - before[Kind.TRACER] == pellets, pool.thrown[Kind.TRACER] - before[Kind.TRACER])
+		# What was not stopped at once draws its own, see flying_rounds.gd.
+		var drawn: int = pool.thrown[Kind.TRACER] - before[Kind.TRACER] + player.rounds.sent_late
+		ok(gun + " draws one streak a bullet", drawn == pellets, drawn)
 		ok(gun + (" leaves vapor" if gun == "cal50" else " leaves no vapor"), pool.thrown[Kind.VAPOR] - before[Kind.VAPOR] == int(gun == "cal50"))
 		ok(gun + " smokes and strikes sparks from steel", pool.thrown[Kind.SMOKE] > before[Kind.SMOKE] and pool.thrown[Kind.SPARK] > before[Kind.SPARK])
 
@@ -149,7 +151,7 @@ func _no_new_nodes() -> void:
 	for kind in pool._nodes.size():
 		within = within and pool._nodes[kind].multimesh.instance_count == FX.Pool.ROOM[kind]
 	ok("the pools keep their size", within)
-	await ticks(110)
+	await ticks(int(Rounds.LONGEST * 60.0) + 60)
 	ok("the pool sleeps when nothing is flying", not pool.is_processing() and pool._now == 0.0)
 
 

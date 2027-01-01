@@ -22,6 +22,7 @@ const FILES := {
 	"mockup_human.gd": preload("res://scripts/mockup_human.gd"),
 	"stealth_stance.gd": preload("res://scripts/stealth/stealth_stance.gd"),
 	"gun_feel.gd": preload("res://scripts/gun_feel.gd"),
+	"rounds.gd": preload("res://scripts/ballistics/rounds.gd"),
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 	"melee.gd": preload("res://scripts/melee.gd"),
@@ -72,6 +73,9 @@ const GROUPS := {
 		["Camera comes in", "orbit_camera.gd", "AIM_LAG", 2.0, 40.0, 0.5, ""],
 		["Camera distance", "orbit_camera.gd", "AIM_DISTANCE", 1.25, 3.5, 0.02, "m"],
 		["Camera to the side", "orbit_camera.gd", "AIM_SHOULDER", 0.0, 1.6, 0.01, "m"],
+		["Bullet speed", "rounds.gd", "SPEED", 0.1, 2.0, 0.01, "x"],
+		["Bullet drop", "rounds.gd", "DROP", 0.0, 5.0, 0.05, "x"],
+		["Power lost on the way", "rounds.gd", "FADE", 0.0, 4.0, 0.05, "x"],
 	],
 	"Camera": [
 		["Distance", "orbit_camera.gd", "DISTANCE", 1.25, 5.0, 0.02, "m"],

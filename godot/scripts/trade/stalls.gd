@@ -13,17 +13,17 @@ const ALL := {
 	"Vault Hub": {
 		"line": "Everybody comes through here, so I take a little of everything.",
 		"wants": {"food": 1.1, "good:coffee": 1.3},
-		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3},
+		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3},
 	},
 	"Black Market Station": {
 		"line": "Iron and brass, no questions. Bring me smokes, whiskey or something that shoots.",
 		"wants": {"guns": 1.2, "ammo": 1.1, "good:smokes": 1.3, "good:whiskey": 1.3, "food": 0.6, "fish": 0.6},
-		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "pack:armor": 2, "pack:siege_kit": 1, "pack:drone": 1},
+		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "gadget:smoke": 3, "pack:armor": 2, "pack:siege_kit": 1, "pack:drone": 1},
 	},
 	"Desert Rose Motel": {
 		"line": "I was a nurse. I can patch anybody up, if somebody brings me antibiotics.",
 		"wants": {"med:antibiotics": 1.4, "good:soap": 1.4, "good:whiskey": 1.3, "food": 1.1, "guns": 0.6},
-		"shelf": {"pack:medkit": 5, "med:bandage": 12, "food:herbal_tea": 4, "food:bottled_water": 8, "good:smokes": 8, "pack:handset": 1, "ammo": 3},
+		"shelf": {"pack:medkit": 5, "pack:painkillers": 4, "pack:adrenaline": 2, "med:bandage": 12, "food:herbal_tea": 4, "food:bottled_water": 8, "good:smokes": 8, "pack:handset": 1, "ammo": 3},
 	},
 	"Timber Lodge": {
 		"line": "The woods feed us. What they don't grow is batteries, coffee and cartridges.",
@@ -38,7 +38,7 @@ const ALL := {
 	"Red Mesa Airfield": {
 		"line": "Nothing swims or grows out here. Feed my crew, and bring fuel and parts.",
 		"wants": {"fish": 1.6, "food": 1.4, "pack:fuel_can": 1.3, "metal": 1.2, "hides": 0.8},
-		"shelf": {"pack:repair_kit": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "pack:parachute": 1, "pack:grapple": 1, "pack:drone": 1, "good:batteries": 10, "ammo": 6},
+		"shelf": {"pack:repair_kit": 4, "pack:duct_tape": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "pack:parachute": 1, "pack:grapple": 1, "pack:drone": 1, "good:batteries": 10, "ammo": 6},
 	},
 }
 

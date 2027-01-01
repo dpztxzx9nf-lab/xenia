@@ -17,9 +17,10 @@ const FORGETS := 700.0
 const FEELS := 1.0 / 60.0
 const EASES := 3.0
 const JUMPS := 40.0
+const SPREADS := 8.0  # Seconds in which a horde that stays somewhere becomes a crowd.
 const CLOTHES: Array[Color] = [Color("4a4b47"), Color("5a4a3c"), Color("3d4650"), Color("6a6455"), Color("46392f"), Color("505a4c"), Color("6b5148")]
 const WINDS: Array[String] = ["EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST", "NORTH", "NORTHEAST"]
-const LURED: Array[String] = ["Walking %s along the road", "Drawn by gunfire", "Following an engine", "Drawn by a noise", "Drawn by the lights", "Drawn by a generator", "Drawn by a base"]
+const LURED: Array[String] = ["Walking %s along the road", "Drawn by gunfire", "Following an engine", "Drawn by a noise", "Drawn by the lights", "Drawn by a generator", "Drawn by a base", "Drawn by a base", "Running from the fire", "Their noise is drawing in more"]
 
 var _beat := Beat.new(1.0 / 60.0)
 var zone: Node3D
@@ -30,6 +31,7 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _at: Dictionary[int, Vector2] = {}
 var _heading: Dictionary[int, float] = {}
 var _ground: Dictionary[int, PackedFloat32Array] = {}  # Under the middle, and then under each of them.
+var _stood: Dictionary[int, float] = {}  # From 0, in file, to 1, as a crowd stands.
 var _next := 0
 var _feel_wait := 0.0
 var _feels := false
@@ -53,9 +55,9 @@ func setup(ground: Node3D, rows: Callable) -> void:
 		many.use_colors = true
 		many.use_custom_data = true
 		many.mesh = body
-		many.instance_count = Hordes.MOST
+		many.instance_count = Hordes.CROWD_MOST
 		many.visible_instance_count = 0
-		for i in Hordes.MOST:
+		for i in Hordes.CROWD_MOST:
 			many.set_instance_color(i, CLOTHES[(i * 5 + slot) % CLOTHES.size()].lightened(fmod(i * 0.37, 0.12)))
 		var crowd := MultiMeshInstance3D.new()
 		crowd.multimesh = many
@@ -122,6 +124,8 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 		if slot < _voices.size() and _voices[slot].playing:
 			_voices[slot].stop()
 		return
+	var stands := float(is_crowd(each))
+	_stood[slot] = stands if anew else move_toward(_stood.get(slot, stands), stands, delta / SPREADS)
 	var ground := _feel(slot, at, Vector2.from_angle(_heading[slot]), anew)
 	var middle := zone.to_global(Vector3(at.x, ground[0], at.y))
 	if slot < _voices.size():
@@ -133,7 +137,7 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 		elif gap > HEARD * 1.1 and voice.playing:
 			voice.stop()
 	var crowd := _crowds[slot]
-	var unseen := clampi(int(each[5]), 0, Hordes.MOST)
+	var unseen := clampi(int(each[5]), 0, Hordes.CROWD_MOST)
 	crowd.visible = gap < SEEN and unseen > 0
 	if not crowd.visible:
 		return
@@ -142,27 +146,38 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 	var shown := 0
 	# The last places are the ones that nobody has come up in yet.
 	for i in range(int(each[4]) - unseen, int(each[4])):
-		var spot := Hordes.place_of(at, head, i)
-		if spot.distance_to(here) < NEAREST or shown >= Hordes.MOST:
+		var spot := _place(slot, at, head, i)
+		if spot.distance_to(here) < NEAREST or shown >= Hordes.CROWD_MOST:
 			continue
-		var turn := Basis(Vector3.UP, atan2(-head.x, -head.y) + sin(i * 7.7) * 0.25).scaled(Vector3.ONE * (0.94 + fmod(i * 0.173, 0.12)))
+		var turn := Basis(Vector3.UP, atan2(-head.x, -head.y) + sin(i * 7.7) * lerpf(0.25, PI, _stood[slot])).scaled(Vector3.ONE * (0.94 + fmod(i * 0.173, 0.12)))
 		crowd.multimesh.set_instance_transform(shown, Transform3D(turn, zone.to_global(Vector3(spot.x, ground[i + 1], spot.y)) - middle))
 		crowd.multimesh.set_instance_custom_data(shown, Color(fmod(i * 0.618, 1.0), float(each[6]), 0.85 + fmod(i * 0.29, 0.3), 0.0))
 		shown += 1
 	crowd.multimesh.visible_instance_count = shown
 
 
+func _place(slot: int, at: Vector2, head: Vector2, i: int) -> Vector2:
+	var stood: float = smoothstep(0.0, 1.0, _stood.get(slot, 0.0))
+	if stood <= 0.0:
+		return Hordes.place_of(at, head, i)
+	return Hordes.place_of(at, head, i).lerp(Hordes.stands_at(at, i), stood)
+
+
+static func is_crowd(each: Array) -> bool:
+	return int(each[10]) == Hordes.Why.CROWD and int(each[6]) == 0
+
+
 ## The land is dear to ask, and they are slow: two of them are enough, sixty times a second.
 func _feel(slot: int, at: Vector2, head: Vector2, anew: bool) -> PackedFloat32Array:
 	var ground: PackedFloat32Array = _ground.get(slot, PackedFloat32Array())
 	anew = anew or ground.is_empty()
-	ground.resize(Hordes.MOST + 1)
+	ground.resize(Hordes.CROWD_MOST + 1)
 	if not anew and not _feels:
 		return ground
 	for n in (ground.size() if anew else 2):
 		_next = (_next + 1) % ground.size()
 		var i := n if anew else _next
-		var spot := at if i == 0 else Hordes.place_of(at, head, i - 1)
+		var spot := at if i == 0 else _place(slot, at, head, i - 1)
 		ground[i] = Places.height_at(spot.x, spot.y)
 	_ground[slot] = ground
 	return ground
@@ -177,7 +192,7 @@ func _tell(slot: int, each: Array, here: Vector2, gap: float) -> void:
 	_known[slot] = true
 	var off := Vector2(each[1], each[2]) - here
 	var why: String = LURED[clampi(int(each[10]), 0, LURED.size() - 1)]
-	hud.announce("HORDE TO THE " + wind_of(off), why % wind_of(Vector2.from_angle(each[3])).to_lower() if why.contains("%s") else why, "horde")
+	hud.announce(("CROWD TO THE " if is_crowd(each) else "HORDE TO THE ") + wind_of(off), why % wind_of(Vector2.from_angle(each[3])).to_lower() if why.contains("%s") else why, "horde")
 
 
 static func wind_of(way: Vector2) -> String:

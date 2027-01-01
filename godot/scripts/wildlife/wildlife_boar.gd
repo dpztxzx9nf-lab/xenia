@@ -122,6 +122,10 @@ func _notice() -> void:
 	if noise and life.is_loud(noise):
 		flee(life.to_local(noise.position))
 		return
+	var smell: Array = life.hunt.scent_at(position)
+	if not smell.is_empty() and smell[1] > Hunt.ALARMS:
+		flee(smell[0])
+		return
 	for who: Array in life.people():
 		if position.distance_to(who[0]) < float([CROWDED.x, CROWDED.y, CROWDED.z][who[1]]):
 			var body: Node3D = life.person_at(life.to_global(who[0]))

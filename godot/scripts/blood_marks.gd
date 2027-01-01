@@ -11,6 +11,7 @@ const LIFT := 0.006
 
 ## How many were ever laid. Tests read it.
 var laid := 0
+var _room := ROOM
 var _paint := ShaderMaterial.new()
 var _places: Array[Transform3D] = []
 var _next := 0
@@ -18,7 +19,8 @@ var _now := 0.0
 var _until := 0.0
 
 
-func _init() -> void:
+func _init(room := ROOM) -> void:
+	_room = room
 	name = "BloodMarks"
 	_paint.shader = PAINT
 	_paint.set_shader_parameter("now", 0.0)
@@ -28,7 +30,7 @@ func _init() -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	multimesh.mesh = sheet
-	multimesh.instance_count = ROOM
+	multimesh.instance_count = _room
 	multimesh.visible_instance_count = 0
 	material_override = _paint
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -55,7 +57,7 @@ func lay(at: Vector3, normal: Vector3, way: Vector3, half: Vector2, form: Form, 
 		_places[_next] = place
 	multimesh.set_instance_transform(_next, place)
 	multimesh.set_instance_custom_data(_next, Color(_now + wait, float(form), randf(), life))
-	_next = (_next + 1) % ROOM
+	_next = (_next + 1) % _room
 	multimesh.visible_instance_count = _places.size()
 	laid += 1
 	_until = maxf(_until, _now + wait + life)

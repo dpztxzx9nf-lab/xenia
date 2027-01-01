@@ -515,7 +515,7 @@ func _check_saving() -> void:
 	car.trunk.add("fuel_can", 2)
 	car.trunk.add("medkit", 2)
 	car.trunk.put({"id": "ammo", "n": 60, "weapon": "m4"})
-	car.trunk.put({"id": "weapon", "n": 1, "weapon": "m4", "rarity": 2, "mag": 11, "reserve": 44})
+	car.trunk.put({"id": "weapon", "n": 1, "weapon": "m4", "rarity": 2, "mag": 11, "reserve": 44, "parts": ["holo", "stubby"]})
 	craft.trunk.add("barricade", 3)
 	kit.pack.add("repair_kit")
 	_fill(car, 42.0, 33.0)

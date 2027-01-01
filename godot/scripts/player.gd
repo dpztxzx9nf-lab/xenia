@@ -847,8 +847,12 @@ func wants_ammo() -> bool:
 
 ## A weapon off the ground, loaded, with at least the spare rounds it starts with. Of two of the
 ## same kind the better one is kept.
-func take_weapon(kind: String, tier := -1) -> void:
+## `parts` are what is bolted to it. Off one that is carried already they go into the pack.
+func take_weapon(kind: String, tier := -1, parts := []) -> void:
 	kind = Weapons.resolve(kind)
+	var carried := kind in owned_weapons
+	if collect_weapons and not carried:
+		WeaponBuild.set_field(kind, GunParts.clean(kind, parts))
 	if tier >= 0:
 		set_loot_rarity(kind, maxi(tier, loot_rarity_of(kind)) if kind in owned_weapons else tier)
 	_ensure_ammo(kind)
@@ -858,6 +862,10 @@ func take_weapon(kind: String, tier := -1) -> void:
 	equip_weapon(kind)
 	if collect_weapons:
 		DevMode.remember_tier(kind, loot_rarity_of(kind))
+		if carried:
+			GunParts.stripped(kind, parts)
+		else:
+			DevMode.save()
 		found_weapon.emit(kind, loot_rarity_of(kind))
 
 
@@ -1260,6 +1268,8 @@ func spare_with(kind: String) -> int:
 
 ## Drop a carried gun, as a stash locker does. The next owned gun comes to hand.
 func drop_weapon(kind: String) -> void:
+	if collect_weapons:
+		WeaponBuild.drop_field(kind)
 	loot_rarity.erase(kind)
 	wear.clean(kind)
 	_save_wear(kind)
@@ -1863,7 +1873,7 @@ func _shoot(gun: Dictionary) -> void:
 	_ammo[weapon] = bag
 	if _audio:
 		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon))
-	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.Mods.hush(weapon))
+	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.hush(weapon))
 	var mode := String(gun["mode"])
 	_breath_shot = breath_held() and mode != "rocket"
 	_breath = 0.0

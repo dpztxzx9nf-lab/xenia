@@ -82,6 +82,8 @@ func _check_noise() -> void:
 	var vss := Stimuli.gun_radius("vss", WeaponBuild.suppressed("vss"))
 	ok("the VSS is silenced as it is", WeaponBuild.suppressed("vss") and WeaponBuild.flash_scale("vss") < 0.3)
 	ok("it is heard no farther than 10 m", vss <= 10.0, vss)
+	for kind: String in WeaponBuild.SILENCED:
+		ok("nothing of the silencer of the %s is lost with no muzzle part" % kind, WeaponBuild.hush(kind) <= 1.001, WeaponBuild.hush(kind))
 	for kind in Weapons.ORDER:
 		if kind != "" and not Weapons.is_melee(kind) and kind not in ["vss", "crossbow", "bow", "chainsaw", "flamethrower"]:
 			ok("quieter than the %s" % kind, vss < Stimuli.gun_radius(kind, kind in WeaponBuild.SILENCED))

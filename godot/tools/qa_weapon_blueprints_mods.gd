@@ -243,8 +243,8 @@ func _check_bench() -> void:
 	await get_tree().process_frame  # This is told before the nodes have had theirs.
 	ok("and goes away with a plain weapon", m.hud.badge_text() == "", m.hud.badge_text())
 	p.benches.tick(true, "E", true)
-	ok("a gun opens the attachments, as before", p.benches.overlay.is_open() and not ui.is_open() and p.benches.overlay._mods.visible)
-	p.benches.overlay._mods.pressed.emit()
+	ok("a gun opens the Gunsmith", p.benches.overlay.is_open() and not ui.is_open() and p.benches.overlay.studio._save_button.visible)
+	p.benches.overlay.studio._save_button.pressed.emit()
 	ok("with a way to the blueprints", ui.is_open() and not p.benches.overlay.is_open() and p.player.overlay_locked)
 	ui.parts_wanted.emit()
 	ok("and back", p.benches.overlay.is_open() and not ui.is_open())
@@ -446,9 +446,9 @@ func _check_guns() -> void:
 	give("m4", Registry.DRUM)
 	ok("the drum's brake and the can cannot share a muzzle", m.is_fitted("m4", Registry.DRUM) and not m.is_fitted("m4", Registry.CAN) and m.is_fitted("m4", Registry.OPTIC), m.equipped["m4"])
 	ok("other guns are left alone", p.player.mag_capacity("ak") == 30 and WeaponBuild.recoil_scale("ak") == 1.0)
-	WeaponBuild.apply_part("m4", "muzzle", "suppressor")
+	WeaponBuild.set_field("m4", ["suppressor"])
 	ok("the Gunsmith build under it is kept", WeaponBuild.part_id("m4", "muzzle") == "suppressor" and not WeaponBuild.suppressed("m4"))
-	WeaponBuild.apply_part("m4", "muzzle", "flash_hider")
+	WeaponBuild.set_field("m4", [])
 
 
 ## How far the shot just fired is heard, in calm weather.

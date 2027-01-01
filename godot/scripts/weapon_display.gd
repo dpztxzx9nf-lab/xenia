@@ -12,12 +12,21 @@ static func scale_of(kind: String) -> float:
 
 
 ## The weapon at life size, lying along +x with its top up. `saved` puts the player's own parts on it.
-static func model(kind: String, saved := false) -> Node3D:
+## With a list of Gunsmith parts it has those on it, and nothing on it burns or shines.
+static func model(kind: String, saved := false, parts: Variant = null) -> Node3D:
 	var gun := Node3D.new()
 	gun.name = "Weapon"
 	gun.set_script(Rifle)
 	gun.use_saved_build = saved
+	if parts is Array and WeaponBuild.supports(kind):
+		gun.use_saved_build = true
+		gun.preview_spec = WeaponBuild.build_with(kind, parts)
+		gun.preview_spec["finish"] = "standard"
 	gun.show_kind(kind)
+	if parts is Array:
+		for what: String in ["Laser", "Flashlight"]:
+			for beam in gun.find_children(what, "Node3D", true, false):
+				beam.free()
 	gun.scale = Vector3.ONE * scale_of(kind)
 	return gun
 

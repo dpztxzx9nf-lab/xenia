@@ -41,6 +41,7 @@ const ABOUT := {
 	"lockpick": "Opens padlocks and safes without a sound",
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
+	"dog_tags": "Adair, Thomas. For Wren, at the farm", "vet_kit": "For Wren, at the farm north of Main Town",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",
 	"duct_tape": "Holds a flat tire, a leaking tank or a cracked plate", "poncho": "Smear it over a dead infected and the others walk past. Rain or a shot ends it",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
@@ -706,6 +707,12 @@ func _card_rows() -> Array[Array]:
 			said = Glass.title(String(item["weapon"])) + " ammo"
 		rows.append([said, 25, Glass.INK, 700, ""])
 		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else _about(item), 17, Glass.SOFT, 500, ""])
+		if GunParts.is_item(item["id"]):
+			var part := GunParts.part_of(item["id"])
+			rows[1][0] = GunParts.effect_words(part)
+			var guns := bag.guns_for(part)
+			rows.append(["Fits your %s" % ", ".join(guns.map(func(gun: String) -> String: return Glass.title(gun))) if not guns.is_empty() else "Fits none of your guns", 16, Glass.GREEN if not guns.is_empty() else Glass.SOFT, 500, ""])
+			rows.append(["Fit it at a Gunsmith or a weapon bench", 15, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))
@@ -717,11 +724,11 @@ func _card_rows() -> Array[Array]:
 			rows.append(["Next to your " + Glass.title(held), 16, Glass.SOFT, 500, ""])
 		for line in Glass.compared(kind, tier, held, bag.rarity_of(held)):
 			rows.append([line[1], 18, Glass.GREEN if line[0] else Glass.RED, 600, "better" if line[0] else "worse"])
+		var fitted := GunParts.in_row(kind, item)
+		if not fitted.is_empty():
+			rows.append([", ".join(fitted.map(GunParts.label_of)), 16, Glass.SOFT, 500, ""])
 	else:
-		var parts := PackedStringArray()
-		for chip: Dictionary in bag.mods_of(kind):
-			if String(chip["part"]) not in ["—", "factory", "flash_hider", "standard", "bare", "none"]:  # What it comes with is no news.
-				parts.append(String(chip["part"]).replace("_", " ").capitalize())
+		var parts := PackedStringArray(GunParts.on(kind).map(GunParts.label_of))
 		var dirty := _dirt_words(kind)
 		if dirty != "":
 			rows.append([dirty, 16, Glass.RED if player.wear.is_dirty(kind) else Glass.SOFT, 600, ""])

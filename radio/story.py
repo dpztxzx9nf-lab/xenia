@@ -25,6 +25,7 @@ LOUD = 0.13
 RADIO = "highpass=f=330,lowpass=f=3300,acompressor=threshold=0.08:ratio=5:attack=4:release=90"
 TAPE = "highpass=f=180,lowpass=f=4600,vibrato=f=4.2:d=0.035,acompressor=threshold=0.1:ratio=3:attack=6:release=120"
 HAILER = "highpass=f=420,lowpass=f=3000,acompressor=threshold=0.06:ratio=6:attack=3:release=80,aecho=0.8:0.5:90|170:0.22|0.12"
+NEAR = "highpass=f=70"  # In the same room.
 # Who speaks: voice, speed, and what it goes through.
 WHO = {
     "Dispatch": ("af_kore", 1.04, RADIO),
@@ -34,6 +35,7 @@ WHO = {
     "The Marguerite": ("bm_george", 0.95, HAILER),
     "Ruth Calder": ("bf_emma", 0.9, RADIO),
     "Henry Okafor": ("am_michael", 0.86, TAPE),
+    "Wren Adair": ("af_heart", 0.94, NEAR),
     "M. Brandt": ("bm_lewis", 0.9, TAPE),
 }
 LINES = {
@@ -214,6 +216,30 @@ LINES = {
         "He has just told me. It is Theo.",
         "Ruth Calder is on her way down there to fetch him.",
         "He says that you can have his treasure. And he says that you still snore.",
+    ]),
+    "gate_call": ("Dispatch", [
+        "All stations.",
+        "There are people living on the farm north of Main Town, and one of them is asking about Relief Two.",
+        "Her name is Adair.",
+        "There was an Adair on that convoy.",
+        "If you are the one who found it, she should hear it from you.",
+    ]),
+    "gate_wren": ("Wren Adair", [
+        "You found Relief Two.",
+        "Then you found Tom.",
+        "At the checkpoint. With his leg. And they left him.",
+        "No. No, I know they had to.",
+        "He is my brother. He kept a picture in his helmet, from when we were small.",
+        "If it is still there, look on the back. He wrote everything on the back of things.",
+        "And would you bring me his tags?",
+    ]),
+    "gate_end": ("Wren Adair", [
+        "That is Dad's bag.",
+        "He was the vet out there for thirty years. I thought it went with the house.",
+        "I told Tom I would never be one. Not now. Not with everything.",
+        "And he went and buried it for me anyway.",
+        "All right, Tom. All right.",
+        "Take what we can spare. And if you are ever hurt, you come here. You hear me?",
     ]),
 }
 

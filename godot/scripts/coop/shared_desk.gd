@@ -569,7 +569,7 @@ func _handle_settled(rec: Dictionary, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
 			_tell(rec, {"op": "ow_town", "rows": settled.pack()})
-		"give", "hurt":
+		"give", "hurt", "stock":
 			var done: bool = not rec["downed"] and settled.asked(data, _spot(rec), SLACK)
 			if done:
 				_tell_all({"op": "ow_town", "rows": settled.pack()})

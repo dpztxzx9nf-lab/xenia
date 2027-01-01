@@ -50,6 +50,8 @@ const SCENES: Array[Array] = [
 	["lampaway", "m4", [], 0.9, [[0.0, "night"], [0.0, "lamp"], [0.0, "behind"]]],
 	["gunlight", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "parts:light"], [0.0, "behind"]]],
 	["hook", "m4", [], 0.75, [[0.0, "wall"], [0.0, "pitch:0.25"], [0.1, "hook"]]],
+	["leanr", "m4", ["weapon_aim"], 1.0, [[0.6, "lean:1"], [0.0, "behind"]]],
+	["leanl", "m4", ["weapon_aim"], 1.0, [[0.6, "lean:-1"]]],
 	["laser", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "parts:laser"], [0.0, "behind"]]],
 ]
 
@@ -64,6 +66,7 @@ var _beat := 0
 var _behind := false
 var _far := false
 var _wall: StaticBody3D
+var _lean: Node
 var _torch: TacticalFlashlight
 var _sun: DirectionalLight3D
 var _air: Environment
@@ -233,6 +236,13 @@ func _do(what: String) -> void:
 	if what == "hook":
 		_player.grapple.enabled = true
 		print("     hook ", _player.grapple.fire(), " ", _player.grapple.refused)
+		return
+	if what.begins_with("lean:"):
+		if _lean == null:
+			_lean = preload("res://scripts/siege_tactics/ads_lean_controller.gd").new()
+			_lean.setup(_player)
+			add_child(_lean)
+		_lean._pad_side = int(what.trim_prefix("lean:"))
 		return
 	if what == "let go":
 		Input.action_release("attack")

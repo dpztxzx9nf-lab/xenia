@@ -46,6 +46,7 @@ const Melee := preload("res://scripts/melee.gd")
 const SAW_STATES: Array[String] = ["", "idle", "rev", "cut"]  # As in player.gd.
 const SMASH_LATE := 0.3  # Seconds in which a blow held back before a smash may still be told of.
 const WinchCable := preload("res://scripts/vehicle_gear/winch_cable.gd")
+const Lean := preload("res://scripts/siege_tactics/ads_lean_controller.gd")
 const FriendHook := preload("res://scripts/friend_hook.gd")
 const FriendLamp := preload("res://scripts/friend_lamp.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
@@ -61,6 +62,7 @@ var _hook: FriendHook
 var _winch: WinchCable
 var _winch_ends: Array[Vector3] = []
 var _winch_rest := 0.0
+var _leant := false
 var _winch_frame := Vector3.ZERO
 var _roped := false
 var _wound_up := false
@@ -417,6 +419,21 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+## Out of cover. Their shots come from out there, so their body is there as well, to be hit.
+func _tick_lean(a: Dictionary, b: Dictionary, w: float) -> void:
+	if pod != null:
+		return  # The pod has its own say in how they stand.
+	var tilt := lerpf(_lean_in(a), _lean_in(b), w)
+	if tilt != 0.0 or _leant:
+		humanoid.rotation.z = -Lean.BODY_TILT * tilt
+	_leant = tilt != 0.0
+
+
+static func _lean_in(state: Dictionary) -> float:
+	var told: Variant = state.get("ln")
+	return clampf(float(told), -1.0, 1.0) if (told is float or told is int) and is_finite(told) and not state.get("dn", false) == true else 0.0
+
+
 ## The cable of the winch that they let out, which goes on while they sit at the wheel.
 func _tick_winch(delta: float) -> void:
 	var told: Variant = _buf[-1].get("wc") if not _buf.is_empty() else null
@@ -617,6 +634,7 @@ func _process(delta: float) -> void:
 	elif kind != "":
 		humanoid.set_told_build(kind, _build_told(b))
 	_tick_held_back(delta, b)
+	_tick_lean(a, b, w)
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))

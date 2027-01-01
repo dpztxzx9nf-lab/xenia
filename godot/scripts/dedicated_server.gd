@@ -1515,7 +1515,7 @@ func _broadcast_snapshots() -> void:
 				if pose.get(key) is bool and pose[key]:
 					players[-1][key] = true
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod or a lock pick does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp", "gh", "wu", "sw", "wc"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp", "gh", "wu", "sw", "wc", "ln"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

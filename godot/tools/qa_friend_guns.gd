@@ -228,6 +228,23 @@ func _check_hook() -> void:
 	await _hold(0.5)
 	ok("it goes when they let go", not hook.visible)
 	wall.free()
+	var tilt := func(said: Dictionary) -> float:
+		for i in 12:
+			friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true, "w": "m4", "raise": true}.merged(said, true))
+			await get_tree().physics_frame
+			await get_tree().process_frame
+		await get_tree().create_timer(0.3).timeout
+		return rad_to_deg(friend.humanoid.rotation.z)
+	ok("upright to begin with", absf(await tilt.call({})) < 0.01)
+	var head: Vector3 = friend.humanoid._bone_pos("Head")
+	var out: float = await tilt.call({"ln": 1.0})
+	ok("a friend leans out of cover", absf(out + 11.0) < 0.1, out)
+	var moved: float = (friend.humanoid.to_global(friend.humanoid._bone_pos("Head")) - friend.humanoid.to_global(head)).length() + absf(friend.humanoid.to_global(head).x)
+	ok("and the head goes with it", moved > 0.2, moved)
+	for odd: Variant in [NAN, "1", [1], null]:
+		ok("upright for %s" % str(odd), absf(await tilt.call({"ln": odd})) < 0.01)
+	ok("no more than all the way", absf(await tilt.call({"ln": -50}) - 11.0) < 0.1)
+	ok("and upright again", absf(await tilt.call({})) < 0.01)
 	var far := func(words: Variant) -> void:
 		friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true, "wc": words})
 		for i in 4:

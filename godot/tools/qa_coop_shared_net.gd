@@ -1477,7 +1477,7 @@ func _roadside() -> void:
 
 ## What is on somebody's gun goes round with their pose, and nothing longer than it can be.
 func _builds() -> void:
-	_owner.state = {"w": "m4", "gb": "EBAAGAABA", "lamp": true, "lz": true, "gh": [1.5, 2, 3, 1], "wu": 0.5, "sw": 3, "wc": [1, 2, 3, 4, 5, 6]}
+	_owner.state = {"w": "m4", "gb": "EBAAGAABA", "lamp": true, "lz": true, "gh": [1.5, 2, 3, 1], "wu": 0.5, "sw": 3, "wc": [1, 2, 3, 4, 5, 6], "ln": -0.5}
 	_friend.state = {"w": "m4", "gb": "A".repeat(200), "lamp": "yes", "lz": [1]}
 	await ticks(20)
 	var row := func(who: Guest) -> Dictionary: return _stranger.others.filter(func(one: Dictionary) -> bool: return int(one["id"]) == who.id)[0]
@@ -1486,6 +1486,7 @@ func _builds() -> void:
 	ok("a light and a laser that are on reach them too", row.call(_owner).get("lamp") == true and row.call(_owner).get("lz") == true)
 	ok("and so does the cable of a grapple", row.call(_owner).get("gh") == [1.5, 2.0, 3.0, 1.0])
 	ok("and a blow held back and a chainsaw", row.call(_owner).get("wu") == 0.5 and row.call(_owner).get("sw") == 3.0)
+	ok("and how far they lean out", row.call(_owner).get("ln") == -0.5)
 	ok("and the cable of a winch", row.call(_owner).get("wc") == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 	ok("but only a plain yes", not row.call(_friend).has("lamp") and not row.call(_friend).has("lz"))
 	_owner.state = {}

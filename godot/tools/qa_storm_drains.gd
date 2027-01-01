@@ -256,6 +256,16 @@ func _check_shape() -> void:
 	var said: Array = signs.map(func(row: Dictionary) -> String: return row["label"].text)
 	for word: String in ["MAPLE HEIGHTS", "HARBOR", "HOSPITAL", "BANK"]:
 		ok("a sign points to %s" % word, said.any(func(text: String) -> bool: return word in text))
+	var hidden: Array = []
+	for area in d.view.areas.values():
+		for row: Dictionary in area.signs:
+			var label: Label3D = row["label"]
+			for side: float in [-0.5, 0.0, 0.5]:
+				var at: Vector3 = label.global_transform * Vector3(side, -0.6, 0.0)
+				if not ray(p.zone.to_local(at + label.global_basis.z * 1.2), p.zone.to_local(at + label.global_basis.z * 0.06)).is_empty():
+					hidden.append("%s: %s" % [row["room"], label.text.replace("\n", " ")])
+					break
+	ok("nothing solid hides a sign", hidden.is_empty(), hidden)
 
 
 func _say(bad: Array[String], what: String) -> void:

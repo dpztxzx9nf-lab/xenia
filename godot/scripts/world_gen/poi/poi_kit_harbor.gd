@@ -18,6 +18,10 @@ const SECOND_PIER_X := 38.0
 const SECOND_PIER_END := 392.0
 const LIGHT := Vector2(-104, 372)
 const HEADLIGHT := Vector2(94, 76)
+const HEADLIGHT_TOP := 0.1  # The paving round it, which the ground stays under.
+const HEADLIGHT_YAW := -135.0
+const KEEPER := Vector3(30, 56, 210)  # The cottage.
+const SIGNALS := Vector2(78, 84)  # The pole with the flags.
 
 ## What is paved between the harbour road and the doors: [four corners in order, colour].
 const LOTS: Array[Array] = [
@@ -475,19 +479,32 @@ static func _boulder(b: PoiBuilder, x: float, z: float, top: float, size: float,
 		b.boulder(Vector3(x, (top - size * 0.7 + foot) * 0.5, z), Vector3(size * 0.7, deep * 0.6, size * 0.62), P.STONE.darkened(0.14), P.STONE, dice + 5)
 
 
+const ROOM := 3.45  # From the middle of the keeper's room to its wall,
+const ROOM_TALL := 4.4
+const DOOR_TURN := 14.0  # and how far round the way in reaches from its middle, in degrees.
+const WINDOW := Vector2(1.55, 2.75)  # From the sill to the head.
+
+
 ## A tapered striped tower: stone base, iron gallery, glass lantern, domed cap.
 ## y = 0 is the level it stands on.
-static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color, plain: Color, bands: int) -> void:
+static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color, plain: Color, bands: int, open := false) -> void:
 	var was := b.use(Tier.SKYLINE)
 	var neck := radius * 0.62
 	var plinth_top := 1.5
-	b.turned([Vector2(radius + 0.75, -0.3), Vector2(radius + 0.6, plinth_top - 0.25), Vector2(radius + 0.75, plinth_top - 0.25), Vector2(radius + 0.75, plinth_top), Vector2(0, plinth_top)], 20, [P.STONE, P.STONE_LIGHT])
+	if not open:
+		b.turned([Vector2(radius + 0.75, -0.3), Vector2(radius + 0.6, plinth_top - 0.25), Vector2(radius + 0.75, plinth_top - 0.25), Vector2(radius + 0.75, plinth_top), Vector2(0, plinth_top)], 20, [P.STONE, P.STONE_LIGHT])
 	var profile: Array[Vector2] = []
 	var tints: Array[Color] = []
 	for k in bands * 2 + 1:
 		profile.append(Vector2(lerpf(radius, neck, pow(k / (bands * 2.0), 0.8)), lerpf(plinth_top, tall, k / (bands * 2.0))))
 		tints.append(stripe if k % 2 == 0 else plain)
+	if open:
+		_keepers_room(b, profile[0], profile[1], stripe, plain)
+		profile.remove_at(0)
+		tints.remove_at(0)
 	b.turned(profile, 24, tints)
+	if open:
+		profile.push_front(Vector2(radius, plinth_top))
 	b.use(Tier.SHELL)
 	# A string course where the paint changes, and brackets under the gallery.
 	for k in range(1, bands * 2):
@@ -499,7 +516,7 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 			Vector3(-0.09, tall - 0.02, neck - 0.05), Vector3(0.09, tall - 0.02, neck - 0.05), Vector3(0.09, tall - 0.02, neck + radius * 0.4), Vector3(-0.09, tall - 0.02, neck + radius * 0.4)], P.CHARCOAL, false)
 		b.pop()
 	b.use(Tier.SKYLINE)
-	b.solid_hull(PoiBuilder.corners_of(Rect2(-radius, -radius, radius * 2.0, radius * 2.0).grow(-radius * 0.12), -0.3, Rect2(-neck, -neck, neck * 2.0, neck * 2.0).grow(-neck * 0.12), tall))
+	b.solid_hull(PoiBuilder.corners_of(Rect2(-radius, -radius, radius * 2.0, radius * 2.0).grow(-radius * 0.12), ROOM_TALL if open else -0.3, Rect2(-neck, -neck, neck * 2.0, neck * 2.0).grow(-neck * 0.12), tall))
 	# The gallery, on brackets.
 	var deck := neck + radius * 0.45
 	b.turned([Vector2(neck, tall - radius * 0.3), Vector2(deck, tall), Vector2(deck, tall + 0.22), Vector2(0, tall + 0.22)], 20, [P.CHARCOAL])
@@ -524,10 +541,14 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 	PoiParts.ring_rail(b, y, deck - 0.1, 14, P.CHARCOAL)
 	# The door and stair windows.
 	b.push(0, 0, 0, 0)
-	b.box(Vector3(0, 1.4, radius + 0.35), Vector3(1.9, 2.8, 1.3), P.WHITE)
-	b.solid_box(Vector3(0, 1.4, radius + 0.35), Vector3(1.9, 2.8, 1.3))
+	if open:
+		_porch(b, radius, stripe)
+	else:
+		b.box(Vector3(0, 1.4, radius + 0.35), Vector3(1.9, 2.8, 1.3), P.WHITE)
+		b.solid_box(Vector3(0, 1.4, radius + 0.35), Vector3(1.9, 2.8, 1.3))
 	b.use(Tier.DETAIL)
-	b.box(Vector3(0, 1.15, radius + 1.0), Vector3(1.15, 2.2, 0.1), P.NAVY)
+	if not open:
+		b.box(Vector3(0, 1.15, radius + 1.0), Vector3(1.15, 2.2, 0.1), P.NAVY)
 	# The porch: a little gabled roof, pilasters and two steps.
 	b.prism([Vector2(-1.25, 2.78), Vector2(1.25, 2.78), Vector2(1.25, 2.9), Vector2(0, 3.55), Vector2(-1.25, 2.9)], radius - 0.4, radius + 1.25, stripe, false)
 	b.prism([Vector2(-0.8, 2.84), Vector2(0.8, 2.84), Vector2(0, 3.28)], radius + 1.25, radius + 1.28, P.WHITE, false)
@@ -536,10 +557,11 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 		b.box(Vector3(way * 0.86, 0.12, radius + 1.05), Vector3(0.3, 0.24, 0.2), P.STONE_LIGHT)
 		b.box(Vector3(way * 0.86, 2.7, radius + 1.05), Vector3(0.3, 0.14, 0.2), P.WHITE)
 	b.pop()
-	# Nobody gets in, and it says so: a plate is welded over the door.
-	b.push(0, 0, radius + 1.03)
-	PoiParts.nail_shut(b, Rect2(-0.575, 0.05, 1.15, 2.2), &"steel")
-	b.pop()
+	if not open:
+		# Nobody gets in, and it says so: a plate is welded over the door.
+		b.push(0, 0, radius + 1.03)
+		PoiParts.nail_shut(b, Rect2(-0.575, 0.05, 1.15, 2.2), &"steel")
+		b.pop()
 	for k in 3:
 		var part := 0.28 + k * 0.24
 		var out := lerpf(radius, neck, pow(part, 0.8))
@@ -552,6 +574,136 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 	b.use(was)
 
 
+## A place on a round wall: `turn` in degrees from the door, which looks along +z.
+static func _round(out: float, turn: float, y: float) -> Vector3:
+	return Vector3(sin(deg_to_rad(turn)) * out, y, cos(deg_to_rad(turn)) * out)
+
+
+## A piece of a round wall that leans as the tower does, from `low` to `high`, each (radius, height).
+static func _round_wall(b: PoiBuilder, from: float, to: float, low: Vector2, high: Vector2, tint: Color) -> void:
+	b.hull([_round(low.x, from, low.y), _round(low.x, to, low.y), _round(high.x, to, high.y), _round(high.x, from, high.y),
+		_round(ROOM, from, low.y), _round(ROOM, to, low.y), _round(ROOM, to, high.y), _round(ROOM, from, high.y)], tint)
+
+
+## The foot of a lighthouse that can be walked into: one round room with the stair cut away over it.
+## The keeper lived in here last, see hideouts/light_hideout.gd.
+static func _keepers_room(b: PoiBuilder, low: Vector2, high: Vector2, stripe: Color, plain: Color) -> void:
+	var step := (360.0 - DOOR_TURN * 2.0) / 20.0
+	var inner := ROOM - 0.03
+	for k in 20:
+		var from := DOOR_TURN + k * step
+		var to := from + step
+		_round_wall(b, from, to, Vector2(low.x + 0.72, -0.3), Vector2(low.x + 0.6, low.y), P.STONE_LIGHT if k % 2 else P.STONE)
+		var slit := k in [5, 14]
+		if slit:
+			# A window on each side.
+			var part := (WINDOW.y - low.y) / (high.y - low.y)
+			var head := Vector2(lerpf(low.x, high.x, part), WINDOW.y)
+			var sill := Vector2(lerpf(low.x, high.x, (WINDOW.x - low.y) / (high.y - low.y)), WINDOW.x)
+			_round_wall(b, from, to, low, sill, stripe)
+			_round_wall(b, from, to, head, high, stripe)
+			var mid := (from + to) * 0.5
+			b.push(_round(3.75, mid, 0).x, WINDOW.x, _round(3.75, mid, 0).z, mid)
+			b.opening(&"pane", Vector3.ZERO, Vector2(1.08, WINDOW.y - WINDOW.x), P.PANE_LIGHT)
+			b.pop()
+			for end: float in [from + 0.1, to - 0.1]:
+				b.face([_round(inner, end, WINDOW.x), _round(sill.x, end, WINDOW.x), _round(head.x, end, WINDOW.y), _round(inner, end, WINDOW.y)] as Array[Vector3], _round(3.8, end + (1.0 if end > mid else -1.0), 2.0), plain)
+			b.face([_round(inner, from, WINDOW.x + 0.01), _round(inner, to, WINDOW.x + 0.01), _round(sill.x, to, WINDOW.x + 0.01), _round(sill.x, from, WINDOW.x + 0.01)] as Array[Vector3], _round(3.8, mid, 0.0), plain)
+			b.face([_round(inner, from, WINDOW.y - 0.01), _round(inner, to, WINDOW.y - 0.01), _round(head.x, to, WINDOW.y - 0.01), _round(head.x, from, WINDOW.y - 0.01)] as Array[Vector3], _round(3.8, mid, 9.0), plain)
+		else:
+			_round_wall(b, from, to, low, high, stripe)
+		# Whitewash inside, over a band of green.
+		var was := b.use(Tier.SHELL)
+		for part: Array in [[0.0, 1.1, P.SAGE.darkened(0.25)], [1.1, WINDOW.x if slit else ROOM_TALL, plain], [WINDOW.y, ROOM_TALL if slit else WINDOW.y, plain]]:
+			if part[1] > part[0]:
+				b.face([_round(inner, from, part[0]), _round(inner, to, part[0]), _round(inner, to, part[1]), _round(inner, from, part[1])] as Array[Vector3], _round(9.0, (from + to) * 0.5, 2.0), part[2])
+		b.use(was)
+	for way: float in [-1.0, 1.0]:
+		_round_wall(b, 0.0, way * DOOR_TURN, Vector2(low.x, 2.5), high, stripe)
+		b.face([_round(inner, 0.0, 2.36), _round(inner, way * DOOR_TURN, 2.36), _round(inner, way * DOOR_TURN, ROOM_TALL), _round(inner, 0.0, ROOM_TALL)] as Array[Vector3], _round(9.0, way * DOOR_TURN * 0.5, 3.0), plain)
+	b.use(Tier.SHELL)
+	b.drum(Vector3(0, -0.06, 0), ROOM + 0.1, 0.12, P.TIMBER, 20)
+	b.drum(Vector3(0, ROOM_TALL - 0.06, 0), ROOM + 0.1, 0.1, P.TIMBER_DARK, 20, false)
+	# The iron stair goes round a post. Up to a height that nobody can reach its steps are gone.
+	b.pipe(Vector3(0, 0, 0), Vector3(0, ROOM_TALL, 0), 0.11, P.CHARCOAL, 10)
+	b.solid_box(Vector3(0, ROOM_TALL * 0.5, 0), Vector3(0.2, ROOM_TALL, 0.2))
+	b.drum(Vector3(0, 0.06, 0), 0.26, 0.05, P.CHARCOAL, 12, false)
+	for k in 8:
+		var y := 2.55 + k * 0.21
+		b.push(0, y, 0, 150.0 + k * 21.0)
+		b.hull([Vector3(-0.05, 0, 0.1), Vector3(0.05, 0, 0.1), Vector3(0.24, 0, 1.15), Vector3(-0.24, 0, 1.15),
+			Vector3(-0.05, 0.035, 0.1), Vector3(0.05, 0.035, 0.1), Vector3(0.24, 0.035, 1.15), Vector3(-0.24, 0.035, 1.15)], P.CHARCOAL, false)
+		b.pipe(Vector3(0, 0, 1.1), Vector3(0, 0.85, 1.1), 0.014, P.CHARCOAL, 5)
+		b.pop()
+	b.use(Tier.DETAIL)
+	for k in 10:  # Where the lower ones were sawn off.
+		var y := 0.45 + k * 0.21
+		b.push(0, y, 0, 150.0 - (10 - k) * 21.0)
+		b.box(Vector3(0, 0.017, 0.15), Vector3(0.09, 0.035, 0.12), P.STEEL)
+		b.pop()
+	b.use(Tier.SHELL)
+	# A bed, the keeper's sea chest and a table with the lamp.
+	b.push(-2.3, 0.06, -0.7, 15)
+	b.solid_box(Vector3(0, 0.24, 0), Vector3(0.84, 0.48, 1.9))
+	b.box(Vector3(0, 0.2, 0), Vector3(0.84, 0.16, 1.9), P.TIMBER_DARK)
+	b.box(Vector3(0, 0.35, 0), Vector3(0.78, 0.16, 1.84), P.CREAM)
+	b.box(Vector3(0, 0.42, 0.28), Vector3(0.86, 0.08, 1.3), P.NAVY)
+	b.box(Vector3(0, 0.455, -0.34), Vector3(0.86, 0.04, 0.16), P.CREAM)
+	b.box(Vector3(0, 0.48, -0.7), Vector3(0.56, 0.12, 0.34), P.WHITE)
+	for x: float in [-0.38, 0.38]:
+		for z: float in [-0.9, 0.9]:
+			b.box(Vector3(x, 0.3, z), Vector3(0.07, 0.6, 0.07), P.TIMBER_DARK)
+	b.pop()
+	b.push(1.75, 0.06, -2.05, -40)
+	b.solid_box(Vector3(0, 0.29, 0), Vector3(1.15, 0.58, 0.6))
+	b.box(Vector3(0, 0.21, 0), Vector3(1.12, 0.42, 0.56), P.NAVY)
+	b.box(Vector3(0, 0.5, 0), Vector3(1.16, 0.16, 0.6), P.NAVY.lightened(0.12))
+	for x: float in [-0.42, 0.42]:
+		b.box(Vector3(x, 0.29, 0), Vector3(0.07, 0.6, 0.62), P.STEEL)
+	b.box(Vector3(0, 0.42, 0.295), Vector3(0.14, 0.14, 0.03), P.MUSTARD)
+	b.pop()
+	b.push(-0.5, 0.06, -2.85, 8)
+	b.solid_box(Vector3(0, 0.37, 0), Vector3(1.1, 0.74, 0.6))
+	b.box(Vector3(0, 0.72, 0), Vector3(1.1, 0.05, 0.6), P.TIMBER_LIGHT)
+	for x: float in [-0.48, 0.48]:
+		for z: float in [-0.24, 0.24]:
+			b.box(Vector3(x, 0.35, z), Vector3(0.06, 0.7, 0.06), P.TIMBER)
+	PoiLodges._oil_lamp(b, Vector3(0.32, 0.745, 0.05))
+	b.use(Tier.DETAIL)
+	b.turned([Vector2(0.045, 0), Vector2(0.045, 0.1), Vector2(0.038, 0.1), Vector2(0.038, 0.02), Vector2(0, 0.02)], 10, [P.CREAM], Vector3(-0.3, 0.745, 0.12))
+	b.box(Vector3(-0.05, 0.76, -0.08), Vector3(0.24, 0.03, 0.17), P.BRICK, Basis(Vector3.UP, 0.3))
+	b.pop()
+	# A coil of rope, and a lifebuoy on the wall.
+	for k in 3:
+		b.turned([Vector2(0.19, k * 0.07), Vector2(0.27, k * 0.07 + 0.035), Vector2(0.19, k * 0.07 + 0.07)], 12, [Color("b39a68")], Vector3(2.75, 0.06, -0.75))
+	b.push(_round(3.34, 62.0, 0).x, 1.75, _round(3.34, 62.0, 0).z, 62)
+	var ring: Array[Vector2] = []
+	for k in 9:
+		ring.append(Vector2(0.29, 0) + Vector2.from_angle(TAU * k / 8.0 - PI * 0.5) * 0.075)
+	b.turned(ring, 20, [P.WHITE], Vector3.ZERO, Basis(Vector3.RIGHT, PI * 0.5))
+	for k in 4:
+		var way := Vector2.from_angle(TAU * (k + 0.5) / 4.0) * 0.29
+		b.box(Vector3(way.x, way.y, 0), Vector3(0.17, 0.12, 0.165), P.RED, Basis(Vector3.BACK, TAU * (k + 0.5) / 4.0))
+	b.box(Vector3(0, 0.38, 0.02), Vector3(0.04, 0.05, 0.14), P.STEEL)
+	b.pop()
+	b.lamp(Vector3(-0.2, 1.7, -2.3), 7.0, 1.0, PoiMaterials.WARM, 0.8, 25.0)
+	b.use(Tier.SKYLINE)
+
+
+## The way into it, through the stone.
+static func _porch(b: PoiBuilder, radius: float, stripe: Color) -> void:
+	var start := ROOM - 0.14
+	var deep := radius + 1.0 - start
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(way * 0.93, 1.4, start + deep * 0.5), Vector3(0.66, 2.8, deep), P.WHITE)
+		b.solid_box(Vector3(way * 0.93, 1.4, start + deep * 0.5), Vector3(0.66, 2.8, deep))
+	b.box(Vector3(0, 2.58, start + deep * 0.5), Vector3(1.2, 0.44, deep), P.WHITE)
+	b.solid_box(Vector3(0, 2.58, start + deep * 0.5), Vector3(1.2, 0.44, deep))
+	b.box(Vector3(0, 0.03, start + deep * 0.5 - 0.05), Vector3(1.2, 0.06, deep + 0.1), P.TIMBER)
+	b.solid_box(Vector3(0, 0.03, start + deep * 0.5 - 0.05), Vector3(1.2, 0.06, deep + 0.1))
+	b.opening(&"door", Vector3(0, 0.06, radius + 0.7), Vector2(1.2, 2.3), P.NAVY, {"stout": 4.0})
+
+
 # The headland
 
 static func headland(b: PoiBuilder) -> void:
@@ -559,14 +711,14 @@ static func headland(b: PoiBuilder) -> void:
 	b.crossing(7.6)
 	b.group(&"Lighthouse")
 	b.push(HEADLIGHT.x, 0, HEADLIGHT.y)
-	var top := maxf(b.survey(Rect2(-7, -7, 14, 14)).y, 0.0) + 0.1
+	var top := HEADLIGHT_TOP
 	b.plinth(Rect2(-6.4, -6.4, 12.8, 12.8), top, P.PAVING, P.STONE)
-	b.push(0, top, 0, -135)
-	lighthouse(b, 27.0, 4.2, P.RED, P.WHITE, 4)
+	b.push(0, top, 0, HEADLIGHT_YAW)
+	lighthouse(b, 27.0, 4.2, P.RED, P.WHITE, 4, true)
 	b.pop()
 	b.pop()
 	b.group(&"KeepersCottage")
-	b.push(30, 0, 56, 210)
+	b.push(KEEPER.x, 0, KEEPER.y, KEEPER.z)
 	PoiKitTown.cottage(b, 12.0, 8.5, P.WHITE, P.RED, P.NAVY)
 	b.pop()
 	b.group(&"FogSignal")
@@ -582,7 +734,7 @@ static func headland(b: PoiBuilder) -> void:
 	b.group(&"Picnic")
 	PoiParts.ramada(b, 0, 50, 10, 10.0, 6.5, P.TEAL, P.TIMBER_DARK)
 	b.group(&"Flag")
-	_flag(b, 78, 84)
+	_flag(b, SIGNALS.x, SIGNALS.y)
 
 
 ## A dry stone wall round the edge of the bluff.

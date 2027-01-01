@@ -4,6 +4,7 @@ extends CanvasLayer
 ## with keys, the mouse and a controller.
 
 signal tried(number: int)  # The shackle of the lock was pulled at this number.
+signal spelled(word: String)  # The same for a lock with letters.
 signal dialled(numbers: Array[int])  # The wheel of a strongroom was tried after these.
 signal closed
 
@@ -11,9 +12,10 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Flags := preload("res://scripts/hideouts/signal_flags.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
-enum Mode { SHUT, NOTE, RING, DIAL, SAFE, BOARD }
+enum Mode { SHUT, NOTE, RING, DIAL, SAFE, BOARD, FLAGS, WORD }
 
 const PAPER := Color("e8dfc6")
 const PENCIL := Color("3a3a40")
@@ -30,6 +32,7 @@ const BACKLASH := 2.0  # Marks that it has to go back before that counts as turn
 var mode := Mode.SHUT
 var bearing := 0.0  # Where the sight points, in degrees from north.
 var digits: Array[int] = [0, 0, 0]
+var letters: Array[int] = [0, 0, 0, 0]  # On a lock with letters, from A.
 var wheel := 0
 ## The strongroom's dial: where it stands, and the numbers at which it was turned back.
 var stand := 0.0
@@ -107,6 +110,20 @@ func show_board(title: String, rows: Array[Array]) -> void:
 func show_dial() -> void:
 	_open(Mode.DIAL)
 	_sound("clink")
+
+
+## A lock like it, with four letters.
+func show_word() -> void:
+	wheel = 0
+	_open(Mode.WORD)
+	_sound("clink")
+
+
+## The card of the signal flags, all of them.
+func show_flags(title: String) -> void:
+	_title = title
+	_open(Mode.FLAGS)
+	_sound("wrap")
 
 
 func show_safe() -> void:
@@ -190,7 +207,7 @@ func _exit_tree() -> void:
 func press() -> void:
 	if not _fresh:
 		return
-	if mode == Mode.DIAL:
+	if mode in [Mode.DIAL, Mode.WORD]:
 		pull()
 	elif mode == Mode.SAFE:
 		_slack = 1.0
@@ -207,12 +224,25 @@ func number() -> int:
 func pull() -> void:
 	_slack = 1.0
 	_sound("can")
-	tried.emit(number())
+	if mode == Mode.WORD:
+		spelled.emit(word())
+	else:
+		tried.emit(number())
+
+
+func word() -> String:
+	return "".join(letters.map(func(k: int) -> String: return char(65 + k)))
+
+
+## The wheels of the lock that is shown.
+func _wheels() -> Array[int]:
+	return letters if mode == Mode.WORD else digits
 
 
 func spin(which: int, step: int) -> void:
-	wheel = clampi(which, 0, 2)
-	digits[wheel] = posmod(digits[wheel] + step, 10)
+	var wheels := _wheels()
+	wheel = clampi(which, 0, wheels.size() - 1)
+	wheels[wheel] = posmod(wheels[wheel] + step, 26 if mode == Mode.WORD else 10)
 	_sound("tick")
 	_page.queue_redraw()
 
@@ -245,15 +275,15 @@ func _process(delta: float) -> void:
 			elif _turning > 0.0:
 				_turning = 0.0
 				roll(roundf(stand) - stand)  # It comes to rest on a mark.
-		Mode.DIAL:
+		Mode.DIAL, Mode.WORD:
 			_wait -= delta
 			if way.length() < 0.35:
 				_wait = 0.0
 			elif _wait <= 0.0:
-				_wait = REPEAT if _turning > 0.0 else REPEAT * 2.0
+				_wait = (REPEAT * 0.6 if mode == Mode.WORD else REPEAT) if _turning > 0.0 else REPEAT * 2.0
 				_turning = 1.0
 				if absf(way.x) > absf(way.y):
-					wheel = clampi(wheel + signi(roundi(signf(way.x))), 0, 2)
+					wheel = clampi(wheel + signi(roundi(signf(way.x))), 0, _wheels().size() - 1)
 					_sound("ui_hover")
 				else:
 					spin(wheel, 1 if way.y > 0.0 else -1)
@@ -296,8 +326,8 @@ func _on_mouse(event: InputEvent) -> void:
 		return
 	if not event is InputEventMouseButton or not event.pressed:
 		return
-	if mode == Mode.DIAL:
-		for k in 3:
+	if mode in [Mode.DIAL, Mode.WORD]:
+		for k in _wheels().size():
 			var area := _wheel_area(k)
 			if area.grow(6.0).has_point(event.position):
 				match event.button_index:
@@ -336,12 +366,14 @@ func _draw_page() -> void:
 			_draw_note()
 		Mode.RING:
 			_draw_ring()
-		Mode.DIAL:
+		Mode.DIAL, Mode.WORD:
 			_draw_dial()
 		Mode.SAFE:
 			_draw_safe()
 		Mode.BOARD:
 			_draw_board()
+		Mode.FLAGS:
+			_draw_flags()
 
 
 func _hint(words: String) -> void:
@@ -395,6 +427,25 @@ func _draw_board() -> void:
 			var words := str(_rows[i][k])
 			_page.draw_line(strip.position + Vector2(columns[k] - 30, 0) * s, strip.position + Vector2(columns[k] - 30, 44) * s, Color(0.2, 0.2, 0.25, 0.25), s)
 			_page.draw_string(UiKit.font(700 if k == 0 else 500), strip.position + Vector2(columns[k] - 18, 30) * s, words, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(21 * s), PENCIL)
+	_hint("%s or %s puts it back" % [_use_key(), _back_key()])
+
+
+func _draw_flags() -> void:
+	var s := _size()
+	var size := Vector2(742, 560) * s
+	var area := Rect2(_heart() - size * 0.5, size)
+	_page.draw_rect(Rect2(area.position + Vector2(5, 7) * s, size), Color(0, 0, 0, 0.35))
+	_page.draw_rect(area, PAPER)
+	_page.draw_rect(area.grow(-9 * s), Color(PENCIL, 0.35), false, 1.5 * s)
+	_page.draw_string(UiKit.font(700), area.position + Vector2(30, 48) * s, _title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(22 * s), PENCIL)
+	var flag := Vector2(70, 52) * s
+	for k in 26:
+		var at := area.position + Vector2(32 + k % 7 * 99, 72 + k / 7 * 117) * s
+		for part: Array in Flags.parts(char(65 + k)):
+			_page.draw_colored_polygon(Transform2D(0.0, flag, 0.0, at) * (part[1] as PackedVector2Array), part[0])
+		if k != 0 and k != 1:
+			_page.draw_rect(Rect2(at, flag), Color(PENCIL, 0.3), false, s)
+		_write_on(at + Vector2(35, 72) * s, char(65 + k), 22, PENCIL)
 	_hint("%s or %s puts it back" % [_use_key(), _back_key()])
 
 
@@ -458,7 +509,7 @@ func _draw_ring() -> void:
 
 func _wheel_area(k: int) -> Rect2:
 	var s := _size()
-	return Rect2(_heart() + Vector2(-120 + k * 82, -52) * s, Vector2(74, 160) * s)
+	return Rect2(_heart() + Vector2(4 - _wheels().size() * 41 + k * 82, -52) * s, Vector2(74, 160) * s)
 
 
 func _shackle_area() -> Rect2:
@@ -474,19 +525,22 @@ func _draw_dial() -> void:
 	_page.draw_arc(c + Vector2(-3 * s, -122 * s - up), 82 * s, PI, TAU, 40, STEEL.lightened(0.2), 7 * s, true)
 	for side: float in [-1.0, 1.0]:
 		_page.draw_line(c + Vector2(side * 78, -122) * s - Vector2(0, up), c + Vector2(side * 78, -80) * s, STEEL.darkened(0.25), 28 * s)
-	Glass.fill(_page, Rect2(c + Vector2(-152, -86) * s, Vector2(304, 232) * s), Color("6d5522"), 26 * s)
-	Glass.fill(_page, Rect2(c + Vector2(-146, -86) * s, Vector2(292, 222) * s), BRASS, 24 * s)
-	for k in 3:
+	var wheels := _wheels()
+	var half := wheels.size() * 41.0 + 23.0
+	var body := Color("4d6a78") if mode == Mode.WORD else BRASS
+	Glass.fill(_page, Rect2(c + Vector2(-half - 6, -86) * s, Vector2(half * 2 + 12, 232) * s), body.darkened(0.45), 26 * s)
+	Glass.fill(_page, Rect2(c + Vector2(-half, -86) * s, Vector2(half * 2, 222) * s), body, 24 * s)
+	for k in wheels.size():
 		var area := _wheel_area(k)
-		Glass.fill(_page, area.grow(4 * s), Color("3a2d10"), 8 * s)
+		Glass.fill(_page, area.grow(4 * s), body.darkened(0.7), 8 * s)
 		Glass.fill(_page, area, Color("23262a"), 6 * s)
 		for off: int in [-1, 0, 1]:
-			_write_on(area.get_center() + Vector2(0, off * -50 * s), str(posmod(digits[k] + off, 10)), 40 if off == 0 else 24, UiKit.INK if off == 0 else Color(UiKit.INK, 0.3))
+			_write_on(area.get_center() + Vector2(0, off * -50 * s), char(65 + posmod(wheels[k] + off, 26)) if mode == Mode.WORD else str(posmod(wheels[k] + off, 10)), 40 if off == 0 else 24, UiKit.INK if off == 0 else Color(UiKit.INK, 0.3))
 		if k == wheel:
 			_page.draw_rect(Rect2(area.position + Vector2(0, 54 * s), Vector2(area.size.x, 52 * s)), UiKit.AMBER, false, 2.5 * s)
 	for side: float in [-1.0, 1.0]:
-		var tip := c + Vector2(side * 128, 28) * s
-		_page.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(side * 13, -8) * s, tip + Vector2(side * 13, 8) * s]), Color("3a2d10"))
+		var tip := c + Vector2(side * (half - 18), 28) * s
+		_page.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(side * 13, -8) * s, tip + Vector2(side * 13, 8) * s]), body.darkened(0.7))
 	_hint("%s pulls the lock    %s lets go of it" % [_use_key(), _back_key()])
 
 

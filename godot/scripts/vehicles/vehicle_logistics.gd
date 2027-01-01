@@ -616,7 +616,9 @@ static func salvage_makes(who: Node) -> String:
 func _load_rounds(source: Trunk) -> bool:
 	if source.count("salvage") < PATCH_COSTS:
 		return _refuse("Needs %d Raw Salvage" % PATCH_COSTS)
-	var got: Dictionary = _player.add_ammo(1)
+	# Not add_ammo(), which also fills the belts of the guns on vehicles.
+	var kind: String = _player.ammo_gun()
+	var got: Dictionary = _player.add_rounds(kind, int(Weapons.spec(kind).get("pack", Weapons.spec(kind)["mag"])))
 	if int(got["amount"]) <= 0:
 		return _refuse("Ammo already full")
 	for i in PATCH_COSTS:

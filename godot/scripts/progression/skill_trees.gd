@@ -797,6 +797,13 @@ func _read_points(data: Dictionary) -> void:
 			_grow(branch["id"], false)
 
 
+## How many skills count for what the player can carry. Levels did before, and who had more of those
+## than skills now keeps what they could carry.
+func hauls() -> int:
+	var was: Variant = _before.get("level")
+	return maxi(unlocked.size(), int(was) - 1 if ClanPass.number(was) else 0)
+
+
 func wipe() -> void:
 	_blank()
 	_rebuild_mods()

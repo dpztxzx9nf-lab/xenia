@@ -2,6 +2,7 @@ extends Node
 ## Hordes in the player's own world: the roads they walk, what turns, holds and gathers them, who
 ## comes up near a player and in what place, the end of one, a base on their way, and a new host.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_hordes.tscn -- --no-signin
+## With --only=rules, near, crowd or base it does that part, so the four can run side by side.
 
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const View := preload("res://scripts/world_gen/hordes/horde_view.gd")
@@ -55,17 +56,32 @@ func _ready() -> void:
 	hordes = p.hordes
 	roads = Places.field().roads
 	WorldStimuli.darkness = 0.0
-	_check_start()
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=")
+	if only in ["", "rules"]:
+		_check_start()
+		_quiet()
+		_check_roads()
+		_check_noise()
+		_check_lights()
+		_check_gathering()
+		_check_setting_off()
+		_check_crowds()
+		_check_camp()
+		_check_handed_over()
 	_quiet()
-	_check_roads()
-	_check_noise()
-	_check_lights()
-	_check_gathering()
-	_check_setting_off()
-	_check_camp()
-	_check_handed_over()
-	await _check_near()
-	await _check_base()
+	if only != "rules":
+		for pack: Dictionary in p._packs:
+			if not pack.get("horde", false):
+				pack["rest"] = 1e9
+	if only in ["", "near"]:
+		await _check_near()
+	if only in ["", "crowd"]:
+		await _check_crowd_near()
+	if only in ["", "base"]:
+		await _check_base()
 	p.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -141,8 +157,8 @@ func _check_noise() -> void:
 	var nearest := [INF]
 	pass_time(200, func() -> bool:
 		nearest[0] = minf(nearest[0], at(slot).distance_to(spot))
-		return hordes.bands[slot]["why"] == Hordes.Why.ROAD)
-	ok("it goes and looks, and then on along the road", nearest[0] < 10.0 and hordes.bands[slot]["why"] == Hordes.Why.ROAD, nearest)
+		return hordes.is_crowd(slot))
+	ok("it goes and looks, and stays there as a crowd", nearest[0] < 10.0 and hordes.is_crowd(slot), nearest)
 	# Somebody drives ahead of it, slowly enough to be followed.
 	var lead := at(slot)
 	for i in 60:
@@ -230,6 +246,123 @@ func _check_setting_off() -> void:
 	_quiet()
 
 
+## Stands `many` of them as a crowd where those of the airfield can hear it.
+func crowd(spot: Vector2, many: int) -> int:
+	var slot := hordes.start(Vector3(spot.x, 0, spot.y), many, {"goal": spot, "why": Hordes.Why.NOISE})
+	hordes._stand(slot)
+	return slot
+
+
+func living_near(spot: Vector2, within: float) -> float:
+	var sum := 0.0
+	for index in p._packs.size():
+		if PackLife.settled(index) and Hordes._flat(p._packs[index]["at"]).distance_to(spot) < within:
+			sum += PackLife.living(p._packs[index])
+	return sum
+
+
+func _check_crowds() -> void:
+	var spot := Hordes._flat(Places.stand([&"airfield", 0.0, -60.0]))
+	var slot := crowd(spot, 12)
+	var reach := Hordes.moan_reach(12)
+	var lived := living_near(spot, reach)
+	ok("a horde that found nobody is a crowd, which the others are told", hordes.is_crowd(slot) and View.is_crowd(hordes.pack_rows()[0]), hordes.pack_rows())
+	var sizes: Array = []
+	var comers := [0]
+	pass_time(600, func() -> void:
+		comers[0] = maxi(comers[0], hordes.bands.keys().filter(hordes._comes).size())
+		if sizes.is_empty() or sizes[-1] != hordes.size_of(slot):
+			sizes.append(hordes.size_of(slot)))
+	ok("its moaning draws those who live near by, who walk there", sizes[-1] > 12 and comers[0] > 0 and comers[0] <= Hordes.COMERS, [sizes, comers])
+	ok("where they lived there are fewer", living_near(spot, reach) < lived, [lived, living_near(spot, reach)])
+	ok("the larger it is the further it carries, and a few are not heard", Hordes.moan_reach(30) > Hordes.moan_reach(12) and Hordes.moan_reach(Hordes.ENOUGH - 1) == 0.0)
+	var most := [sizes[-1]]
+	pass_time(5400, func() -> void: most[0] = maxi(most[0], hordes.size_of(slot)))
+	ok("it never outgrows its limit, and neither does the world", most[0] <= Hordes.CROWD_MOST and hordes.bands.size() <= Hordes.SLOTS and hordes._walking() <= Hordes.HORDES, [most, hordes.bands.size()])
+	print("  after 100 minutes: ", hordes.bands.keys().map(func(each: int) -> Array: return [hordes.bands[each]["why"], hordes.size_of(each)]))
+	_quiet()
+	slot = crowd(spot, 20)
+	hordes.row(slot)["count"] = Hordes.CROWD_MOST
+	pass_time(2)
+	ok("a full one sends half down the road", hordes.size_of(slot) == Hordes.CROWD_MOST / 2 and hordes._walking() == 1, hordes.pack_rows())
+	pass_time(60)
+	ok("and they do go", hordes._walking() == 1 and hordes.size_of(slot) < Hordes.CROWD_MOST, hordes.pack_rows())
+	_quiet()
+	slot = crowd(spot, 20)
+	var lure := spot + Vector2(140, 0)
+	shoot(lure)
+	pass_time(3)
+	ok("a louder noise leads a crowd away", not hordes.is_crowd(slot) and hordes.bands[slot]["goal"].distance_to(lure) < 1.0)
+	pass_time(120)
+	ok("and it stays there instead", hordes.is_crowd(slot) and at(slot).distance_to(lure) < 20.0, at(slot).distance_to(lure))
+	_quiet()
+	for pack: Dictionary in p._packs:
+		if not pack.get("horde", false):
+			pack["gone"] = float(pack["count"])
+	slot = crowd(spot, Hordes.ENOUGH - 1)
+	ok("too few do not stay", not hordes.is_crowd(slot))
+	_quiet()
+	var home := Vector3(spot.x + 60.0, 0, spot.y)
+	var homes := hordes.homes
+	slot = crowd(spot, 15)
+	hordes.homes = func() -> Array: return [home]
+	pass_time(2)
+	ok("none stays next to a base", not hordes.is_crowd(slot) and hordes.bands[slot]["why"] == Hordes.Why.ROAD)
+	hordes.homes = homes
+	_quiet()
+	var camp := Hordes._flat(Places.camp())
+	slot = crowd(camp + Vector2(120, 0), 15)
+	ok("nor near the camp", not hordes.is_crowd(slot))
+	_quiet()
+	for k in Hordes.CROWDS + 1:
+		crowd(spot + Vector2(0, 400.0 * k), 12)
+	ok("only so many at once", hordes.bands.keys().filter(hordes.is_crowd).size() == Hordes.CROWDS)
+	hordes.follow(JSON.parse_string(JSON.stringify(hordes.pack_rows())))
+	hordes.bands.clear()
+	hordes.adopt()
+	ok("whoever takes over has the same crowds", hordes.bands.keys().filter(hordes.is_crowd).size() == Hordes.CROWDS)
+	_quiet()
+
+
+## A pack that is up hears it, and some of them walk over and are part of it from then on.
+func _check_crowd_near() -> void:
+	var spot := Hordes._flat(Places.stand([&"airfield", 0.0, -60.0]))
+	var index := -1
+	for k in p._packs.size():
+		var gap := Hordes._flat(p._packs[k]["at"]).distance_to(spot)
+		if PackLife.settled(k) and p._packs[k]["count"] >= 3 and gap > 50.0 and gap < 120.0:
+			index = k
+			break
+	if index < 0:
+		ok("a pack lives near the airfield", false)
+		return
+	var hushed := WorldStimuli.hushed
+	WorldStimuli.hushed = func(_at: Vector3) -> bool: return true  # Nobody else's shots.
+	hordes.heed.clear()
+	var lives := Hordes._flat(p._packs[index]["at"])
+	p._packs[index]["rest"] = 0.0
+	await stand(Vector3(spot.x, 0, spot.y) + Vector3(lives.x - spot.x, 0, lives.y - spot.y).normalized().rotated(Vector3.UP, PI / 2) * 90.0)
+	p.player.set_physics_process(false)
+	p.player.set_meta(&"exposure", 0.05)
+	var slot := crowd(spot, 16)
+	await until(func() -> bool: return p._packs[index]["awake"] and int(p._packs[index]["due"]) == 0 and up().size() >= Hordes.BODIES, 1800)
+	var ids: Array = p._zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index).map(func(each: Node3D) -> int: return each.arena_id)
+	for id: int in ids:
+		p._zombies[id].asleep = false
+	var came := await until(func() -> bool: return ids.any(func(id: int) -> bool: return p._zombies.has(id) and hordes.owns(int(p._zombies[id].get_meta("pack")))), 60 * 240)
+	ok("those who are up walk over and join", came and hordes.size_of(slot) > 16, [ids.size(), hordes.size_of(slot), hordes.heed.get(index), hordes._called, hordes.bands.get(slot)])
+	ok("and the crowd stands where it stood", hordes.is_crowd(slot) and at(slot).distance_to(spot) < 20.0 and _spread() < 22.0, [at(slot).distance_to(spot), _spread()])
+	ok("no more of them are up than there is room for", p._zombies.size() <= p.ACTIVE_ALONE + 4, p._zombies.size())
+	p.player.set_physics_process(true)
+	p.player.set_meta(&"exposure", 1.0)
+	p._packs[index]["rest"] = 1e9
+	for zombie: Node3D in up():
+		p._zombies.erase(zombie.arena_id)
+		zombie.queue_free()
+	_quiet()
+	WorldStimuli.hushed = hushed
+
+
 func _check_camp() -> void:
 	var slot := on_road(&"bay_highway", 30, -1)
 	var nearest := [INF]
@@ -266,9 +399,6 @@ func up() -> Array:
 
 
 func _check_near() -> void:
-	for pack: Dictionary in p._packs:
-		if not pack.get("horde", false):
-			pack["rest"] = 1e9
 	var road := roads.line(&"bay_highway")
 	await stand(roads.point(road["first"] + 200) + Vector3(70, 0, 0))
 	p.player.set_physics_process(false)

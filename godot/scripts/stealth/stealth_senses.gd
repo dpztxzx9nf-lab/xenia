@@ -12,6 +12,10 @@ const COVER_SEE := 0.7
 const LIGHT_GIVE := 1.15
 const COVER_REACH := 2.4
 
+var _cover := false
+var _cover_until := 0
+var _cover_low := false
+var _cover_at := Vector3.INF
 var player: CharacterBody3D
 var stance: Stance
 var last := 1.0
@@ -47,7 +51,7 @@ func factor() -> float:
 		see *= lerpf(1.0, NIGHT_SEE, night)
 	elif lit:
 		see *= LIGHT_GIVE
-	if _covered():
+	if _in_cover():
 		see *= COVER_SEE
 	return clampf(see, 0.28, 1.2)
 
@@ -65,6 +69,18 @@ func _lit() -> bool:
 		return true
 	var given := WorldStimuli.signature(player.global_position, 10.0)
 	return float(given.get("light", 0.0)) > 0.4
+
+
+## The same place still has the same cover a moment later.
+func _in_cover() -> bool:
+	var now := Time.get_ticks_msec()
+	var low: bool = stance != null and stance.is_prone()
+	if now >= _cover_until or low != _cover_low or player.global_position.distance_squared_to(_cover_at) > 0.04:
+		_cover = _covered()
+		_cover_until = now + 100
+		_cover_low = low
+		_cover_at = player.global_position
+	return _cover
 
 
 func _covered() -> bool:

@@ -2,6 +2,7 @@ extends Node3D
 ## A roadside convoy ambush: a disabled armored truck, an overturned escort wreck, burning
 ## flares, exploding fuel drums and a guard pack drawn to the wreckage.
 
+const Beat := preload("res://scripts/beat.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_meshes.gd")
@@ -14,6 +15,7 @@ const GUARDS := 5
 const WRECK_AT := Vector3(4.4, 0.0, 1.6)
 const TOUGHNESS := {0: 3.0, 1: 2.4, 2: 8.0}
 
+var _call := Beat.new(0.25)  # What it tells the infected lasts for longer than a second.
 var site := Vector3.ZERO
 var yaw := 0.0
 var live := false
@@ -90,7 +92,8 @@ func tick(delta: float) -> void:
 	for barrel in barrels:
 		if is_instance_valid(barrel) and not barrel.dead:
 			barrel.tick(delta)
-	_pulse()
+	if _call.due(delta) > 0.0:
+		_pulse()
 
 
 func search_truck() -> bool:

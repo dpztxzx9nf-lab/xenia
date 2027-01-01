@@ -313,7 +313,7 @@ func _wreck() -> void:
 	_give_controls_back()
 	battery = drone.battery
 	broken = true
-	chassis = 0.0 if broken else Drone.HEALTH  # Whoever has a second one sends that up next.
+	chassis = Drone.HEALTH  # Of the next one up: this one mended, or another that was found.
 	Sounds.play("wreck", drone.global_position, -3.0, 80.0)
 	for i in 3:
 		FX.burst(world, drone.global_position, Vector3.UP.rotated(Vector3.RIGHT, i - 1.0), "metal")

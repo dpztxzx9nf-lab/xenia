@@ -52,4 +52,6 @@ static func _maker(file: String) -> Callable:
 		"crossbow_limb_l": return Guns.limb.bind(-1.0)
 		"crossbow_cord_r", "crossbow_cord_l": return Guns.cord
 		"crossbow_round": return Guns.bolt
+		"flamethrower": return Guns.flamethrower
+		"flamethrower_mag", "propane_bottle": return Guns.bottle
 	return Callable()

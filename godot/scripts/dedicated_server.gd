@@ -911,6 +911,9 @@ func _pick_targets() -> void:
 		if zombie.wits:
 			zombie.player = zombie.wits.think(prey + others, zombie.player, 0.2)
 	raiders.retarget(_zombies)
+	for rec: Dictionary in _by_id.values():
+		if rec.get("pose", {}).get("fs") == true and _gun_of(rec) == "flamethrower":
+			_hear_shot(rec, false)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -1357,7 +1360,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0,
 	var zombie: CharacterBody3D = _zombies[id]
 	zombie.hit_from = rec["body"].global_position
 	zombie.hit_by = _gun_of(rec)
-	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.SLAM)
+	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.BURN)
 	zombie.hit_limb = clampi(limb, 0, 12)
 	zombie.hit_dir = -_turn_of(rec.get("pose", {})).z if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):
@@ -1444,7 +1447,7 @@ func _broadcast_snapshots() -> void:
 				"em": String(other.get("emote", "")),
 			})
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

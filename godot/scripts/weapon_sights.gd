@@ -20,6 +20,7 @@ const DEFS := {
 	"mp5": {"type": "iron", "rear": Vector2(-0.0055, 0.2160), "front": Vector2(0.3458, 0.2160), "eye": 0.072, "zoom": 1.25, "time": 0.17},
 	"aug": {"type": "dot", "rear": Vector2(0.040, 0.2212), "front": Vector2(0.430, 0.2212), "eye": 0.105, "zoom": 1.35, "time": 0.22,
 		"optic": ["optic_reflex", Vector2(0.030, 0.1887)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
+	"flamethrower": {"type": "iron", "rear": Vector2(-0.018, 0.1560), "front": Vector2(0.370, 0.1580), "eye": 0.100, "zoom": 1.15, "time": 0.25},
 	# The ladder stands far out on the barrel, so the eye is well behind it.
 	"m79": {"type": "bead", "rear": Vector2(0.2922, 0.0985), "front": Vector2(0.4480, 0.0978), "eye": 0.360, "zoom": 1.20, "time": 0.25},
 	"mgl": {"type": "dot", "rear": Vector2(0.200, 0.2715), "front": Vector2(0.600, 0.2715), "eye": 0.215, "zoom": 1.25, "time": 0.31,

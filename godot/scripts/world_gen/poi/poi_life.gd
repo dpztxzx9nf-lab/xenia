@@ -25,7 +25,6 @@ const THINGS: Array[Array] = [
 	[&"home_3", &"paddling_pool", 0.4, -9.4, 0.0, GROUND],
 	[&"home_3", &"lawn_chair", -2.2, -8.4, 60.0, GROUND, P.MUSTARD],
 	[&"home_3", &"lawn_chair", -2.0, -10.4, 95.0, GROUND, P.RED],
-	[&"home_3", &"barbecue", 4.6, -7.2, 20.0, GROUND, P.NAVY],
 	[&"home_3", &"basketball_hoop", 7.4, -9.6, -30.0, GROUND],
 	[&"home_3", &"wheelie_bin", 6.6, 1.2, 90.0, GROUND],
 	[&"home_4", &"garden_shed", -5.4, -10.6, 0.0, GROUND, P.CREAM, P.GREEN],
@@ -33,7 +32,6 @@ const THINGS: Array[Array] = [
 	[&"home_4", &"wheelbarrow", -1.6, -7.6, 60.0, GROUND],
 	[&"home_4", &"bird_bath", -5.0, 8.0, 0.0, GROUND],
 	[&"home_5", &"slide", 3.6, -10.0, 90.0, GROUND],
-	[&"home_5", &"barbecue", -3.6, -7.0, -20.0, GROUND],
 	[&"home_5", &"lawn_chair", -5.4, -9.0, 40.0, GROUND, P.GREEN],
 	[&"home_5", &"wheelie_bin", 6.6, -2.4, 90.0, GROUND, P.NAVY],
 	[&"home_5", &"kids_bike", -4.2, 8.4, 100.0, GROUND, P.SKY],
@@ -63,7 +61,6 @@ const THINGS: Array[Array] = [
 	[&"camp_store", &"newspaper_boxes", -8.0, 6.2, 20.0, GROUND],
 	[&"campground", &"lawn_chair", 10.6, 42.4, 200.0, GROUND, P.RED],
 	[&"campground", &"lawn_chair", 6.0, 44.6, 170.0, GROUND],
-	[&"campground", &"barbecue", -4.4, 38.2, 120.0, GROUND],
 	[&"campground", &"clothes_line", -14.6, 38.0, 60.0, GROUND, 4.2],
 	[&"campground", &"kids_bike", 18.0, 43.4, 60.0, GROUND, P.MUSTARD],
 	[&"campground", &"wheelbarrow", -26.6, -17.4, 30.0, GROUND],
@@ -71,7 +68,6 @@ const THINGS: Array[Array] = [
 	[&"lodge", &"rain_barrel", 10.6, 9.0, 0.0, GROUND],
 	[&"lodge", &"wagon", 21.6, 4.6, 30.0, GROUND],
 	[&"cabin_1", &"lawn_chair", 3.4, 7.6, 20.0, GROUND, P.GREEN],
-	[&"cabin_2", &"barbecue", 4.6, 6.8, -15.0, GROUND],
 	[&"cabin_2", &"clothes_line", -8.6, -1.0, 90.0, GROUND, 4.2],
 	[&"cabin_3", &"rain_barrel", -5.2, 2.6, 0.0, GROUND],
 	[&"cabin_4", &"wheelbarrow", 5.6, 5.8, -50.0, GROUND, P.RED],
@@ -109,7 +105,6 @@ const THINGS: Array[Array] = [
 	[&"keeper", &"bird_bath", -5.6, 8.4, 0.0, GROUND],
 	[&"keeper", &"upturned_boat", 9.6, -6.0, 80.0, GROUND],
 	[&"head", &"anchor", 80.6, 68.0, -60.0, GROUND],
-	[&"head", &"barbecue", 7.4, 47.4, 0.0, GROUND, P.TEAL],
 ]
 ## Frames that spots.gd has no name for: a pad's own middle.
 const FRAMES: Dictionary[StringName, Array] = {

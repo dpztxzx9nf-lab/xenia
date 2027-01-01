@@ -155,12 +155,11 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
-	if _tongue == null:
-		_tongue = _lathe()
+	if _scorch == null:
 		_scorch = PropMeshes.scorch()
 	var spark := BoxMesh.new()
 	spark.size = Vector3.ONE
-	for row: Array in [[flames, _tongue, TONGUES, "flame"], [cores, _tongue, CORES, "core"], [embers, spark, EMBERS, "ember"]]:
+	for row: Array in [[flames, tongue(), TONGUES, "flame"], [cores, tongue(), CORES, "core"], [embers, spark, EMBERS, "ember"]]:
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.mesh = row[1]
@@ -202,6 +201,13 @@ static func hot(tint: Color, energy: float) -> StandardMaterial3D:
 	paint.emission = tint
 	paint.emission_energy_multiplier = energy
 	return paint
+
+
+## The shape of every flame.
+static func tongue() -> ArrayMesh:
+	if _tongue == null:
+		_tongue = _lathe()
+	return _tongue
 
 
 ## A teardrop one metre tall with its foot on the ground.

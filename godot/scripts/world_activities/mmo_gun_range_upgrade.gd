@@ -23,7 +23,7 @@ const BAY := Rect2(-9.0, -1.0, 18.0, 5.6)  # x and z of where the shooting is re
 const BURST_GAP := 2.0
 const FORGET := 20.0
 ## These do not strike the steel where they are aimed, or have no shots to count.
-const UNREAD: Array[String] = ["rocket", "saw", "melee"]
+const UNREAD: Array[String] = ["rocket", "saw", "melee", "flame"]
 
 var gun_range: Node3D
 var player: Node3D

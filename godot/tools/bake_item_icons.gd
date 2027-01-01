@@ -48,7 +48,8 @@ func _ready() -> void:
 		_view.add_child(model)
 		model.show_kind(kind)
 		_view.remove_child(model)
-		await _snap(model, kind, Vector3.ZERO, GUN)
+		# From the front; edge on there is nothing to see of a shield.
+		await _snap(model, kind, Vector3(-90, 0, 0) if kind == "riot_shield" else Vector3.ZERO, GUN)
 	for id in Gadgets.ORDER:
 		await _snap(Throwables.shown(id), id, TILT, THING)
 	for pair: Array in [[Pick.Kind.AMMO, "ammo"], [Pick.Kind.ARMOR, "armor"], [Pick.Kind.MEDKIT, "medkit"]]:

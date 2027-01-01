@@ -12,6 +12,7 @@ extends "res://scripts/play.gd"
 ## or goes quiet, the next player in line carries on with the zombies they already see. A
 ## takeover raises the term, and everyone follows the highest term, so there is only ever one.
 
+const Shield := preload("res://scripts/riot_shield.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Held := preload("res://scripts/coop/held_infected.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
@@ -467,6 +468,7 @@ func _furnish() -> void:
 	var finds := MeleeFinds.new()
 	finds.setup(zone, player, loot)
 	add_child(finds)
+	add_child(preload("res://scripts/world_gen/buried_stashes.gd").boot(zone, player))
 	props = InteractiveProps.new()
 	props.setup(zone, player)
 	props.hurt = _on_player_hit
@@ -1331,14 +1333,16 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		return
 	if target == player:
 		if not (matches and matches.busy(player)):
-			player.take_damage(damage)
+			if not player.holds_off(damage):
+				player.take_damage(damage)
 		return
 	if target.has_method("take_bite"):
 		target.take_bite(damage)
 		return
 	for id: int in remotes:
 		if remotes[id] == target and not (matches and matches.busy(target)):
-			Net.send_to(id, {"t": "ow_bite", "d": damage})
+			var held: bool = Shield.takes(remotes[id].blocking(), remotes[id], remotes[id].global_basis)
+			Net.send_to(id, {"t": "ow_bite", "d": damage, "held": held})
 
 
 func _send_snapshot() -> void:
@@ -1491,7 +1495,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				_accept_hits(from, data)
 		"ow_bite":
 			var damage := float(data.get("d", 0.0))
-			if from == _keeper and is_finite(damage) and damage > 0.0:
+			if from == _keeper and is_finite(damage) and damage > 0.0 and data.get("held") == true:
+				player.feel_block(minf(damage, MAX_BITE))
+			elif from == _keeper and is_finite(damage) and damage > 0.0:
 				player.take_damage(minf(damage, MAX_BITE))
 		"ow_revive":
 			if player.dying and remotes.has(from) and not remotes[from].is_down() and remotes[from].global_position.distance_to(player.global_position) < REVIVE_RANGE + 1.5:
@@ -2376,7 +2382,7 @@ func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
 	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, hideouts, benches, landmarks, trading, no_fake]
-	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
+	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid", ^"BuriedStashes"]:
 		found.append(get_node_or_null(path))
 	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
@@ -2913,6 +2919,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"left":
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("leave", data)
+		"held_off":
+			if player and not player.dying:
+				player.feel_block(clampf(float(data.get("d", 0.0)), 0.0, MAX_BITE))
 		"hurt":
 			if player:
 				if not stale and data.has("shield"):

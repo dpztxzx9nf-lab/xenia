@@ -2,6 +2,7 @@ extends Node3D
 
 # The other online player, drawn from the poses their game sends.
 
+const Shield := preload("res://scripts/riot_shield.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const INTERP_DELAY := 0.12
 const TAG_CLEAR := 65.0
@@ -345,6 +346,11 @@ func _stand_in_pod(a: Dictionary, b: Dictionary, w: float, span: float) -> void:
 	humanoid.sway = Vector2(lean.z, -lean.x) * (0.4 if sits() else 1.0)
 
 
+## Whether they hold the riot shield up, by what they said last.
+func blocking() -> bool:
+	return not _buf.is_empty() and _buf[-1].get("bl") == true and _buf[-1].get("w") == Shield.KIND
+
+
 func _process(delta: float) -> void:
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
@@ -387,6 +393,7 @@ func _process(delta: float) -> void:
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
 	humanoid.set_sprint_style(tac, raising)
+	humanoid.blocking = blocking()
 	var reload := float(b.get("rl", -1.0))
 	var started := float(a.get("rl", -1.0))
 	if started >= 0.0 and started < reload and a.get("rd", 0) == b.get("rd", 0):

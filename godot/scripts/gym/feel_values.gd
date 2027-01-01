@@ -25,6 +25,8 @@ const FILES := {
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 	"melee.gd": preload("res://scripts/melee.gd"),
+	"zombie.gd": preload("res://scripts/zombie.gd"),
+	"zombie_balance.gd": preload("res://scripts/zombie_balance.gd"),
 	"lock_cylinder.gd": preload("res://scripts/locks/lock_cylinder.gd"),
 	"lock_work.gd": preload("res://scripts/locks/lock_work.gd"),
 }
@@ -97,6 +99,12 @@ const GROUPS := {
 	"Melee": [
 		["Smash throws them back", "melee.gd", "SMASH_PUSH", 0.5, 1.6, 0.05, "x"],
 	],
+	"Infected": [
+		["Hits push them", "zombie_balance.gd", "PUSH", 0.0, 1.5, 0.02, "m/s"],
+		["Lean before they fall", "zombie_balance.gd", "FALLS_AT", 0.2, 2.0, 0.02, "m"],
+		["Bullets to the body count", "zombie.gd", "FLESH_TAKES", 0.3, 1.0, 0.01, "x"],
+		["Get up again once", "zombie.gd", "NOT_DONE", 0.0, 100.0, 1.0, "%"],
+	],
 	"Cars": [
 		["Steering at speed", "vehicle_physics.gd", "STEER_BITE", 0.5, 1.6, 0.01, "x"],
 		["Grip at the back", "vehicle_physics.gd", "REAR_GRIP", 0.8, 1.3, 0.01, "x front"],
@@ -129,6 +137,10 @@ const GROUPS := {
 
 ## What moving a slider does, where its name alone does not say it.
 const HINTS := {
+	"PUSH": "What one point of damage does to their balance. Higher staggers and drops them sooner.",
+	"FALLS_AT": "Higher lets them catch themselves from further off their feet.",
+	"FLESH_TAKES": "Lower takes more pistol and rifle rounds to the body. The head stays the same.",
+	"NOT_DONE": "How many of those you drop with shots to the body were not finished yet.",
 	"ACCEL": "Higher gets to full speed sooner. Lower feels heavier.",
 	"DECEL": "Higher stops on the spot. Lower glides to a stop.",
 	"TURN_ACCEL": "Higher snaps around. Lower carries the old direction on.",

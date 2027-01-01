@@ -605,6 +605,7 @@ func _check_leg_shots() -> void:
 		var fell := z.global_position
 		await ticks(48)
 		ok(title + " lies flat within a second", height_of(z, "Head") < 0.62 and height_of(z, "pelvis") < 0.3, "head %.2f, hips %.2f" % [height_of(z, "Head"), height_of(z, "pelvis")])
+		fell = z.global_position  # Thrown there by what took its legs.
 		await ticks(120)
 		ok(title + " drags itself on", z.global_position.distance_to(fell) > 0.7 and z.global_position.distance_to(p.player.global_position) < fell.distance_to(p.player.global_position), "%.1f m" % z.global_position.distance_to(fell))
 		z = spawn(kind, 9.0)

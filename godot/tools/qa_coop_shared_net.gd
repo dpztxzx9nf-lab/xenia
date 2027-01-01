@@ -74,7 +74,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts, "builds": _builds}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts, "tow": _tow, "builds": _builds}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -1261,6 +1261,65 @@ func _drops() -> void:
 	ok("and then it is gone for everybody", (not rules.rows.has(kind) or rules.rows[kind]["slot"] != 14) and _row(_owner, kind).slice(1, 2) != [14], _owner.drops)  # The next one may be on its way already.
 
 
+## An empty car on somebody's winch.
+func _tow() -> void:
+	var wheels: GDScript = preload("res://scripts/vehicles/vehicle_sync.gd")
+	var car := "town_hub"
+	var row: Dictionary = _server._buggies[car]
+	var at: Vector3 = wheels._vector(row["state"]["p"])
+	var stand := func(who: Guest, spot: Vector3) -> void:
+		who.at = spot
+		rec(who)["body"].global_position = spot
+		rec(who)["last_pose"] = spot
+	stand.call(_owner, at + Vector3(8, 0.5, 0))
+	stand.call(_friend, at + Vector3(-8, 0.5, 0))
+	stand.call(_stranger, at + Vector3(60, 0.5, 0))
+	await ticks(10)
+	var count := [0]
+	var pull := func(who: Guest, spot: Vector3, sure := false, words := {}) -> void:
+		count[0] += 1
+		who.say("vehicle_tow", {"id": car, "n": count[0], "p": wheels.pack(spot, 0.001), "q": [0, 0, 0, 1], "l": [1, 0, 0], "sure": sure}.merged(words, true))
+	var gone := func() -> float: return wheels._vector(row["state"]["p"]).distance_to(at)
+	pull.call(_stranger, at + Vector3(1, 0, 0))
+	await ticks(8)
+	ok("nobody tows from far away", gone.call() < 0.01, gone.call())
+	pull.call(_owner, at + Vector3(200, 0, 0))
+	pull.call(_owner, at + Vector3(1, 0, 0), false, {"p": "x"})
+	pull.call(_owner, at + Vector3(1, 0, 0), false, {"l": [70, 0, 0]})
+	_owner.say("vehicle_tow", {"id": 4})
+	await ticks(8)
+	ok("nor in one leap, nor with nonsense", gone.call() < 0.01, gone.call())
+	pull.call(_owner, at + Vector3(1, 0, 0))
+	await ticks(8)
+	ok("whoever is near moves an empty one", absf(gone.call() - 1.0) < 0.01, gone.call())
+	pull.call(_friend, at + Vector3(-0.5, 0, 0))
+	await ticks(8)
+	ok("one at a time", absf(gone.call() - 1.0) < 0.01, gone.call())
+	pull.call(_owner, at + Vector3(1.5, 0, 0), true)
+	await ticks(8)
+	pull.call(_owner, at + Vector3(1, 0, 0), false, {"n": count[0] - 1})
+	await ticks(8)
+	ok("a word that was overtaken changes nothing", absf(gone.call() - 1.5) < 0.01, gone.call())
+	pull.call(_friend, at + Vector3(0.5, 0, 0), true)
+	await ticks(8)
+	ok("and when they are done, the next", absf(gone.call() - 0.5) < 0.01, gone.call())
+	row["state"]["b"] = int(row["state"]["b"]) | 2
+	row["state"]["k"] = _friend.id
+	pull.call(_owner, at + Vector3(1, 0, 0))
+	await ticks(8)
+	ok("a locked one is its owner's", absf(gone.call() - 0.5) < 0.01, gone.call())
+	pull.call(_friend, at, true)
+	await ticks(8)
+	ok("who may", gone.call() < 0.01, gone.call())
+	row["state"]["b"] = int(row["state"]["b"]) & ~2
+	row["state"]["k"] = 0
+	row["state"]["o"] = [_friend.id, 0]
+	pull.call(_owner, at + Vector3(1, 0, 0))
+	await ticks(8)
+	ok("and one that is driven is not moved", gone.call() < 0.01, gone.call())
+	row["state"]["o"] = [0, 0]
+
+
 ## Parts for vehicles: laid down for everybody, one has it, and a car wears what was bolted on.
 func _parts() -> void:
 	var id := "town_hub"
@@ -1423,7 +1482,7 @@ func _roadside() -> void:
 
 ## What is on somebody's gun goes round with their pose, and nothing longer than it can be.
 func _builds() -> void:
-	_owner.state = {"w": "m4", "gb": "EBAAGAABA", "lamp": true, "lz": true, "gh": [1.5, 2, 3, 1], "wu": 0.5, "sw": 3}
+	_owner.state = {"w": "m4", "gb": "EBAAGAABA", "lamp": true, "lz": true, "gh": [1.5, 2, 3, 1], "wu": 0.5, "sw": 3, "wc": [1, 2, 3, 4, 5, 6], "ln": -0.5}
 	_friend.state = {"w": "m4", "gb": "A".repeat(200), "lamp": "yes", "lz": [1]}
 	await ticks(20)
 	var row := func(who: Guest) -> Dictionary: return _stranger.others.filter(func(one: Dictionary) -> bool: return int(one["id"]) == who.id)[0]
@@ -1432,6 +1491,8 @@ func _builds() -> void:
 	ok("a light and a laser that are on reach them too", row.call(_owner).get("lamp") == true and row.call(_owner).get("lz") == true)
 	ok("and so does the cable of a grapple", row.call(_owner).get("gh") == [1.5, 2.0, 3.0, 1.0])
 	ok("and a blow held back and a chainsaw", row.call(_owner).get("wu") == 0.5 and row.call(_owner).get("sw") == 3.0)
+	ok("and how far they lean out", row.call(_owner).get("ln") == -0.5)
+	ok("and the cable of a winch", row.call(_owner).get("wc") == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 	ok("but only a plain yes", not row.call(_friend).has("lamp") and not row.call(_friend).has("lz"))
 	_owner.state = {}
 	_friend.state = {}

@@ -50,6 +50,8 @@ const SCENES: Array[Array] = [
 	["lampaway", "m4", [], 0.9, [[0.0, "night"], [0.0, "lamp"], [0.0, "behind"]]],
 	["gunlight", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "parts:light"], [0.0, "behind"]]],
 	["hook", "m4", [], 0.75, [[0.0, "wall"], [0.0, "pitch:0.25"], [0.1, "hook"]]],
+	["leanr", "m4", ["weapon_aim"], 1.0, [[0.6, "lean:1"], [0.0, "behind"]]],
+	["leanl", "m4", ["weapon_aim"], 1.0, [[0.6, "lean:-1"]]],
 	["laser", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "parts:laser"], [0.0, "behind"]]],
 ]
 
@@ -64,6 +66,7 @@ var _beat := 0
 var _behind := false
 var _far := false
 var _wall: StaticBody3D
+var _lean: Node
 var _torch: TacticalFlashlight
 var _sun: DirectionalLight3D
 var _air: Environment
@@ -81,6 +84,7 @@ func _ready() -> void:
 	Boot.player_skin = _skin
 	_make_room()
 	_player = load("res://scenes/player.tscn").instantiate()
+	Boot.flat_world = true
 	_player.flat_ground = true
 	add_child(_player)
 	var rig: Node3D = load("res://scripts/orbit_camera.gd").new()
@@ -187,6 +191,7 @@ func _play_out(scene: Array) -> void:
 	var middle := _player.global_position + _aside() * 0.5 + Vector3.UP * 0.95
 	_eye.global_position = middle + toward * (60.0 if _far else 4.6) + Vector3.UP * 0.4
 	_eye.look_at(middle)
+	_eye.reset_physics_interpolation()  # Or it glides over from the last picture.
 	_eye.make_current()
 	_friend._process(0.0)  # Their lamp looks different from in front.
 	RenderingServer.render_loop_enabled = true
@@ -231,6 +236,13 @@ func _do(what: String) -> void:
 	if what == "hook":
 		_player.grapple.enabled = true
 		print("     hook ", _player.grapple.fire(), " ", _player.grapple.refused)
+		return
+	if what.begins_with("lean:"):
+		if _lean == null:
+			_lean = preload("res://scripts/siege_tactics/ads_lean_controller.gd").new()
+			_lean.setup(_player)
+			add_child(_lean)
+		_lean._pad_side = int(what.trim_prefix("lean:"))
 		return
 	if what == "let go":
 		Input.action_release("attack")

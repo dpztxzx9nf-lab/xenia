@@ -953,6 +953,14 @@ func _check_friends() -> void:
 	ok("a friend's noisemaker falls and ticks here", toy != null and toy.kind == "noisemaker" and not toy.flying and toy._ticks_left < 12)
 	ok("and only their own game draws the infected to it", not (WorldStimuli._sounds + WorldStimuli._lures.values()).any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.DECOY))
 	t.friends.forget(77)
+	var storm: Node = get_tree().get_first_node_in_group(&"storm_hazards")
+	storm.storm_amount = 1.0
+	var spot: Vector3 = street(6, -30)
+	var struck: int = storm.strikes
+	t.tell = func(words: Dictionary) -> void: Net.message.emit(77, words)
+	t.tell_of_bolt(spot)
+	t.tell = t._tell_friends
+	ok("lightning strikes where a friend's game has it", storm.strikes == struck + 1 and storm.live_strike.world_pos.distance_to(spot) < 0.2, storm.strikes - struck)
 	await _check_smoke(friend)
 	var theirs: Node3D = p.get_node(^"FireGrid").theirs
 	if theirs:

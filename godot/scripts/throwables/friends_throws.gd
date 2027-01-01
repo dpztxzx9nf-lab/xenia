@@ -63,6 +63,8 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			decoy.only_shown = true
 			decoy.setup(Shared.DECOYS[int(data["w"])])
 			_fly(from, id, decoy, body, at, way)
+		What.BOLT:
+			get_tree().call_group(&"storm_hazards", &"strike_too", at)
 		What.BURST:
 			_drop(had)
 			_gadgets.show_blast(at, _gadgets.FRAG_BLAST["radius"], "bang")

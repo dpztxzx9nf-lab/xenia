@@ -25,6 +25,7 @@ const INLAND_Z := -1800.0
 const STRIKE_EVERY := 7.5
 const STRIKE_FRONT := 4.2  # Storm Front shortens the wait.
 const HIT_SCAN := 90.0
+const TOGETHER := 140.0  # Players this near to each other have the same lightning.
 const FOG_CLEAR_END := 9000.0
 const FOG_BANK_END := 34.0  # Headlights reach 46–78 m, so lamps still cut a lane.
 const THUNDER_HOLD := 2.4
@@ -95,6 +96,7 @@ func setup(world: Node, ground: Node3D, who: Node3D) -> void:
 
 
 func _ready() -> void:
+	add_to_group(&"storm_hazards")
 	audio = StormHazardAudio.new()
 	add_child(audio)
 	_bind_world()
@@ -156,7 +158,27 @@ func spawn_bank(at: Vector3, reach := BANK_RADIUS, thick := 1.0) -> CoastalFogBa
 	return bank
 
 
-func strike_at(at: Vector3, extra: Node3D = null) -> LightningStrike:
+## Lightning that the game of somebody beside this player has chosen the place of. That game also
+## sees to what it sets alight.
+func strike_too(at: Vector3) -> void:
+	if storm_amount < 0.3 or is_instance_valid(live_strike) and live_strike.phase != LightningStrike.Phase.DONE:
+		return
+	strike_at(at, null, false)
+
+
+## Of players who stand together, the one with the lowest number has the say.
+func _follows_another() -> bool:
+	var friends: Variant = host.get("remotes") if host else null
+	if player == null or not friends is Dictionary or not Net.is_online():
+		return false
+	for id: int in friends:
+		var friend: Variant = friends[id]
+		if id < Net.local_id and is_instance_valid(friend) and friend.got_state and friend.global_position.distance_to(player.global_position) < TOGETHER:
+			return true
+	return false
+
+
+func strike_at(at: Vector3, extra: Node3D = null, own := true) -> LightningStrike:
 	if live_strike and is_instance_valid(live_strike) and live_strike.phase != LightningStrike.Phase.DONE:
 		live_strike.queue_free()
 	var bolt := LightningStrike.new()
@@ -167,7 +189,7 @@ func strike_at(at: Vector3, extra: Node3D = null) -> LightningStrike:
 		bolt.watch(player)
 	if extra:
 		bolt.watch(extra)
-	bolt.lightning_struck.connect(_on_struck)
+	bolt.lightning_struck.connect(_on_struck.bind(own))
 	bolt.begin()
 	live_strike = bolt
 	strikes += 1
@@ -325,7 +347,13 @@ func _tick_strikes(delta: float) -> void:
 		return
 	if live_strike and is_instance_valid(live_strike) and live_strike.phase != LightningStrike.Phase.DONE:
 		return
-	strike_at(_pick_strike())
+	# If nothing is heard from them for long, this game goes on by itself.
+	if _strike_wait > -_strike_gap() and _follows_another():
+		return
+	var at := _pick_strike()
+	strike_at(at)
+	if host and host.get("throwables") and host.throwables.has_method("tell_of_bolt"):
+		host.throwables.tell_of_bolt(at)
 
 
 func _tick_thunder(delta: float) -> void:
@@ -460,9 +488,10 @@ func _on_coast() -> bool:
 	return world.z > 2400.0
 
 
-func _on_struck(world_at: Vector3, hit: Node) -> void:
+func _on_struck(world_at: Vector3, hit: Node, own := true) -> void:
 	lightning_struck.emit(world_at, hit)
-	_ignite_dry(world_at)
+	if own:
+		_ignite_dry(world_at)
 	_trip_grid(world_at)
 
 

@@ -4,11 +4,12 @@ extends RefCounted
 ## it (see throwables/friends_throws.gd). Only a grass fire burns whoever stands in it, everywhere.
 ##
 ## A throw is told when it leaves the hand, and again where it broke, stuck or went off. Its path in
-## between is worked out by each game for itself. Places are world metres of WorldNet.
+## between is worked out by each game for itself. BOLT is lightning, which no hand throws: of those who
+## stand together one game says where it strikes, see storm_hazards/storm_hazard_manager.gd. Places are world metres of WorldNet.
 
 const OP := "ow_throw"
 const FIRES := "ow_fires"
-enum What { FRAG, BOTTLE, CHARGE, WIRE, BURST, BROKE, STUCK, BLAST, TRIPPED, ROCK, CAN, NOISEMAKER, SMOKE, SMOKED }
+enum What { FRAG, BOTTLE, CHARGE, WIRE, BURST, BROKE, STUCK, BLAST, TRIPPED, ROCK, CAN, NOISEMAKER, SMOKE, SMOKED, BOLT }
 ## Those that leave a hand. The rest happens where the thing has got to.
 const FROM_HAND: Array[int] = [What.FRAG, What.BOTTLE, What.CHARGE, What.WIRE, What.ROCK, What.CAN, What.NOISEMAKER, What.SMOKE]
 ## What is thrown to draw the infected away, by the names of stealth_decoy_body.gd. That they hear it comes as a noise.

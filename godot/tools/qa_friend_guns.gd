@@ -228,6 +228,46 @@ func _check_hook() -> void:
 	await _hold(0.5)
 	ok("it goes when they let go", not hook.visible)
 	wall.free()
+	var tilt := func(said: Dictionary) -> float:
+		for i in 12:
+			friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true, "w": "m4", "raise": true}.merged(said, true))
+			await get_tree().physics_frame
+			await get_tree().process_frame
+		await get_tree().create_timer(0.3).timeout
+		return rad_to_deg(friend.humanoid.rotation.z)
+	ok("upright to begin with", absf(await tilt.call({})) < 0.01)
+	var head: Vector3 = friend.humanoid._bone_pos("Head")
+	var out: float = await tilt.call({"ln": 1.0})
+	ok("a friend leans out of cover", absf(out + 11.0) < 0.1, out)
+	var moved: float = (friend.humanoid.to_global(friend.humanoid._bone_pos("Head")) - friend.humanoid.to_global(head)).length() + absf(friend.humanoid.to_global(head).x)
+	ok("and the head goes with it", moved > 0.2, moved)
+	for odd: Variant in [NAN, "1", [1], null]:
+		ok("upright for %s" % str(odd), absf(await tilt.call({"ln": odd})) < 0.01)
+	ok("no more than all the way", absf(await tilt.call({"ln": -50}) - 11.0) < 0.1)
+	ok("and upright again", absf(await tilt.call({})) < 0.01)
+	var far := func(words: Variant) -> void:
+		friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true, "wc": words})
+		for i in 4:
+			await get_tree().physics_frame
+	friend.global_position = Vector3.ZERO
+	friend.set_process(false)  # At the wheel.
+	await far.call([2, 0.5, 0, 2, 0.5, -12])
+	ok("the winch cable of a friend at the wheel is seen", friend._winch != null and friend._winch.visible and friend._winch._hook.global_position.distance_to(Vector3(2, 0.5, -12)) < 0.1)
+	ok("and how long it is at rest is not known from an older game", friend.winch_told()[2] == 0.0)
+	await far.call([2, 0.5, 0, 2, 0.5, -12, 11.5])
+	ok("but from this one it is", friend.winch_told()[2] == 11.5)
+	# A new origin, as on a long drive.
+	friend.frame = Vector3(1000, 0, 0)
+	friend.global_position -= friend.frame
+	await get_tree().physics_frame
+	ok("a new origin does not throw it about", absf(friend.winch_told()[1].x + 998.0) < 0.1, friend.winch_told())
+	friend.frame = Vector3.ZERO
+	friend.global_position = Vector3.ZERO
+	for junk: Variant in [[1, 2], "x", [1, 2, NAN, 1, 1, 1], [2, 0, 0, 900, 0, 0], null]:
+		await far.call(junk)
+		ok("no cable for %s" % str(junk), not friend._winch.visible)
+	friend.set_process(true)
+	await _hold(0.3)
 	for junk: Variant in [null, 3, [], [1, 2, 3], [1, 2, NAN, 1], ["a", 1, 1, 1], {"a": 1}]:
 		ok("nonsense is no cable %s" % str(junk), not friend.FriendHook.is_told(junk))
 
@@ -257,6 +297,17 @@ func _check_blows() -> void:
 	await say.call({"w": "sledgehammer"}, 3)
 	ok("and comes down as one", friend.humanoid.swing_side() == preload("res://scripts/melee.gd").HEAVY and not friend.humanoid._winding and friend.humanoid.swing_phase() > 0.0, [friend.humanoid.swing_side(), friend.humanoid.swing_phase()])
 	await say.call({"w": "sledgehammer"}, 24)
+	ok("a blow into thin air meets nothing", not friend._meet("sledgehammer").is_finite())
+	var post := StaticBody3D.new()
+	var thick := CollisionShape3D.new()
+	thick.shape = BoxShape3D.new()
+	post.add_child(thick)
+	add_child(post)
+	post.global_position = friend.global_position + Vector3(0, 1.2, -1.4)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	ok("but a wall rings", friend._meet("sledgehammer").is_finite())
+	post.free()
 	await say.call({"w": "sledgehammer", "wu": 0.5})
 	await say.call({"w": "sledgehammer"})
 	ok("or is thought better of", not friend.humanoid._winding)

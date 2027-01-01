@@ -194,6 +194,7 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
+var vehicle_gear: Node  # Winches and roof lights.
 var part_carrier: Node3D  # Parts for vehicles in the hands: vehicle_gear/part_carrier.gd.
 var propane: Node3D  # Tanks, grills and racks: flamethrower/propane_tanks.gd.
 var props: InteractiveProps
@@ -576,7 +577,8 @@ func _furnish() -> void:
 	add_child(raids)
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/raiders/raider_manager.gd").boot(self, zone, player))
-	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
+	vehicle_gear = preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player)
+	add_child(vehicle_gear)
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
 	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
@@ -2486,6 +2488,11 @@ func _add_to_state(st: Dictionary) -> void:
 		st["pt"] = propane.held_word()
 	elif part_carrier.carrying():
 		st["pt"] = part_carrier.word()
+	var towed: Array = vehicle_gear.told() if vehicle_gear else []
+	if not towed.is_empty():
+		for k in 6:
+			towed[k] += _frame[k % 3]
+		st["wc"] = towed
 	if lift.carrying != 0:
 		st["lf"] = lift.carrying
 	if is_instance_valid(player.gun_post):

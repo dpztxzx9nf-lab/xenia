@@ -93,4 +93,6 @@ func try_takedown() -> bool:
 		foe.take_hit(DAMAGE, 3)
 	if player.humanoid and player.humanoid.has_method("swing"):
 		player.humanoid.swing()
+	if player.has_signal(&"net_swing"):
+		player.net_swing.emit()
 	return true

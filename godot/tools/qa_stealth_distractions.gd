@@ -233,7 +233,10 @@ func _check_takedown(stage: Node3D) -> void:
 	ok("the front is not a rear takedown", not takedown.from_rear(zombie))
 	player.global_position = saved
 	var health_before: float = zombie.health
+	var seen := [0]
+	player.net_swing.connect(func() -> void: seen[0] += 1)
 	ok("a rear takedown lands", takedown.try_takedown())
+	ok("and friends see the blow", seen[0] == 1, seen[0])
 	ok("and deals the stealth bonus", zombie.dead or zombie.health <= health_before - 3.5, \
 			"health %.1f -> %.1f dead=%s" % [health_before, zombie.health, zombie.dead])
 	ok("the bonus is larger than a bare melee hit", Takedown.DAMAGE > 1.0)

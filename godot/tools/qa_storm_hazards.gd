@@ -13,6 +13,10 @@ var env: Environment
 var struck: Array = []
 
 
+var remotes := {}
+var throwables: Gadgets
+
+
 class Target:
 	extends CharacterBody3D
 	var health := 100.0
@@ -54,6 +58,7 @@ func _ready() -> void:
 	_check_climate_lift()
 	_check_reduced_flashes()
 	_check_recentre_and_fade()
+	_check_together()
 	print("%s  qa_storm_hazards  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
 
@@ -275,6 +280,76 @@ func _check_reduced_flashes() -> void:
 	ok("reduced flashes still keeps the bolt above AgX", LightningStrike.bolt_glow() > 1.2, LightningStrike.bolt_glow())
 	draft["reduced_flashes"] = was
 	Settings.preview(draft)
+
+
+class Mate extends Node3D:
+	var got_state := true
+
+
+class Gadgets extends Node:
+	var bolts: Array[Vector3] = []
+	var lit := 0
+
+	func tell_of_bolt(at: Vector3) -> void:
+		bolts.append(at)
+
+	func ignite(_at: Vector3) -> void:
+		lit += 1
+
+
+## Two players in one storm: one game chooses where it strikes, and the other shows that.
+func _check_together() -> void:
+	throwables = Gadgets.new()
+	add_child(throwables)
+	var mate := Mate.new()
+	add_child(mate)
+	mate.global_position = Vector3(20, 0, 0)
+	var was := [Net.connected, Net.local_id]
+	Net.connected = true
+	Net.local_id = 5
+	manager.force_state(Manager.State.EXTREME_STORM, 0.0)
+	pass_time(4.0)
+	var from := manager.strikes
+	var wait := func(seconds: float) -> int:
+		var before := manager.strikes
+		pass_time(seconds)
+		return manager.strikes - before
+	remotes = {9: mate}
+	manager._strike_wait = 0.1
+	ok("the lower number chooses where it strikes, and tells", wait.call(1.0) == 1 and throwables.bolts == [manager.live_strike.world_pos], throwables.bolts)
+	pass_time(6.0)
+	remotes = {2: mate}
+	manager._strike_wait = 0.1
+	throwables.bolts.clear()
+	ok("the other waits for word", wait.call(3.0) == 0)
+	manager.rain_amount = 0.0
+	throwables.lit = 0
+	get_tree().call_group(&"storm_hazards", &"strike_too", Vector3(12, 0, 9))
+	ok("and it strikes there", manager.live_strike.world_pos == Vector3(12, 0, 9) and throwables.bolts.is_empty(), manager.live_strike.world_pos)
+	manager.strike_too(Vector3(-12, 0, 9))
+	ok("one at a time", manager.live_strike.world_pos == Vector3(12, 0, 9))
+	manager._on_struck(Vector3.ZERO, null, false)
+	var lit: int = throwables.lit
+	manager._on_struck(Vector3.ZERO, null)
+	ok("what it sets alight is one game's business", lit == 0 and throwables.lit <= 1, [lit, throwables.lit])
+	pass_time(6.0)
+	ok("with no word for long it goes on by itself", wait.call(12.0) >= 1)
+	pass_time(4.0)
+	mate.global_position = Vector3(400, 0, 0)
+	manager._strike_wait = 0.1
+	ok("and far apart each has their own", wait.call(1.0) == 1)
+	pass_time(4.0)
+	manager.force_state(Manager.State.CLEAR, 0.0)
+	manager.advance(FRAME)
+	from = manager.strikes
+	manager.strike_too(Vector3.ZERO)
+	ok("never out of a clear sky", manager.strikes == from)
+	Net.connected = was[0]
+	Net.local_id = was[1]
+	remotes = {}
+	mate.queue_free()
+	throwables.queue_free()
+	throwables = null
 
 
 func _check_recentre_and_fade() -> void:

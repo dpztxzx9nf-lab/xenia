@@ -275,6 +275,7 @@ var net_prone := false
 var _turning_from_sprint := false
 var net_raising := false
 var net_pitch := 0.0
+var net_lean := 0.0  # Out of cover, -1 is all the way to the left. See ads_lean_controller.gd.
 
 
 func _movement_up() -> Vector3:
@@ -3430,6 +3431,8 @@ func net_state() -> Dictionary:
 ## What only some are doing at the moment: the cable of a grapple, a blow held back and the chainsaw.
 func _held_back_net() -> Dictionary:
 	var made := {}
+	if absf(net_lean) > 0.02:
+		made["ln"] = snappedf(net_lean, 0.01)
 	if grapple and grapple.active():
 		made["gh"] = grapple.told()
 	if brawl and brawl.winding:

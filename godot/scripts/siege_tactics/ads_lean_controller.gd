@@ -121,6 +121,7 @@ func _apply() -> void:
 		rig.lean_offset = Vector3.ZERO
 		rig.lean_roll = 0.0
 		player.humanoid.rotation.z = 0.0
+		player.net_lean = 0.0
 		return
 	var up := player.up_direction
 	var across: Vector3 = player.cam_forward.cross(up).normalized() * signf(amount)
@@ -131,6 +132,7 @@ func _apply() -> void:
 	var shown := amount * lerpf(0.5, 1.0, room / REACH)
 	rig.lean_roll = -ROLL * shown
 	player.humanoid.rotation.z = -BODY_TILT * shown
+	player.net_lean = shown
 
 
 ## How far the eye may go this way before a wall is too close.
@@ -173,3 +175,4 @@ func _rest() -> void:
 	if is_instance_valid(player) and is_instance_valid(player.camera_rig):
 		player.camera_rig.lean_offset = Vector3.ZERO
 		player.camera_rig.lean_roll = 0.0
+		player.net_lean = 0.0

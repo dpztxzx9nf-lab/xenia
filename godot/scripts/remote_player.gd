@@ -45,6 +45,8 @@ const MoveTech := preload("res://scripts/anim_move_tech.gd")
 const Melee := preload("res://scripts/melee.gd")
 const SAW_STATES: Array[String] = ["", "idle", "rev", "cut"]  # As in player.gd.
 const SMASH_LATE := 0.3  # Seconds in which a blow held back before a smash may still be told of.
+const WinchCable := preload("res://scripts/vehicle_gear/winch_cable.gd")
+const Lean := preload("res://scripts/siege_tactics/ads_lean_controller.gd")
 const FriendHook := preload("res://scripts/friend_hook.gd")
 const FriendLamp := preload("res://scripts/friend_lamp.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
@@ -57,6 +59,11 @@ var _reload_phase := -1.0
 var _flames: Node3D
 var _lamp: FriendLamp
 var _hook: FriendHook
+var _winch: WinchCable
+var _winch_ends: Array[Vector3] = []
+var _winch_rest := 0.0
+var _leant := false
+var _winch_frame := Vector3.ZERO
 var _roped := false
 var _wound_up := false
 var _smash_left := 0.0
@@ -412,9 +419,64 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+## Out of cover. Their shots come from out there, so their body is there as well, to be hit.
+func _tick_lean(a: Dictionary, b: Dictionary, w: float) -> void:
+	if pod != null:
+		return  # The pod has its own say in how they stand.
+	var tilt := lerpf(_lean_in(a), _lean_in(b), w)
+	if tilt != 0.0 or _leant:
+		humanoid.rotation.z = -Lean.BODY_TILT * tilt
+	_leant = tilt != 0.0
+
+
+static func _lean_in(state: Dictionary) -> float:
+	var told: Variant = state.get("ln")
+	return clampf(float(told), -1.0, 1.0) if (told is float or told is int) and is_finite(told) and not state.get("dn", false) == true else 0.0
+
+
+## The cable of the winch that they let out, which goes on while they sit at the wheel.
+func _tick_winch(delta: float) -> void:
+	var told: Variant = _buf[-1].get("wc") if not _buf.is_empty() else null
+	var on: bool = told is Array and told.size() in [6, 7] and told.all(func(part: Variant) -> bool: return (part is float or part is int) and is_finite(part))
+	var from := _here(told.slice(0, 3)) if on else Vector3.ZERO
+	var to := _here(told.slice(3, 6)) if on else Vector3.ZERO
+	# As far as a winch reaches, and from a bumper that they are near.
+	if not on or from.distance_to(to) > WinchCable.MAX_REACH + 5.0 or from.distance_to(global_position) > 12.0:
+		_winch_ends.clear()
+		if _winch and _winch.visible:
+			_winch.visible = false
+		return
+	if _winch == null:
+		_winch = WinchCable.new()
+		add_child(_winch)
+		_winch.visible = false
+	if not _winch.visible:
+		_winch_ends = [from, to]
+		_winch_frame = frame
+		_winch.visible = true
+	if _winch_frame != frame:  # The world was moved under them.
+		for i in _winch_ends.size():
+			_winch_ends[i] += Vector3(_winch_frame - frame)
+		_winch_frame = frame
+	var ease := 1.0 - exp(-12.0 * delta)
+	_winch_ends = [_winch_ends[0].lerp(from, ease), _winch_ends[1].lerp(to, ease)]
+	_winch_rest = float(told[6]) if told.size() == 7 else 0.0
+	_winch.show_between(_winch_ends[0], _winch_ends[1])
+
+
+## [their end, the hook, the length at rest or 0] of the cable that they have out, or [].
+func winch_told() -> Array:
+	return [] if _winch_ends.is_empty() else [_winch_ends[0], _winch_ends[1], _winch_rest]
+
+
+func winch_shown() -> WinchCable:
+	return _winch
+
+
 ## Whoever takes a seat is moved by the vehicle and no longer by _process(). What they had going
 ## would stay behind where they got in.
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_tick_winch(delta)
 	if is_processing():
 		return
 	if _lamp and _lamp.visible:
@@ -425,6 +487,36 @@ func _physics_process(_delta: float) -> void:
 		_tick_rope(false)
 	if _audio.saw_state() != "" or _wound_up:
 		_tick_held_back(0.0, {})
+
+
+## Their game says that they swing, and nothing of what they meet. What stands in the way is here as well.
+func _land_blow(after: float) -> void:
+	if WorldSfx.silent:
+		return
+	get_tree().create_timer(after, false).timeout.connect(_meet.bind(_weapon))
+
+
+## What a blow of theirs meets is heard. Returns where, or Vector3.INF for thin air.
+func _meet(kind: String) -> Vector3:
+	if kind != _weapon or not is_processing():
+		return Vector3.INF
+	var moves := Melee.of(kind)
+	var up := global_basis.y.normalized()
+	var ahead := -global_basis.z.normalized()
+	var chest := global_position + up * 1.2
+	var reach := float(Weapons.spec(kind)["range"])
+	var met := Vector3.INF
+	for body: Node3D in get_tree().get_nodes_in_group("zombies"):
+		var gap := body.global_position - global_position
+		if body.get("dead") != true and gap.length() <= reach and (gap.slide(up).length() < 0.05 or ahead.angle_to(gap.slide(up)) <= deg_to_rad(float(moves["arc"]) * 0.5)):
+			met = chest
+			break
+	if not met.is_finite():
+		var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + ahead * reach, 1))
+		met = wall.get("position", Vector3.INF)
+	if met.is_finite():
+		WorldSfx.play_melee_hit(kind, met)
+	return met
 
 
 ## A heavy blow held back, and the chainsaw.
@@ -542,6 +634,7 @@ func _process(delta: float) -> void:
 	elif kind != "":
 		humanoid.set_told_build(kind, _build_told(b))
 	_tick_held_back(delta, b)
+	_tick_lean(a, b, w)
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
@@ -686,8 +779,11 @@ func _render_shot(data: Dictionary) -> void:
 			humanoid.smash()
 			_wound_up = false
 			_smash_left = SMASH_LATE
+			_land_blow(Melee.smash_contact(_weapon))
 		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
+			if Melee.has(_weapon):
+				_land_blow(Melee.contact(_weapon))
 		return
 	var post := _post()
 	if post:

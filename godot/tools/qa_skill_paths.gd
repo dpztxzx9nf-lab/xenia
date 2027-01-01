@@ -107,8 +107,15 @@ func _check_pack() -> void:
 	pack.slots.clear()
 	pack.add("salvage", 7)
 	p.player.armor = 0.0
-	ok("salvage is no armor to somebody who cannot patch", not p.logistics.use_item(pack, 0) and pack.count("salvage") == 7)
+	var had: int = p.trading.scrap
+	p.trading.scrap = 0
+	var gives := func() -> bool: return p.wrecks.finds_of(p.wrecks.wrecks[0]).any(func(row: Array) -> bool: return row[0] == "salvage" and row[1] in [2, 3, 4])
+	ok("salvage is only scrap to somebody who cannot patch", p.logistics.use_item(pack, 0) and p.player.armor == 0.0 and p.trading.scrap == 7 and pack.count("salvage") == 0, [p.player.armor, p.trading.scrap])
+	ok("and wrecks leave them none", not gives.call())
+	p.trading.scrap = had
+	pack.add("salvage", 7)
 	learn(["field_repair"])
+	ok("with Field Repair they do", gives.call())
 	ok("Field Repair makes a quarter of armor of three", p.logistics.use_item(pack, 0) and is_equal_approx(p.player.armor, 25.0) and pack.count("salvage") == 4, [p.player.armor, pack.count("salvage")])
 	ok("and needs three", p.logistics.use_item(pack, 0) and not p.logistics.use_item(pack, 0) and pack.count("salvage") == 1 and is_equal_approx(p.player.armor, 50.0))
 	pack.slots.clear()

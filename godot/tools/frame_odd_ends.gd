@@ -3,8 +3,9 @@ extends "res://tools/qa_open_world.gd"
 ## close by, a smoke cloud, the settlement at the farm by day, and a flight over Main Town. Each beside the
 ## bare place it is in, in turns, because a laptop slows down as it gets warm. For a real graphics card,
 ## with a user folder of its own:
-##   godot --path godot --resolution 1920x1080 res://tools/frame_odd_ends.tscn -- --no-signin [--turns=3]
+##   godot --path godot --resolution 1920x1080 res://tools/frame_odd_ends.tscn -- --no-signin [--turns=3] [--packed]
 
+const Houses := preload("res://scripts/world_gen/hordes/packed_houses.gd")
 const CalmSky := preload("res://tools/calm_sky.gd")
 const BaseSave := preload("res://scripts/player_bases/player_base_save.gd")
 const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
@@ -58,6 +59,9 @@ func _ready() -> void:
 	var truck: Node3D = p.buggies["barn"]
 	p.player.equip_weapon("m4")
 	for turn in turns:
+		if "--packed" in OS.get_cmdline_user_args():
+			await _packed()
+			continue
 		clear_all()
 		await _stand(town(-9, 10), 0.9)
 		await _time("plaza")
@@ -94,6 +98,7 @@ func _ready() -> void:
 		await _wait(1.0)
 		await _time("farm settlement by day")
 		await _fly()
+		await _packed()
 	for what: String in _sums:
 		print("COST MEAN %s" % _told(what, _sums[what]))
 	print("DONE")
@@ -125,6 +130,41 @@ func _fly() -> void:
 	craft.autopilot = []
 	p.aircraft.put_down()
 	await _wait(0.5)
+
+
+## A motel full of infected: seen from the street, from inside, and while it burns.
+func _packed() -> void:
+	clear_all()
+	for slot: int in p.hordes.bands.keys():
+		p.hordes.end(slot)
+	var house: Houses.House = Houses.all()[Houses.all().find_custom(func(one: Houses.House) -> bool: return one.pad == &"desert_rose_motel" and one.what == &"lodging")]
+	var slot: int = p.hordes.fill(house, 0.75)
+	var street: Vector3 = p._open_ground(house.stand * Vector3(4.0, 0.2, 24.0))
+	var middle: Vector3 = p.zone.to_global(house.stand * Vector3(0, 1.5, 2.0))
+	await _stand(street, 0.0)
+	_face(middle)
+	await _wait(6.0)
+	_up("in front")
+	await _time("in front of a full house")
+	await _stand(house.stand * Vector3(0.0, 0.3, 3.4), 0.0)
+	_face(p.zone.to_global(house.stand * Vector3(0.6, 1.1, -3.0)))
+	_up("inside")
+	await _time("inside a full house")
+	await _stand(street, 0.0)
+	_face(middle)
+	p.throwables._on_bottle_shattered(p.zone.to_global(house.stand * Vector3(0, 0.3, 2.6)), Vector3.UP, null)
+	await _wait(9.0)
+	_up("fire")
+	await _time("a full house on fire")
+	p.hordes.end(slot)
+	clear_all()
+
+
+func _up(where: String) -> void:
+	var near := 0
+	for zombie: Node3D in get_tree().get_nodes_in_group("zombies"):
+		near += int(zombie.visible and zombie.global_position.distance_to(p.player.global_position) < 40.0)
+	print("COST %s: %d infected within 40 m" % [where, near])
 
 
 func _stand(at: Vector3, yaw: float) -> void:

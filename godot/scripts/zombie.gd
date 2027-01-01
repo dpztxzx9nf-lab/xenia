@@ -1441,6 +1441,19 @@ func sinking() -> bool:
 	return _die_t < SINK_TIME + 0.4
 
 
+## The nearest of the dead that still lies within `reach` of this place, or null.
+static func fallen_near(at: Vector3, reach: float) -> Node3D:
+	var best: Node3D = null
+	for body in _corpses:
+		if not is_instance_valid(body) or not body.dead or body.sinking() or body.is_queued_for_deletion():
+			continue
+		var gap: float = body.lies_at().distance_to(at)
+		if gap < reach:
+			reach = gap
+			best = body
+	return best
+
+
 func lies_at() -> Vector3:
 	return humanoid.ragdoll_ground_spot() if is_instance_valid(humanoid) else global_position
 
@@ -1857,7 +1870,7 @@ func _tick_sleep(delta: float) -> void:
 			_lamp_wait = LAMP_EVERY
 		return
 	var reach := Variants.WAKE_WALK * WorldStimuli.step_scale()
-	if Variants.creeping(player):
+	if Variants.creeping(player) or Wits.passes(player):
 		reach = Variants.WAKE_CREEP
 	elif Variants.pace_of(player) > 6.0:
 		reach = Variants.WAKE_RUN * WorldStimuli.step_scale()

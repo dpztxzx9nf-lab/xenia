@@ -40,7 +40,7 @@ LEVELS = {
     "wall_slam": -17, "crunch": -16, "heavy_thud": -17, "limb_off": -15, "limb_lands": -21, "body_fall": -20, "body_fall_hard": -19, "slam": -13,
     "stomp": -19, "takedown": -18, "tear": -17, "build": -18, "unroll": -21, "ignite": -17, "prone": -25, "crawl": -29, "rock": -19, "can": -15.5,
     "clink": -17.5, "pin": -20, "stick": -22, "click": -22, "plant": -20, "snap": -15, "flare_pop": -14, "bite": -20, "drink": -22, "cook": -22,
-    "wrap": -21, "wrap_done": -21, "slide": -19, "dive": -22, "dive_land": -18, "grab_ledge": -21, "haul_up": -23, "rung": -20, "canopy": -17,
+    "wrap": -21, "pills": -22, "tape": -20, "injector": -20, "heartbeat": -19, "smoke_pop": -16, "wrap_done": -21, "slide": -19, "dive": -22, "dive_land": -18, "grab_ledge": -21, "haul_up": -23, "rung": -20, "canopy": -17,
     "collapse": -20, "release": -19, "hit_metal": -15, "hit_wood": -19, "hit_concrete": -17.5, "hit_asphalt": -17.5, "hit_dirt": -21, "hit_grass": -22,
     "hit_glass": -14, "hit_drywall": -20, "hit_flesh": -20, "ricochet": -15, "brass_hard": -17, "brass_soft": -25, "hull_soft": -26,
     "radio_talk": -17, "shout": -14, "search": -20, "call_in": -22, "call_out": -22, "call_bad": -21, "call_good": -21, "beep": -20, "alarm_beep": -17,
@@ -607,6 +607,13 @@ def bodies():
         "drink": (2, -6, 14, lambda: mix(1.1, (click(1.0), 0, 0.3), (gulp(), 0.18, 0.9), (gulp(), 0.48, 0.9), (gulp(), 0.78, 0.7))),
         "cook": (1, -7, 13, lambda: grains(int(RATE * 1.6), 1800, 9500, 900, 0.9) + 0.20 * noise(int(RATE * 1.6), 2400, 9000) * swell(int(RATE * 1.6), 0.15, 0.5)),
         "wrap": (3, -7, 14, lambda: mix(0.60, (cloth(0.5, 3, 4200), 0, 0.8), (drag(0.3, 1400, 6000, 120), 0.08, 0.35))),
+        # A few tablets shaken out of a plastic bottle.
+        "pills": (2, -7, 16, lambda: mix(0.95, (click(1.1), 0, 0.5), (rattle("wood", 2600, 0.5, 9, 0, 0.045, 0.9, 7000), 0.14, 0.5), (rattle("wood", 2900, 0.3, 5, 0, 0.05, 0.85, 7000), 0.55, 0.3), (gulp(), 0.62, 0.35))),
+        # Torn off the roll, pressed down and smoothed.
+        "tape": (2, -4, 14, lambda: mix(1.5, (rip(0.42), 0, 1.0), (rip(0.10), 0.52, 0.8), (cloth(0.3, 2, 3800), 0.66, 0.35), (rip(0.30), 0.92, 0.8), (thump(210, 110, 0.016, 1400, 1.0), 1.26, 0.5))),
+        "injector": (1, -5, 15, lambda: mix(0.85, (click(0.9), 0, 0.5), (struck("bar", 1500, 0.1, 7000, 0.3, 0.3), 0.30, 0.8), (hiss_off(0.35), 0.32, 0.35), (thump(190, 90, 0.018, 1200, 1.0), 0.30, 0.6))),
+        "heartbeat": (2, -6, 12, lambda: mix(0.42, (thump(74, 44, 0.045, 190, 0.35), 0, 1.0), (thump(88, 52, 0.032, 210, 0.3), 0.15, 0.62))),
+        "smoke_pop": (2, -3, 13, lambda: mix(1.6, (thump(240, 100, 0.03, 2000, 1.0), 0, 0.9), (click(0.8), 0, 0.5), (hiss_off(1.55), 0.02, 0.75))),
         "wrap_done": (2, -6, 15, lambda: mix(0.40, (rip(0.13), 0, 0.7), (thump(190, 100, 0.016, 1600, 1.0), 0.18, 0.6), (thump(200, 100, 0.016, 1600, 1.0), 0.27, 0.5))),
         "slide": (3, -5, 12, lambda: mix(0.95, (cloth(0.3, 1), 0, 0.4), (thump(120, 60, 0.03, 700, 1.0), 0.03, 0.6), (drag(0.85, 260, 3200, 40, 240) * swell(int(RATE * 0.85), 0.06, 0.6), 0.04, 0.8))),
         "dive": (2, -7, 14, lambda: mix(0.42, (whoosh(0.4, 120, 1300, 0.4, 0.25), 0, 0.6), (cloth(0.36, 2), 0, 0.7))),

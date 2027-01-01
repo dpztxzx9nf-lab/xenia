@@ -105,6 +105,7 @@ static var _detailed := {}
 var _pieces: Array[MeshInstance3D] = []
 var _boot: KickBoot
 var _strain := 0.0
+var _bloody := false  # Arms as red as the poncho, see survival/quick_items.gd.
 
 
 func _ready() -> void:
@@ -120,6 +121,12 @@ func _ready() -> void:
 		_hand_joints.append(hand.get_meta("joints"))
 		_hands[i].material_override = ShaderMaterial.new()
 		(_hands[i].material_override as ShaderMaterial).shader = HAND_SHADER
+
+
+func _smear() -> void:
+	for piece: MeshInstance3D in _arms + _hands:
+		if piece.material_override is ShaderMaterial:
+			(piece.material_override as ShaderMaterial).set_shader_parameter("gore", float(_bloody))
 
 
 ## Dress the arms as whoever is being played: their own sleeves, cuffs and skin.
@@ -138,6 +145,7 @@ func _match_outfit() -> void:
 		var paint := _arms[i].material_override as ShaderMaterial
 		paint.set_shader_parameter("slim", 1.0 if pace or person.get("bare", false) else SLEEVE)
 		paint.set_shader_parameter("middle", Vector2(-0.010 if i == 0 else 0.010, -0.012))
+	_smear()
 
 
 func _new_piece(mesh: Mesh) -> MeshInstance3D:
@@ -615,6 +623,10 @@ func _present_throw(player: CharacterBody3D) -> void:
 
 func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	_present_kick(player)
+	var bloody: bool = player.get_meta(&"masked", false)
+	if bloody != _bloody:
+		_bloody = bloody
+		_smear()
 	var equipped := String(player.get("weapon"))
 	if equipped != _kind or _build_rev != WeaponBuild.revision:
 		_kind = equipped

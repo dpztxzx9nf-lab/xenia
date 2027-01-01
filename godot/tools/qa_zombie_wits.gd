@@ -21,9 +21,61 @@ func _ready() -> void:
 	await _remembers()
 	await _ears_and_nose()
 	await _others()
+	await _masks()
+	await _smoke()
 	await _cost()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+## One in a poncho covered in blood, see survival/quick_items.gd.
+func _masks() -> void:
+	player.set_meta(&"exposure", 1.0)
+	player.set_meta(&"masked", true)
+	player.net_speed = 2.5
+	player.position = Vector3(0, 0.05, -4)
+	var made := wake_one(Vector3(0, 0.05, 0))
+	ok("nobody minds one in a bloody poncho right before them", not await live(made, 3.0, func() -> bool: return made.wits.mood != Wits.Mood.IDLE))
+	player.position = Vector3(0, 0.05, 1.3)
+	ok("nor right behind them", not await live(made, 1.5, func() -> bool: return made.wits.mood != Wits.Mood.IDLE))
+	var steps := WorldStimuli.sound(WorldStimuli.Kind.FOOTSTEP, player.global_position, 12.0, player)
+	ok("their steps are like any other", not made.wits.minds(steps))
+	player.net_speed = 7.0
+	ok("but not when they run", made.wits.minds(steps))
+	player.position = Vector3(0, 0.05, -5)
+	ok("which soon gives them away", await live(made, 3.0, func() -> bool: return made.wits.hunting()))
+	player.net_speed = 2.5
+	await live(made, 1.0)
+	ok("and it does not forget that for a poncho", made.wits.hunting())
+	await clear(made)
+	player.position = Vector3(0, 0.05, -0.6)
+	made = wake_one(Vector3(0, 0.05, 0))
+	ok("one they push against finds out after a moment", not await live(made, 0.5, func() -> bool: return made.wits.hunting()) and await live(made, 2.5, func() -> bool: return made.wits.hunting()))
+	await clear(made)
+	player.set_meta(&"masked", false)
+	player.net_speed = 0.0
+
+
+func _smoke() -> void:
+	player.position = Vector3(0, 0.05, -14)
+	var made := wake_one(Vector3(0, 0.05, 0))
+	WorldStimuli.smoke(Vector3(0, 0, -7))
+	WorldStimuli.skip(3.0)
+	ok("nobody sees through smoke", not await live(made, 3.0, func() -> bool: return made.wits.mood == Wits.Mood.HUNT))
+	WorldStimuli.skip(WorldStimuli.SMOKE_FOR)
+	ok("until it is gone", await live(made, 3.0, func() -> bool: return made.wits.hunting()))
+	made._chasing = false
+	made.set_physics_process(false)
+	WorldStimuli.smoke(player.global_position)
+	WorldStimuli.skip(3.0)
+	ok("and a cloud round somebody it hunts makes it lose them", await live(made, 4.0, func() -> bool: return made.wits.searching()))
+	await clear(made)
+	WorldStimuli.smoke(Vector3.ZERO)
+	WorldStimuli.skip(3.0)
+	WorldStimuli.shift(Vector3(100, 0, 0))
+	ok("it moves with the world", WorldStimuli.in_smoke(Vector3(90, 1, 0), Vector3(110, 1, 0)) and not WorldStimuli.in_smoke(Vector3(-10, 1, 0), Vector3(10, 1, 0)))
+	ok("past its edge the view is free", not WorldStimuli.in_smoke(Vector3(90, 1, 5), Vector3(110, 1, 5)))
+	WorldStimuli.reset()
 
 
 func wake_one(at: Vector3, turn := 0.0, sort := 0) -> CharacterBody3D:

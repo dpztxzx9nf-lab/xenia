@@ -123,6 +123,10 @@ class GuestDog extends Node3D:
 			show()
 		elif not rides and pod and (rails == null or rails.open_end(pod) != 0.0):
 			_leave_pod()
+		elif not rides and not visible:
+			# It was in a pod that this game never had it in.
+			position = goal
+			_leave_pod()
 
 	func _leave_pod() -> void:
 		pod = null

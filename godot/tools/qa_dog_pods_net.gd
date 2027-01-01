@@ -145,6 +145,10 @@ func _alone() -> void:
 	ok("without a skip", seen["skips"] == 0, seen)
 	# A game that has the dog ride in nothing at all.
 	say_dogs([])
-	await ticks(20)
+	friend.at = Sites.bay_of(i, false) * Vector3(0.6, 0.05, -2.0)
+	await ticks(90)
 	await keep_telling(0.6, [inside])
-	ok("one that rides in no pod is not drawn", w.guests.shown.get(friend.id, []).all(func(dog: Node3D) -> bool: return not dog.visible))
+	ok("one that rides in no pod is not drawn", w.guests.shown.get(friend.id, []).all(func(dog: Node3D) -> bool: return not dog.visible) and not w.guests.shown.get(friend.id, []).is_empty(), w.guests.shown)
+	var beside := Sites.bay_of(i, false) * Vector3(0.8, 0.03, -1.5)
+	await keep_telling(0.6, [row(beside)])
+	ok("and is there again on the platform", w.guests.shown.get(friend.id, []).any(func(dog: Node3D) -> bool: return dog.visible and dog.position.distance_to(beside) < 0.3), w.guests.shown)

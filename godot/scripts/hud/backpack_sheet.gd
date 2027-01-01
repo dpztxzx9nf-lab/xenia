@@ -657,7 +657,7 @@ func _draw_cell(i: int) -> void:
 	if item.get("id", "") == "weapon":
 		var tier := int(item.get("rarity", 0))
 		var colour := Rarity.color_of(tier)
-		var strong := (0.78 if chosen or held else 0.6) * (1.0 if tier > 0 else 0.45)
+		var strong := (0.78 if chosen or held else 0.6) * (0.7 if tier == 1 else 1.0)
 		Glass.shine(_face, box.grow(-2.0) if chosen else box, Color(colour, strong), 13.0 if chosen else 15.0)
 		Glass.halo(_face, box.grow_individual(-box.size.x * 0.1, 0.0, -box.size.x * 0.1, 0.0), Color(colour, strong * 0.5))
 	if slotted:

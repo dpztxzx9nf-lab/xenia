@@ -241,7 +241,9 @@ func _on_taken(_box: Node, i: int) -> void:
 func _on_shot(from: Vector3, ends: Array) -> void:
 	for i: int in lives:
 		for end: Vector3 in ends:
-			var k := lives[i].struck(from, end)
+			var k := lives[i].struck(Life.sight(player, end, from), end)
+			if k < 0:
+				k = lives[i].struck(from, end)
 			if k >= 0:
 				_hit(i, k)
 				return
@@ -407,9 +409,42 @@ func _offer_talk(i: int, each: Life.Person, key: String, pressed: bool) -> void:
 			each.talks = Life.TALKS
 			_meet(i)
 		return
+	if _offer_lesson(i, each, key, pressed):
+		return
 	prompt.offer(key, "Talk to %s" % person["name"], TINT, "%s. %s" % [person["title"], LEVELS[_level(i)]])
 	if pressed:
 		talk(i, each)
+
+
+## What they know they teach to somebody they know, see progression/teachers.gd.
+func _offer_lesson(i: int, each: Life.Person, key: String, pressed: bool) -> bool:
+	var teachers: Variant = world.skill_trees.teachers if world.get("skill_trees") else null
+	if teachers == null or _level(i) < Level.KNOWN or not (_foes.get(i, []) as Array).is_empty():
+		return false
+	if teachers.is_with(each.folk):
+		prompt.say("%s is Showing You" % each.folk.person["name"], TINT, "Stay close")
+		prompt.progress(teachers.share())
+		return true
+	var lesson: Array = teachers.offer(each.number)
+	# Every other time they talk of something else.
+	if lesson.is_empty() or lesson[0] == "busy" and each.said % 2 == 1:
+		return false
+	prompt.offer(key, lesson[1], TINT, lesson[2])
+	if pressed:
+		each.said += 1
+		each.talks = Life.TALKS
+		_meet(i)
+		match lesson[0]:
+			"ask":
+				teachers.ask(each.number, each.folk)
+			"busy":
+				teachers.busy(each.number, each.folk, each.said / 2)
+			"show":
+				teachers.begin(each.number, each.folk, func(seconds: float) -> void:
+					each.talks = maxf(each.talks, seconds)
+					if not (_foes.get(i, []) as Array).is_empty() or _level(i) < Level.KNOWN or _halted.get(i, false):
+						teachers.stop())
+	return true
 
 
 ## What a mission wants said to them, see missions/stories.gd. Not in a fight, and not by somebody

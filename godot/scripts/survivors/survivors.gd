@@ -500,9 +500,45 @@ func _offer_chat(each: CampLife.Resident, life: CampLife, key: String, pressed: 
 		if _held_down(pressed):
 			_care(each)
 		return
+	if Household.able(row) and not life.base.embattled and each.task.get("kind", "") != "bed" and _offer_lesson(each, key, pressed):
+		return
 	prompt.offer(key, "Talk to %s" % person["name"], TINT, "%s. %s" % [person["title"], state])
 	if pressed:
 		life.chat(each.number)
+
+
+# Whoever lives at a base can teach what they know, see progression/teachers.gd.
+func _offer_lesson(each: CampLife.Resident, key: String, pressed: bool) -> bool:
+	var teachers: Variant = world.skill_trees.teachers if world.get("skill_trees") else null
+	if teachers == null:
+		return false
+	if teachers.is_with(each.folk):
+		prompt.say("%s is Showing You" % each.folk.person["name"], TINT, "Stay close")
+		prompt.progress(teachers.share())
+		return true
+	var lesson: Array = teachers.offer(each.number)
+	# Now and again they talk of something else.
+	if lesson.is_empty() or lesson[0] == "busy" and chats % 3 == 2:
+		return false
+	prompt.offer(key, lesson[1], TINT, lesson[2])
+	if pressed:
+		chats += 1
+		each.chats = 4.5
+		match lesson[0]:
+			"ask":
+				teachers.ask(each.number, each.folk)
+			"busy":
+				teachers.busy(each.number, each.folk, chats)
+			"show":
+				teachers.begin(each.number, each.folk, func(seconds: float) -> void:
+					each.chats = maxf(each.chats, seconds)
+					if each.row[Household.HEALTH] <= 0.0 or is_instance_valid(each.folk) and _embattled(each.folk):
+						teachers.stop())
+	return true
+
+
+func _embattled(body: Node3D) -> bool:
+	return lives.values().any(func(life: CampLife) -> bool: return life.is_ancestor_of(body) and life.base.embattled)
 
 
 # A medic at a base closes wounds and sets legs for nothing. A bite takes antibiotics here as well.

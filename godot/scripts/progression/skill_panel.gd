@@ -25,6 +25,7 @@ const ROOT := 31.0
 const AT_ROOT := "@"  # Before the id of a path, as one skill goes by the same name.
 const HOLD := 0.35  # The pointer picks nothing by lying where the screen opens.
 const NAME_ROOM := 22.0  # Under each one, for its name.
+const SPEAKS := 6.0
 const CARD := Rect2(210.0, 768.0, 1180.0, 112.0)
 const GROWS := 0.75  # Seconds for the tree to come up.
 const TOAST_LIFE := 4.5
@@ -75,6 +76,7 @@ func _ready() -> void:
 		trees.learned_skill.connect(_on_learned)
 		trees.fork_reached.connect(_on_fork)
 		trees.lesson_learned.connect(_on_lesson)
+		trees.homework_told.connect(_on_homework)
 		_note_quarters()
 
 
@@ -564,6 +566,12 @@ func _skill_words(id: String) -> Dictionary:
 		words["how"] = "You have the lesson. Now practice. %s" % branch["how"] if id in trees.lessons else lesson["how"]
 	if not lesson.is_empty() and int(lesson.get("times", 1)) > 1 and trees.tries.get(id, 0) > 0:
 		words["how"] += " %d of %d so far." % [trees.tries[id], lesson["times"]]
+	if not lesson.is_empty() and how in ["next", "far", "lesson"] and id not in trees.lessons and trees.teachers:
+		if trees.homework.has(id):
+			words.merge(trees.teachers.work_words(id), true)
+			words["tint"] = tint_of(id)
+		else:
+			words["how"] += " " + trees.teachers.way_to(id)
 	return words
 
 
@@ -613,6 +621,18 @@ func _on_lesson(id: String) -> void:
 		return  # The skill itself is next.
 	_told.append({"icon": "book-2" if Trees.LESSONS[id].has("book") else "star", "tint": tint_of(id), "title": "A lesson for %s" % _small(trees.perk_of(id)["title"]),
 			"detail": "Keep at it: %s" % _small(Branches.branch(at[0])["how"])})
+
+
+## Somebody will teach the player once they have done what was asked, or now.
+func _on_homework(id: String) -> void:
+	if not trees.teachers.is_done(id):
+		await get_tree().create_timer(SPEAKS).timeout  # Their own words come first.
+		if not trees.homework.has(id) or trees.teachers.is_done(id):
+			return
+	var calls: String = trees.teachers.People.of(int(trees.homework[id][0]))["name"]
+	var title := _small(trees.perk_of(id)["title"])
+	_told.append({"icon": trees.perk_of(id)["icon"], "tint": tint_of(id), "title": "Go back to %s" % calls, "detail": "You have done what was asked. Now learn %s." % title} if trees.teachers.is_done(id) else
+			{"icon": trees.perk_of(id)["icon"], "tint": tint_of(id), "title": "%s will teach you" % calls, "detail": "%s. First: %s" % [trees.perk_of(id)["title"], _small(trees.teachers.LESSONS[id]["task"])]})
 
 
 func _tick_toast(delta: float) -> void:

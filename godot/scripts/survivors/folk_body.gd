@@ -55,7 +55,7 @@ func _ready() -> void:
 	_line.modulate = Color("FFF3DC")
 	_line.visible = false
 	_line.visibility_range_end = 26.0
-	_line.width = 520.0
+	_line.width = 720.0
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_line)
 
@@ -65,7 +65,7 @@ func says(what: String) -> void:
 		return
 	said = what
 	_line.text = what
-	_line_left = LINE_FOR
+	_line_left = maxf(LINE_FOR, 1.2 + what.length() * 0.055)  # Long enough to read.
 
 
 ## `clip` is what they are busy with where they stand, and "" is nothing.
@@ -77,7 +77,9 @@ func hold(delta: float, pace: float, crouched: bool, on_floor := true, clip := "
 	var tall: float = 0.75 if down else NAMED[low]
 	_name_tag.position.y = move_toward(_name_tag.position.y, tall, delta * 2.0)
 	# Whoever kneels beside somebody who is down has their name where the words would be.
-	_line.position.y = _name_tag.position.y + (-0.38 if down else 0.42)
+	# However long it is, it grows away from the name.
+	_line.vertical_alignment = VERTICAL_ALIGNMENT_TOP if down else VERTICAL_ALIGNMENT_BOTTOM
+	_line.position.y = _name_tag.position.y + (-0.26 if down else 0.24)
 	if _line.visible:
 		_line.modulate.a = minf(_line_left / 0.4, 1.0)
 	if down:

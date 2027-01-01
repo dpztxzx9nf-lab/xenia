@@ -467,8 +467,10 @@ func _take_weapon(trunk: Trunk, index: int) -> bool:
 	# Spare rounds picked up since then are kept.
 	var spare := int(_player._ammo[kind]["reserve"]) if _player._ammo.has(kind) else 0
 	_player.take_weapon(kind, int(slot["rarity"]), GunParts.in_row(kind, slot))
-	_player._ammo[kind]["mag"] = mini(int(slot["mag"]), _player.mag_capacity(kind))
-	_player._ammo[kind]["reserve"] = maxi(spare, int(slot["reserve"]))
+	# One of the same kind that is carried stays as it is, and may have a smaller magazine.
+	var fits: int = mini(int(slot["mag"]), _player.mag_capacity(kind))
+	_player._ammo[kind]["mag"] = fits
+	_player._ammo[kind]["reserve"] = maxi(spare, int(slot["reserve"])) + int(slot["mag"]) - fits
 	_changed()
 	return true
 

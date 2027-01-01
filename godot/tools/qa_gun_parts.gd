@@ -163,6 +163,23 @@ func _check_travel() -> void:
 	GunParts.pocket(["holo"])
 	ok("with a full pack a part lies at the player's feet", p.logistics.supplies.supplies.any(func(one: Node) -> bool: return one.item == "part_holo"), pack.used())
 	pack.slots.clear()
+	# A second gun of a kind that is carried, with a larger magazine, out of a trunk.
+	boot = Trunk.new(6)
+	boot.put(Trunk.checked({"id": "weapon", "n": 1, "weapon": "scar", "rarity": 0, "mag": 99, "reserve": 10, "parts": ["drum"]}))
+	p.player.equip_weapon("glock")
+	p.player._ammo["scar"]["reserve"] = 0
+	ok("rounds from a trunk gun's larger magazine are kept too", p.logistics._take_weapon(boot, 0) and p.player._ammo["scar"]["mag"] == full and p.player._ammo["scar"]["reserve"] == 109 - full and pack.count("part_drum") == 1, [p.player._ammo["scar"], pack.slots])
+	# A kit whose pack was full, with a gun of a kind that is carried again by now.
+	pack.slots.clear()
+	while pack.room_for({"id": "salvage", "n": 1}) > 0:
+		pack.add("salvage")
+	var most: int = pack.count("salvage")
+	var packed: Array = pack.pack_rows()
+	pack.slots.clear()
+	p.dropped_kits._grant_kit({"weapons": [{"kind": "scar", "rarity": 0, "mag": 99, "reserve": 10, "parts": ["tactical"]}], "pack": packed})
+	ok("a full kit comes back whole, and the parts of its gun lie at the feet", pack.count("salvage") == most and p.logistics.supplies.supplies.any(func(one: Node) -> bool: return one.item == "part_tactical"), [pack.count("salvage"), most])
+	ok("with the rounds its magazine held", p.player._ammo["scar"]["mag"] == p.player.mag_capacity("scar") and p.player._ammo["scar"]["mag"] + p.player._ammo["scar"]["reserve"] == 109, p.player._ammo["scar"])
+	pack.slots.clear()
 	DevMode._loaded = false
 	WeaponBuild.field = {}
 	DevMode.load_saved()

@@ -27,6 +27,10 @@ const DEFS := {
 		"optic": ["optic_reflex", Vector2(0.005, 0.1253)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
 	"m18": {"type": "iron", "rear": Vector2(-0.056, 0.2155), "front": Vector2(0.267, 0.2125), "eye": 0.135, "zoom": 1.18, "time": 0.14},
 	"spas12": {"type": "iron", "rear": Vector2(0.0665, 0.1665), "front": Vector2(0.755, 0.1700), "eye": 0.100, "zoom": 1.18, "time": 0.27},
+	"ruger22": {"type": "iron", "rear": Vector2(0.2253, 0.0846), "front": Vector2(0.5820, 0.0846), "eye": 0.340, "zoom": 1.34, "time": 0.20},
+	"mini14": {"type": "iron", "rear": Vector2(0.0240, 0.0985), "front": Vector2(0.5720, 0.0985), "eye": 0.090, "zoom": 1.42, "time": 0.24},
+	"lever3030": {"type": "iron", "rear": Vector2(0.2245, 0.0862), "front": Vector2(0.6400, 0.0876), "eye": 0.340, "zoom": 1.38, "time": 0.24},
+	"m1911": {"type": "iron", "rear": Vector2(-0.056, 0.2145), "front": Vector2(0.264, 0.2130), "eye": 0.135, "zoom": 1.18, "time": 0.15},
 	# The ladder stands far out on the barrel, so the eye is well behind it.
 	"m79": {"type": "bead", "rear": Vector2(0.2922, 0.0985), "front": Vector2(0.4480, 0.0978), "eye": 0.360, "zoom": 1.20, "time": 0.25},
 	"mgl": {"type": "dot", "rear": Vector2(0.200, 0.2715), "front": Vector2(0.600, 0.2715), "eye": 0.215, "zoom": 1.25, "time": 0.31,

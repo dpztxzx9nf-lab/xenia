@@ -602,6 +602,11 @@ func tell_of_decoy(decoy: FriendsThrows.Decoy) -> void:
 	_tell(Shared.DECOYS.find_key(decoy.kind), decoy, decoy.global_position, decoy.velocity)
 
 
+## Lightning is about to strike here.
+func tell_of_bolt(at: Vector3) -> void:
+	tell.call({"t": Shared.OP, "w": What.BOLT, "n": 0, "p": WorldNet.pack_vec3(at + _frame()), "v": [0, 0, 0]})
+
+
 func _tell_friends(words: Dictionary) -> void:
 	if Net.is_online():
 		Net.send(words)

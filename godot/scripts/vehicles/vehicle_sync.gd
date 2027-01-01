@@ -315,6 +315,11 @@ func _hear_state(from: int, data: Dictionary) -> void:
 		return
 	if from == 0:
 		# The dedicated server numbers every state itself. The driver named in the seats runs it.
+		if _hauling and data.get("halt") == true and claim == _claim and count >= _heard:
+			# It may repeat a state that is known already, which has to count once more.
+			_end_haul()
+			_haul_shut = 2.0
+			_heard = count - 1
 		if claim < _claim or (claim == _claim and count <= _heard):
 			return
 		if claim != _claim:
@@ -325,7 +330,7 @@ func _hear_state(from: int, data: Dictionary) -> void:
 		_runner = my_id() if driver == my_id() else driver
 		_heard = count
 		_driver = driver
-		if _hauling and (driver != 0 or data.get("halt") == true):
+		if _hauling and driver != 0:
 			_end_haul()
 			_haul_shut = 2.0
 		buggy.apply_network_state(state)

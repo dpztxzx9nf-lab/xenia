@@ -129,7 +129,20 @@ func _check_tow_online() -> void:
 	far.global_position += Vector3(0, 0, -2.0)
 	await ticks(20)
 	ok("open again, it comes along", car.sync.is_hauling())
-	tell.call(4, 7)
+	# Somebody else was first, and their last state is known here already.
+	var theirs: Dictionary = car.get_network_state()
+	theirs["p"] = [23.0, 0.0, 6.0]
+	theirs["l"] = [0, 0, 0]
+	for words: Dictionary in [{}, {"halt": true}]:
+		car.sync.receive(0, {"t": "vehicle", "id": "qa", "claim": 0, "n": 4, "at": Time.get_ticks_msec(), "state": theirs, "fix": true}.merged(words))
+		ok("a refused tow ends" if words else "a state alone does not end it", car.sync.is_hauling() == words.is_empty())
+	said.clear()
+	await ticks(40)
+	ok("it goes to where they have it, and is left alone", said.is_empty() and car.following and car.global_position.distance_to(Vector3(23, 0, 6)) < 0.1, [said.size(), car.global_position])
+	car.sync._haul_shut = 0.0
+	await ticks(3)
+	ok("later it may be tried again", car.sync.is_hauling())
+	tell.call(5, 7)
 	said.clear()
 	await ticks(20)
 	ok("until somebody takes its wheel", not car.sync.is_hauling() and car.following and said.is_empty(), said.size())

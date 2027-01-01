@@ -8,7 +8,7 @@ const Towns := preload("res://scripts/missions/town_props.gd")
 const Switches := preload("res://scripts/missions/switch_board.gd")
 const Folk := preload("res://scripts/survivors/folk_body.gd")
 
-const ADA := 900010  # Of survivor_people.gd.
+const ADA := 900008  # Of survivor_people.gd.
 const OLIVE := Color("5A6043")
 const DARK := Color("262A2D")
 const STEEL := Color("8B9498")

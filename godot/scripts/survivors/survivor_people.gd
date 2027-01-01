@@ -36,7 +36,7 @@ const NAMED := {
 	900005: {"woman": true, "trade": Trade.GUARD, "title": "Skipper", "name": "Hester Quill", "skin": "imani", "past": "has fished out of Gull Cove since she was ten", "lively": 0.3},
 	900006: {"woman": false, "trade": Trade.MECHANIC, "title": "Mends the pots", "name": "Amos Bell", "skin": "bone", "past": "fished these waters since he left school", "lively": 0.2},
 	900007: {"woman": false, "trade": Trade.GUARD, "title": "Deckhand", "name": "Jory Quill", "skin": "niko", "past": "was about to leave for college", "lively": 0.7},
-	900010: {"woman": true, "trade": Trade.MECHANIC, "title": "On the air", "name": "Ada Okafor", "skin": "imani", "past": "read the notices on county radio", "lively": 0.3},
+	900008: {"woman": true, "trade": Trade.MECHANIC, "title": "On the air", "name": "Ada Okafor", "skin": "imani", "past": "read the notices on county radio", "lively": 0.3},
 }
 
 const HIDING: Array[String] = ["Is somebody there? In here!", "Quiet. They're right outside.", "Please. I can't get past them alone.", "Don't shoot. I'm not bitten."]

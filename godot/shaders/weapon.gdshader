@@ -18,8 +18,11 @@ uniform mat4 held_place = mat4(1.0);
 // 0 Default Tactical, 1 Ember Pulse, 2 Cobalt Arc, 3 Verdant Volt.
 instance uniform int skin : hint_range(0, 3) = 0;
 
-// The colour of its rarity while it lies in the world, and how strong. Nothing in the hands has any.
+// The colour of its condition while it lies in the world, and how strong. Nothing in the hands has any.
 instance uniform vec4 rarity : source_color = vec4(0.0);
+
+// How worn it is: 0 as it left the factory, 1 scratched, rusty and caked with dirt.
+instance uniform float worn : hint_range(0.0, 1.0) = 0.0;
 
 const int POLYMER = 0;
 const int COATED = 1;
@@ -135,7 +138,7 @@ void fragment() {
 	vec3 baked = texture(mask, UV).rgb;
 	vec3 fine = texture(grain, UV2 * 2.0).rgb;
 	vec3 broad = texture(grain, UV2 * 0.37).rgb;
-	float wear = smoothstep(0.16, 0.46, baked.g + (broad.b - 0.5) * 0.45);
+	float wear = smoothstep(0.16 - 0.10 * worn, 0.46 - 0.16 * worn, baked.g + (broad.b - 0.5) * 0.45);
 	float grime = 1.0 - baked.b;
 	vec2 slope = (fine.rg - 0.5) * 0.35;
 	float rough = 0.62;
@@ -225,6 +228,23 @@ void fragment() {
 		emit = skin_glow(look) * glow;
 		base = mix(base, skin_glow(look) * 0.12, glow * 0.18);
 		rough = mix(rough, 0.34, glow * 0.40);
+	}
+	if (worn > 0.0 && k != LENS) {
+		float blotch = texture(grain, UV2 * 0.21 + 0.13).b * 0.6 + broad.b * 0.4;
+		if (k == STEEL || k == COATED || k == PRISMA) {
+			// Rust comes up in patches, first where the finish is rubbed off and in the corners.
+			float rust = smoothstep(0.66 - 0.24 * worn, 0.80 - 0.20 * worn, blotch + 0.16 * wear + 0.14 * grime) * min(worn * 1.5, 1.0);
+			base = mix(base, mix(vec3(0.105, 0.040, 0.016), vec3(0.235, 0.098, 0.034), fine.b), rust * 0.88);
+			rough = mix(rough, 0.95, rust);
+			metal *= 1.0 - 0.9 * rust;
+			shine *= 1.0 - 0.7 * rust;
+			slope += (fine.rg - 0.5) * 1.1 * rust;
+		}
+		// Dried mud and powder in what is left.
+		float caked = worn * clamp(0.25 + 0.9 * grime + 0.7 * (blotch - 0.45), 0.0, 1.0);
+		base = mix(base, vec3(0.150, 0.118, 0.082), caked * 0.42);
+		rough = mix(rough, 0.95, caked * 0.6);
+		emit *= 1.0 - 0.4 * caked;
 	}
 	NORMAL = bump(NORMAL, VERTEX, UV2, slope);
 	if (k != CLOTH && k != CAMO) {

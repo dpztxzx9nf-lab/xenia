@@ -34,13 +34,13 @@ func _ready() -> void:
 
 
 func _check_tables() -> void:
-	ok("six named tiers", Rarity.NAMES.size() == 6 and Rarity.tier_name(0) == "COMMON" and Rarity.tier_name(4) == "LEGENDARY")
+	ok("six named tiers", Rarity.NAMES.size() == 6 and Rarity.tier_name(0) == "BEAT UP" and Rarity.tier_name(4) == "LIKE NEW")
 	ok("tier colours match the field kit",
-		Rarity.color_of(0).is_equal_approx(Color("B4BDC8"))
-		and Rarity.color_of(1).is_equal_approx(Color("3ECF6E"))
-		and Rarity.color_of(2).is_equal_approx(Color("3B9EFF"))
-		and Rarity.color_of(3).is_equal_approx(Color("B366FF"))
-		and Rarity.color_of(4).is_equal_approx(Color("FFB830")))
+		Rarity.color_of(0).is_equal_approx(Color("D4501E"))
+		and Rarity.color_of(1).is_equal_approx(Color("EAF04A"))
+		and Rarity.color_of(2).is_equal_approx(Color("3ECF6E"))
+		and Rarity.color_of(3).is_equal_approx(Color("3B9EFF"))
+		and Rarity.color_of(4).is_equal_approx(Color("FFAE1F")))
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 19
 	var wreck := Rarity.tally("wreck", dice, 4000)
@@ -90,8 +90,8 @@ func _check_beams() -> void:
 	var pickup := Pickup.new()
 	holder.add_child(pickup)
 	pickup.setup(Pickup.Kind.WEAPON, "m4", Vector3.ZERO, Vector3(0, 1, 0), 1.0, 0.0, Rarity.Tier.EPIC)
-	ok("an epic pickup keeps its tier", pickup.rarity == Rarity.Tier.EPIC and pickup.rarity_name() == "EPIC")
-	ok("the pickup card names the gun and tier", pickup.pickup_card() == "Pick Up M4 [EPIC]", pickup.pickup_card())
+	ok("an epic pickup keeps its tier", pickup.rarity == Rarity.Tier.EPIC and pickup.rarity_name() == "WELL KEPT")
+	ok("the pickup card names the gun and tier", pickup.pickup_card() == "Pick Up M4 [WELL KEPT]", pickup.pickup_card())
 	ok("the pickup carries a beam", pickup.get_node_or_null("LootBeam") != null)
 	ok("an epic gun glows in its colour", _glow_on(pickup).is_equal_approx(Color(Rarity.color_of(3), Glow.EDGE[3])), _glow_on(pickup))
 	ok("with a light behind it", pickup.get_node_or_null("RarityLight") != null)
@@ -105,7 +105,7 @@ func _check_beams() -> void:
 	var rounds := Pickup.new()
 	holder.add_child(rounds)
 	rounds.setup(Pickup.Kind.AMMO, "", Vector3.ZERO, Vector3(0, 1, 0), 1.0, 0.0)
-	ok("ammunition keeps its plain look", rounds.get_node_or_null("RarityLight") == null)
+	ok("ammunition keeps its plain look", rounds.get_node_or_null("RarityLight") == null and rounds.tint().is_equal_approx(Beam.PLAIN[0]) and rounds.get_node("LootBeam").tint().is_equal_approx(Beam.PLAIN[0]), rounds.tint())
 	holder.queue_free()
 	await get_tree().process_frame
 

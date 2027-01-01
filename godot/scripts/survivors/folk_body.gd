@@ -60,6 +60,11 @@ func _ready() -> void:
 	add_child(_line)
 
 
+## As with players, for whoever looks for somebody to fight.
+func is_down() -> bool:
+	return down
+
+
 func says(what: String) -> void:
 	if what == "":
 		return

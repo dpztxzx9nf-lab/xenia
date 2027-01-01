@@ -107,9 +107,6 @@ func _check_grade() -> void:
 		WorldAtmosphere.light_trigger_at(12.0) == 0.0 and WorldAtmosphere.light_trigger_at(0.0) == 1.0
 		and WorldAtmosphere.light_trigger_at(5.5) > 0.2 and WorldAtmosphere.light_trigger_at(5.5) < 0.95
 		and WorldAtmosphere.light_trigger_at(18.4) > 0.35)
-	ok("grade: night is a little darker and punchier than day",
-		WorldGrade.NIGHT_EXPOSURE < WorldGrade.EXPOSURE and WorldGrade.NIGHT_CONTRAST > WorldGrade.CONTRAST
-		and WorldGrade.NIGHT_SATURATION > 1.1 and WorldGrade.NIGHT_SATURATION < WorldGrade.DAY_SATURATION)
 	var jump := 0.0
 	var before := WorldAtmosphere.look_at_hour(20.0).light_energy
 	for step in range(1, 81):
@@ -126,31 +123,15 @@ func _check_grade() -> void:
 	sky.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	sky.set_time_of_day(12.0)
 	sky.snap()
-	ok("grade: noon keeps the shared exposure", is_equal_approx(sky.environment.tonemap_exposure, WorldGrade.EXPOSURE)
-		and is_equal_approx(sky.environment.tonemap_agx_contrast, WorldGrade.CONTRAST)
-		and is_equal_approx(sky.environment.adjustment_saturation, WorldGrade.DAY_SATURATION),
-		[sky.environment.tonemap_exposure, sky.environment.adjustment_saturation])
-	sky.set_time_of_day(0.0)
-	sky.snap()
-	ok("grade: midnight uses the night exposure, contrast and saturation",
-		is_equal_approx(sky.environment.tonemap_exposure, WorldGrade.NIGHT_EXPOSURE)
-		and is_equal_approx(sky.environment.tonemap_agx_contrast, WorldGrade.NIGHT_CONTRAST)
-		and is_equal_approx(sky.environment.adjustment_saturation, WorldGrade.NIGHT_SATURATION),
-		[sky.environment.tonemap_exposure, sky.environment.adjustment_saturation])
-	sky.set_time_of_day(18.4)
-	sky.snap()
-	ok("grade: dusk sits between day and night",
-		sky.environment.tonemap_exposure < WorldGrade.EXPOSURE
-		and sky.environment.tonemap_exposure > WorldGrade.NIGHT_EXPOSURE
-		and sky.environment.adjustment_saturation < WorldGrade.DAY_SATURATION
-		and sky.environment.adjustment_saturation > WorldGrade.NIGHT_SATURATION,
-		[sky.environment.tonemap_exposure, sky.environment.adjustment_saturation])
-	sky.set_time_of_day(6.0)
-	sky.snap()
-	ok("grade: dawn sits between night and day",
-		sky.environment.tonemap_exposure > WorldGrade.NIGHT_EXPOSURE
-		and sky.environment.tonemap_exposure < WorldGrade.EXPOSURE,
-		sky.environment.tonemap_exposure)
+	# The picture grade stays the same all day. What changes is the light.
+	var noon_grade := [sky.environment.tonemap_exposure, sky.environment.tonemap_agx_contrast, sky.environment.adjustment_saturation]
+	var bright := {}
+	for hour: float in [12.0, 18.4, 0.0, 6.0]:
+		sky.set_time_of_day(hour)
+		sky.snap()
+		bright[hour] = sky.key_light.light_energy * sky.key_light.light_color.get_luminance() + sky.environment.ambient_light_energy * sky.environment.ambient_light_color.get_luminance()
+		ok("grade: the picture is graded alike at %.1f" % hour, noon_grade == [sky.environment.tonemap_exposure, sky.environment.tonemap_agx_contrast, sky.environment.adjustment_saturation])
+	ok("grade: dusk and dawn lie between noon and midnight", minf(bright[18.4], bright[6.0]) > bright[0.0] and maxf(bright[18.4], bright[6.0]) < bright[12.0], bright)
 	ok("budget: streetlamps keep four real lights and no extra shadows",
 		preload("res://scripts/world_gen/night_lights.gd").REAL_LIGHTS == 4)
 	sky.queue_free()

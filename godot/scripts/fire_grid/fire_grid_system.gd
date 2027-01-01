@@ -9,6 +9,7 @@ const Fires := preload("res://scripts/fire_grid/fire_spread_manager.gd")
 const Grid := preload("res://scripts/fire_grid/substation_grid_manager.gd")
 const Plan := preload("res://scripts/world_gen/density/density_plan.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Throws := preload("res://scripts/coop/shared_throws.gd")
 
 const LOOK_EVERY := 0.5
 const BURNS_ENOUGH := 0.1  # Less fuel than this in the ground, and nothing spreads on it.
@@ -23,12 +24,15 @@ const SNOW_FROM := 120.0
 const SNOW_FULL := 220.0
 
 var fires: Fires
+var theirs: Fires  # What friends have set alight.
 var grid: Grid
 
 var _world: Node
 var _zone: Node3D
 var _player: CharacterBody3D
 var _look_wait := 0.0
+var _news: Array = []  # Squares that caught fire and friends do not know of yet.
+var _limits := Throws.new()
 var _seen: Dictionary[int, float] = {}  # Fires and flares, by instance id: how long they have burned.
 
 
@@ -54,6 +58,19 @@ func _ready() -> void:
 	add_child(fires)
 	fires.global_transform = _zone.global_transform
 	fires.bind_weather(_zone.atmosphere.weather)
+	theirs = Fires.new()
+	theirs.only_shown = true
+	theirs.mine = fires
+	theirs.player = _player
+	theirs.fuel_at = _fuel_at
+	theirs.ground_at = fires.ground_at
+	add_child(theirs)
+	theirs.name = "FriendsFires"
+	theirs.global_transform = _zone.global_transform
+	theirs.bind_weather(_zone.atmosphere.weather)
+	fires.kindled.connect(func(row: Array) -> void:
+		_news.append(row)
+		theirs.give_up(Vector2i(row[0], row[1])))
 	grid = Grid.new()
 	add_child(grid)
 	grid.global_transform = _zone.global_transform
@@ -84,6 +101,7 @@ func offered() -> String:
 
 func shift_world(by: Vector3) -> void:
 	fires.shift_origin(by)
+	theirs.shift_origin(by)
 	grid.shift_origin(by)
 
 
@@ -115,6 +133,7 @@ func _physics_process(delta: float) -> void:
 	if _look_wait > 0.0:
 		return
 	_look_wait += LOOK_EVERY
+	_tell_of_fires()
 	_watch_barrels()
 	_watch_molotovs()
 	_watch_flares()
@@ -198,7 +217,28 @@ func _tell_friends(row: Dictionary) -> void:
 		Net.send({"t": "ow_grid", "row": row})
 
 
+## What has caught fire here since the last look.
+func _tell_of_fires() -> void:
+	while not _news.is_empty():
+		var rows := _news.slice(0, Throws.MOST_CELLS)
+		_news = _news.slice(Throws.MOST_CELLS)
+		if Net.is_online():
+			Net.send({"t": Throws.FIRES, "c": rows})
+
+
+## A friend's fire, but for the squares that burn here already.
+func _follow_fires(from: int, rows: Variant) -> void:
+	var friend: Variant = _world.remotes.get(from)
+	if not is_instance_valid(friend) or not friend.got_state or not Net.using_dedicated and not _limits.may(from):
+		return
+	var good := Throws.checked_fires(rows, fires.to_local(friend.global_position), Fires.Cell.SIZE)
+	theirs.follow(good.filter(func(row: Array) -> bool: return not fires.burns_at(Vector2i(row[0], row[1]))))
+
+
 func _on_net_message(from: int, data: Dictionary) -> void:
+	if String(data.get("t", "")) == Throws.FIRES:
+		_follow_fires(from, data.get("c"))
+		return
 	if String(data.get("t", "")) == "ow_grid" and (from == 0 if Net.using_dedicated else _shared() and _world.remotes.has(from)):
 		grid.follow(from, data.get("row"))
 

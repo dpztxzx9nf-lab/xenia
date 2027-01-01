@@ -91,6 +91,12 @@ func breach(way := Vector3.ZERO) -> void:
 	queue_free()
 
 
+## One board less, without splinters or noise: it broke before anybody here saw it, or elsewhere.
+func lose(index: int) -> void:
+	if not gone and not planks[index].broken:
+		planks[index].give_way()
+
+
 ## Taken down by hand: no splinters and no noise.
 func take_down() -> void:
 	gone = true

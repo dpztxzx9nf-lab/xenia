@@ -38,8 +38,11 @@ const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
+const SharedThrows := preload("res://scripts/coop/shared_throws.gd")
+const FireSquare := preload("res://scripts/fire_grid/fire_cell.gd")
 const RaiderDesk := preload("res://scripts/coop/raider_desk.gd")
 const ServerSolids := preload("res://scripts/coop/server_solids.gd")
+const ServerSiege := preload("res://scripts/coop/server_siege.gd")
 const ServerRoadside := preload("res://scripts/coop/server_roadside.gd")
 const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
@@ -112,11 +115,13 @@ var tunnel_transit: Node3D
 var raids: CoopRaids
 var raiders: Node3D  # coop/raider_desk.gd
 var noise: SharedNoise
+var throws := SharedThrows.new()
 var boats: BoatDesk
 var grid: GridDesk
 var props := PropDesk.new()
 var doors: ServerDoors
 var solids: ServerSolids
+var siege: ServerSiege
 var roadside: ServerRoadside
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
@@ -264,6 +269,9 @@ func _build_world() -> void:
 	solids = ServerSolids.new()
 	solids.setup(zone, doors, shared.stock)
 	add_child(solids)
+	siege = ServerSiege.new()
+	siege.setup(zone, func(data: Dictionary) -> void: _link.broadcast(data, true), solids.houses)
+	add_child(siege)
 	roadside = ServerRoadside.new()
 	roadside.setup(zone, doors, _standing_spots)
 	add_child(roadside)
@@ -519,6 +527,31 @@ func _tick_gens(delta: float) -> void:
 func _pass_boat(packet: Dictionary, skip: ENetPacketPeer = null) -> void:
 	if not packet.is_empty():
 		_link.broadcast(packet, packet["s"] < 0, skip)
+
+
+## What somebody threw or set alight, to whoever is near enough to see it.
+func _pass_throw(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var body: Node3D = rec.get("body")
+	if body == null or not throws.may(int(rec["id"])):
+		return
+	var word := {"op": data["op"], "id": rec["id"]}
+	var at := body.global_position
+	var spots: Array[Vector3] = []
+	if data["op"] == SharedThrows.OP:
+		var good := SharedThrows.checked(data, at)
+		if good.is_empty() or rec.get("downed", false) and int(good["w"]) in SharedThrows.FROM_HAND:
+			return
+		word.merge(good)
+		spots.append(WorldNet.vec3(good["p"]))
+	else:
+		word["c"] = SharedThrows.checked_fires(data.get("c"), zone.to_local(at), FireSquare.SIZE)
+		for square: Array in word["c"]:
+			spots.append(zone.to_global(Vector3(square[0] * FireSquare.SIZE, square[2], square[1] * FireSquare.SIZE)))
+		if spots.is_empty():
+			return
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other.get("body") and spots.any(func(spot: Vector3) -> bool: return other["body"].global_position.distance_to(spot) < SharedThrows.SHOWN):
+			_link.send_to(other["peer"], word, true)
 
 
 ## Everybody's own game throws it. What draws the infected to it comes as a noise.
@@ -1001,6 +1034,11 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			if rec.get("body") and props.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001):
 				_link.broadcast({"op": PropDesk.OP, "id": rec["id"], "k": data["k"], "p": data["p"], "s": data["s"]}, true, from)
 				doors.follow(data)
+		ServerSiege.Desk.OP:
+			if rec.get("body"):
+				var word := siege.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data)
+				if not word.is_empty():
+					_link.broadcast(word.merged({"op": ServerSiege.Desk.OP, "id": rec["id"]}), true, from)
 		GridDesk.OP:
 			if rec.get("body") and grid.known(data.get("row")):
 				var word := grid.message(data["row"]["id"])
@@ -1013,6 +1051,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 						_link.broadcast(word, true)
 				else:
 					_link.send_to(from, word, true)  # Nobody is left with one of their own.
+		SharedThrows.OP, SharedThrows.FIRES:
+			_pass_throw(from, rec, data)
 		"ow_flare":
 			_accept_flare(from, rec, data)
 		"ow_boat":
@@ -1275,7 +1315,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
-		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets():
+		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets() + siege.desk.packets():
 			_link.send_to(rec["peer"], packet, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data
@@ -1531,8 +1571,10 @@ func _forget_player(rec: Dictionary) -> void:
 		_leave_buggy(id)
 		boats.leave(id)
 		noise.forget(id)
+		throws.forget(id)
 		props.forget(id)
 		_by_id.erase(id)
+		siege.forget(id)
 		shared.matches.gone(id)
 		tunnel_transit.gone(id)
 		_link.broadcast({"op": "left", "id": id, "name": rec.get("name", "Survivor")}, true)

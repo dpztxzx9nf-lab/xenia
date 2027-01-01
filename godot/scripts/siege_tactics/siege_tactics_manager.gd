@@ -7,9 +7,9 @@ extends Node3D
 ## plants a charge as well. J sets off every planted charge and C holds up the CCTV pad. On a
 ## controller, the reload button does what goes with the piece in hand: the remote or the pad.
 ##
-## Each player's own game keeps its own pieces, as with the gadgets, and they last until it is
-## left. What a blast does to a zombie goes the same way as that player's shots, so whoever runs
-## the zombies settles it.
+## Everybody in a shared world sees all of them and can shoot them down, see coop/siege_desk.gd, but
+## only whoever put one up can take it down by hand. They last until their owner leaves. What a blast
+## does to a zombie goes the same way as that player's shots, so whoever runs the zombies settles it.
 ##
 ## For a grid that can fail: `set_grid_powered(false)` cuts every camera to static until it is
 ## called with true again.
@@ -24,7 +24,9 @@ const Rappel := preload("res://scripts/siege_tactics/rappel_controller.gd")
 const Cam := preload("res://scripts/siege_tactics/security_camera.gd")
 const Viewer := preload("res://scripts/siege_tactics/cctv_viewer_ui.gd")
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
-const Lod := preload("res://scripts/world_gen/poi_interiors/world_lod_streamer.gd")
+const Soft := preload("res://scripts/siege_tactics/soft_walls.gd")
+const Desk := preload("res://scripts/coop/siege_desk.gd")
+const Limits := preload("res://scripts/coop/shared_throws.gd")
 const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
 const Blast := preload("res://scripts/throwables/gadget_blast.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -50,10 +52,6 @@ const FACE := 0.055  # From a wall's face to the middle of the planks.
 const OPEN_WIDE := Vector2(0.7, 3.0)
 const OPEN_TALL := Vector2(0.7, 2.8)
 
-const HOLE := Vector2(1.5, 2.25)
-const LEAST_STRIP := 0.3  # Anything narrower comes down with the hole.
-const SOFT_THICK := 0.15
-
 const BLAST_AHEAD := 6.0
 const BLAST_CONE := 0.42  # The cosine of its half angle.
 const BLAST_DAMAGE := 14.0  # A walker has 3, a brute 13.
@@ -64,8 +62,9 @@ const BLAST_NOISE := 165.0
 const BLAST_GLOW := 90.0
 const STAGGER := 0.12
 
-const SOFT := &"soft_walls"
-const BOARDS := &"soft_boards"
+const TELL_EVERY := 0.5
+const TELL_AT_ONCE := 3  # Of more than that in so short a time a world server takes no notice.
+const SEEN := 150.0  # Metres. Nobody sees splinters fly further off than this.
 
 var kit := ""
 var grid_powered := true
@@ -78,6 +77,10 @@ var barricades: Array[Planks] = []
 var reinforcements: Array[Steel] = []
 var charges: Array[Charge] = []
 var cameras: Array[Cam] = []
+## What friends put up: as coop/siege_desk.gd calls it -> the piece.
+var theirs: Dictionary[String, Node3D] = {}
+## Takes what is told of a piece. Friends hear it, unless a check listens instead.
+var tell: Callable = _tell_friends
 ## What the last blast did: "open", "held" by steel, or "".
 var last_blast := ""
 
@@ -93,6 +96,10 @@ var _offered := ""
 var _named := 0
 var _fort_was := 0
 var _power_wait := 0.0
+var _numbers := 0  # What was put up so far. Friends know each by its number.
+var _tell_wait := 0.0
+var _hearing := false
+var _limits := Limits.new()
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -116,7 +123,7 @@ func _ready() -> void:
 	var rooms := _world.get_node_or_null(^"PoiInteriors")
 	var buildings: Array = rooms.buildings if rooms else []
 	for building: Building in buildings:
-		_mark_soft(building)
+		Soft.mark(building)
 	rappel = Rappel.new()
 	add_child(rappel)
 	rappel.setup(_world, buildings)
@@ -127,9 +134,15 @@ func _ready() -> void:
 	_build_hud()
 	_build_ghost()
 	Parts.warm_up()
+	Net.message.connect(_on_net_message)
+	Net.entered.connect(_on_entered)
+	Net.peer_joined.connect(_on_peer_joined)
 
 
 func _exit_tree() -> void:
+	Net.message.disconnect(_on_net_message)
+	Net.entered.disconnect(_on_entered)
+	Net.peer_joined.disconnect(_on_peer_joined)
 	if is_instance_valid(lean):
 		lean.queue_free()
 
@@ -138,33 +151,13 @@ func _exit_tree() -> void:
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	force_update_transform()
-	for list: Array in [barricades, reinforcements, charges, cameras]:
+	for list: Array in [barricades, reinforcements, charges, cameras, theirs.values()]:
 		for piece: Variant in list:
 			if is_instance_valid(piece):
 				piece.force_update_transform()
 				for child: Node in piece.get_children():
 					if child is CollisionObject3D:
 						child.force_update_transform()
-
-
-## The thin walls inside a building, and the boards over its back door, give way to a charge.
-func _mark_soft(building: Building) -> void:
-	for level: Node3D in [building.ground_floor, building.second_floor]:
-		for holder in level.get_children():
-			if holder is StaticBody3D:
-				continue
-			for body in holder.get_children():
-				if body is StaticBody3D and _box_of(body) != Vector3.ZERO and _box_of(body).z <= SOFT_THICK:
-					body.add_to_group(SOFT)
-	if building.boarded:
-		building.boarded.add_to_group(BOARDS)
-
-
-static func _box_of(body: Node) -> Vector3:
-	for child in body.get_children():
-		if child is CollisionShape3D and child.shape is BoxShape3D:
-			return (child.shape as BoxShape3D).size
-	return Vector3.ZERO
 
 
 # The grid
@@ -252,6 +245,10 @@ func take_out(piece: String) -> void:
 func _process(delta: float) -> void:
 	_forget_gone()
 	_share_build_key()
+	_tell_wait -= delta
+	if _tell_wait <= 0.0:
+		_tell_wait = TELL_EVERY
+		_tell_the_rest()
 	_power_wait -= delta
 	if _power_wait <= 0.0:
 		_power_wait = 0.25
@@ -323,8 +320,11 @@ func place() -> Node3D:
 func put_planks(at: Transform3D, size: Vector2) -> Planks:
 	var made := Planks.new()
 	made.setup(size, debris)
+	made.plank_broken.connect(_on_plank_broken)
+	made.shattered.connect(_on_shattered)
 	_stand(made, at)
 	barricades.append(made)
+	_tell_of(made)
 	Parts.play("hammer", made.aim_center())
 	return made
 
@@ -334,6 +334,7 @@ func put_steel(at: Transform3D, size: Vector2) -> Steel:
 	made.setup(size)
 	_stand(made, at)
 	reinforcements.append(made)
+	_tell_of(made)
 	Parts.play("steel", made.aim_center())
 	return made
 
@@ -342,9 +343,12 @@ func put_charge(at: Transform3D, on: Node3D) -> Charge:
 	var made := Charge.new()
 	made.setup(on)
 	made.went_off.connect(_on_charge_went_off)
-	made.lost.connect(func(_gone: Charge) -> void: _refund("charge", 1.0, "Charge recovered"))
+	made.lost.connect(func(gone: Charge) -> void:
+		_tell_gone(gone, Desk.Why.TAKEN)
+		_refund("charge", 1.0, "Charge recovered"))
 	_stand(made, at)
 	charges.append(made)
+	_tell_of(made)
 	Parts.play("arm", made.global_position)
 	return made
 
@@ -354,9 +358,12 @@ func put_camera(at: Transform3D, ceiling := false) -> Cam:
 	var made := Cam.new()
 	var spot := _zone.to_local(at.origin)
 	made.setup("CAM %02d · %s" % [_named, Places.title_at(spot.x, spot.z).to_upper()], ceiling)
-	made.destroyed.connect(func(which: Cam) -> void: hud.toast("%s lost" % which.label.get_slice(" · ", 0), Color("FF3B2F")))
+	made.destroyed.connect(func(which: Cam) -> void:
+		_tell_gone(which, Desk.Why.BROKEN)
+		hud.toast("%s lost" % which.label.get_slice(" · ", 0), Color("FF3B2F")))
 	_stand(made, at)
 	cameras.append(made)
+	_tell_of(made)
 	viewer.add(made)
 	Parts.play("hammer", made.global_position)
 	return made
@@ -428,7 +435,7 @@ func _plan_planks(from: Vector3, dir: Vector3) -> Dictionary:
 			best = opening
 	if best.is_empty():
 		return none
-	for other in barricades:
+	for other in _walls():
 		if other.aim_center().distance_to(best["middle"]) < 0.6:
 			return _no("Boarded up already")
 	return best
@@ -458,11 +465,11 @@ func _feel_out(on_face: Vector3, out: Vector3) -> Dictionary:
 
 func _plan_steel(from: Vector3, dir: Vector3) -> Dictionary:
 	var hit := _ray(from, from + dir * REACH)
-	if hit.is_empty() or not (hit["collider"] as Node).is_in_group(SOFT):
+	if hit.is_empty() or not (hit["collider"] as Node).is_in_group(Soft.SOFT):
 		var on: Variant = hit.get("collider")
 		return _no("Reinforced already" if on is Steel else "Only thin inside walls need it")
 	var wall: StaticBody3D = hit["collider"]
-	var whole := _box_of(wall)
+	var whole := Soft.box_of(wall)
 	var spot := wall.to_local(hit["position"])
 	var out: Vector3 = hit["normal"]
 	if absf((wall.global_basis.inverse() * out).z) < 0.9 or whole.x < 0.5 or whole.y < 1.2:
@@ -472,7 +479,7 @@ func _plan_steel(from: Vector3, dir: Vector3) -> Dictionary:
 	spot.y = -whole.y * 0.5
 	var at := Transform3D(Basis(Vector3.UP.cross(out).normalized(), Vector3.UP, out), wall.to_global(spot))
 	var middle := at * Vector3(0, size.y * 0.5, 0)
-	for other in reinforcements:
+	for other in _panels():
 		var gap := other.to_local(middle)
 		if absf(gap.z) < 0.08 and absf(gap.x) < (other.size.x + size.x) * 0.5 - 0.05 and absf(gap.y - other.size.y * 0.5) < 1.0:
 			return _no("Reinforced already")
@@ -496,7 +503,7 @@ func _plan_charge(from: Vector3, dir: Vector3) -> Dictionary:
 func _between_planks(from: Vector3, dir: Vector3, hit: Dictionary) -> Dictionary:
 	var nearest := (hit["position"] as Vector3).distance_to(from) if hit else REACH - 0.8
 	var found := {}
-	for wall in barricades:
+	for wall in _walls():
 		var eye: Vector3 = wall.to_local(from)
 		var way: Vector3 = wall.global_basis.inverse() * dir
 		if absf(way.z) < 0.05:
@@ -526,11 +533,11 @@ func _breachable(thing: Variant) -> Node3D:
 		return null
 	if thing is Planks.Plank:
 		return thing._wall
-	if thing is Steel or thing.is_in_group(SOFT) or thing.is_in_group(&"hinged_doors"):
+	if thing is Steel or thing.is_in_group(Soft.SOFT) or thing.is_in_group(&"hinged_doors"):
 		return thing
 	var over: Node = thing
 	while over is Node3D:
-		if over.is_in_group(BOARDS):
+		if over.is_in_group(Soft.BOARDS):
 			return over
 		over = over.get_parent()
 	return null
@@ -581,6 +588,7 @@ func _on_charge_went_off(charge: Charge) -> void:
 	var target: Node3D = charge.target if is_instance_valid(charge.target) else null
 	var opened := false
 	var held := target is Steel or guarded(at)
+	var cut: bool = not held and target != null and (target.is_in_group(Soft.SOFT) or target.is_in_group(Soft.BOARDS))
 	if target is Planks:
 		held = false
 		opened = not target.gone
@@ -592,23 +600,29 @@ func _on_charge_went_off(charge: Charge) -> void:
 		if wd and wd.has_method("try_breach_at") and wd.try_breach_at(at, 1.6, 120.0):
 			opened = true
 	last_blast = "held" if held else ("open" if opened else "")
-	Parts.play("breach", at)
-	_blast.fire(at, 3.2 if opened else 2.2)
+	_say_of(charge, {"w": Desk.What.BLAST, "p": _pack(at), "v": [ahead.x, ahead.y, ahead.z], "r": 2 if held else int(opened), "h": cut})
+	_show_blast(at, ahead, held, opened)
 	WorldStimuli.crash(at, BLAST_NOISE * WorldStimuli.shot_scale(), self)
 	WorldStimuli.sound(WorldStimuli.Kind.GLOW, at, BLAST_GLOW, self)
-	_shake(at)
 	if held:
-		Parts.play("steel", at)
-		Parts.sparks(self, at, -ahead, 30)
 		hud.toast("Reinforced. The steel holds", Parts.STEEL)
 	if opened:
 		_hurt_ahead(at, ahead)
 
 
+func _show_blast(at: Vector3, ahead: Vector3, held: bool, opened: bool) -> void:
+	Parts.play("breach", at)
+	_blast.fire(at, 3.2 if opened else 2.2)
+	_shake(at)
+	if held:
+		Parts.play("steel", at)
+		Parts.sparks(self, at, -ahead, 30)
+
+
 ## True if a hole here would have to go through a steel panel, on either side of the wall.
 func guarded(at: Vector3) -> bool:
-	for panel in reinforcements:
-		if is_instance_valid(panel) and panel.collision_layer != 0 and panel.guards(at, HOLE.x):
+	for panel in _panels():
+		if panel.collision_layer != 0 and panel.guards(at, Soft.HOLE.x):
 			return true
 	return false
 
@@ -616,9 +630,9 @@ func guarded(at: Vector3) -> bool:
 func _open(target: Node3D, at: Vector3, ahead: Vector3) -> bool:
 	if target.is_in_group(&"hinged_doors"):
 		target.hurt(10000.0, ahead, at)
-	elif target.is_in_group(BOARDS):
+	elif target.is_in_group(Soft.BOARDS):
 		_drop_boards(target, at, ahead)
-	elif target.is_in_group(SOFT):
+	elif target.is_in_group(Soft.SOFT):
 		_cut_hole(target as StaticBody3D, at, ahead)
 	else:
 		return false
@@ -626,60 +640,20 @@ func _open(target: Node3D, at: Vector3, ahead: Vector3) -> bool:
 
 
 func _drop_boards(boards: Node3D, at: Vector3, ahead: Vector3) -> void:
-	boards.remove_from_group(BOARDS)
-	boards.visible = false
-	for body: CollisionObject3D in [boards] + boards.find_children("*", "StaticBody3D", true, false):
-		body.collision_layer = 0
+	Soft.drop_boards(boards)
 	_rubble(at, ahead, Parts.WOOD)
 
 
-## Takes a man-high piece out of one length of thin wall, and stands what is left of it back up.
 func _cut_hole(wall: StaticBody3D, at: Vector3, ahead: Vector3) -> void:
-	var whole := _box_of(wall)
-	var spot := wall.to_local(at)
-	var full := Rect2(-whole.x * 0.5, -whole.y * 0.5, whole.x, whole.y)
-	var half := minf(HOLE.x, whole.x) * 0.5
-	var middle := clampf(spot.x, full.position.x + half, full.end.x - half)
-	var hole := Rect2(middle - half, full.position.y, half * 2.0, minf(HOLE.y, whole.y))
-	if hole.position.x - full.position.x < LEAST_STRIP:
-		hole = hole.expand(full.position)
-	if full.end.x - hole.end.x < LEAST_STRIP:
-		hole = hole.expand(Vector2(full.end.x, full.position.y))
-	var tint := Parts.WOOD
-	var paint: Material = null
-	for child in wall.get_children():
-		if child is MeshInstance3D and child.material_override:
-			paint = child.material_override
-			if paint is StandardMaterial3D:
-				tint = (paint as StandardMaterial3D).albedo_color
-	var holder := wall.get_parent() as Node3D
-	for left: Rect2 in Building._cut(full, hole):
-		if left.size.x < 0.02 or left.size.y < 0.02:
-			continue
-		var strip := StaticBody3D.new()
-		strip.collision_layer = 1
-		strip.set_meta(&"surface", wall.get_meta(&"surface", "stone"))
-		strip.transform = wall.transform * Transform3D(Basis.IDENTITY, Vector3(left.get_center().x, left.get_center().y, 0))
-		Lod.mark_detail(Parts.box(strip, Vector3.ZERO, Vector3(left.size.x, left.size.y, whole.z), paint))
-		Parts.solid(strip, Vector3.ZERO, Vector3(left.size.x, left.size.y, whole.z))
-		strip.add_to_group(SOFT)
-		holder.add_child(strip)
-	# The studs, broken off round the edge.
-	var stud := Boot.matte(Parts.WOOD_DARK)
-	for i in 5:
-		var x := lerpf(hole.position.x + 0.1, hole.end.x - 0.1, i / 4.0)
-		var long: float = [0.22, 0.1, 0.16, 0.08, 0.2][i]
-		for low in 2:
-			var y := hole.position.y + long * 0.25 if low else hole.end.y - long * 0.5
-			Lod.mark_detail(Parts.box(holder, wall.transform * Vector3(x, y, 0), Vector3(0.06, long * (0.5 if low else 1.0), whole.z * 0.6), stud))
-	wall.collision_layer = 0
-	wall.visible = false
-	wall.remove_from_group(SOFT)
-	wall.queue_free()
-	_rubble(at, ahead, tint)
+	_rubble(at, ahead, Soft.cut(wall, at))
+	_bring_down(at)
+
+
+## What hung on the wall there comes down.
+func _bring_down(at: Vector3) -> void:
 	var rooms := _world.get_node_or_null(^"PoiInteriors")
 	if rooms:
-		rooms.wall_opened(at, HOLE.x)  # What hung there comes down.
+		rooms.wall_opened(at, Soft.HOLE.x)
 
 
 func _rubble(at: Vector3, ahead: Vector3, tint: Color) -> void:
@@ -729,6 +703,263 @@ func _shake(at: Vector3) -> void:
 	if gap < 40.0 and is_instance_valid(_player.camera_rig):
 		var kick := clampf(0.4 / maxf(gap, 6.0), 0.0, 0.06)
 		_player.camera_rig.add_shake(kick, randf_range(-kick, kick) * 0.45, 7.0)
+
+
+# Friends
+
+func _walls() -> Array[Planks]:
+	var all := barricades.duplicate()
+	for piece: Variant in theirs.values():
+		if is_instance_valid(piece) and piece is Planks and not piece.gone:
+			all.append(piece)
+	return all
+
+
+func _panels() -> Array[Steel]:
+	var all: Array[Steel] = []
+	for piece: Variant in reinforcements + theirs.values():
+		if is_instance_valid(piece) and piece is Steel and not piece.is_queued_for_deletion():
+			all.append(piece)
+	return all
+
+
+func _pack(at: Vector3) -> Array:
+	var spot := _zone.to_local(at)
+	return [snappedf(spot.x, 0.001), snappedf(spot.y, 0.001), snappedf(spot.z, 0.001)]
+
+
+func _tell_friends(words: Dictionary) -> void:
+	if Net.is_online():
+		Net.send(words)
+
+
+func _say_of(piece: Node3D, words: Dictionary) -> void:
+	if piece.has_meta(&"number"):
+		tell.call(words.merged({"t": Desk.OP, "n": piece.get_meta(&"number")}))
+
+
+func _say_what(piece: Node3D, what: int, index: int, way := Vector3.ZERO) -> void:
+	if not _hearing:
+		_say_of(piece, {"w": what, "o": piece.get_meta(&"owner", Net.local_id), "i": index, "v": [way.x, way.y, way.z]})
+
+
+func _tell_gone(piece: Node3D, why: int) -> void:
+	_say_what(piece, Desk.What.GONE, why)
+
+
+func _on_plank_broken(wall: Planks, index: int) -> void:
+	_say_what(wall, Desk.What.BOARD, index)
+
+
+func _on_shattered(wall: Planks) -> void:
+	_say_what(wall, Desk.What.GONE, Desk.Why.BROKEN)
+
+
+func _tell_of(piece: Node3D) -> void:
+	if not piece.has_meta(&"number"):
+		_numbers += 1
+		piece.set_meta(&"number", _numbers)
+	piece.set_meta(&"told", Net.is_online())
+	var kind := Desk.Piece.PLANKS if piece is Planks else Desk.Piece.STEEL if piece is Steel else Desk.Piece.CHARGE if piece is Charge else Desk.Piece.CAMERA
+	var boards := 0
+	if piece is Planks:
+		for plank in piece.planks:
+			boards |= int(plank.broken) << plank.index
+	var size: Vector2 = piece.size if "size" in piece else Vector2.ONE
+	_say_of(piece, {"w": Desk.What.PUT, "k": kind, "p": _pack(piece.global_position), "y": piece.global_rotation.y, "s": [size.x, size.y], "b": boards, "c": piece is Cam and piece.on_ceiling, "d": piece is Cam and piece.dead})
+
+
+## What was put up alone, or before the connection was lost, is told of once its owner is beside it.
+func _tell_the_rest() -> void:
+	if not Net.is_online():
+		return
+	for key: String in theirs.keys():
+		if _their_piece(key) == null:
+			theirs.erase(key)
+	var left := TELL_AT_ONCE
+	for piece: Variant in barricades + reinforcements + charges + cameras:
+		if is_instance_valid(piece) and not piece.get_meta(&"told", false) and piece.global_position.distance_to(_player.global_position) < Desk.NEAR:
+			_tell_of(piece)
+			left -= 1
+			if left == 0:
+				break
+	# Without a server nobody says that somebody has left.
+	if not Net.using_dedicated:
+		for key: String in theirs.keys():
+			if not _world.remotes.has(int(key.get_slice(" ", 0))):
+				_clear(key)
+
+
+func _on_entered(_online: bool) -> void:
+	for key: String in theirs.keys():
+		_clear(key)
+	for piece: Variant in barricades + reinforcements + charges + cameras:
+		if is_instance_valid(piece):
+			piece.set_meta(&"told", false)
+
+
+func _on_peer_joined() -> void:
+	if not Net.using_dedicated:
+		for piece: Variant in barricades + reinforcements + charges + cameras:
+			if is_instance_valid(piece):
+				piece.set_meta(&"told", false)
+
+
+func _clear(key: String) -> void:
+	var piece: Variant = theirs.get(key)
+	theirs.erase(key)
+	if is_instance_valid(piece) and not piece.is_queued_for_deletion():
+		piece.take_down()
+
+
+func _on_net_message(from: int, data: Dictionary) -> void:
+	match data.get("t"):
+		Desk.OP:
+			if not Net.using_dedicated and (not _world.remotes.has(from) or not _limits.may(from)):
+				return
+			var word := Desk.checked(data, from)
+			if word and (Net.using_dedicated or _is_fair(from, word)):
+				follow(word)
+		Desk.ALL:
+			if from == 0 and Net.using_dedicated:
+				_take_all(data)
+
+
+## Between players without a server, each game sees to it that nobody takes liberties.
+func _is_fair(from: int, word: Dictionary) -> bool:
+	if word["w"] == Desk.What.PUT:
+		return theirs.keys().filter(func(key: String) -> bool: return int(key.get_slice(" ", 0)) == from).size() < 25
+	return word["o"] == from or word["w"] != Desk.What.GONE or word["i"] == Desk.Why.BROKEN
+
+
+func _take_all(data: Dictionary) -> void:
+	if data.get("rows") is Array:
+		for row: Variant in data["rows"]:
+			var word := Desk.checked(row, int(row.get("o", 0))) if row is Dictionary else {}
+			if word:
+				follow(word, true)
+	if data.get("holes") is Array:
+		for row: Variant in data["holes"]:
+			if row is Array and row.size() == 5:
+				var wall := Soft.find(self, _zone.to_global(Vector3(row[0], row[1], row[2])))
+				if wall:
+					_open_quietly(wall, _zone.to_global(Vector3(row[0], row[1], row[2])))
+
+
+## A friend or the server said this. `quiet` is for what was so before this player came.
+func follow(word: Dictionary, quiet := false) -> void:
+	var own: bool = int(word["o"]) == Net.local_id
+	var key := Desk.key_of(word["o"], word["n"])
+	var piece := _own_piece(word["n"]) if own else _their_piece(key)
+	# What breaks here makes its noise where the infected are run, told by whoever broke it.
+	var told := WorldStimuli.told
+	WorldStimuli.told = Callable()
+	_hearing = true
+	match word["w"]:
+		Desk.What.PUT:
+			if piece == null and not own:
+				_put_theirs(key, word, quiet)
+		Desk.What.BOARD:
+			if piece is Planks and not piece.gone and not piece.planks[word["i"]].broken:
+				if _is_seen(piece):
+					var plank: Planks.Plank = piece.planks[word["i"]]
+					plank.give_way()
+					piece._on_plank_broken(plank, plank.aim_center(), Vector3.ZERO)
+				else:
+					piece.lose(word["i"])
+		Desk.What.GONE:
+			if piece is Cam and word["i"] == Desk.Why.BROKEN:
+				piece.strike(piece.global_position, Vector3.ZERO, 1e3, &"shot")
+			elif piece is Planks and word["i"] == Desk.Why.BROKEN and _is_seen(piece):
+				piece.breach()
+			elif own:
+				if piece is Planks:
+					piece.take_down()
+			else:
+				_clear(key)
+		Desk.What.BLAST:
+			if not own:
+				_clear(key)
+				_follow_blast(word)
+	if _their_piece(key) == null:
+		theirs.erase(key)
+	_hearing = false
+	WorldStimuli.told = told
+
+
+func _is_seen(piece: Node3D) -> bool:
+	return piece.global_position.distance_to(_player.global_position) < SEEN
+
+
+func _follow_blast(word: Dictionary) -> void:
+	var at := _zone.to_global(Desk.spot_of(word))
+	var ahead := WorldNet.vec3(word["v"]).limit_length(1.0)
+	var wall := Soft.find(self, at) if word["h"] else null
+	if at.distance_to(_player.global_position) > SEEN:
+		if wall:
+			_open_quietly(wall, at)
+		return
+	if wall:
+		_open(wall, at, ahead)
+	_show_blast(at, ahead, word["r"] == 2, word["r"] == 1)
+
+
+func _open_quietly(wall: Node3D, at: Vector3) -> void:
+	if wall.is_in_group(Soft.BOARDS):
+		Soft.drop_boards(wall)
+	else:
+		Soft.cut(wall as StaticBody3D, at)
+		_bring_down(at)
+
+
+func _their_piece(key: String) -> Node3D:
+	var piece: Variant = theirs.get(key)
+	return piece if is_instance_valid(piece) and not piece.is_queued_for_deletion() else null
+
+
+func _own_piece(number: int) -> Node3D:
+	for piece: Variant in barricades + reinforcements + charges + cameras:
+		if is_instance_valid(piece) and piece.get_meta(&"number", 0) == number:
+			return piece
+	return null
+
+
+func _put_theirs(key: String, word: Dictionary, quiet: bool) -> void:
+	var made: Node3D
+	var size := Vector2(word["s"][0], word["s"][1])
+	var cue := "hammer"
+	match word["k"]:
+		Desk.Piece.PLANKS:
+			made = Planks.new()
+			made.setup(size, debris)
+			made.plank_broken.connect(_on_plank_broken)
+			made.shattered.connect(_on_shattered)
+		Desk.Piece.STEEL:
+			made = Steel.new()
+			made.setup(size)
+			cue = "steel"
+		Desk.Piece.CHARGE:
+			made = Charge.new()
+			made.only_shown = true
+			made.setup(null)
+			cue = "arm"
+		Desk.Piece.CAMERA:
+			made = Cam.new()
+			made.setup("CAM", word["c"])
+			made.set_grid_powered(grid_powered)
+			made.destroyed.connect(func(which: Cam) -> void: _tell_gone(which, Desk.Why.BROKEN))
+	made.set_meta(&"owner", int(word["o"]))
+	made.set_meta(&"number", int(word["n"]))
+	_stand(made, Transform3D(Basis(Vector3.UP, word["y"]), _zone.to_global(Desk.spot_of(word))))
+	theirs[key] = made
+	if made is Planks:
+		for i in Desk.BOARDS:
+			if int(word["b"]) & 1 << i:
+				made.lose(i)
+	elif made is Cam and word["d"]:
+		made.strike(made.global_position, Vector3.ZERO, 1e3, &"shot")
+	if not quiet and _is_seen(made):
+		Parts.play(cue, made.global_position)
 
 
 # The CCTV pad
@@ -811,12 +1042,14 @@ func take_down(piece: Node3D) -> void:
 	if piece is Cam:
 		cameras.erase(piece)
 		viewer.forget(piece)
+		_tell_gone(piece, Desk.Why.TAKEN)
 		_refund("camera", 0.0 if piece.dead else BACK, "Camera taken down")
 	else:
 		if piece is Planks:
 			barricades.erase(piece)
 		elif piece is Steel:
 			reinforcements.erase(piece)
+		_tell_gone(piece, Desk.Why.TAKEN)
 		_refund("planks" if piece is Planks else "steel", BACK * (piece.standing() / 5.0 if piece is Planks else 1.0), "Taken down")
 	piece.take_down()
 	Parts.play("hammer", _player.global_position)

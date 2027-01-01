@@ -126,10 +126,10 @@ func _book_in(thing: Variant) -> String:
 	if skills == null:
 		return ""
 	var book := ""
-	if thing is Searchable:
-		book = "book_cars" if thing.kind == Searchable.Kind.TOOLBOX else ("book_locks" if thing.kind == Searchable.Kind.LOCKER else "")
-	elif thing is Box:
+	if thing is Box:  # Before Searchable, which it is as well.
 		book = String(BOOKS.get(thing.style, ""))
+	elif thing is Searchable:
+		book = "book_cars" if thing.kind == Searchable.Kind.TOOLBOX else ("book_locks" if thing.kind == Searchable.Kind.LOCKER else "")
 	elif thing is Crate:
 		book = "book_guns"
 	elif thing is Dictionary and thing.has("searched"):

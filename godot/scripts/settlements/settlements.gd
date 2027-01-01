@@ -49,6 +49,7 @@ var _me := -1
 var _teller := -1
 var _slow := 0.0
 var _held := -1.0
+var _gifts := 0
 var _asked: Dictionary = {}  # A gift that waits for its answer.
 var _foes: Dictionary[int, Array] = {}
 var _halted: Dictionary[int, bool] = {}  # Where they have told this player to put the gun away.
@@ -332,8 +333,9 @@ func leave(i: int, store: int, what: String) -> bool:
 		return false
 	var badly := store == _short(i)
 	if not _decides():
-		_asked = {"i": i, "store": store, "what": what, "badly": badly, "left": ANSWER}
-		_send({"do": "give", "i": i, "store": store, "what": what}, _teller)
+		_gifts += 1
+		_asked = {"n": _gifts, "i": i, "store": store, "what": what, "badly": badly, "left": ANSWER}
+		_send({"do": "give", "n": _gifts, "i": i, "store": store, "what": what}, _teller)
 		return true
 	if not rules.give(i, store, what, here(), 0.5):
 		return false
@@ -341,12 +343,12 @@ func leave(i: int, store: int, what: String) -> bool:
 	return _left(i, store, what, badly)
 
 
-## The answer to what was asked above.
-func _answered(took: bool) -> void:
+## The answer to gift number `n`. One that comes too late is not for the gift that waits now.
+func _answered(n: Variant, took: bool) -> void:
+	if _asked.is_empty() or not ClanPass.number(n) or int(n) != _asked["n"]:
+		return
 	var asked := _asked
 	_asked = {}
-	if asked.is_empty():
-		return
 	if took:
 		_left(asked["i"], asked["store"], asked["what"], asked["badly"])
 	elif lives.has(asked["i"]):
@@ -598,10 +600,10 @@ func accept(from: int, data: Dictionary) -> void:
 			if done:
 				_flush(true)
 			if data["do"] == "give":
-				_send({"do": "took" if done else "no"}, from)
+				_send({"do": "took" if done else "no", "n": data.get("n")}, from)
 		"took", "no":
 			if Net.using_dedicated or from == _teller:
-				_answered(data["do"] == "took")
+				_answered(data.get("n"), data["do"] == "took")
 		_:
 			if data.has("rows") and (Net.using_dedicated or not _runs_world() and int(world._keeper) in [0, from]):
 				_hear(Rules.checked(data["rows"]))

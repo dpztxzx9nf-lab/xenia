@@ -26,13 +26,13 @@ const MOST := 400
 const AT_ONCE := 10  # In one message. A long one gets lost on the relay.
 const NIGHT := 0.45
 const NEAR := 1.55  # Metres from the middle of a crate, so that nothing lies on top of it.
-const DROP_CASH := 180
+const DROP_WORTH := 180
 const DROP_SCRAP := 45
-const SEARCH_CASH := 40
+const SEARCH_WORTH := 40
 const SEARCH_SCRAP := 12
-const CARGO_CASH := 260
+const CARGO_WORTH := 260
 const CARGO_SCRAP := 70
-const FLARE_CASH := 70
+const FLARE_WORTH := 70
 const FLARE_SCRAP := 18
 const DRONE_CHANCE := 0.3  # In what the army drops.
 const PLATE := 20.0
@@ -53,15 +53,15 @@ static func bonus_now() -> float:
 static func rows_of(kind: int, part: int, roll: RandomNumberGenerator, bonus: float) -> Array:
 	var night := bonus > 1.0
 	var kit := [["ammo", 1], ["medkit", 2 if night else 1], ["armor", roundi(PLATE * bonus)]]
-	var pay := func(cash: float, scrap: float) -> Array: return [["cash", roundi(cash * bonus)], ["scrap", roundi(scrap * bonus)]]
+	var pay := func(worth: float, scrap: float) -> Array: return [["swap", roundi(worth * bonus), "pay"], ["scrap", roundi(scrap * bonus)]]
 	match [kind, part]:
 		[Kind.DROP, _]:
-			return pay.call(DROP_CASH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
+			return pay.call(DROP_WORTH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
 		[Kind.CONVOY, 2]:
-			return pay.call(CARGO_CASH * Weekly.cash_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night), [CarParts.ITEM + CarParts.find(roll), 1]]
+			return pay.call(CARGO_WORTH * Weekly.goods_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night), [CarParts.ITEM + CarParts.find(roll), 1]]
 		[Kind.CONVOY, _]:
-			return pay.call(SEARCH_CASH * Weekly.cash_scale("convoy"), SEARCH_SCRAP) + [["ammo", 1]]
-	return pay.call(FLARE_CASH, FLARE_SCRAP) + kit
+			return pay.call(SEARCH_WORTH * Weekly.goods_scale("convoy"), SEARCH_SCRAP) + [["ammo", 1]]
+	return pay.call(FLARE_WORTH, FLARE_SCRAP) + kit
 
 
 ## The crate that comes down in the open field.
@@ -72,7 +72,7 @@ static func field_rows(roll: RandomNumberGenerator, bonus: float) -> Array:
 ## The crate of a supply run holds enough for all who brought it in.
 static func run_rows(pay: Vector2i, helpers: int, roll: RandomNumberGenerator, bonus: float) -> Array:
 	var many := clampi(helpers, 1, 16)
-	var rows := [["cash", pay.x * many], ["scrap", pay.y * many], ["ammo", mini(many + 1, 6)], ["medkit", mini(many, 4)]]
+	var rows := [["hardware", pay.x * many], ["scrap", pay.y * many], ["ammo", mini(many + 1, 6)], ["medkit", mini(many, 4)]]
 	for i in mini(many, MOST_GUNS):
 		rows.append(_gun(Pickup.RARE, roll, bonus > 1.0))
 	return rows
@@ -220,11 +220,11 @@ static func checked(told: Variant) -> Dictionary[int, Dictionary]:
 static func clean(row: Variant, most := 5000) -> Array:
 	if row is not Array or (row as Array).size() < 2 or row[0] is not String or not ClanPass.number(row[1]):
 		return []
-	var what: String = row[0]
-	if not Spill.KINDS.has(what) and what != "blueprint" and not Spill.Trunk.ITEMS.has(what) and not Spill.Gadgets.is_one(what) or what == "weapon":
+	var what: String = "swap" if row[0] == "cash" else row[0]  # From a game that is a version behind.
+	if not Spill.KINDS.has(what) and what != "swap" and what != "blueprint" and not Spill.Trunk.ITEMS.has(what) and not Spill.Gadgets.is_one(what) or what == "weapon":
 		return []
 	var which: String = row[2] if row.size() > 2 and row[2] is String else ""
-	var find := [what, clampi(int(row[1]), 1, most if what in ["cash", "scrap"] else 200)]
+	var find := [what, clampi(int(row[1]), 1, most if what in ["swap", "hardware", "scrap"] else 200)]
 	match what:
 		"gun":
 			if row.size() < 4 or not which in Weapons.ORDER or not ClanPass.number(row[3]):
@@ -236,6 +236,9 @@ static func clean(row: Variant, most := 5000) -> Array:
 			if not Pickup.Small.Food.FOOD.has(which):
 				return []
 			find.append(which)
+		"swap":
+			if Spill.Goods.FOUND.has(which):
+				find.append(which)
 		"rounds":
 			if which in Weapons.ORDER:
 				find.append(which)

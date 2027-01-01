@@ -809,7 +809,7 @@ func take(pack: Loot) -> Dictionary:
 		player.act("loot")
 	var at := pack.global_position
 	Sounds.play("search", at)
-	var rows := [["cash", found["cash"]], ["scrap", found["scrap"]]]
+	var rows := [["swap", found["swap"], "army"], ["scrap", found["scrap"]]]
 	for what: String in ["ammo", "medkit"]:
 		if found[what]:
 			rows.append([what, 1])

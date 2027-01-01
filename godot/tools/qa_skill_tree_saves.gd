@@ -150,7 +150,7 @@ func _check_live() -> void:
 	live.practice["mechanic"] = 250.0
 	live._grow("mechanic")
 	ok("Good bones is picked", live.pick("cheap_frames"))
-	ok("and lowers what a generator costs", p.player_bases.priced_cash("generator", 1) == ceili(Catalog.cost_cash("generator", 1) * 0.85), [p.player_bases.priced_cash("generator", 1), Catalog.cost_cash("generator", 1)])
+	ok("and lowers what a generator costs", p.player_bases.priced_hardware("generator", 1) == ceili(Catalog.cost_hardware("generator", 1) * 0.85), [p.player_bases.priced_hardware("generator", 1), Catalog.cost_hardware("generator", 1)])
 	var pack: RefCounted = p.logistics.pack
 	pack.slots.clear()
 	pack.add("barricade", 500)

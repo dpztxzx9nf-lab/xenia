@@ -1,6 +1,6 @@
 extends RefCounted
 ## What a Black Market stall lets go for less, for the length of one world event. Everybody's game
-## works it out from the number of the event alone, so all of them see the same prices.
+## works it out from the number of the event alone, so all of them see the same.
 
 const Catalog := preload("res://scripts/black_market/market_catalog.gd")
 const Sites := preload("res://scripts/black_market/market_sites.gd")

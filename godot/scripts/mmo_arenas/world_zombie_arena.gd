@@ -1,6 +1,6 @@
 extends Node3D
 ## Fenced quarantine yard in the open world. The siren lever starts escalating human-proportioned
-## zombie waves; extract between rounds to bank Cash and Scrap, or keep pushing deeper.
+## zombie waves; extract between rounds to bank Hardware and Scrap, or keep pushing deeper.
 
 const MeshKit := preload("res://scripts/mmo_arenas/arena_mesh.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -17,11 +17,11 @@ var site := Vector3.ZERO
 var yaw := 0.0
 var phase := Phase.IDLE
 var round_number := 0
-var pending_cash := 0
+var pending_hardware := 0
 var pending_scrap := 0
-var last_cash := 0
+var last_hardware := 0
 var last_scrap := 0
-var banked_cash := 0
+var banked_hardware := 0
 var banked_scrap := 0
 var stimuli_live := false
 var between_seconds := BETWEEN
@@ -98,10 +98,10 @@ func hurt(node: Node, amount: float, zone_hit: int) -> bool:
 
 
 func offer(here: Vector3, key: String) -> Dictionary:
-	if _near(here, extract_at()) and (phase == Phase.BREAK or phase == Phase.LIVE or pending_cash > 0 or pending_scrap > 0):
+	if _near(here, extract_at()) and (phase == Phase.BREAK or phase == Phase.LIVE or pending_hardware > 0 or pending_scrap > 0):
 		if phase == Phase.LIVE:
-			return {"text": "Abort Wave  ·  bank nothing from this round", "act": "abort"}
-		return {"text": "Extract  ·  bank $%d and %d Scrap" % [pending_cash, pending_scrap], "act": "extract"}
+			return {"text": "Abort Wave  ·  take nothing from this round", "act": "abort"}
+		return {"text": "Extract  ·  take %d Hardware and %d Scrap" % [pending_hardware, pending_scrap], "act": "extract"}
 	if _near(here, siren_at()):
 		if phase == Phase.IDLE or phase == Phase.OVER:
 			return {"text": "Pull Quarantine Siren", "act": "siren"}
@@ -115,9 +115,9 @@ func pull_siren() -> bool:
 	if phase != Phase.IDLE and phase != Phase.OVER:
 		return false
 	round_number = 0
-	pending_cash = 0
+	pending_hardware = 0
 	pending_scrap = 0
-	last_cash = 0
+	last_hardware = 0
 	last_scrap = 0
 	_sound_siren()
 	_begin_round(1)
@@ -127,7 +127,7 @@ func pull_siren() -> bool:
 func extract() -> bool:
 	if phase == Phase.LIVE:
 		return abort()
-	if pending_cash <= 0 and pending_scrap <= 0 and phase != Phase.BREAK:
+	if pending_hardware <= 0 and pending_scrap <= 0 and phase != Phase.BREAK:
 		return false
 	_bank()
 	_clear_pack()
@@ -140,7 +140,7 @@ func extract() -> bool:
 
 func abort() -> bool:
 	_clear_pack()
-	pending_cash = 0
+	pending_hardware = 0
 	pending_scrap = 0
 	phase = Phase.OVER
 	round_number = 0
@@ -204,16 +204,16 @@ func _watch_pack() -> void:
 
 
 func _pay_round(number: int) -> void:
-	last_cash = 40 + 20 * number
+	last_hardware = 4 + 2 * number
 	last_scrap = 8 + 4 * number
-	pending_cash += last_cash
+	pending_hardware += last_hardware
 	pending_scrap += last_scrap
 
 
 func _bank() -> void:
-	banked_cash = pending_cash
+	banked_hardware = pending_hardware
 	banked_scrap = pending_scrap
-	pending_cash = 0
+	pending_hardware = 0
 	pending_scrap = 0
 
 
@@ -322,9 +322,9 @@ func _paint() -> void:
 		Phase.LIVE:
 			_board.text = "ROUND %d    %d LEFT" % [round_number, alive()]
 		Phase.BREAK:
-			_board.text = "ROUND %d CLEAR    BANK $%d" % [round_number, pending_cash]
+			_board.text = "ROUND %d CLEAR    %d HARDWARE" % [round_number, pending_hardware]
 		Phase.OVER:
-			_board.text = "EXTRACTED    $%d   %d SCRAP" % [banked_cash, banked_scrap]
+			_board.text = "EXTRACTED    %d HARDWARE   %d SCRAP" % [banked_hardware, banked_scrap]
 		_:
 			_board.text = "QUARANTINE YARD"
 

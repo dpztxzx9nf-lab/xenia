@@ -1,15 +1,14 @@
 extends RefCounted
-## The small things that fall out of whatever is opened: money, scrap metal, bandages, food, and the
+## The small things that fall out of whatever is opened: hardware, goods, scrap metal, bandages, food, and the
 ## can of paint that a weapon skin comes in. Each is one merged mesh, made once and shared, a little
 ## over life size so that it can be seen in grass. They stand on y = 0.
 
 const Kit := preload("res://scripts/map_kit.gd")
 const Food := preload("res://scripts/survival/food_catalog.gd")
 
-const NOTE := Color("7FAE7C")
-const NOTE_DARK := Color("4E7A54")
-const NOTE_PALE := Color("C9DDBF")
-const BAND := Color("E8D9A8")
+const COFFEE := Color("A8552F")
+const WHISKEY := Color("B8691F")
+const AMBER := Color("D98E2B")
 const STEEL := Color("98A2AC")
 const STEEL_DARK := Color("565F69")
 const RUST := Color("A9582F")
@@ -28,15 +27,20 @@ const BAGS: Array[String] = ["spiced_jerky", "roast_corn", "baked_potato"]
 static var _meshes: Dictionary[String, Mesh] = {}
 
 
-## `what` as in loot_spill.gd, and `which` food it is. A lot of money is a bigger heap.
+## `what` as in loot_spill.gd, and `which` food it is. A lot of it is a bigger heap.
 static func mesh_of(what: String, which := "", count := 1) -> Mesh:
-	var size := clampi(count / 45, 0, 2) if what == "cash" else (clampi(count / 14, 0, 1) if what == "scrap" else 0)
+	var size := clampi(count / 5, 0, 1) if what == "hardware" else (clampi(count / 14, 0, 1) if what == "scrap" else 0)
 	var key := "%s/%s/%d" % [what, which, size]
 	if not _meshes.has(key):
 		var kit := Kit.new()
 		kit.ground_shade = false
 		match what:
-			"cash": _cash(kit, size + 1)
+			"hardware": _hardware(kit, size)
+			"coffee": _coffee(kit)
+			"smokes": _smokes(kit)
+			"whiskey": _whiskey(kit)
+			"batteries": _batteries(kit)
+			"soap": _soap(kit)
 			"scrap": _scrap(kit, size)
 			"bandage": _bandage(kit)
 			"antibiotics": _pills(kit)
@@ -48,21 +52,80 @@ static func mesh_of(what: String, which := "", count := 1) -> Mesh:
 	return _meshes[key]
 
 
-## Straps of banknotes, thrown on top of each other.
-static func _cash(kit: Kit, straps: int) -> void:
-	const PLACES: Array[Array] = [
-		[Vector3(0, 0, 0), 0.2], [Vector3(0.13, 0, 0.07), -0.7], [Vector3(0.05, 0.034, 0.02), 0.95],
-		[Vector3(-0.12, 0, 0.08), 1.3], [Vector3(-0.03, 0.034, 0.07), -0.25],
-	]
-	for i in [1, 3, 5][straps - 1]:
-		var turn := Basis(Vector3.UP, PLACES[i][1])
-		var at: Vector3 = PLACES[i][0] + Vector3.UP * 0.017
-		kit.box(at, Vector3(0.21, 0.032, 0.092), NOTE_PALE, turn, 0.002)
-		kit.box(at + Vector3.UP * 0.0165, Vector3(0.208, 0.002, 0.09), NOTE, turn, 0.0)
-		kit.box(at + Vector3.UP * 0.0177, Vector3(0.05, 0.001, 0.056), NOTE_DARK, turn, 0.0)
-		for side: float in [-1.0, 1.0]:
-			kit.box(at + turn * Vector3(side * 0.083, 0.0177, 0), Vector3(0.018, 0.001, 0.066), NOTE_DARK, turn, 0.0)
-		kit.box(at, Vector3(0.036, 0.037, 0.096), BAND, turn, 0.0)
+## Bolts with their nuts, a hinge and a coil of wire. A lot of it has a motor with it.
+static func _hardware(kit: Kit, more: int) -> void:
+	for row: Array in [[Vector3(-0.07, 0.016, 0.05), 0.4], [Vector3(0.02, 0.016, 0.09), -0.5], [Vector3(-0.02, 0.04, 0.04), 1.3]]:
+		var along := Vector3.RIGHT.rotated(Vector3.UP, row[1])
+		var at: Vector3 = row[0]
+		kit.tube(at, at + along * 0.11, 0.011, STEEL, 8)
+		kit.tube(at - along * 0.014, at, 0.024, STEEL_DARK, 6)
+		kit.tube(at + along * 0.07, at + along * 0.086, 0.022, COPPER, 6)
+	var turn := Basis(Vector3.UP, -0.35)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(0.1, 0.006, -0.04) + turn * Vector3(side * 0.037, 0, 0), Vector3(0.066, 0.008, 0.12), STEEL, turn, 0.0)
+		for z: float in [-0.036, 0.036]:
+			kit.tube(Vector3(0.1, 0.01, -0.04) + turn * Vector3(side * 0.042, 0, z), Vector3(0.1, 0.0115, -0.04) + turn * Vector3(side * 0.042, 0, z), 0.009, INK, 8)
+	kit.tube(Vector3(0.1, 0.014, -0.04) - turn.z * 0.062, Vector3(0.1, 0.014, -0.04) + turn.z * 0.062, 0.011, STEEL_DARK, 8)
+	for i in 3:
+		kit.tube(Vector3(-0.09, 0.008 + i * 0.016, -0.06), Vector3(-0.09, 0.022 + i * 0.016, -0.06), 0.06 - 0.003 * i, COPPER.darkened(0.12 * (i % 2)), 18)
+	kit.tube(Vector3(-0.09, 0.05, -0.06), Vector3(-0.09, 0.055, -0.06), 0.028, INK, 14)
+	if more > 0:
+		kit.tube(Vector3(0.0, 0.055, -0.15), Vector3(0.15, 0.055, -0.15), 0.055, STEEL_DARK, 16)
+		kit.tube(Vector3(0.15, 0.055, -0.15), Vector3(0.155, 0.055, -0.15), 0.048, STEEL, 16)
+		kit.tube(Vector3(0.155, 0.055, -0.15), Vector3(0.2, 0.055, -0.15), 0.011, STEEL, 8)
+		kit.box(Vector3(0.07, 0.01, -0.15), Vector3(0.12, 0.02, 0.13), STEEL_DARK, Basis.IDENTITY, 0.0)
+
+
+## A tin of coffee with its lid on.
+static func _coffee(kit: Kit) -> void:
+	kit.tube(Vector3.ZERO, Vector3(0, 0.15, 0), 0.06, COFFEE, 20)
+	kit.tube(Vector3(0, 0.035, 0), Vector3(0, 0.115, 0), 0.0612, PAPER, 20)
+	kit.tube(Vector3(0, 0.05, 0), Vector3(0, 0.1, 0), 0.062, COFFEE.darkened(0.45), 20)
+	kit.tube(Vector3(0, 0.15, 0), Vector3(0, 0.168, 0), 0.063, INK, 20)
+	kit.tube(Vector3(0, 0.0, 0), Vector3(0, 0.008, 0), 0.062, STEEL, 20)
+
+
+## Two packs, one on the other, and the upper one is open.
+static func _smokes(kit: Kit) -> void:
+	for i in 2:
+		var turn := Basis(Vector3.UP, [0.3, -0.35][i])
+		var at := Vector3(0.0, 0.019 + i * 0.037, 0.0)
+		kit.box(at, Vector3(0.1, 0.036, 0.15), CLOTH, turn, 0.003)
+		kit.box(at + turn * Vector3(0, 0, -0.045), Vector3(0.102, 0.038, 0.062), RED, turn, 0.003)
+		kit.box(at + turn * Vector3(0, 0.0187, 0.03), Vector3(0.05, 0.001, 0.03), COFFEE, turn, 0.0)
+		if i == 1:
+			for j in 3:
+				var from := at + turn * Vector3(-0.027 + j * 0.027, 0, -0.07)
+				kit.tube(from, from + turn * Vector3(0, 0, -0.035 - 0.012 * (j % 2)), 0.01, Color("D99A55"), 8)
+
+
+## A square bottle, two thirds full, with a paper label.
+static func _whiskey(kit: Kit) -> void:
+	kit.box(Vector3(0, 0.075, 0), Vector3(0.095, 0.15, 0.06), WHISKEY, Basis.IDENTITY, 0.012)
+	kit.box(Vector3(0, 0.168, 0), Vector3(0.092, 0.04, 0.057), WHISKEY.lightened(0.5), Basis.IDENTITY, 0.012)
+	kit.box(Vector3(0, 0.082, 0.031), Vector3(0.07, 0.075, 0.003), PAPER, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.094, 0.033), Vector3(0.05, 0.02, 0.002), INK, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(0, 0.185, 0), Vector3(0, 0.225, 0), 0.016, WHISKEY.lightened(0.5), 12)
+	kit.tube(Vector3(0, 0.222, 0), Vector3(0, 0.25, 0), 0.02, INK, 12)
+
+
+## Four big cells, one of them rolled away.
+static func _batteries(kit: Kit) -> void:
+	for row: Array in [[Vector3(-0.045, 0.03, 0), 0.0], [Vector3(0.018, 0.03, 0), 0.0], [Vector3(-0.013, 0.082, 0), 0.0], [Vector3(0.1, 0.03, 0.02), 0.6]]:
+		var along := Vector3.BACK.rotated(Vector3.UP, row[1])
+		var at: Vector3 = row[0]
+		kit.tube(at - along * 0.06, at + along * 0.025, 0.029, INK, 16)
+		kit.tube(at + along * 0.025, at + along * 0.06, 0.029, AMBER, 16)
+		kit.tube(at + along * 0.06, at + along * 0.069, 0.011, STEEL, 10)
+
+
+## Two bars in their paper, and one without.
+static func _soap(kit: Kit) -> void:
+	kit.box(Vector3(-0.035, 0.022, 0.0), Vector3(0.12, 0.044, 0.08), Color("E9EFEA"), Basis(Vector3.UP, 0.2), 0.008)
+	kit.box(Vector3(-0.035, 0.022, 0.0), Vector3(0.045, 0.046, 0.082), Color("5E9C8C"), Basis(Vector3.UP, 0.2), 0.0)
+	kit.box(Vector3(-0.02, 0.066, 0.0), Vector3(0.12, 0.044, 0.08), Color("E9EFEA"), Basis(Vector3.UP, -0.25), 0.008)
+	kit.box(Vector3(-0.02, 0.066, 0.0), Vector3(0.045, 0.046, 0.082), Color("5E9C8C"), Basis(Vector3.UP, -0.25), 0.0)
+	kit.pillow(Vector3(0.1, 0.018, 0.045), Vector3(0.1, 0.036, 0.065), Color("DCE6C8"))
 
 
 ## A cog, a length of pipe, a bent plate and a bolt or two.

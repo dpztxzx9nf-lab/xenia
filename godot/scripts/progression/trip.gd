@@ -11,6 +11,7 @@ const Card := preload("res://scripts/progression/trip_card.gd")
 const Goals := preload("res://scripts/progression/next_goal.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
+const Trade := preload("res://scripts/trade/goods.gd")
 const WalletSave := preload("res://scripts/world_gen/wallet_save.gd")
 
 const PATH := "user://xenia_trips.json"
@@ -27,10 +28,11 @@ var purse: Node
 var card: Card
 var out := false
 var number := 0  # Which trip this is, since the game was started.
-var cash := 0  # Found on this trip, whether or not it has been spent since.
+var goods: Dictionary[String, int] = {}
+var hardware := 0  # Found on this trip, whether or not it has been spent since.
 var scrap := 0
 var finds: Array[Array] = []  # [weapon, tier]
-var records: Dictionary = {}  # "best": Cash of the best trip, "trips": how many came home with something.
+var records: Dictionary = {}  # "best": Hardware of the best trip, "trips": how many came home with something.
 
 var _wait := 0.0
 var _kills := 0
@@ -56,6 +58,7 @@ func _ready() -> void:
 	card = Card.new()
 	add_child(card)
 	purse.earned.connect(_on_earned)
+	purse.found_goods.connect(_on_goods)
 	player.found_weapon.connect(_on_found)
 	_follow_owner()
 
@@ -94,8 +97,9 @@ func at_home() -> bool:
 func _leave() -> void:
 	out = true
 	number += 1
-	cash = 0
+	hardware = 0
 	scrap = 0
+	goods.clear()
 	finds.clear()
 	_kills = player.kills
 	_known = world.skill_trees.unlocked.size() if world.skill_trees else 0
@@ -106,18 +110,23 @@ func _leave() -> void:
 func _arrive() -> void:
 	out = false
 	# What was found, as far as it has not been spent on the way.
-	var brought := Vector2i(mini(cash, purse.cash), mini(scrap, purse.scrap))
+	var brought := Vector2i(mini(hardware, purse.hardware), mini(scrap, purse.scrap))
+	var kept := {}
+	for id: String in goods:
+		kept[id] = mini(goods[id], purse.goods.get(id, 0))
+	# In the worth of trade/goods.gd, which is what a dollar was: so an old record still stands.
+	var worth := brought.x * Trade.HARDWARE + Trade.worth_of(kept)
 	var kills := maxi(0, player.kills - _kills)
-	if cash + scrap + kills + finds.size() == 0:
+	if hardware + scrap + goods.size() + kills + finds.size() == 0:
 		return
-	var best := brought.x > int(records.get("best", 0))
+	var best := worth > int(records.get("best", 0))
 	var first := int(records.get("trips", 0)) == 0
 	records["trips"] = int(records.get("trips", 0)) + 1
 	if best:
-		records["best"] = brought.x
+		records["best"] = worth
 	_save()
 	var told := {
-		"brought": brought, "kills": kills, "find": _best_find(), "record": best and not first,
+		"brought": brought, "goods": kept.values().reduce(func(sum: int, some: int) -> int: return sum + some, 0), "kills": kills, "find": _best_find(), "record": best and not first,
 		"skills": world.skill_trees.unlocked.slice(_known) if world.skill_trees else [],
 		"goal": Goals.next(world, player, purse), "store": _where_to_store(),
 	}
@@ -128,7 +137,7 @@ func _arrive() -> void:
 
 func _where_to_store() -> String:
 	if Vaults.inside(zone.to_local(player.global_position)):
-		return "Put it in the bank"
+		return "Put it in the strongroom"
 	var bases: Node3D = world.player_bases
 	return "Store it in your vault" if bases.tier_of("vault") > 0 else "A Vault here would keep it safe"
 
@@ -146,14 +155,25 @@ func _best_find() -> Array:
 	return best if not best.is_empty() and best[1] >= Rarity.Tier.UNCOMMON else []
 
 
-func _on_earned(more_cash: int, more_scrap: int, why: String) -> void:
+func _on_earned(more_hardware: int, more_scrap: int, why: String) -> void:
 	if not out or why in ["Kit", "Stored", "Refund"]:
 		return
-	cash += more_cash
+	hardware += more_hardware
 	scrap += more_scrap
-	if not _told_risk and int(records.get("trips", 0)) < 3 and more_cash > 0:
+	if more_hardware > 0:
+		_mind_risk()
+
+
+func _on_goods(id: String, amount: int, why: String) -> void:
+	if out and why not in ["Kit", "Stored", "Refund"]:
+		goods[id] = goods.get(id, 0) + amount
+		_mind_risk()
+
+
+func _mind_risk() -> void:
+	if not _told_risk and int(records.get("trips", 0)) < 3:
 		_told_risk = true
-		purse.prompt.toast("You carry this. Store it at a vault or the bank, or it drops if you die", Card.AMBER)
+		purse.prompt.toast("You carry this. Store it at a vault or the strongroom, or it drops if you die", Card.AMBER)
 
 
 ## The first moment there is enough for what the player was short of when they left.

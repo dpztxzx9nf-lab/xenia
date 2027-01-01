@@ -140,7 +140,7 @@ func _process(delta: float) -> void:
 	props.visible = inside
 	props.mind(spot - Sites.HUB)
 	if inside and _host.trading:
-		view.show_account(Vector2i(_host.trading.banked_cash, _host.trading.banked_scrap))
+		view.show_account(Vector2i(_host.trading.banked_hardware, _host.trading.banked_scrap))
 	# bunker_vaults.gd has already set this for the bunkers.
 	_zone.atmosphere.bounce = view.lights.brightness() if inside else 0.0
 	if inside:
@@ -192,18 +192,21 @@ func _tick_bank(row: Dictionary, key: String, pressed: bool) -> bool:
 	var purse: Variant = _host.trading
 	if purse == null:
 		return false
-	props.account = Vector2i(purse.banked_cash, purse.banked_scrap)
-	props.carried = Vector2i(purse.cash, purse.scrap)
+	props.account = Vector2i(purse.banked_hardware, purse.banked_scrap)
+	props.carried = Vector2i(purse.hardware, purse.scrap)
+	props.carried_goods = MoneyKey.count(purse.goods)
+	props.stored_goods = MoneyKey.count(purse.banked_goods)
 	var words := props.words_for(row, _player)
 	hud.offer(key, words[0], words[1], words[2])
 	match _money_key.tick(pressed, get_process_delta_time()):
 		&"tap":
-			if props.carried != Vector2i.ZERO:
-				hud.toast("%s is in the bank now, and always safe" % MoneyKey.words(purse.bank_all()), Props.LIT)
+			if props.carried != Vector2i.ZERO or props.carried_goods > 0:
+				hud.toast("%s stored, and always safe here" % MoneyKey.words(purse.bank_all(), props.carried_goods), Props.LIT)
 				_play(Sites.HUB + Sites.BANK, -6.0, "switch")
 		&"out":
 			var some := _money_key.portion()
-			if purse.take_from_bank(some.x, some.y) != Vector2i.ZERO:
+			var goods: int = purse.goods_from_bank(_money_key.goods_portion())
+			if purse.take_from_bank(some.x, some.y) != Vector2i.ZERO or goods > 0:
 				_play(Sites.HUB + Sites.BANK, -14.0, "switch")
 			elif purse.banked_scrap > 0 and purse.scrap_full():
 				hud.toast(purse.FULL_WORDS, Props.LIT)

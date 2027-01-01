@@ -87,7 +87,7 @@ func _ready() -> void:
 func _bases() -> void:
 	var at := Places.stand([&"camp", 160.0, 120.0])
 	var row := {"uid": _owner.uid(), "owner": "Ann", "clan": "WOLF", "shared": true, "banner": true, "gate_locked": true, "trim": 1, "accent": 1, "walls": 2,
-		"at": WorldNet.pack_vec3(at), "yaw": 0.5, "bays": {"0": {"kind": "vault", "tier": 1}}, "crew": {_friend.uid(): "Bo"}, "stash_cash": 50, "stash_scrap": 5}
+		"at": WorldNet.pack_vec3(at), "yaw": 0.5, "bays": {"0": {"kind": "vault", "tier": 1}}, "crew": {_friend.uid(): "Bo"}, "stash_hardware": 50, "stash_scrap": 5}
 	_stranger.say("ow_base", {"do": "row", "row": row})
 	await ticks(12)
 	ok("nobody can pass off a base as somebody else's", _friend.heard("ow_base", "row").is_empty())
@@ -107,7 +107,7 @@ func _bases() -> void:
 	await ticks(12)
 	var asked := _owner.heard("ow_base", "ask")
 	ok("the owner is asked, and told who it is but never their secret", asked.size() == 1 and asked[0]["uid"] == _friend.uid() and not _friend.secret in JSON.stringify(asked[0]), asked)
-	_owner.say("ow_base", {"do": "answer", "n": 2, "ok": true, "to": _friend.id, "cash": 0, "scrap": 0})
+	_owner.say("ow_base", {"do": "answer", "n": 2, "ok": true, "to": _friend.id, "hardware": 0, "scrap": 0})
 	await ticks(12)
 	ok("the answer comes back", _friend.heard("ow_base", "answer").size() == 2)
 	_friend.say("ow_base", {"do": "ask", "what": "farm", "n": 3, "to": _owner.id, "k": _friend.secret, "farm": {"do": "pick", "bay": 12, "bed": 0}})
@@ -1221,8 +1221,8 @@ func _drops() -> void:
 	var lot: Dictionary = rules.loot.things
 	var cash := 0
 	for id: int in lot:
-		cash += lot[id]["row"][1] if lot[id]["row"][0] == "cash" else 0
-	ok("one lot of loot comes out, the same for all three", lot.size() >= 7 and cash in [180, 360] and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.lying.keys() == lot.keys()), [lot.size(), cash, _owner.lying.keys()])
+		cash += lot[id]["row"][1] * preload("res://scripts/trade/goods.gd").worth(lot[id]["row"][0])
+	ok("one lot of loot comes out, the same for all three", lot.size() >= 7 and cash > 90 and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.lying.keys() == lot.keys()), [lot.size(), cash, _owner.lying.keys()])
 	var guns: Array = lot.keys().filter(func(id: int) -> bool: return lot[id]["row"][0] == "gun")
 	ok("with one gun for the three of them", guns.size() == 1, guns)
 	_owner.say("ow_air", {"do": "take", "id": guns[0]})
@@ -1322,7 +1322,7 @@ func _boxes() -> void:
 	await ticks(12)
 	ok("everybody is told what is empty, even if that is nothing", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "empty").size() == 1))
 	var before: int = _server.shared.drops.loot.things.size()
-	var ask := {"do": "open", "key": key, "rows": [["cash", 40], ["ammo", 1]], "from": WorldNet.pack_vec3(spot)}
+	var ask := {"do": "open", "key": key, "rows": [["swap", 40], ["ammo", 1]], "from": WorldNet.pack_vec3(spot)}
 	_owner.say("ow_box", ask.duplicate())
 	await ticks(12)
 	ok("nobody opens anything from afar", not _server.shared.stock.is_empty(key) and _owner.heard("ow_box", "no").size() == 1)

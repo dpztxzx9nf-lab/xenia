@@ -263,7 +263,7 @@ func _check_world() -> void:
 	await ticks(10)
 	ok("a base stands", bases.plant_core(spot), bases.last_error)
 	p.trading.add_scrap(600, "", true)
-	p.trading.add_cash(90000, "", true)
+	p.trading.add_hardware(9000, "", true)
 	for kind: String in ["generator", "garage"]:
 		bases.place_or_upgrade(kind, bases.snap_bay_for(kind))
 	ok("with a garage", bases._garage_pad() != Vector3.INF, bases.last_error)

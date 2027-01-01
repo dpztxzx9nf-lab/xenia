@@ -352,7 +352,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "answer", "id": other["id"], "n": data.get("n"), "ok": false, "why": "Too far from the base"})
 				return
 			var words := {"op": "ow_base", "do": "ask", "id": id, "uid": rec["uid"]}
-			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap", "part", "farm", "off", "path", "put", "food"]:
+			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "hardware", "scrap", "part", "farm", "off", "path", "put", "food"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -361,7 +361,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			if other.is_empty():
 				return
 			var words := {"op": "ow_base", "do": "answer", "id": id}
-			for part: String in ["n", "ok", "why", "cash", "scrap", "got", "crop", "put", "food"]:
+			for part: String in ["n", "ok", "why", "hardware", "scrap", "got", "crop", "put", "food"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -389,7 +389,7 @@ func _evicted(number: int) -> void:
 ## The owner is away, so there is nobody to ask but the book.
 func _answer_for(whose: int, rec: Dictionary, data: Dictionary) -> void:
 	var row := book.row_of(whose)
-	var reply := {"op": "ow_base", "do": "answer", "id": whose, "n": data.get("n"), "ok": false, "why": "", "cash": 0, "scrap": 0}
+	var reply := {"op": "ow_base", "do": "answer", "id": whose, "n": data.get("n"), "ok": false, "why": "", "hardware": 0, "scrap": 0}
 	if row.is_empty() or rec.get("uid", "") == "" or rec["downed"] or not data.get("what") in Rules.ASKS:
 		return
 	var mate := Rules.lets_in(row, rec["uid"])
@@ -397,7 +397,7 @@ func _answer_for(whose: int, rec: Dictionary, data: Dictionary) -> void:
 		reply["why"] = "Too far from the base"
 	elif data["what"] == "loot":
 		var got := book.take(whose, rec["name"], now()) if _at_vault(whose, rec) else Vector2i.ZERO
-		reply.merge({"ok": got != Vector2i.ZERO, "cash": got.x, "scrap": got.y, "why": "" if got != Vector2i.ZERO else "Nothing left here"}, true)
+		reply.merge({"ok": got != Vector2i.ZERO, "hardware": got.x, "scrap": got.y, "why": "" if got != Vector2i.ZERO else "Nothing left here"}, true)
 	elif not mate:
 		reply["why"] = "%s is away" % row["owner"]
 	elif data["what"] == "gate":
@@ -574,7 +574,7 @@ func _handle_settled(rec: Dictionary, data: Dictionary) -> void:
 			if done:
 				_tell_all({"op": "ow_town", "rows": settled.pack()})
 			if data["do"] == "give":
-				_tell(rec, {"op": "ow_town", "do": "took" if done else "no"})
+				_tell(rec, {"op": "ow_town", "do": "took" if done else "no", "n": int(data["n"]) if ClanPass.number(data.get("n")) else 0})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

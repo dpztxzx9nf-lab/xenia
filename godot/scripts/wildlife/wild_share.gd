@@ -5,6 +5,8 @@ extends RefCounted
 ## the game that thinks for the animal is told.
 
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
+const Hunt := preload("res://scripts/wildlife/hunt.gd")
+const Zombie := preload("res://scripts/zombie.gd")
 
 const SAY_EVERY := 0.16
 const SAY_FAR := 0.55
@@ -129,8 +131,9 @@ func accept(from: int, data: Dictionary) -> void:
 				var one := _find(hit)
 				if one and one.led_by == 0 and not one.dead:
 					one.hit_from = life.to_global(Vector3(hit[5], hit[6], hit[7]))
-					one.where = clampi(int(hit[8]), -1, 3) if hit.size() > 8 else -1
-					one.take_hit(hit[4])
+					var how := int(hit[8]) if hit.size() > 8 else -1
+					one.went_in = how if how >= 0 and how < Hunt.BLASTED else -1
+					one.take_hit(hit[4], Zombie.Zone.BLAST if how == Hunt.BLASTED else Zombie.Zone.BODY)
 			for row: Array in deeds[1]:
 				_taken[str([int(row[0]), int(row[1]), int(row[2]), int(row[3])])] = WorldStimuli.now()
 				var one := _find(row)
@@ -215,7 +218,7 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 				one.hit_from = one.global_position
 				one.die()
 		if one.dead and float(row[7]) <= 0.0:
-			one.torn = maxf(one.torn, clampf(float(row[8]) * 0.01, 0.0, 9.0))
+			Hunt.hide_told(one, clampf(float(row[8]) * 0.01, 0.0, 9.0))
 			if turns_in > 0.0:
 				# Should this game have to look after it by then.
 				one.set_meta(&"turns_at", WorldStimuli.now() + minf(turns_in, 90.0))
@@ -257,10 +260,11 @@ func _known(one: Node3D) -> bool:
 	return one.slot >= 0 and together()
 
 
-func pass_hit(one: Node3D, amount: float) -> void:
+## `how` is where it went in, or Hunt.BLASTED.
+func pass_hit(one: Node3D, amount: float, how: int) -> void:
 	if _known(one):
 		var from: Vector3 = life.to_local(one.hit_from)
-		_hits.append(_name_of(one) + [snappedf(amount, 0.01), snappedf(from.x, 0.1), snappedf(from.y, 0.1), snappedf(from.z, 0.1), one.where])
+		_hits.append(_name_of(one) + [snappedf(amount, 0.01), snappedf(from.x, 0.1), snappedf(from.y, 0.1), snappedf(from.z, 0.1), how])
 
 
 func pass_dressed(one: Node3D) -> void:

@@ -133,6 +133,10 @@ func _check_shots() -> void:
 	var bear: Node3D = w.add_bear(meadow)
 	w.strike(bear, 1.0, Zombie.Zone.BODY)
 	ok("what is no bullet counts as it always did", bear.health == bear.full_health - 1.0 and not bear.is_bleeding(), bear.health)
+	# Aimed at through the lungs, but something else had the shot.
+	bear.zone_on_ray(w.to_global(on_body(bear, -0.72, 0.15) + Vector3(50, 0, 0)), Vector3.LEFT, 0.2)
+	bear.take_hit(0.5)
+	ok("a dog's bite is no shot where somebody only aimed", bear.where == Hunt.Where.VITALS and not bear.is_bleeding() and bear.shots == 0, [bear.where, bear.bleed])
 
 
 func _check_blood() -> void:

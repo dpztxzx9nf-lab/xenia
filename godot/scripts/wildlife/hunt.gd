@@ -14,6 +14,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 
 ## Where a bullet went in. NONE is anything that is no bullet.
 enum Where { NONE = -1, GUT, VITALS, HEAD, LEGS }
+const BLASTED := 4  # Said to other games in place of one of these.
 
 const WIND := Vector3(0.86, 0.0, 0.51)  # RegionalWeather.WIND_WAY: on the map it always blows this way.
 const DOWNWIND := 54.0  # Metres at which an animal gets wind of somebody.
@@ -23,6 +24,7 @@ const ALARMS := 1.75  # This much stronger than just noticed, and it does not wa
 const HARDER := {Where.VITALS: 2.2, Where.HEAD: 1.0, Where.GUT: 1.0, Where.LEGS: 1.0, Where.NONE: 1.0}
 const GRAZER := {Where.GUT: 0.6, Where.LEGS: 0.5}  # What runs, runs on with one of those.
 const DROWNS := 0.12  # Of its full health a second, with a hole in the lungs.
+const MOST_FLOW := 0.2  # Of its health a second: no wound is told as worse.
 const DRIPS := 0.04  # And with one in the gut, of the harm that the shot did.
 const CLOTS := 200.0  # Seconds.
 const LIES_UP := 110.0
@@ -198,6 +200,28 @@ func wound(one: Node3D, amount: float, where: int, blast := false) -> void:
 			one.torn += 0.03 + part * 0.1
 	if where != Where.NONE:
 		one.shots += 1
+
+
+## How it bleeds and how shot up it is, above the bits of holding(), so that whoever thinks for it next
+## goes on from there. The server takes no number of a million or more, so there is room for 4 bits each.
+static func wounds_of(one: Node3D) -> int:
+	var flow := clampi(ceili(sqrt(one.bleed / one.full_health / MOST_FLOW) * 15.0), 0, 15)
+	return (1024 if flow > 0 else 0) | flow << 11 | clampi(roundi(one.torn * 10.0), 0, 15) << 15
+
+
+static func read_wounds(one: Node3D, bits: int) -> void:
+	if not is_game(one):  # A bird says other things with these bits.
+		return
+	one.bleed = one.full_health * MOST_FLOW * pow((bits >> 11 & 15) / 15.0, 2.0) if bits & 1024 else 0.0
+	hide_told(one, (bits >> 15 & 15) * 0.1)
+
+
+static func hide_told(one: Node3D, torn: float) -> void:
+	# Near enough to what this game counted itself is the same.
+	if torn > one.torn + 0.05:
+		one.torn = torn
+	if torn > 0.0 and one.shots == 0:
+		one.shots = 1
 
 
 ## The player's own shot went in and it still stands.

@@ -86,6 +86,16 @@ func _share() -> void:
 	await ticks(20)
 	ok("where a friend's shot went in counts here", mine[0].bleed > mine[0].full_health * 0.05, mine[0].bleed)
 	ok("and the friend hears that it bleeds", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 0 and one[7] > 0.0 and int(one[6]) & 1024))))
+	var flow: float = mine[0].bleed
+	var twin: Node3D = w.add_deer(spot)
+	twin.full_health = mine[0].full_health
+	twin.told([0, spot.x, spot.y, spot.z, 0.0, 0.0, mine[0].holding(), 1.0, 0, 0, "elk_bull"])
+	ok("what is told of the bleeding is near the truth", absf(twin.bleed - flow) < flow * 0.25, [twin.bleed, flow])
+	twin.free()
+	var torn: float = mine[0].torn
+	say(WildNet.DEED, {"h": [[7007, 1, 7, 0, 0.1, spot.x, spot.y, spot.z, 4]], "d": [], "b": []})
+	await ticks(20)
+	ok("a friend's blast spoils the hide here", mine[0].torn > torn + 0.8, mine[0].torn)
 	mine[0].torn = 1.5
 	await wait_for(func() -> bool: return mine[0].dead, 20.0)
 	await ticks(40)
@@ -114,9 +124,14 @@ func _share() -> void:
 	var hits := heard(WildNet.DEED)
 	ok("a shot at it is passed on", hits.size() == 1 and is_equal_approx(hits[0]["h"][0][4], 1.5) and hits[0]["h"][0][3] == 1 and theirs[1].health < 7.6, hits)
 	ok("with where it went in", hits[0]["h"][0].size() == 9 and hits[0]["h"][0][8] == -1, hits)
-	say(WildNet.STATE, {"g": [[8000, 2, 11, 0, [row(0, at + Vector3(0, 0, 11.7), "bison_bull", 8.0, 1024, 3.0), row(1, at + Vector3(5, 0, 0), "bison_cow", 7.0)]]]})
+	say(WildNet.STATE, {"g": [[8000, 2, 11, 0, [row(0, at + Vector3(0, 0, 11.7), "bison_bull", 8.0, 1024 | 11 << 11 | 14 << 15, 3.0), row(1, at + Vector3(5, 0, 0), "bison_cow", 7.0)]]]})
 	await ticks(10)
 	ok("one of theirs that bleeds does so here", theirs[0].is_bleeding() and not theirs[1].is_bleeding(), [theirs[0].bleed, theirs[1].bleed])
+	ok("as fast as there, and as shot up, for when this game goes on with it", absf(theirs[0].bleed / theirs[0].full_health - 0.1076) < 0.001 and is_equal_approx(theirs[0].torn, 1.4), [theirs[0].bleed / theirs[0].full_health, theirs[0].torn])
+	friend.log.clear()
+	w.strike(theirs[1], 0.2, Zombie.Zone.BLAST)
+	await ticks(20)
+	ok("a blast is passed on as one", heard(WildNet.DEED).any(func(data: Dictionary) -> bool: return data["h"][0][8] == 4), heard(WildNet.DEED))
 	# A bite, where the server keeps health.
 	place(w.to_local(theirs[0].global_position) + Vector3(2, 0.2, 0))
 	await ticks(30)

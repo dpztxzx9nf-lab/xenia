@@ -59,8 +59,9 @@ var snaps := 0
 ## How much of it something has eaten, 0 to 1.
 var eaten := 0.0
 
-## Where the line that was last tried went in, see Hunt.Where. Whoever fires asks for it right before.
-var where := Hunt.Where.NONE
+## See Hunt.Where. Whoever fires asks for it right before.
+var where := Hunt.Where.NONE  # What the line last tried would go through. Aiming tries many.
+var went_in := Hunt.Where.NONE  # Where the hit that take_hit() is about to take goes in.
 var bleed := 0.0  # Health a second.
 var torn := 0.0  # How shot up the hide is.
 var shots := 0
@@ -356,19 +357,20 @@ func snap_at() -> void:
 
 ## In the weapons' own damage, about 1 for a rifle round. True if it died of this.
 func take_hit(amount: float, zone: int = 0) -> bool:
+	var entry := went_in
+	went_in = Hunt.Where.NONE
 	if dead or not is_finite(amount) or amount <= 0.0:
 		return false
 	health -= amount
-	life.hunt.wound(self, amount, where, zone == Zombie.Zone.BLAST)
+	life.hunt.wound(self, amount, entry, zone == Zombie.Zone.BLAST)
 	WorldSfx.play_impact("flesh", aim_center())
 	if led_by != 0:
-		life.share.pass_hit(self, amount)
+		life.share.pass_hit(self, amount, Hunt.BLASTED if zone == Zombie.Zone.BLAST else int(entry))
 	if health <= 0.0:
 		die()
 		return true
 	if led_by == 0:
 		hurt_by(hit_from)
-	where = Hunt.Where.NONE
 	return false
 
 
@@ -424,12 +426,12 @@ func told(row: Array) -> void:
 		rig.lunge = 0.35
 	_heard_snaps = int(row[9])
 	hold_like(int(row[6]))
-	bleed = maxf(bleed, full_health * 0.01) if int(row[6]) & 1024 else 0.0
+	Hunt.read_wounds(self, int(row[6]))
 
 
 ## How it holds itself, in one number: see hold_like().
 func holding() -> int:
-	var bits := (4 if rig.crouch > 0.3 else 0) | (8 if rig.tail > 0.5 else 0) | (16 if rig.ears < -0.4 else 0) | (32 if rig.ears > 0.6 else 0) | (256 if rig.neck > 0.15 else 0) | (512 if rig.neck < -0.4 else 0) | (1024 if is_bleeding() else 0)
+	var bits := (4 if rig.crouch > 0.3 else 0) | (8 if rig.tail > 0.5 else 0) | (16 if rig.ears < -0.4 else 0) | (32 if rig.ears > 0.6 else 0) | (256 if rig.neck > 0.15 else 0) | (512 if rig.neck < -0.4 else 0) | Hunt.wounds_of(self)
 	if wild:
 		bits |= (1 if wild.graze > 0.5 else 0) | (2 if wild.bed > 0.5 else 0) | (64 if wild.droop > 0.3 else 0) | (128 if wild.jaw > 0.15 else 0)
 	return bits

@@ -17,6 +17,7 @@ const DROP_ORDER: Array[String] = [
 
 static var _looted: Array[String] = []
 static var _tiers: Dictionary[String, int] = {}  # How good each gun is, where it is better than common.
+static var _dirt: Dictionary[String, float] = {}  # And how dirty, see gun_wear.gd.
 static var _loaded := false
 static var _world: Node = null
 static var _badge: Label = null
@@ -57,6 +58,7 @@ static func load_saved() -> void:
 	_loaded = true
 	_looted.clear()
 	_tiers.clear()
+	_dirt.clear()
 	var file := ConfigFile.new()
 	if file.load(SAVE_PATH) != OK:
 		GunParts.begin()
@@ -72,6 +74,12 @@ static func load_saved() -> void:
 			var gun := Weapons.resolve(String(kind))
 			if (gun in _looted or gun == STARTER) and tiers[kind] is int and tiers[kind] > 0:
 				_tiers[gun] = Rarity.clamp_tier(tiers[kind])
+	var dirt: Variant = file.get_value("loadout", "dirt", {})
+	if dirt is Dictionary:
+		for kind: Variant in dirt:
+			var gun := Weapons.resolve(String(kind))
+			if (gun in _looted or gun == STARTER) and dirt[kind] is float and dirt[kind] > 0.0:
+				_dirt[gun] = minf(dirt[kind], 1.0)
 	_load_parts(file)
 
 
@@ -92,6 +100,22 @@ static func _load_parts(file: ConfigFile) -> void:
 		save()
 
 
+static func dirt_of(kind: String) -> float:
+	load_saved()
+	return float(_dirt.get(Weapons.resolve(kind), 0.0))
+
+
+static func remember_dirt(kind: String, amount: float) -> void:
+	load_saved()
+	if kind != STARTER and kind not in _looted:
+		return
+	if amount > 0.0:
+		_dirt[kind] = amount
+	else:
+		_dirt.erase(kind)
+	save()
+
+
 static func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("loadout", "looted", PackedStringArray(_looted))
@@ -102,6 +126,7 @@ static func save() -> void:
 		if kind == STARTER or kind in _looted:
 			parts[kind] = WeaponBuild.field[kind]
 	file.set_value("loadout", "parts", parts)
+	file.set_value("loadout", "dirt", _dirt)
 	if file.save(SAVE_PATH) != OK:
 		push_warning("Could not save the open world loadout")
 
@@ -135,6 +160,7 @@ static func forget(kind: String) -> void:
 	_looted.erase(kind)
 	_tiers.erase(kind)
 	WeaponBuild.drop_field(kind)
+	_dirt.erase(kind)
 	save()
 
 
@@ -148,6 +174,7 @@ static func remember_tier(kind: String, tier: int) -> void:
 		_tiers[kind] = tier
 	else:
 		_tiers.erase(kind)
+	_dirt.erase(kind)
 	save()
 
 
@@ -195,6 +222,7 @@ static func apply_player(player: Node) -> void:
 			player.loot_rarity[kind] = tier_of(kind)
 		if not WeaponBuild.field.has(kind):
 			WeaponBuild.set_field(kind, GunParts.first.get(kind, []) if enabled() else [])
+		player.wear.restore(kind, dirt_of(kind))
 	if enabled():
 		_top_up(player)
 	if held != "" and player.has_weapon(held):

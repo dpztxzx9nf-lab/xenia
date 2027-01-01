@@ -576,7 +576,7 @@ func _draw_cell(i: int) -> void:
 		Glass.fill(_face, box, Glass.INK, 15.0)
 		Glass.fill(_face, box.grow(-2.0), Color(0.2, 0.19, 0.225), 13.0)
 	Glass.fill(_face, box, Glass.CELL_EMPTY if item.is_empty() else (Glass.CELL_ON if chosen or held else Glass.CELL), 15.0)
-	# A weapon's cell is filled with the colour of its rarity, brightest behind its picture.
+	# A weapon's cell is filled with the colour of its condition, brightest behind its picture.
 	if item.get("id", "") == "weapon":
 		var tier := int(item.get("rarity", 0))
 		var colour := Rarity.color_of(tier)
@@ -651,8 +651,18 @@ func _card_rows() -> Array[Array]:
 			rows.append([", ".join(fitted.map(GunParts.label_of)), 16, Glass.SOFT, 500, ""])
 	else:
 		var parts := PackedStringArray(GunParts.on(kind).map(GunParts.label_of))
+		var dirty := _dirt_words(kind)
+		if dirty != "":
+			rows.append([dirty, 16, Glass.RED if player.wear.is_dirty(kind) else Glass.SOFT, 600, ""])
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows
+
+
+## How clean a gun on the body is, or nothing while it is spotless.
+func _dirt_words(kind: String) -> String:
+	if player.get("wear") == null or not player.wear.wants_cleaning(kind):
+		return ""
+	return "Dirty, and it may jam. Hold Reload to clean it" if player.wear.is_dirty(kind) else "A little dirty"
 
 
 func _lay_card() -> void:

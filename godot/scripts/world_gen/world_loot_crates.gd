@@ -69,6 +69,7 @@ func setup(zone: Node3D, player: CharacterBody3D) -> void:
 	_player = player
 	dice.randomize()
 	rarity_dice.randomize()
+	player.gun_worn.connect(_on_gun_worn)
 
 
 func _ready() -> void:
@@ -466,6 +467,10 @@ func take(pickup: Pickup, granted := false) -> bool:
 		hud.toast(said, pickup.tint())
 	put_away(pickup)
 	return true
+
+
+func _on_gun_worn(kind: String, tier: int) -> void:
+	hud.toast("Your %s is only %s now. Hold Reload to clean it" % [Weapons.spec(kind)["label"], Rarity.tier_name(tier).capitalize()], Rarity.color_of(tier))
 
 
 func _refuse(pickup: Pickup) -> void:

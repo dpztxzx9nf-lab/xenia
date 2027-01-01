@@ -341,7 +341,7 @@ static func shovel(m: Kit) -> void:
 const SHIELD_HIGH := 0.46  # Half of it.
 const SHIELD_WIDE := 0.265
 const SHIELD_ROUND := 0.62  # Metres that it is curved around.
-const SHIELD_ASIDE := -0.105  # Its middle, from the handle.
+const SHIELD_ASIDE := -0.105  # Its middle, from the right handle. The left one is as far again.
 
 
 ## A place on the shield, `up` and `across` from its middle and `off` in front of its face. It is held
@@ -402,7 +402,7 @@ static func _sheet(m: Kit, from: float, to: float, wide: float, corner: float, n
 	_sheet_of(m, rows, Vector3.DOWN)
 
 
-## What is not clear of a riot shield: the band, its bolts, and the handle and arm strap behind it.
+## What is not clear of a riot shield: the band, its bolts, and the two handles behind it.
 static func riot_shield(m: Kit) -> void:
 	m.paint = Color(0.018, 0.019, 0.024, 1.5 / 16.0)
 	_sheet(m, -0.090, 0.105, SHIELD_WIDE - 0.001, 0.004, 0.0024, 0.0050)
@@ -416,16 +416,19 @@ static func riot_shield(m: Kit) -> void:
 			m.place = Transform3D(Basis(out, Vector3.RIGHT, out.cross(Vector3.RIGHT)), at)
 			m.bar([[0.0, 0.0, 0.0115, 0.0115], [0.0025, 0.0, 0.0115, 0.0115], [0.0055, 0.0, 0.0080, 0.0080], [0.0066, 0.0, 0.0030, 0.0030]], 14)
 	m.place = Transform3D.IDENTITY
-	# The handle stands off from the band, with a swelling for every finger.
-	m.ink("rubber")
-	var grip := []
-	for i in 25:
-		var x := lerpf(-0.052, 0.052, i / 24.0)
-		grip.append([x, 0.0, 0.0132 + 0.0012 * cos(i * TAU / 6.0), 0.0132 + 0.0012 * cos(i * TAU / 6.0)])
-	m.bar(grip, 16)
-	m.ink("black")
-	for up: float in [-1.0, 1.0]:
-		m.bar([[0.048 * up, 0.0, 0.0120, 0.0110], [0.062 * up, -0.006, 0.0110, 0.0100], [0.070 * up, -0.024, 0.0100, 0.0100], [0.072 * up, -0.070, 0.0120, 0.0120]], 12)
+	# A handle for each fist stands off from the band, with a swelling for every finger.
+	for across: float in [0.0, SHIELD_ASIDE * 2.0]:
+		m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, across))
+		m.ink("rubber")
+		var grip := []
+		for i in 25:
+			var x := lerpf(-0.052, 0.052, i / 24.0)
+			grip.append([x, 0.0, 0.0132 + 0.0012 * cos(i * TAU / 6.0), 0.0132 + 0.0012 * cos(i * TAU / 6.0)])
+		m.bar(grip, 16)
+		m.ink("black")
+		for up: float in [-1.0, 1.0]:
+			m.bar([[0.048 * up, 0.0, 0.0120, 0.0110], [0.062 * up, -0.006, 0.0110, 0.0100], [0.070 * up, -0.024, 0.0100, 0.0100], [0.072 * up, -0.070, 0.0120, 0.0120]], 12)
+	m.place = Transform3D.IDENTITY
 
 
 ## The clear sheet itself. rifle_mockup.gd gives it glass to be made of.

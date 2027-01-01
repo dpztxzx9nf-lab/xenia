@@ -404,6 +404,9 @@ func _go_limp() -> void:
 func react_hit() -> bool:
 	if _downed:
 		return true
+	# The clip has empty hands. With a gun or a tool in them it would leave that hanging in the air.
+	if _armed() and actions:
+		return actions.begin("hit")
 	var clip := _first_clip(["Hit_Chest", "Hit_Head"])
 	if clip.is_empty():
 		return false
@@ -411,6 +414,10 @@ func react_hit() -> bool:
 	_hit_left = _clip_hold(clip, 0.42)
 	_play_clip(clip, false)
 	return true
+
+
+func _armed() -> bool:
+	return _rifle != null and _rifle.visible and (_has_long_gun_pose() or is_pistol() or Melee.has(_weapon))
 
 
 func is_reacting() -> bool:

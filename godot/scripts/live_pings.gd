@@ -673,7 +673,7 @@ func _tint_for(kind: String, at: Vector3) -> Color:
 		if tier == null:
 			continue
 		nearest = gap
-		best = Rarity.color_of(int(tier))
+		best = node.tint() if node.has_method("tint") else Rarity.color_of(int(tier))
 	return best
 
 

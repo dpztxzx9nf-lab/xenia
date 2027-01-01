@@ -121,7 +121,7 @@ func claim(i: int) -> void:
 	_kept[row["id"]]["mine"] = true
 	save()
 	changed.emit()
-	News.over(StringName("hideout_%s" % row["id"]), "The %s is your hideout" % row["name"], "Sleep here, wake up here, and keep up to %d guns" % GUNS)
+	News.over(StringName("hideout_%s" % row["id"]), "The %s is your hideout" % row["name"], "Sleep here, wake up here, and keep up to %d guns" % GUNS, "", true)
 
 
 func save() -> void:

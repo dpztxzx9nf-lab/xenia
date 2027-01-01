@@ -30,6 +30,9 @@ const NAMED := {
 	900005: ["apex_hunter", "You carry a deer like a wet net. Bring down six, dress them yourself, and I'll show you how a load should sit."],
 	900006: ["fine_tuning", "Forty years of other people's broken gear. Tune three guns on your own, then bring me your questions."],
 	900007: ["sure_feet", "I've come off that mast more times than Hester knows. Climb fifteen things and I'll show you how to land."],
+	900016: ["lock_picks", "That church was chained shut when I got here. I had a hairpin and all night. Open five locks on your own, then sit down with me."],
+	900017: ["hard_shove", "Nineteen years at the county jail, and I never drew my gun. Put fifteen of them down up close, then I'll show you how to clear a door."],
+	900018: ["silent_kill", "I go out and bring the dead in, so I learned to be quiet around the others. Finish five before they notice you. Then I can teach you the rest."],
 }
 ## The work: what counts, how much of it, what it is on the screen, who knows this, how they ask for
 ## it, and what they show in the end.

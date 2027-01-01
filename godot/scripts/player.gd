@@ -3421,8 +3421,9 @@ func net_state() -> Dictionary:
 		"dn": dying,
 		"bl": is_blocking(),
 		"fs": _flamer.on,
+		"lz": humanoid != null and humanoid.laser_on(),
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
-	}.merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
+	}.merged({"gh": grapple.told()} if grapple and grapple.active() else {}).merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
 
 
 ## The tactical move being shown (slide, dive, prone, vault, mantle, or holding a ladder, rope or zipline) and how far into it,

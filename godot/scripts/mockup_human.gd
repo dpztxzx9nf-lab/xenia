@@ -3,6 +3,7 @@ extends Node3D
 # Playable Quaternius Superhero body.
 
 const Melee := preload("res://scripts/melee.gd")
+const RailSwitch := preload("res://scripts/weapon_mods/rail_switch.gd")
 const BodyFrame := preload("res://scripts/body_frame.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const AnimTurnEquip := preload("res://scripts/anim_turn_equip.gd")
@@ -1068,6 +1069,22 @@ func set_told_build(kind: String, words: String) -> void:
 	_rifle.worn = WeaponBuild.wear_heard(words)
 	if kind == _weapon:
 		refresh_weapon()
+
+
+## Whether the laser of somebody else's gun is on, as their game said.
+func set_told_laser(on: bool) -> void:
+	if _rifle and _rifle.told_laser != on:
+		_rifle.told_laser = on
+		_rifle.follow_told_laser()
+
+
+func laser_on() -> bool:
+	return _rifle != null and _rifle.has_laser() and RailSwitch.on
+
+
+## What is on the side of the gun in the hands, such as "laser", or "none".
+func told_side() -> String:
+	return String(_rifle.told.get("side", "none")) if _rifle and _rifle.told_of == _weapon else "none"
 
 
 ## Keep the bolt, slide or rocket in step with the ammunition.

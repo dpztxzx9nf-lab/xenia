@@ -174,3 +174,11 @@ func _check_flood() -> void:
 	flood.tick()
 	ok("L cycles back to off", flood.mode == Flood.Mode.OFF and not tug.lights_on and flood.glow_radius() == 0.0 and not flood.spots_on())
 	ok("off mode drops the WorldStimuli beam", not WorldStimuli.has_beam(flood.get_instance_id()))
+	tug.lights_on = true
+	tug.high_beam = true  # As a state from a friend's game sets them.
+	flood.tick()
+	ok("a friend at the wheel lights the roof here too", flood.spots_on())
+	tug.lights_on = false
+	tug.high_beam = false
+	flood.tick()
+	ok("and puts it out", not flood.spots_on() and flood.mode == Flood.Mode.OFF)

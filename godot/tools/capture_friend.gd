@@ -41,6 +41,13 @@ const SCENES: Array[Array] = [
 	["bottle", "glock", ["weapon_aim"], 0.8, [[0.0, "parts:bottle"]]],
 	["pipe", "pipe_shotgun", [], 0.8, []],
 	["down", "m4", ["weapon_aim"], 0.9, [[0.0, "pitch:-0.6"]]],
+	["lamp", "glock", ["move_forward"], 0.9, [[0.0, "night"], [0.0, "lamp"]]],
+	["lampdown", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "lamp"], [0.0, "pitch:-0.4"]]],
+	["lampfar", "m4", [], 0.9, [[0.0, "night"], [0.0, "lamp"], [0.0, "far"]]],
+	["lampaway", "m4", [], 0.9, [[0.0, "night"], [0.0, "lamp"], [0.0, "behind"]]],
+	["gunlight", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "parts:light"], [0.0, "behind"]]],
+	["hook", "m4", [], 0.75, [[0.0, "wall"], [0.0, "pitch:0.25"], [0.1, "hook"]]],
+	["laser", "m4", ["weapon_aim"], 0.9, [[0.0, "night"], [0.0, "parts:laser"], [0.0, "behind"]]],
 ]
 
 var out := "user://"
@@ -51,6 +58,12 @@ var _friend: Node3D
 var _eye: Camera3D
 var _pitch := 0.0
 var _beat := 0
+var _behind := false
+var _far := false
+var _wall: StaticBody3D
+var _torch: TacticalFlashlight
+var _sun: DirectionalLight3D
+var _air: Environment
 
 
 func _ready() -> void:
@@ -102,6 +115,7 @@ func _make_room() -> void:
 	sun.rotation = Vector3(-0.9, -2.6, 0)
 	sun.shadow_enabled = true
 	add_child(sun)
+	_sun = sun
 	var air := WorldEnvironment.new()
 	air.environment = Environment.new()
 	air.environment.background_mode = Environment.BG_COLOR
@@ -110,6 +124,7 @@ func _make_room() -> void:
 	air.environment.ambient_light_color = Color.WHITE
 	air.environment.ambient_light_energy = 0.5
 	add_child(air)
+	_air = air.environment
 	_eye = Camera3D.new()
 	_eye.fov = 36.0
 	add_child(_eye)
@@ -130,7 +145,7 @@ func _wait(frames: int) -> void:
 
 func _tell() -> void:
 	var st: Dictionary = JSON.parse_string(JSON.stringify(_player.net_state()))
-	for key: String in ["p", "ml"]:
+	for key: String in ["p", "ml", "gh"]:
 		if st.has(key):
 			for k in 3:
 				st[key][k] += _aside()[k]
@@ -145,6 +160,12 @@ func _play_out(scene: Array) -> void:
 	_player.global_position = Vector3(0, 0.05, 0)
 	_player.velocity = Vector3.ZERO
 	_pitch = 0.0
+	_behind = false
+	_far = false
+	if _wall:
+		_wall.queue_free()
+		_wall = null
+	_make_dark(false)
 	if scene[1] != "":
 		_player.give_weapon(scene[1])
 	_player._set_weapon(scene[1])
@@ -159,11 +180,12 @@ func _play_out(scene: Array) -> void:
 		await _wait(1)
 	get_tree().paused = true
 	print(scene[0], "  ", JSON.stringify(_player.net_state()))
-	var toward := -_player.global_basis.z.slide(Vector3.UP).normalized()
+	var toward := -_player.global_basis.z.slide(Vector3.UP).normalized() * (-1.0 if _behind else 1.0)
 	var middle := _player.global_position + _aside() * 0.5 + Vector3.UP * 0.95
-	_eye.global_position = middle + toward * 4.6 + Vector3.UP * 0.4
+	_eye.global_position = middle + toward * (60.0 if _far else 4.6) + Vector3.UP * 0.4
 	_eye.look_at(middle)
 	_eye.make_current()
+	_friend._process(0.0)  # Their lamp looks different from in front.
 	RenderingServer.render_loop_enabled = true
 	for i in 2:
 		await RenderingServer.frame_post_draw
@@ -181,7 +203,44 @@ func _play_out(scene: Array) -> void:
 		await _wait(20)
 
 
+func _make_dark(dark: bool) -> void:
+	WorldStimuli.darkness = 1.0 if dark else 0.0
+	_sun.visible = not dark
+	_air.ambient_light_energy = 0.04 if dark else 0.5
+	_air.background_color = Color("06080c") if dark else Color("9fb4c0")
+	if _torch:
+		_torch.on = false
+
+
 func _do(what: String) -> void:
+	if what == "night":
+		_make_dark(true)
+		return
+	if what == "wall":
+		_wall = StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		(shape.shape as BoxShape3D).size = Vector3(30, 8, 2)
+		_wall.add_child(shape)
+		_wall.position = Vector3(0, 4, -17)
+		add_child(_wall)
+		return
+	if what == "hook":
+		_player.grapple.enabled = true
+		print("     hook ", _player.grapple.fire(), " ", _player.grapple.refused)
+		return
+	if what == "far":
+		_far = true
+		return
+	if what == "behind":
+		_behind = true
+		return
+	if what == "lamp":
+		if _torch == null:
+			_torch = TacticalFlashlight.new()
+			_player.add_child(_torch)
+		_torch.on = true
+		return
 	if what.begins_with("act:"):
 		_player.act(what.trim_prefix("act:"))
 	elif what == "down":

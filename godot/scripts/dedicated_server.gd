@@ -1379,9 +1379,9 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 		if caught != "":
 			_link.broadcast({"op": "ow_fish", "gone": [[caught, 0.0]]}, true)
 	body.set_meta("downed", rec.get("downed", false))
-	body.set_meta("crouching", data.get("cr", false) == true)
-	body.set_meta("prone", data.get("pr", false) == true)
-	body.set_meta("lamp", data.get("lamp", false) == true)
+	body.set_meta("crouching", is_same(data.get("cr"), true))
+	body.set_meta("prone", is_same(data.get("pr"), true))
+	body.set_meta("lamp", is_same(data.get("lamp"), true))
 	body.set_meta(&"unseen", Zombie.Wits.heard_unseen(data.get("un")))
 	body.set_meta(&"masked", Wounds.heard(data.get("wd", 0)) & Wounds.MASKED != 0)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
@@ -1509,8 +1509,11 @@ func _broadcast_snapshots() -> void:
 			})
 			if pose.get("gb") is String and pose["gb"].length() <= WeaponBuild.TOLD_MOST:
 				players[-1]["gb"] = pose["gb"]
+			for key: String in ["lamp", "lz"]:  # A flashlight, and the laser on the gun.
+				if pose.get(key) is bool and pose[key]:
+					players[-1][key] = true
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod or a lock pick does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp", "gh"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

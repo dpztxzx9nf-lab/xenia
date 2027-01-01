@@ -1423,11 +1423,14 @@ func _roadside() -> void:
 
 ## What is on somebody's gun goes round with their pose, and nothing longer than it can be.
 func _builds() -> void:
-	_owner.state = {"w": "m4", "gb": "EBAAGAABA"}
-	_friend.state = {"w": "m4", "gb": "A".repeat(200)}
+	_owner.state = {"w": "m4", "gb": "EBAAGAABA", "lamp": true, "lz": true, "gh": [1.5, 2, 3, 1]}
+	_friend.state = {"w": "m4", "gb": "A".repeat(200), "lamp": "yes", "lz": [1]}
 	await ticks(20)
 	var row := func(who: Guest) -> Dictionary: return _stranger.others.filter(func(one: Dictionary) -> bool: return int(one["id"]) == who.id)[0]
 	ok("what is on a gun reaches the others", row.call(_owner).get("gb") == "EBAAGAABA", row.call(_owner))
 	ok("but nothing that is too long", not row.call(_friend).has("gb"))
+	ok("a light and a laser that are on reach them too", row.call(_owner).get("lamp") == true and row.call(_owner).get("lz") == true)
+	ok("and so does the cable of a grapple", row.call(_owner).get("gh") == [1.5, 2.0, 3.0, 1.0])
+	ok("but only a plain yes", not row.call(_friend).has("lamp") and not row.call(_friend).has("lz"))
 	_owner.state = {}
 	_friend.state = {}

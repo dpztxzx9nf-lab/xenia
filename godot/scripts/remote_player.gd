@@ -42,6 +42,8 @@ const Wits := preload("res://scripts/zombie_wits.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
+const FriendHook := preload("res://scripts/friend_hook.gd")
+const FriendLamp := preload("res://scripts/friend_lamp.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
@@ -50,6 +52,9 @@ var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
 var _flames: Node3D
+var _lamp: FriendLamp
+var _hook: FriendHook
+var _roped := false
 var _tank: Node3D  # A tank of propane that they carry, and what kind.
 var _tank_held := 0
 var _smooth_stride := Vector3.ZERO
@@ -402,6 +407,45 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+func _tick_rope(on: bool) -> void:
+	if on or _roped:
+		for ropes in get_tree().get_nodes_in_group(&"rappels"):
+			if on:
+				ropes.show_friend(self)
+			else:
+				ropes.drop_friend(self)
+	_roped = on
+
+
+func _tick_hook(delta: float, told: Array) -> void:
+	var end := _here(told.slice(0, 3)) if not told.is_empty() else Vector3.INF
+	# Nobody has that much cable.
+	var on := end.is_finite() and is_visible_in_tree() and not is_down() and end.distance_to(global_position) < 60.0
+	if _hook == null:
+		if not on:
+			return
+		_hook = FriendHook.new()
+		add_child(_hook)
+	if on:
+		_hook.reel(delta, self, humanoid, end, int(told[3]) == 1)
+	elif _hook.visible:
+		_hook.put_away()
+
+
+func _tick_lamp(delta: float, pitch: float) -> void:
+	var on: bool = get_meta("lamp") and is_visible_in_tree() and not is_down()
+	if _lamp == null:
+		if not on:
+			return
+		_lamp = FriendLamp.new()
+		add_child(_lamp)
+	if not on:
+		_lamp.put_out()
+		return
+	var anchor := _visual_anchor() if humanoid.told_side().ends_with("light") else {}
+	_lamp.shine(delta, self, pitch, anchor.get("position"))
+
+
 func _tick_flame(delta: float) -> void:
 	var on := spraying() and _weapon == "flamethrower" and visible
 	if _flames == null:
@@ -481,7 +525,8 @@ func _process(delta: float) -> void:
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
-	set_meta("lamp", b.get("lamp", false) == true)
+	set_meta("lamp", is_same(b.get("lamp"), true))
+	humanoid.set_told_laser(is_same(b.get("lz"), true))
 	set_meta(&"unseen", Wits.heard_unseen(b.get("un")))
 	net_crouching = crouching
 	net_speed = speed
@@ -496,15 +541,19 @@ func _process(delta: float) -> void:
 		humanoid.actions.follow(b)
 	_hold_on(a, b, w)
 	# What is laid over a pose afterwards needs a fresh one under it in every frame.
-	var whole: bool = emote != "" or not _ledge.is_empty() or is_down()
+	var hooked := FriendHook.is_told(b.get("gh"))
+	var whole: bool = hooked or emote != "" or not _ledge.is_empty() or is_down()
 	humanoid.pose_every = 1 if whole else int(pose_pace.x)
 	humanoid.pose_rate = 0.0 if whole else pose_pace.y
 	humanoid._process(delta)
 	if not _ledge.is_empty():
 		humanoid.warp_climb(_ledge, _ledge_phase)
+	_tick_rope(b.get("mt") is String and b["mt"] == "rope" and not is_down())
+	_tick_hook(delta, b.get("gh") if hooked else [])
 	_tick_steps(delta, b, grounded, crouching, sprinting, w < 1.0)
 	_tick_emote(delta, sprinting, raising)
 	_tick_flame(delta)
+	_tick_lamp(delta, lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
 	_tick_tank()
 	_render_queued_shots(now)
 	refresh_tag()

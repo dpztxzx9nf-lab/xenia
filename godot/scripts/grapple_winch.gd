@@ -530,37 +530,46 @@ func _wish_flat(up: Vector3) -> Vector3:
 # What it looks like
 
 func _build_gear() -> void:
+	var gear := make_gear(self)
+	_cable = gear[0]
+	_hook = gear[1]
+	_winch = gear[2]
+	_show_gear(false)
+
+
+## The cable, the hook and the winch in the hand. See stretch().
+static func make_gear(on: Node3D) -> Array[Node3D]:
 	var steel := _paint(STEEL, 0.75)
 	var dark := _paint(DARK, 0.5)
-	_cable = _part(self, _tube(0.018, 1.0), dark)
-	_cable.name = "Cable"
-	_cable.top_level = true
-	_hook = Node3D.new()
-	_hook.name = "Hook"
-	_hook.top_level = true
-	add_child(_hook)
+	var cable := _part(on, _tube(0.018, 1.0), dark)
+	cable.name = "Cable"
+	cable.top_level = true
+	var hook := Node3D.new()
+	hook.name = "Hook"
+	hook.top_level = true
+	on.add_child(hook)
 	# Points along -z: a shank, an eye for the cable and three bent claws.
-	_part(_hook, _tube(0.022, 0.24), steel, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.10)))
+	_part(hook, _tube(0.022, 0.24), steel, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 0.10)))
 	var eye := TorusMesh.new()
 	eye.inner_radius = 0.018
 	eye.outer_radius = 0.036
 	eye.rings = 10
 	eye.ring_segments = 6
-	_part(_hook, eye, steel, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0, 0, 0.24)))
+	_part(hook, eye, steel, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0, 0, 0.24)))
 	for i in 3:
 		var turn := Basis(Vector3.BACK, TAU * i / 3.0)
-		_part(_hook, _tube(0.014, 0.17), steel, Transform3D(turn * Basis(Vector3.RIGHT, deg_to_rad(52.0)), turn * Vector3(0, 0.066, 0.03)))
-		_part(_hook, _tube(0.011, 0.10), steel, Transform3D(turn * Basis(Vector3.RIGHT, deg_to_rad(118.0)), turn * Vector3(0, 0.112, 0.115)))
-	_winch = Node3D.new()
-	_winch.name = "Winch"
-	_winch.top_level = true
-	add_child(_winch)
+		_part(hook, _tube(0.014, 0.17), steel, Transform3D(turn * Basis(Vector3.RIGHT, deg_to_rad(52.0)), turn * Vector3(0, 0.066, 0.03)))
+		_part(hook, _tube(0.011, 0.10), steel, Transform3D(turn * Basis(Vector3.RIGHT, deg_to_rad(118.0)), turn * Vector3(0, 0.112, 0.115)))
+	var winch := Node3D.new()
+	winch.name = "Winch"
+	winch.top_level = true
+	on.add_child(winch)
 	var frame := BoxMesh.new()
 	frame.size = Vector3(0.07, 0.09, 0.15)
-	_part(_winch, frame, dark, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.05)))
-	_part(_winch, _tube(0.045, 0.10), steel, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0, 0.03, 0.05)))
-	_part(_winch, _tube(0.020, 0.10), steel, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, -0.06)))
-	_show_gear(false)
+	_part(winch, frame, dark, Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.05)))
+	_part(winch, _tube(0.045, 0.10), steel, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0, 0.03, 0.05)))
+	_part(winch, _tube(0.020, 0.10), steel, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, -0.06)))
+	return [cable, hook, winch]
 
 
 static func _paint(tint: Color, metal: float) -> StandardMaterial3D:
@@ -623,13 +632,7 @@ func _hand() -> Vector3:
 	if _in_eyes():
 		var camera: Camera3D = player.camera_rig.camera
 		return camera.global_transform * Vector3(-0.20, -0.16, -0.48)
-	var rig: Node3D = player.humanoid
-	var bones: Variant = rig.get("_dst") if rig else null
-	if bones is Skeleton3D:
-		var hand := (bones as Skeleton3D).find_bone("hand_l")
-		if hand >= 0:
-			return bones.global_transform * bones.get_bone_global_pose(hand).origin
-	return player.global_position + up * 1.35 - player.global_basis.x * 0.3
+	return left_hand(player.humanoid, player.global_transform, up)
 
 
 func _process(delta: float) -> void:
@@ -651,27 +654,50 @@ func _process(delta: float) -> void:
 func _draw_cable() -> void:
 	var up := player.up_direction
 	var end := anchor()
-	var rig: Node3D = player.humanoid
-	if rig and rig.visible and rig.has_method("_reach_arm") and rig.get("_dst"):
-		var shoulder := player.global_position + up * 1.42
-		var out := (end - shoulder).normalized()
-		rig._reach_arm("upperarm_l", "lowerarm_l", "hand_l", shoulder + out * 0.62 - player.global_basis.x * 0.12, shoulder - player.global_basis.x * 0.6 - up * 0.5)
+	reach_out(player.humanoid, player.global_transform, up, end)
 	var hand := _hand()
+	# Held up to the eye it would fill a corner of the view, so there it is drawn smaller.
+	stretch([_cable, _hook, _winch], hand, end, _flown if phase == Phase.FLYING else INF, up, player.global_basis.z, 0.42 if _in_eyes() else 1.0)
+	_show_gear(true)
+
+
+## The left arm of `rig`, which stands at `stand`, out towards the hook.
+static func reach_out(rig: Node3D, stand: Transform3D, up: Vector3, end: Vector3) -> void:
+	if rig and rig.visible and rig.has_method("_reach_arm") and rig.get("_dst"):
+		var shoulder := stand.origin + up * 1.42
+		var out := (end - shoulder).normalized()
+		rig._reach_arm("upperarm_l", "lowerarm_l", "hand_l", shoulder + out * 0.62 - stand.basis.x * 0.12, shoulder - stand.basis.x * 0.6 - up * 0.5)
+
+
+static func left_hand(rig: Node3D, stand: Transform3D, up: Vector3) -> Vector3:
+	var bones: Variant = rig.get("_dst") if rig else null
+	if bones is Skeleton3D:
+		var hand := (bones as Skeleton3D).find_bone("hand_l")
+		if hand >= 0:
+			return bones.global_transform * bones.get_bone_global_pose(hand).origin
+	return stand.origin + up * 1.35 - stand.basis.x * 0.3
+
+
+## Lays what make_gear() made from the hand towards `end`, as far as the hook has `flown`.
+static func stretch(gear: Array[Node3D], hand: Vector3, end: Vector3, flown: float, up: Vector3, other: Vector3, small := 1.0) -> void:
 	var line := end - hand
 	var far := maxf(line.length(), 0.05)
 	var way := line / far
-	if phase == Phase.FLYING:
-		far = clampf(_flown, 0.05, far)
-	var tip := hand + way * far
-	var side := up if absf(way.dot(up)) < 0.98 else player.global_basis.z
+	far = clampf(flown, 0.05, far)
+	var side := up if absf(way.dot(up)) < 0.98 else other
 	var looking := Basis.looking_at(way, side)
-	# Held up to the eye it would fill a corner of the view, so there it is drawn smaller.
-	var small := 0.42 if _in_eyes() else 1.0
-	_winch.global_transform = Transform3D(looking.scaled(Vector3.ONE * small), hand)
-	_hook.global_transform = Transform3D(looking, tip)
+	gear[2].global_transform = Transform3D(looking.scaled(Vector3.ONE * small), hand)
+	gear[1].global_transform = Transform3D(looking, hand + way * far)
 	# A cylinder stands along y.
-	_cable.global_transform = Transform3D(Basis(looking.x * small, way * far, -looking.y * small), hand + way * far * 0.5)
-	_show_gear(true)
+	gear[0].global_transform = Transform3D(Basis(looking.x * small, way * far, -looking.y * small), hand + way * far * 0.5)
+
+
+## Where the hook goes or holds, and whether it pulls, for the games of the others.
+func told() -> Array:
+	if phase == Phase.IDLE or not _anchored():
+		return []
+	var end := anchor()
+	return [snappedf(end.x, 0.01), snappedf(end.y, 0.01), snappedf(end.z, 0.01), int(phase == Phase.PULLING)]
 
 
 # The HUD

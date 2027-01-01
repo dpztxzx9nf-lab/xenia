@@ -55,6 +55,14 @@ func _ready() -> void:
 	get_tree().quit(mini(fails, 1))
 
 
+## Wolves and wandering infected find the player here now and then, and a dead one presses no key.
+func _physics_process(_delta: float) -> void:
+	if is_instance_valid(me) and not me.dying:
+		if me.health < 60.0:
+			print("somebody hurt the player: %.0f left, infected near %s, last hit by %s" % [me.health, p._zombies.values().filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.is_physics_processing() and one.global_position.distance_to(me.global_position) < 20.0).size(), p.survival.bleeding])
+		me.health = maxf(me.health, 100.0)
+
+
 # Hands
 
 func stand(local: Vector3) -> void:
@@ -381,10 +389,11 @@ func _check_breach() -> void:
 	var hp: float = zombie.health
 	var hp_aside: float = aside.health
 	var at: Vector3 = charge.global_position
+	var before := "armed %d, busy %s, dying %s, health %.0f, map %s" % [siege.armed(), siege._busy(), me.dying, me.health, Boot.map_open]
 	await tap(KEY_J)
 	await ticks(12)
 	var trace := WorldStimuli.signature(at, 3.0)
-	ok("J sets it off, and it is heard and seen from afar", trace["noise"] > 100.0 and trace["light"] > 20.0, trace)
+	ok("J sets it off, and it is heard and seen from afar", trace["noise"] > 100.0 and trace["light"] > 20.0, [trace, before])
 	ok("the barricade is gone", siege.last_blast == "open" and siege.barricades.is_empty() and siege.charges.is_empty())
 	ok("whoever stood behind it is hurt", not is_instance_valid(zombie) or zombie.dead or zombie.health < hp)
 	ok("and nobody on the near side", is_instance_valid(aside) and aside.health == hp_aside)

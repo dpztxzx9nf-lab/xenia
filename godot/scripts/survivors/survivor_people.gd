@@ -33,6 +33,7 @@ const NAMED := {
 	900002: {"woman": true, "trade": Trade.MEDIC, "title": "Runs the farm", "name": "June Hale", "skin": "ember", "past": "grew up on this farm", "lively": 0.2},
 	900003: {"woman": false, "trade": Trade.GUARD, "title": "Keeps watch", "name": "Cole Hale", "skin": "field", "past": "hunted this valley since he was a boy", "lively": 0.3},
 	900004: {"woman": true, "trade": Trade.MECHANIC, "title": "Fixes things, people too", "name": "Wren Adair", "skin": "mina", "past": "was going to be a vet", "lively": 0.7},
+	900005: {"woman": true, "trade": Trade.MECHANIC, "title": "On the air", "name": "Ada Okafor", "skin": "imani", "past": "read the notices on county radio", "lively": 0.3},
 }
 
 const HIDING: Array[String] = ["Is somebody there? In here!", "Quiet. They're right outside.", "Please. I can't get past them alone.", "Don't shoot. I'm not bitten."]

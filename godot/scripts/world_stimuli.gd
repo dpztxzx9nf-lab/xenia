@@ -101,6 +101,7 @@ static var _sounds: Array[Stimulus] = []
 static var _lures: Dictionary[int, Stimulus] = {}
 static var _beams: Dictionary[int, Beam] = {}
 static var _skipped := 0.0
+static var _smokes: Array[Smoke] = []
 
 
 ## Forget everything, between scenes and between checks.
@@ -108,6 +109,7 @@ static func reset() -> void:
 	_sounds.clear()
 	_lures.clear()
 	_beams.clear()
+	_smokes.clear()
 	hushed = Callable()
 	buried = Callable()
 	told = Callable()
@@ -155,6 +157,66 @@ static func shift(by: Vector3) -> void:
 		lure.goal += by
 	for beam: Beam in _beams.values():
 		beam.origin += by
+	for cloud in _smokes:
+		cloud.at += by
+
+
+# Smoke
+
+const SMOKE_WIDE := 4.6  # Metres from the middle of a cloud to its edge.
+const SMOKE_FOR := 20.0
+const MOST_SMOKES := 32
+const SMOKE_GROWS := 2.5  # Seconds until it stands,
+const SMOKE_THINS := 4.0  # and that it takes to go at the end.
+const SMOKE_HIDES := 1.5  # Metres of it that nobody sees through.
+
+
+## A cloud that nobody sees through. They expect to find nobody in it, and cannot tell.
+class Smoke:
+	var at: Vector3
+	var since: float
+
+	func wide() -> float:
+		return SMOKE_WIDE * WorldStimuli.smoke_share(WorldStimuli.now() - since)
+
+
+## How much of its full width a cloud has at this age, from 0 to 1.
+static func smoke_share(age: float) -> float:
+	return clampf(age / SMOKE_GROWS, 0.0, 1.0) ** 0.5 * clampf((SMOKE_FOR - age) / SMOKE_THINS, 0.0, 1.0) if age >= 0.0 else 0.0
+
+
+static func smoke(at: Vector3) -> Smoke:
+	_smokes = _smokes.filter(func(old: Smoke) -> bool: return now() - old.since < SMOKE_FOR)
+	if _smokes.size() >= MOST_SMOKES:
+		_smokes.pop_front()
+	var cloud := Smoke.new()
+	cloud.at = at
+	cloud.since = now()
+	_smokes.append(cloud)
+	return cloud
+
+
+## Whether a cloud lies between these two places, or around one of them.
+static func in_smoke(from: Vector3, to: Vector3) -> bool:
+	if _smokes.is_empty():
+		return false
+	var way := to - from
+	var long := way.length()
+	if long < 0.01:
+		return false
+	way /= long
+	for cloud in _smokes:
+		var wide := cloud.wide()
+		if wide < 0.5:
+			continue
+		var along := (cloud.at - from).dot(way)
+		var off := (from + way * along).distance_squared_to(cloud.at)
+		if off >= wide * wide:
+			continue
+		var half := sqrt(wide * wide - off)
+		if minf(along + half, long) - maxf(along - half, 0.0) >= SMOKE_HIDES:
+			return true
+	return false
 
 
 # Noises

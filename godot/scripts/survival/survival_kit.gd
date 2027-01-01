@@ -25,6 +25,7 @@ const TAIL_WIND := 0.05  # and with it.
 const BodyHeat := preload("res://scripts/survival/body_heat.gd")
 const Wounds := preload("res://scripts/survival/wounds.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
+const QuickItems := preload("res://scripts/survival/quick_items.gd")
 const SMOKES := 3  # Raw meat that goes over the smoke at once,
 const JERKY := 2  # and what comes off it.
 const FULL_WORDS := "You carry all the food you can. Store some at home"
@@ -69,7 +70,8 @@ var needs := Needs.new()
 var buffs: Dictionary[String, float] = {}
 var bleeding := false
 var wounds := Wounds.new()
-var aid := ""  # What is being done while wrap_left counts down, one of AIDS.
+var quick := QuickItems.new(self)
+var aid := ""  # What is being done while wrap_left counts down, one of AIDS or of QuickItems.TAKES.
 var aid_time := WRAP_TIME
 var bite_chance := Wounds.BITE_CHANCE
 var body := BodyHeat.new()
@@ -187,6 +189,7 @@ func tick(delta: float) -> void:
 	_tick_bleed(delta)
 	_tick_wounds(delta)
 	_tick_wrap(delta)
+	quick.tick(delta)
 	_tick_fall(delta)
 	_tick_burst(delta)
 	_tick_body(delta)
@@ -252,11 +255,18 @@ func move_scale(sprinting: bool) -> float:
 		scale *= FALL_SCALE
 	if buffs["fresh_berries"] > 0.0 or buffs["greenhouse_greens"] > 0.0:
 		scale *= float(Catalog.FOOD["fresh_berries"]["move_pep"])
-	if wrap_left > 0.0:
+	if wrap_left > 0.0 and aid != "adrenaline":
 		scale *= 0.55
 	if sprinting:
 		scale *= lerpf(Needs.WEAK_RUN, 1.0, needs.strength())
-	return scale * body.pace(sprinting) * wounds.pace(sprinting, _calm()) * _against_wind()
+	return scale * body.pace(sprinting) * _wound_pace(sprinting) * quick.pace(sprinting) * _against_wind()
+
+
+## Without pain a broken leg carries, though not as well as a whole one.
+func _wound_pace(sprinting: bool) -> float:
+	if not quick.no_pain():
+		return wounds.pace(sprinting, _calm())
+	return QuickItems.NUMB_RUN if sprinting and wounds.lame() and not wounds.splint else 1.0
 
 
 ## Leaning into a blizzard is slow going, and with it at one's back it is no worse than the snow.
@@ -270,17 +280,17 @@ func _against_wind() -> float:
 
 ## Cold legs jump less high, and cold fingers fumble with a magazine.
 func jump_scale() -> float:
-	return 1.0 if _paused() else body.jump() * wounds.jump()
+	return 1.0 if _paused() else body.jump() * (1.0 if quick.no_pain() else wounds.jump())
 
 
-## Nobody runs on a broken leg.
+## Nobody runs on a broken leg, as long as they feel it.
 func blocks_sprint() -> bool:
-	return not _paused() and not wounds.can_run()
+	return not _paused() and not wounds.can_run() and not quick.no_pain()
 
 
 ## How far they limp: 0 is not at all.
 func limp() -> float:
-	return 0.0 if _paused() else wounds.limp()
+	return 0.0 if _paused() or quick.no_pain() else wounds.limp()
 
 
 ## 0 to 1, for the edge of the screen.
@@ -300,11 +310,15 @@ func hand_scale() -> float:
 
 
 func sprint_drain() -> float:
-	return float(Catalog.FOOD["spiced_jerky"]["sprint_drain"]) if buffs["spiced_jerky"] > 0.0 and not _paused() else 1.0
+	if _paused():
+		return 1.0
+	return quick.drain() * (float(Catalog.FOOD["spiced_jerky"]["sprint_drain"]) if buffs["spiced_jerky"] > 0.0 else 1.0)
 
 
 func tac_recover() -> float:
-	return float(Catalog.FOOD["spiced_jerky"]["tac_recover"]) if buffs["spiced_jerky"] > 0.0 and not _paused() else 1.0
+	if _paused():
+		return 1.0
+	return quick.breath() * (float(Catalog.FOOD["spiced_jerky"]["tac_recover"]) if buffs["spiced_jerky"] > 0.0 else 1.0)
 
 
 func stamina_regen() -> float:
@@ -313,20 +327,20 @@ func stamina_regen() -> float:
 		return scale
 	if buffs["hearty_stew"] > 0.0:
 		scale *= float(Catalog.FOOD["hearty_stew"]["stamina_regen"])
-	return scale * body.breath() * wounds.breath(_calm()) * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
+	return scale * body.breath() * quick.breath() * (1.0 if quick.no_pain() else wounds.breath(_calm())) * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
 
 
 func aim_sway() -> float:
 	if _paused():
 		return 1.0
-	var sway := body.sway() + wounds.shakes(_calm())
+	var sway := body.sway() + wounds.shakes(_calm()) * (QuickItems.NUMB_SHAKES if quick.no_pain() else 1.0) + quick.shakes()
 	if buffs["herbal_tea"] > 0.0:
 		sway *= float(Catalog.FOOD["herbal_tea"]["aim_sway"])
 	return sway
 
 
 func badge_rows() -> Array:
-	var rows: Array = []
+	var rows: Array = [] if _paused() else quick.badge_rows()
 	for id in Catalog.IDS:
 		if buffs[id] > 0.0:
 			rows.append({"label": Catalog.label(id).to_upper(), "left": buffs[id], "tint": Catalog.tint(id)})
@@ -369,7 +383,7 @@ func hint_words() -> String:
 	if _paused():
 		return ""
 	if wrap_left > 0.0:
-		return "Sprint or fire to stop"
+		return "" if aid == "adrenaline" else "Sprint or fire to stop"
 	if bleeding and satchel.bandages > 0:
 		return ""  # Said beside the wound, and nothing else matters now.
 	if _news_left > 0.0 and _news != "":
@@ -435,7 +449,7 @@ func on_hurt(amount: float) -> void:
 	if amount >= BLEED_FROM and player and player.health > 0.0:
 		bleeding = true
 		wounds.stop_bleeding()
-	if wrap_left > 0.0:
+	if wrap_left > 0.0 and aid != "adrenaline":
 		cancel_wrap()
 	if player and player.health > 0.0 and not _paused() and played >= EASY_FOR and wounds.spared <= 0.0 and wounds.bite <= 0.0 \
 			and randf() < bite_chance * SkillTrees.modifier("bite_mult") and player.hit_by_infected():
@@ -536,7 +550,7 @@ func pay_back(injury: String) -> void:
 
 ## What others are told of the wounds, see wounds.gd. 0 with none.
 func told() -> int:
-	return 0 if _paused() else wounds.told(bleeding)
+	return 0 if _paused() else wounds.told(bleeding) | quick.told()
 
 
 ## For the gadget wheel: [what it would do, whether it can].
@@ -623,12 +637,13 @@ func on_revived() -> void:
 
 
 func on_sprint_or_fire() -> void:
-	if wrap_left > 0.0:
+	if wrap_left > 0.0 and aid != "adrenaline":
 		cancel_wrap()
 
 
 func on_death() -> void:
 	_drop_combat_states()
+	quick.drop()
 	bleeding = false
 	wrap_left = 0.0
 	fall_left = 0.0
@@ -936,12 +951,26 @@ func start_wrap() -> bool:
 	return true
 
 
+## Something of quick_items.gd, which has checked that it may.
+func begin(id: String, seconds: float, motion: String) -> void:
+	aid = id
+	aid_time = seconds
+	wrap_left = seconds
+	quick._play(QuickItems.SOUNDS[id])
+	if player.has_method("act"):
+		player.act(motion, seconds)
+
+
+func aid_words() -> String:
+	return AID_WORDS.get(aid, QuickItems.WORDS.get(aid, ""))
+
+
 func cancel_wrap() -> void:
 	if wrap_left <= 0.0:
 		return
 	wrap_left = 0.0
 	if player and player.get("humanoid") and player.humanoid.get("actions"):
-		player.humanoid.actions.cancel("consume" if aid == "pills" else "wrap")
+		player.humanoid.actions.cancel("consume" if aid == "pills" else QuickItems.ACTS.get(aid, "wrap"))
 	_play(Sounds.deny())
 
 
@@ -985,11 +1014,15 @@ func _tick_wounds(delta: float) -> void:
 func _tick_wrap(delta: float) -> void:
 	if wrap_left <= 0.0:
 		return
-	if _sprinting() or _firing():
+	# With the backpack open a click is no shot.
+	if aid != "adrenaline" and (_sprinting() or _firing()) and _hands_free():
 		cancel_wrap()
 		return
 	wrap_left = maxf(wrap_left - delta, 0.0)
 	if wrap_left > 0.0:
+		return
+	if QuickItems.is_one(aid):
+		quick.done(aid)
 		return
 	match aid:
 		"splint":
@@ -1235,13 +1268,14 @@ func _play(stream: AudioStreamWAV) -> void:
 
 
 func pack_state() -> Dictionary:
-	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "leather": leather, "wounds": wounds.pack_state(), "bleeding": bleeding, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
+	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "leather": leather, "wounds": wounds.pack_state(), "quick": quick.pack_state(), "bleeding": bleeding, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
 
 
 func load_state(data: Dictionary) -> void:
 	satchel.load_state(data.get("satchel"))
 	needs.load_state(data.get("needs"))
 	wounds.load_state(data.get("wounds"))
+	quick.load_state(data.get("quick"))
 	bleeding = data.get("bleeding") == true
 	_stage = wounds.stage()
 	_picked = {}

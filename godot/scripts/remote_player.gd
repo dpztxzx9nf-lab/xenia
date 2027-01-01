@@ -81,6 +81,7 @@ var emote := ""
 var _emote_t := 0.0
 var _emote_rifle := true
 const Wounds := preload("res://scripts/survival/wounds.gd")
+const Poncho := preload("res://scripts/survival/gut_poncho.gd")
 const CombatFx := preload("res://scripts/combat_fx.gd")
 const DRIPS_SEEN := 40.0  # Metres.
 var _drip := 0.0
@@ -155,6 +156,8 @@ func wounds_seen() -> int:
 func _tick_wounds(delta: float) -> void:
 	var seen := wounds_seen()
 	humanoid.limp = Wounds.limp_of(seen)
+	set_meta(&"masked", seen & Wounds.MASKED != 0)
+	Poncho.wear(humanoid, seen & Wounds.MASKED != 0)
 	if not seen & Wounds.BLEEDING:
 		return
 	_drip -= delta

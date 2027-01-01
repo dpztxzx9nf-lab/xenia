@@ -29,6 +29,7 @@ const PACKS: Array[Array] = [
 var host: Node  # As in held_infected.gd.
 var zone: Node3D
 var rows: Dictionary[int, Dictionary] = {}  # number -> {left, due: kinds still to raise, out: ids}
+var wanted: Callable  # Gives the numbers of those a story wants trapped, or is not there.
 var dice := RandomNumberGenerator.new()
 var wait := 0.0  # Until the next one.
 
@@ -63,7 +64,8 @@ func tick(delta: float, spots: Array) -> bool:
 		return false
 	_think = THINK
 	wait -= THINK
-	if rows.size() < AT_ONCE and wait <= 0.0:
+	_mind_wanted()
+	if rows.keys().filter(func(number: int) -> bool: return not is_named(number)).size() < AT_ONCE and wait <= 0.0:
 		# At the start there are some already.
 		for n in AT_ONCE if _fresh else 1:
 			_add(spots)
@@ -92,6 +94,8 @@ func tick(delta: float, spots: Array) -> bool:
 func _add(spots: Array) -> void:
 	var free: Array[int] = []
 	for i in Spots.ROWS.size():
+		if i in Spots.KEPT:
+			continue
 		var at: Vector3 = Spots.ROWS[i][1]
 		var near := func(other: Vector3) -> bool: return Held.flat(other, at) < APART
 		# Nobody comes to be where somebody stands and looks.
@@ -99,6 +103,23 @@ func _add(spots: Array) -> void:
 			free.append(i)
 	if not free.is_empty():
 		put(dice.randi_range(1, 900000), free[dice.randi_range(0, free.size() - 1)])
+
+
+## Who is trapped because a story says so, for as long as somebody is after them. They come on top
+## of the others, and hold out until they are got out.
+func _mind_wanted() -> void:
+	var asked: Array = wanted.call() if wanted.is_valid() else []
+	for number: int in asked:
+		if not rows.has(number):
+			put(person_of(number), spot_of(number))
+		rows[number]["left"] = HOLDS_OUT
+	for number: int in rows:
+		if is_named(number) and number not in asked:
+			rows[number]["left"] = 0.0
+
+
+static func is_named(number: int) -> bool:
+	return People.NAMED.has(person_of(number))
 
 
 ## This person holds out there from now on.

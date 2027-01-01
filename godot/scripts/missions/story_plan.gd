@@ -11,6 +11,7 @@ extends RefCounted
 ##   voice   a line of story_clips.gd that is heard when the step is done
 ##   guards  infected that wait there: [kind, spot, variant, which look or ""]. The first has a name if `who` is set
 ##   air     [spot, metres]: until this step is done, whoever is on the mission cannot breathe there
+##   ends    (of the mission) what the last word on it is
 ##   pays    what is thrown onto the ground when it is done, see loot_spill.gd
 ##
 ## A step is known by one number, its leg. These are in saves and are sent between games, so new
@@ -19,6 +20,7 @@ extends RefCounted
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Under := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Spots := preload("res://scripts/survivors/hiding_spots.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := Zombie.Variants
 
@@ -57,7 +59,18 @@ const MISSIONS: Array[Dictionary] = [
 				"pays": [["cash", 900], ["scrap", 90], ["medkit", 2], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
+	{
+		"id": &"reyes", "title": "The Last Doctor", "after": 0, "call": "reyes_call",
+		"tells": "Dr. Reyes is on the radio, and in trouble", "ends": "Dr. Reyes is out of there. Get her home",
+		"steps": [
+			{"do": Do.OTHER, "spot": [&"hiding", Spots.CHURCH, Vector3.ZERO, 0.0],
+				"title": "Get Dr. Reyes out", "line": "She is shut in at the church in Millbrook"},
+		],
+	},
 ]
+
+## The step that is done once Dr. Reyes is free, see reyes_wanted() of the rules.
+const REYES := 1 * STEPS
 
 static var _frames: Dictionary[Array, Transform3D] = {}
 
@@ -87,6 +100,7 @@ static func at_of(leg: int) -> Transform3D:
 ##   [&"pad", place, metres from its middle with y over its level, yaw]
 ##   [&"post", roadside stop, metres in its own space, yaw]
 ##   [&"room", room of drain_plan.gd, metres from its middle, yaw]
+##   [&"hiding", row of hiding_spots.gd, metres, yaw]
 ##   [&"way", way in of drain_plan.gd, metres in its own space, yaw], which stands on the ground there.
 static func frame_of(spot: Array) -> Transform3D:
 	if not _frames.has(spot):
@@ -106,6 +120,8 @@ static func _work_out(spot: Array) -> Transform3D:
 					return (stop["frame"] as Transform3D) * Transform3D(turn, spot[2])
 		&"room":
 			return Transform3D(turn, Under.stand_in(spot[1], spot[2]))
+		&"hiding":
+			return Transform3D(turn, Spots.ROWS[spot[1]][1])
 		&"way":
 			for way in Under.ways():
 				if way["id"] == spot[1]:

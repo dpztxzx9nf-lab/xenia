@@ -11,6 +11,7 @@ const Shots := preload("res://scripts/visual_shot_fx.gd")
 
 const LINE_FOR := 4.2
 const TINT := Color("BFE8D2")
+const SIGHT := 0.2  # Seconds between two looks at whether their head is in view.
 const NAMED := {false: 1.96, true: 1.35}  # How high the name is, standing and low.
 
 var person: Dictionary = {}
@@ -23,6 +24,15 @@ var _line: Label3D
 var _line_left := 0.0
 var _audio: Node3D
 var _pace := 0.0
+var in_front := false:  # Whether their words lie over whatever stands between.
+	set(on):
+		in_front = on
+		for tag: Label3D in [_name_tag, _line]:
+			tag.no_depth_test = on
+			tag.render_priority = 3 if on else 0
+			tag.outline_render_priority = 2 if on else -1
+var always_in_front := false
+var _look_in := 0.0
 var _shots: Shots
 var _gun := ""
 
@@ -80,6 +90,7 @@ func hold(delta: float, pace: float, crouched: bool, on_floor := true, clip := "
 	_pace = pace
 	_line_left = maxf(0.0, _line_left - delta)
 	_line.visible = _line_left > 0.0
+	_look(delta)
 	var tall: float = 0.75 if down else NAMED[low]
 	_name_tag.position.y = move_toward(_name_tag.position.y, tall, delta * 2.0)
 	# Whoever kneels beside somebody who is down has their name where the words would be.
@@ -112,10 +123,29 @@ func arm(gun: String) -> void:
 		add_child(_shots)
 
 
+## Whoever can see their face can read their words whole, and a stove, a bunk or the corner of a wall cuts
+## nothing off. From behind a wall they stay hidden, so that nobody is given away.
+func _look(delta: float) -> void:
+	_look_in -= delta
+	if _look_in > 0.0:
+		return
+	_look_in = SIGHT
+	var seen := always_in_front
+	var camera := get_viewport().get_camera_3d()
+	if not seen and camera and visible:
+		var head := to_global(Vector3(0, 0.35 if down else 1.1 if low else 1.6, 0))
+		if camera.global_position.distance_to(head) < _line.visibility_range_end and not camera.is_position_behind(head):
+			var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(camera.global_position, head, 1))
+			seen = hit.is_empty() or hit["collider"] is CharacterBody3D
+	if seen != in_front:
+		in_front = seen
+
+
 ## On their feet and ready, looking so far up or down.
 func aim(delta: float, pitch: float) -> void:
 	_line_left = maxf(0.0, _line_left - delta)
 	_line.visible = _line_left > 0.0
+	_look(delta)
 	humanoid.pose_clip = ""
 	humanoid.set_sprint_style(false, true)
 	humanoid.set_player_stance(false, Vector3.ZERO, true)

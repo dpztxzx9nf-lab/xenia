@@ -219,6 +219,23 @@ static func cab(b: PoiBuilder) -> void:
 	_chair(b, 0.95, -1.15, 200.0)
 	Lodge._radio(b, Vector3(-2.45, 1.0, 0.45), 90.0)
 	In._mug(b, Vector3(-2.2, 1.0, -0.1), P.RED)
+	# Somebody lived up here: a bed on the floor and the crew's locker. See hideouts/tower_hideout.gd.
+	b.push(-1.84, 0, 1.84, 45)
+	b.solid_box(Vector3(0, 0.1, 0), Vector3(0.74, 0.2, 1.9))
+	b.box(Vector3(0, 0.09, 0), Vector3(0.74, 0.16, 1.9), P.STEEL.lerp(P.CREAM, 0.4))
+	b.box(Vector3(0, 0.19, 0.25), Vector3(0.78, 0.07, 1.36), P.BRICK)
+	b.box(Vector3(0, 0.22, -0.4), Vector3(0.78, 0.05, 0.14), P.CREAM)
+	b.box(Vector3(0, 0.22, -0.72), Vector3(0.5, 0.12, 0.3), P.SKY)
+	b.pop()
+	b.push(1.9, 0, 1.9, 225)
+	b.solid_box(Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 0.5))
+	b.box(Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 0.48), P.SAGE.darkened(0.2))
+	for side: float in [-1.0, 1.0]:
+		b.box(Vector3(side * 0.27, 0.46, 0.245), Vector3(0.5, 0.8, 0.02), P.SAGE)
+		b.box(Vector3(side * 0.07, 0.5, 0.262), Vector3(0.025, 0.14, 0.02), P.STEEL)
+		for row in 3:
+			b.box(Vector3(side * 0.27, 0.72 + row * 0.04, 0.257), Vector3(0.26, 0.012, 0.006), P.SAGE.darkened(0.45))
+	b.pop()
 	# A strip board of flights by the way in.
 	Shop._table(b, 2.45, 0.5, Vector3(0.7, 0.9, 1.5), P.STEEL_DARK)
 	for row in 3:

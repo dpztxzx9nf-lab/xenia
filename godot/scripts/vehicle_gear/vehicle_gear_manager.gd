@@ -1,10 +1,10 @@
 extends Node3D
-## Vehicle winch towing, welded ram bars and roof floodlights for the open world.
+## Vehicle winch towing, what bars on the front do, and roof floodlights for the open world.
 ##
 ## [V] at a bumper, or from the cab at a hookable body within 22 m, pays out the cable.
 ## [R] or a second [V] reels or lets go. [L] cycles Off, Low Headlights, then Roof Floodlights.
-## Scrap fits a ram bar at the bumper, or at a Garage Lift pad.
-## A dirt bike has neither a roof nor a bumper: no light bar and no winch, and crash bars for a ram bar.
+## A dirt bike has neither a roof nor a bumper: no light bar and no winch.
+## Parts are bolted on in a garage, see garage_screen.gd.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Winch := preload("res://scripts/vehicle_gear/winch_cable.gd")
@@ -17,10 +17,8 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const WINCH_KEY := KEY_V
 const REEL_KEY := KEY_R
 const LIGHT_KEY := KEY_L
-const FIT_KEY := KEY_E
 const BUMPER_REACH := 2.6
 const HOOK_REACH := 22.0
-const FIT_REACH := 2.8
 const ANCHOR_COUNT := 6
 
 var world: Node
@@ -28,9 +26,7 @@ var zone: Node3D
 var player: CharacterBody3D
 var ram: Ram
 var hud: LootHud
-var _fit_offered: Node3D  # The vehicle that the prompt offers a ram bar for.
 var listen_keys := true
-var scrap_override := -1
 
 var cables: Array[Winch] = []
 var floods: Dictionary = {}  # instance id -> Flood
@@ -40,7 +36,6 @@ var cargo: Array[RigidBody3D] = []
 var _held_v := false
 var _held_r := false
 var _held_l := false
-var _held_e := false
 var _scan_wait := 0.0
 var _offer_wait := 0.0
 var _note := ""
@@ -101,8 +96,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif key == LIGHT_KEY and _use_lights():
 			get_viewport().set_input_as_handled()
-		elif key == FIT_KEY and _use_fit():
-			get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -147,10 +140,6 @@ func detach_winch(craft: Node3D) -> void:
 	var cable := cable_of(craft)
 	if cable:
 		cable.detach()
-
-
-func install_ram(craft: Node3D) -> bool:
-	return ram.install(craft)
 
 
 func cycle_lights(craft: Node3D) -> int:
@@ -204,28 +193,10 @@ func find_hook(from: Vector3, skip: Node3D, reach: float) -> Node3D:
 	return best
 
 
-func scrap() -> int:
-	if scrap_override >= 0:
-		return scrap_override
-	var trade: Variant = world.get("trading") if world else null
-	return trade.within_reach().y if trade != null else 0
-
-
-func spend(amount: int) -> bool:
-	if scrap() < amount:
-		return false
-	if scrap_override >= 0:
-		scrap_override -= amount
-		return true
-	var trade: Variant = world.get("trading") if world else null
-	return trade != null and trade.pay(0, amount)
-
-
 func _scan_vehicles() -> void:
 	for craft: Node3D in get_tree().get_nodes_in_group("vehicles"):
 		_fit_flood(craft)
 		_fit_drum(craft)
-		_sync_garage(craft)
 
 
 func _fit_flood(craft: Node3D) -> void:
@@ -245,14 +216,6 @@ func _fit_drum(craft: Node3D) -> void:
 	var drum := MeshKit.winch_drum()
 	drum.position = bumper_local(craft, false) + Vector3(0, 0.12, 0.18)
 	hub.add_child(drum)
-
-
-func _sync_garage(craft: Node3D) -> void:
-	if ram.fitted(craft):
-		return
-	var fit: Variant = craft.get_meta(&"garage_fit") if craft.has_meta(&"garage_fit") else {}
-	if fit is Dictionary and (fit as Dictionary).get("armor") == true:
-		ram.install(craft)
 
 
 func _tick_cables(delta: float) -> void:
@@ -321,24 +284,7 @@ func _use_lights() -> bool:
 	return true
 
 
-func _use_fit() -> bool:
-	if player == null:
-		return false
-	# Only what the prompt says. The same key opens a door and a crate, and those come first.
-	var craft := _fit_offered
-	if not is_instance_valid(craft) or ram.fitted(craft):
-		return false
-	var cost := Ram.GARAGE_COST if _on_garage(craft) else Ram.FIELD_COST
-	if not spend(cost):
-		_toast("NEED %d SCRAP FOR %s" % [cost, _ram_name(craft).to_upper()])
-		return true
-	ram.install(craft)
-	_toast("%s FITTED" % _ram_name(craft).to_upper())
-	return true
-
-
 func _offer() -> void:
-	_fit_offered = null
 	if hud == null:
 		return
 	if player == null:
@@ -360,18 +306,8 @@ func _offer() -> void:
 	if near and cable_of(near):
 		hud.offer("V", "Release winch")
 		return
-	var fit := _vehicle_near_front(player.global_position)
-	if fit and fit.get("front_is_work") != null:
-		fit.front_is_work = not ram.fitted(fit)
-	if fit and not ram.fitted(fit) and fit.has_method("aims_front") and fit.aims_front(player) and not hud.key_is_wanted("E"):
-		_fit_offered = fit
-	var ram_words := ""
-	if _fit_offered:
-		ram_words = "Fit %s    %d scrap" % [_ram_name(fit), Ram.GARAGE_COST if _on_garage(fit) else Ram.FIELD_COST]
 	if near and find_hook(near.global_position, near, HOOK_REACH):
-		hud.offer("V", "Attach winch" + ("    E  " + ram_words if ram_words != "" else ""))
-	elif ram_words != "":
-		hud.offer("E", ram_words)
+		hud.offer("V", "Attach winch")
 	else:
 		hud.offer("", "")
 
@@ -404,14 +340,6 @@ func _vehicle_near_bumper(at: Vector3) -> Node3D:
 				gap = far
 				best = craft
 	return best
-
-
-func _vehicle_near_front(at: Vector3) -> Node3D:
-	for craft: Node3D in get_tree().get_nodes_in_group("vehicles"):
-		var front: Vector3 = craft.global_transform * bumper_local(craft, false)
-		if at.distance_to(front) <= FIT_REACH:
-			return craft
-	return null
 
 
 func _at_rear(craft: Node3D, at: Vector3) -> bool:
@@ -480,20 +408,11 @@ func _ground(local: Vector3) -> Vector3:
 	return zone.to_global(at)
 
 
-func _on_garage(craft: Node3D) -> bool:
-	var bases: Variant = world.get("player_bases") if world else null
-	return is_instance_valid(bases) and bases.on_garage(craft)
-
-
 func _hub_of(craft: Node3D) -> Node3D:
 	var model: Variant = craft.get("model")
 	if model is Node3D and (model as Node3D).get("hub") is Node3D:
 		return (model as Node3D).hub
 	return craft.get_node_or_null(^"Hub") as Node3D
-
-
-func _ram_name(craft: Node3D) -> String:
-	return "ram bar" if has_winch(craft) else "crash bars"
 
 
 func _label_of(body: Node3D) -> String:

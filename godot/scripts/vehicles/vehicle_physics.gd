@@ -105,6 +105,10 @@ var wet := 0.0  # How wet the road is, 0 to 1.
 ## Per-wheel grip left after a blow-out, from 0 to 1. Empty means every tyre is whole.
 var tire_grip: Array[float] = []
 var tire_speed := 1.0  # Share of top speed still available.
+## What parts bolted on in a garage add, see car_parts.gd.
+var engine_pull := 1.0
+var engine_top := 1.0
+var parts_grip: Dictionary = {}  # Surface -> times as much grip.
 var pull := 0.0  # Extra steer toward a blown side, -1 to 1.
 ## Where a flying bike will come down: the slope there, and how many seconds away it is.
 var landing := Vector3.UP
@@ -224,9 +228,9 @@ func _engine(along: float, delta: float) -> float:
 	rpm = lerpf(rpm, want, 1.0 - exp(-delta * 9.0))
 	if not running or throttle <= 0.0 or along < -0.5:
 		return 0.0
-	var push := Profiles.torque_at(profile, want) * float(gears[gear - 1]) * float(profile["final"]) / radius
+	var push := Profiles.torque_at(profile, want) * float(gears[gear - 1]) * float(profile["final"]) / radius * engine_pull
 	# The boost also lets the engine pull past its own top speed.
-	var most: float = float(profile["boost_top" if boosting else "top_speed"]) * tire_speed
+	var most: float = (float(profile["boost_top"]) if boosting else minf(float(profile["top_speed"]) * engine_top, float(profile["boost_top"]))) * tire_speed
 	return push * throttle * (0.25 if _shift_left > 0.0 else 1.0) * clampf((most + 1.0 - along) * 0.5, 0.0, 1.0)
 
 
@@ -633,13 +637,13 @@ func _read_surface() -> void:
 		for i in count:
 			if contacts[i].hit and contacts[i].surface == kind:
 				seen += 1
-				_grip[i] = float(profile["grip"][kind]) * _tire(i)
+				_grip[i] = float(profile["grip"][kind]) * _tire(i) * float(parts_grip.get(kind, 1.0))
 		if seen > most:
 			most = seen
 			surface = kind
 	for i in count:
 		if not contacts[i].hit:
-			_grip[i] = float(profile["grip"][surface]) * _tire(i)
+			_grip[i] = float(profile["grip"][surface]) * _tire(i) * float(parts_grip.get(surface, 1.0))
 	for i in count:
 		var under := contacts[i].surface if contacts[i].hit else surface
 		if under == "asphalt":

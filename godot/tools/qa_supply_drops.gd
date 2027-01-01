@@ -34,6 +34,7 @@ func _ready() -> void:
 	_check_glow_rules()
 	await _check_drop()
 	await _check_shared_loot()
+	_check_late_world()
 	await _check_flare()
 	_check_clock()
 	await _check_cleanup()
@@ -211,6 +212,25 @@ func _check_shared_loot() -> void:
 	events._hear_loot({"do": "gone", "but": []})
 	await ticks(2)
 	ok("and a new world starts with nothing of the old", events._things.is_empty() and Ground.amount(p, "swap") == 0, events._things)
+
+
+## A world that answers after this game gave up on it still takes what somebody lays down.
+func _check_late_world() -> void:
+	var was: Array = [Net.using_dedicated, events._knows, events._hush, events._lays, events._takes]
+	Net.using_dedicated = true
+	events._knows = false
+	events._hush = 0.0
+	events._lays = false
+	events._takes = false
+	events.accept(1, {"do": "world", "lays": true, "takes": true, "rows": []})
+	ok("a late answer still says what that world can do", events._knows and events._lays and events._takes, [events._lays, events._takes])
+	events.accept(1, {"do": "world", "lays": true, "rows": []})
+	ok("and later news does not take it back", events._takes)
+	Net.using_dedicated = was[0]
+	events._knows = was[1]
+	events._hush = was[2]
+	events._lays = was[3]
+	events._takes = was[4]
 
 
 func _check_flare() -> void:

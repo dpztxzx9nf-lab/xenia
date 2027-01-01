@@ -48,13 +48,13 @@ const CLASSES := {
 
 ## Roster id -> its class, and how high the shot sits within it.
 const GUNS := {
-	"glock": ["pistol", 1.03], "m18": ["pistol", 0.97], "m1911": ["magnum", 0.88], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
-	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "mp7": ["smg", 1.12], "uzi": ["smg", 0.91],
-	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "tavor": ["rifle", 1.03], "rattler": ["rifle", 0.90],
-	"scar": ["battle", 0.97], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
+	"glock": ["pistol", 1.03], "m18": ["pistol", 0.97], "staccato": ["pistol", 1.00], "m1911": ["magnum", 0.88], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
+	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "mp7": ["smg", 1.12], "mp9": ["smg", 1.08], "uzi": ["smg", 0.91],
+	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "tavor": ["rifle", 1.03], "rattler": ["rifle", 0.90], "honeybadger": ["rifle", 0.86], "galil": ["rifle", 0.96], "vss": ["rifle", 0.78],
+	"scar": ["battle", 0.97], "mcx_spear": ["battle", 0.90], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
 	"lmg_tan": ["lmg", 1.0],
 	"truck_gun": ["lmg", 0.80],  # On a pickup, see vehicles/gun_mount.gd.
-	"mossberg": ["shotgun", 1.0], "mac1014": ["shotgun", 1.07], "spas12": ["shotgun", 0.96], "sawed_off": ["shotgun", 0.90],
+	"mossberg": ["shotgun", 1.0], "ksg": ["shotgun", 0.94], "mac1014": ["shotgun", 1.07], "spas12": ["shotgun", 0.96], "sawed_off": ["shotgun", 0.90],
 	"svch": ["marksman", 1.0], "mini14": ["rifle", 0.94], "ruger22": ["rimfire", 1.0], "lever3030": ["marksman", 0.90], "bolt": ["sniper", 1.07], "cal50": ["sniper", 0.86],
 }
 

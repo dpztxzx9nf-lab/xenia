@@ -14,10 +14,14 @@ const Events := preload("res://scripts/world_gen/public_world_events.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Kind := Schedule.Kind
 
+const FALLS := 8.0  # Metres that something may be let down.
 const REACH := 4.0  # Metres, flat. A wall may have kept it from flying as far as is said here.
 const STAYS := 300.0
+const BIG_STAYS := 1800.0  # A part for a vehicle waits for somebody to come back with a truck.
+const MOST_BIG := 60
 const MOST := 400
 const AT_ONCE := 10  # In one message. A long one gets lost on the relay.
 const NIGHT := 0.45
@@ -54,7 +58,7 @@ static func rows_of(kind: int, part: int, roll: RandomNumberGenerator, bonus: fl
 		[Kind.DROP, _]:
 			return pay.call(DROP_WORTH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
 		[Kind.CONVOY, 2]:
-			return pay.call(CARGO_WORTH * Weekly.goods_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night)]
+			return pay.call(CARGO_WORTH * Weekly.goods_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night), [CarParts.ITEM + CarParts.find(roll), 1]]
 		[Kind.CONVOY, _]:
 			return pay.call(SEARCH_WORTH * Weekly.goods_scale("convoy"), SEARCH_SCRAP) + [["ammo", 1]]
 	return pay.call(FLARE_WORTH, FLARE_SCRAP) + kit
@@ -109,6 +113,29 @@ func spill(rows: Array, from: Vector3, spot: Vector3, near := NEAR, water := -IN
 		_gone(things.keys()[0], 0)
 
 
+## Somebody at `spot` lays down what they carried. Only parts for vehicles are laid down like this.
+func lay(row: Variant, at: Variant, spot: Vector3) -> bool:
+	var find := clean(row)
+	if find.is_empty() or not CarParts.is_item(find[0]) or not _is_place(at):
+		return false
+	# It may have been let down over an edge.
+	var off := WorldNet.vec3(at) - spot
+	if Vector2(off.x, off.z).length() > REACH or absf(off.y) > FALLS:
+		return false
+	var big := things.keys().filter(func(id: int) -> bool: return CarParts.is_item(things[id]["row"][0]))
+	if big.size() >= MOST_BIG:
+		_gone(big[0], 0)
+	var place := WorldNet.vec3(at)
+	things[_next] = {"row": [find[0], 1], "from": place + Vector3.UP * 0.7, "at": place, "age": 0.0, "water": -INF}
+	_tell([_next] as Array[int], true)
+	_next += 1
+	return true
+
+
+static func stays(row: Array) -> float:
+	return BIG_STAYS if CarParts.is_item(row[0]) else STAYS
+
+
 ## Somebody standing at `spot` wants it. The first to ask has it, and everybody hears of that.
 func take(id: int, who: int, spot: Vector3, slack := 0.0) -> bool:
 	if not things.has(id):
@@ -123,7 +150,7 @@ func take(id: int, who: int, spot: Vector3, slack := 0.0) -> bool:
 func tick(delta: float) -> void:
 	for id: int in things.keys():
 		things[id]["age"] += delta
-		if things[id]["age"] > STAYS:
+		if things[id]["age"] > stays(things[id]["row"]):
 			_gone(id, 0)
 
 
@@ -184,7 +211,7 @@ static func checked(told: Variant) -> Dictionary[int, Dictionary]:
 		var find := clean(each[4])
 		if find.is_empty():
 			continue
-		known[int(each[0])] = {"row": find, "from": WorldNet.vec3(each[1]), "at": WorldNet.vec3(each[2]), "age": clampf(float(each[3]), 0.0, STAYS),
+		known[int(each[0])] = {"row": find, "from": WorldNet.vec3(each[1]), "at": WorldNet.vec3(each[2]), "age": clampf(float(each[3]), 0.0, stays(find)),
 			"water": float(each[5]) if each.size() == 6 and ClanPass.number(each[5]) else -INF}
 	return known
 

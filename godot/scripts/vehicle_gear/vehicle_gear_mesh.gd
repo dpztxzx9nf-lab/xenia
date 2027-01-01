@@ -47,34 +47,6 @@ static func winch_drum() -> Node3D:
 	return root
 
 
-static func ram_bar(nose: float, half: float) -> Node3D:
-	var root := Node3D.new()
-	root.name = "RamBar"
-	var z := -nose - 0.12
-	box(root, Vector3(0, 0.48, z), Vector3(half * 2.05, 0.14, 0.16), STEEL)
-	box(root, Vector3(0, 0.72, z + 0.04), Vector3(half * 1.85, 0.1, 0.12), STEEL)
-	box(root, Vector3(0, 0.36, z - 0.08), Vector3(half * 1.15, 0.22, 0.28), STEEL_DARK)
-	box(root, Vector3(0, 0.34, z - 0.22), Vector3(half * 0.72, 0.16, 0.18), YELLOW)
-	for x: float in [-half * 0.72, half * 0.72]:
-		box(root, Vector3(x, 0.58, z + 0.18), Vector3(0.1, 0.52, 0.1), STEEL_DARK)
-		box(root, Vector3(x, 0.28, z + 0.08), Vector3(0.12, 0.12, 0.22), IRON)
-	return root
-
-
-## What a dirt bike has room for: a hoop of tube on each side of the engine, bolted to the frame.
-static func crash_bars() -> Node3D:
-	var root := Node3D.new()
-	root.name = "CrashBars"
-	var kit := Tubes.new()
-	for side: float in [-1.0, 1.0]:
-		kit.pipe([Vector3(side * 0.05, 0.74, -0.35), Vector3(side * 0.25, 0.66, -0.31), Vector3(side * 0.29, 0.50, -0.22), Vector3(side * 0.24, 0.37, -0.12), Vector3(side * 0.09, 0.345, -0.06)], 0.015, STEEL)
-		kit.tube(Vector3(side * 0.275, 0.49, -0.225), Vector3(side * 0.285, 0.59, -0.27), 0.021, YELLOW, 12)
-	var coat := ShaderMaterial.new()
-	coat.shader = preload("res://scripts/vehicles/vehicle_paint.gdshader")
-	kit.single(root, coat, "Hoops")
-	return root
-
-
 static func floodlight_bar(half: float, roof: float) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoofFloodlightBar"

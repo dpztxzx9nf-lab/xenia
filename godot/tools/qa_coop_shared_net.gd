@@ -15,6 +15,8 @@ const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
 const Raids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
 var fails := 0
@@ -72,7 +74,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -1257,6 +1259,53 @@ func _drops() -> void:
 	rules.rows[kind]["ends"] = 0.0
 	await ticks(24)
 	ok("and then it is gone for everybody", (not rules.rows.has(kind) or rules.rows[kind]["slot"] != 14) and _row(_owner, kind).slice(1, 2) != [14], _owner.drops)  # The next one may be on its way already.
+
+
+## Parts for vehicles: laid down for everybody, one has it, and a car wears what was bolted on.
+func _parts() -> void:
+	var id := "town_hub"
+	var truck: Dictionary = _server._buggies[id]
+	var at: Vector3 = Places.stand([&"camp", 160.0, 120.0])
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.say("ow_air", {"do": "hello"})
+	put(_owner, at)
+	put(_friend, at + Vector3(1.5, 0, 0))
+	put(_stranger, at + Vector3(300, 0, 0))
+	await ticks(12)
+	var there := [at.x + 0.5, at.y, at.z]
+	_owner.say("ow_air", {"do": "put", "row": ["car_ram_plow", 1], "at": there})
+	_owner.say("ow_air", {"do": "put", "row": ["car_ram_plow", 1], "at": there})
+	_stranger.say("ow_air", {"do": "put", "row": ["car_ram_plow", 1], "at": there})
+	_friend.say("ow_air", {"do": "put", "row": ["cash", 9999], "at": there})
+	for junk: Variant in [null, 4, "x", ["car_x", 1], [["car_chains"], 1], {}]:
+		_friend.say("ow_air", {"do": "put", "row": junk, "at": junk})
+	await ticks(16)
+	var lies: Array = _friend.lying.keys().filter(func(one: int) -> bool: return _friend.lying[one]["row"][0] == "car_ram_plow")
+	ok("a part that is put down lies there once, for everybody", lies.size() == 1 and _owner.lying.has(lies[0]), [_friend.lying, _owner.lying.size()])
+	ok("and nothing else can be put down", not _friend.lying.values().any(func(one: Dictionary) -> bool: return one["row"][0] == "cash" and one["row"][1] == 9999))
+	_owner.say("ow_air", {"do": "take", "id": lies[0]})
+	_friend.say("ow_air", {"do": "take", "id": lies[0]})
+	await ticks(12)
+	ok("one of two has it", int(_owner.mine.has(lies[0])) + int(_friend.mine.has(lies[0])) == 1 and not _stranger.lying.has(lies[0]))
+	_owner.state = {"pt": Parts.word_of("ram_plow")}
+	await ticks(20)
+	ok("the other sees it in their hands", int(_friend.row_of(_owner.id).get("pt", 0)) == Parts.word_of("ram_plow"), _friend.row_of(_owner.id))
+	_owner.state = {}
+	var build := Parts.build_of(["ram_plow", "heavy_plates"])
+	_stranger.say("vehicle_ask", {"id": id, "do": "parts%d" % build})
+	await ticks(12)
+	ok("nobody fits a vehicle from afar", int(truck["state"].get("m", 0)) == 0)
+	var car := Sync._vector(truck["state"]["p"])
+	_owner.at = car + Vector3(2, 0.5, 0)
+	rec(_owner)["body"].global_position = _owner.at
+	rec(_owner)["last_pose"] = _owner.at
+	await ticks(6)
+	_owner.say("vehicle_ask", {"id": id, "do": "parts%d" % build})
+	for junk: String in ["parts", "partsx", "parts-1", "parts99999999999", "parts2097152"]:
+		_owner.say("vehicle_ask", {"id": id, "do": junk})
+	await ticks(12)
+	ok("whoever stands beside it does", int(truck["state"].get("m", 0)) == build, truck["state"].get("m"))
+	ok("and everybody is told", int(_server._buggy_packet(id, true)["state"].get("m", 0)) == build)
 
 
 func _row(guest: Guest, kind: int) -> Array:

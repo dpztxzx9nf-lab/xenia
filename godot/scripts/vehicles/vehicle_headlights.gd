@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 		var effort := maxf(buggy.throttle, buggy.top_speed_share())
 		var moving: bool = absf(buggy.speed) > 1.2 or buggy.throttle > 0.12
 		if driven and buggy.engine == buggy.Engine_.ON and effort > LOW and moving:
-			WorldStimuli.engine(buggy.global_position, effort, buggy)
+			WorldStimuli.engine(buggy.global_position, effort, buggy, buggy.noise)
 
 
 ## True after dark. A map can say so itself; otherwise the world's own night is used.

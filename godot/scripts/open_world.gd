@@ -3132,6 +3132,7 @@ func _spawn_buggies() -> void:
 		buggy.is_dark = func() -> bool: return _lamps_lit
 		buggy.hunt = _prey
 		buggy.bumped.connect(_on_buggy_bumped.bind(id))
+		buggy.brushed.connect(_on_buggy_brushed.bind(id))
 		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0
 		buggy.sync.go_online(id, _body_of)
 		buggies[id] = buggy

@@ -205,12 +205,21 @@ func _changed(mission: int) -> void:
 func _aim_step(mission: int) -> int:
 	var step := step_at(mission)
 	var row := Plan.step_of(Plan.leg_of(mission, step))
-	if row["do"] == Do.DELIVER and not _carries(row["item"]):
+	var lost := _lacks(row) if row["do"] == Do.DELIVER else ""
+	if lost != "":
 		for back in range(step - 1, -1, -1):
 			var before := Plan.step_of(Plan.leg_of(mission, back))
-			if before["do"] in [Do.FETCH, Do.LOCK] and before["item"] == row["item"]:
+			if before["do"] in [Do.FETCH, Do.LOCK] and before["item"] == lost:
 				return back
 	return step
+
+
+## What is not carried of all that is to be handed over, or "".
+func _lacks(row: Dictionary) -> String:
+	for item: String in [row["item"], row.get("also", row["item"])]:
+		if not _carries(item):
+			return item
+	return ""
 
 
 func _carries(item: String) -> bool:
@@ -396,7 +405,7 @@ func _mind_air() -> void:
 func _leg_with(who: int) -> int:
 	for leg in legs():
 		var row := Plan.step_of(leg)
-		if row.get("to", 0) == who and (row["do"] == Do.ASK or _carries(row["item"])):
+		if row.get("to", 0) == who and (row["do"] == Do.ASK or _lacks(row) == ""):
 			return leg
 	return -1
 
@@ -586,7 +595,7 @@ func _use_of(leg: int) -> String:
 				return ""
 			return row["prompt"] if _carries(row["item"]) or world.logistics.pack.room_for({"id": row["item"], "n": 1}) > 0 else "full"
 		Do.DELIVER:
-			return row["prompt"] if mine == step and _carries(row["item"]) else ""
+			return row["prompt"] if mine == step and _lacks(row) == "" else ""
 	return ""
 
 

@@ -253,7 +253,7 @@ func _check_swap_stack_drop_equip() -> void:
 	ok("drop clears the tile and records the item", not gone.is_empty() and bag.tile(drop_at).is_empty() and bag.dropped.size() == before + 1, gone)
 	ok("hardware readout is live", bag.hardware() == 340, bag.hardware())
 	var tip := bag.tooltip({"id": "weapon", "n": 1, "weapon": "ak", "rarity": 3})
-	ok("tooltip names the gun and rarity", String(tip["title"]) != "" and String(tip["line"]).contains("EPIC"), tip)
+	ok("tooltip names the gun and rarity", String(tip["title"]) != "" and String(tip["line"]).contains("WELL KEPT"), tip)
 
 
 func _check_orphans() -> void:

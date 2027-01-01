@@ -261,7 +261,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	var aimed: Variant = look.take()
 	if aimed is Cache:
 		var cache: Cache = aimed
-		hud.offer(key, "Search " + cache.title(), Pickup.Rarity.color_of(1))
+		hud.offer(key, "Search " + cache.title(), Color("3ECF6E"))
 		if pressed:
 			hud.offer("", "")
 			search(cache)

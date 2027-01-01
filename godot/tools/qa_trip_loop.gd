@@ -118,7 +118,7 @@ func _check_trip() -> void:
 	put(Hub.HUB + Vector3(0, 0.1, 3))
 	await ticks(30)
 	var words: String = trip.card.words()
-	ok("coming home says what it brought", trip.card.shown() and "240 hardware and 31 scrap" in words and "Rare" in words and "Put it in the strongroom" in words, words)
+	ok("coming home says what it brought", trip.card.shown() and "240 hardware and 31 scrap" in words and "Good" in words and "Put it in the strongroom" in words, words)
 	ok("and what to want next", "Your own base" in words, words)
 	ok("what was searched on this trip is still empty", till.looted and indoors.looted)
 	trip._leave()
@@ -165,7 +165,7 @@ func _check_bay() -> void:
 	await ticks(20)
 	await Facing.about(p, "12 hardware")
 	var cash: int = purse.hardware
-	ok("it says what it can do for the gun in hand", "Uncommon" in bases.prompt.detail and "12 hardware" in bases.prompt.detail, bases.prompt.detail)
+	ok("it says what it can do for the gun in hand", "Worn" in bases.prompt.detail and "12 hardware" in bases.prompt.detail, bases.prompt.detail)
 	await hold_key(1.2)
 	ok("a hold makes the gun better, for its price", p.player.loot_rarity_of("mpx") == Rarity.Tier.UNCOMMON and purse.hardware == cash - 12, [p.player.loot_rarity_of("mpx"), purse.hardware])
 	ok("Tuning.improve once more", Tuning.improve(p.player, 1, purse) == "")

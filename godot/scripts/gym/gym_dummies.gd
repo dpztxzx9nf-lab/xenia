@@ -107,6 +107,7 @@ func _lead(i: int, one: CharacterBody3D, delta: float) -> void:
 		one.target_speed = 0.0
 		return
 	one.target_speed = pace
+	one.velocity = -one.global_basis.z * pace  # Not moved by it, but a hit reckons with it.
 	if one.balance.reels():
 		_shoved[i] += one.balance.step_speed() * delta
 		one.target_position += one.balance.step_speed() * delta

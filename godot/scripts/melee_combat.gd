@@ -33,6 +33,9 @@ const KICK_KEPT := 0.25  # Seconds a press waits for the body to be free.
 const KICK_REACH := 2.1
 const KICK_ARC := 40.0  # Degrees either side of the aim.
 const KICK_MOST := 3
+const SHOVE_ARC := 80.0  # The same with Make room,
+const SHOVE_MOST := 8
+const SHOVE_REACH := 2.5
 const KICK_DAMAGE := 0.35
 ## Against doors and fences: two for a sound door, one for a weakened one or any fence.
 const KICK_FORCE := 1.6
@@ -119,6 +122,11 @@ func recover(amount: float) -> void:
 	stamina = minf(stamina + amount, maxf(stamina, max_stamina()))
 
 
+## What a swing or a kick takes out of this player.
+static func costs(amount: float) -> float:
+	return amount * SkillTrees.modifier("swing_cost_mult")
+
+
 func _afford(amount: float) -> bool:
 	if stamina >= amount:
 		return true
@@ -159,7 +167,7 @@ func tick_weapon(delta: float) -> void:
 			_player.humanoid.draw_back()
 		else:
 			_drawn = minf(_drawn + delta, Melee.drawn_back(_player.weapon, _player.humanoid.swing_side()))
-	elif stamina < HEAVY_COST:
+	elif stamina < costs(HEAVY_COST):
 		# Too tired to smash, a held press just keeps swinging.
 		if _press >= HOLD_FOR:
 			refused_ago = 0.0
@@ -175,7 +183,7 @@ func tick_weapon(delta: float) -> void:
 
 func _light() -> void:
 	_smash_power = 0.0
-	spend(LIGHT_COST)
+	spend(costs(LIGHT_COST))
 	_player._swing_weapon(maxf(0.0, _drawn), _drawn >= 0.0)
 	_drawn = -1.0
 
@@ -203,7 +211,7 @@ func _release() -> void:
 	_smash_power = lerpf(SMASH_POWER.x, SMASH_POWER.y, charge)
 	charge = 0.0
 	smashes += 1
-	spend(HEAVY_COST)
+	spend(costs(HEAVY_COST))
 	_player._fire_cd = Melee.cycle(_player.weapon, Melee.HEAVY) * (1.0 - Melee.COCKED)
 	_player._strike_in = Melee.smash_contact(_player.weapon)
 	WorldStimuli.gunshot(_player.weapon, _player.global_position, true, _player)
@@ -377,7 +385,7 @@ func _free_to_kick() -> bool:
 func kick() -> void:
 	drop()
 	kicks += 1
-	spend(KICK_COST)
+	spend(costs(KICK_COST))
 	_kick_at = 0.0
 	_kick_held = 0.0
 	_kick_landed = false
@@ -415,18 +423,21 @@ func _land_kick() -> void:
 	var up: Vector3 = _player._movement_up()
 	var ahead := _ahead()
 	var reached: Array = []
+	var shoves := SkillTrees.modifier("shove_bonus") > 0.0
+	var reach := SHOVE_REACH if shoves else KICK_REACH
+	var arc := deg_to_rad(SHOVE_ARC if shoves else KICK_ARC)
 	for node in _player.combat_targets():
 		if not is_instance_valid(node) or node is not Zombie or node.dead:
 			continue
 		var gap: Vector3 = node.global_position - _player.global_position
 		var flat := gap.slide(up)
 		var off := ahead.angle_to(flat) if flat.length() > 0.05 else 0.0
-		if gap.length() <= KICK_REACH and off <= deg_to_rad(KICK_ARC) and not _player._behind_wall(node):
+		if gap.length() <= reach and off <= arc and not _player._behind_wall(node):
 			reached.append([off, node])
 	reached.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	_player._how = Melee.How.KICK
 	var total := 0.0
-	for i in mini(reached.size(), KICK_MOST):
+	for i in mini(reached.size(), SHOVE_MOST if shoves else KICK_MOST):
 		var node: Node = reached[i][1]
 		var plated := is_plated(node)
 		var dealt: float = _player._hurt_combat_target(node, KICK_DAMAGE, Zombie.Zone.MELEE, "kick")
@@ -557,6 +568,6 @@ func _physics_process(delta: float) -> void:
 			_kick_at = -1.0
 	if _kick_wanted > 0.0 and not _locked() and _free_to_kick():
 		_kick_wanted = 0.0
-		if _afford(KICK_COST):
+		if _afford(costs(KICK_COST)):
 			kick()
 	_tick_flung(delta)

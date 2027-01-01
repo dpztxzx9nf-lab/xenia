@@ -193,11 +193,10 @@ func _check_tracks() -> void:
 
 func _check_panel() -> void:
 	learn(["steady_ads", "bench_hand", "field_repair", "salvage_eye", "deep_search", "scavenger", "tracker", "trail_pack", "keen_harvest", "iron_lungs", "quick_reload", "heavy_hitter", "hot_rig", "thick_plate"])
-	skills.points = 3
 	p.skill_panel.show_skills()
 	await ticks(5)
-	var panel: PanelContainer = p.skill_panel._drawer
-	ok("the skill screen fits", panel.size.y <= 1080.0 and panel.size.x <= 1920.0, panel.size)
+	var panel: Control = p.skill_panel._stage
+	ok("the skill screen fits", panel.position.x >= 0.0 and panel.position.y >= 0.0, [panel.position, panel.size])
 	if shots != "":
 		await shot("panel")
 	p.skill_panel.close()

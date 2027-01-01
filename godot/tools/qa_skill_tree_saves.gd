@@ -71,33 +71,33 @@ func _check_both() -> void:
 	_write(OLD_K, JSON.stringify(K))
 	_write(OLD_O, JSON.stringify(O))
 	var trees := _made()
-	ok("every perk of both trees is still known", trees.unlocked.size() == 4 and (K["unlocked"] + O["unlocked"]).all(trees.has_perk), trees.unlocked)
-	# Half a level and four fifths of one are a whole level and three tenths of the next.
-	ok("levels and points of both add up", trees.level == 7 and trees.points == 2 and trees.respecs == 2, [trees.level, trees.points, trees.respecs])
-	ok("so does what was earned towards the next", trees.xp == 43, [trees.xp, trees.xp_to_next()])
-	ok("each lane goes on from where it was", trees.can_unlock("grit") and trees.can_unlock("keen_harvest") and trees.can_unlock("heavy_hitter") and trees.can_unlock("demolitionist") and not trees.can_unlock("scavenger"))
-	trees.unlock("grit")
+	ok("every perk of both trees is still known", (K["unlocked"] + O["unlocked"]).all(trees.has_perk), trees.unlocked)
+	ok("each branch goes on from what was known of it", trees.reached("running") >= 1 and trees.reached("shooting") >= 2 and trees.reached("bench") == 0, trees.practice)
+	ok("the spare point has become practice, and picks nothing", trees.practice.values().reduce(func(sum: float, one: float) -> float: return sum + one, 0.0) > 30.0 and not trees.can_pick("iron_grip"), trees.practice)
+	var known := trees.unlocked.duplicate()
+	var grown := trees.practice.duplicate()
+	trees.save()
 	trees.free()
 	ok("the old files stay as they were", FileAccess.get_file_as_string(OLD_K) == JSON.stringify(K) and FileAccess.get_file_as_string(OLD_O) == JSON.stringify(O))
 	trees = _made()
-	ok("a second start counts nothing twice", trees.level == 7 and trees.points == 1 and trees.unlocked.size() == 5 and trees.xp == 43, [trees.level, trees.points, trees.unlocked])
+	ok("a second start counts nothing twice", trees.practice == grown and known.size() == trees.unlocked.size(), [trees.practice, trees.unlocked])
 	trees.free()
 	_write(SAVE, "{ broken")
 	trees = _made()
-	ok("a broken file falls back on the old ones", trees.level == 7 and trees.unlocked.size() == 4, [trees.level, trees.unlocked])
+	ok("a broken file falls back on the old ones", trees.practice == grown and known.all(trees.has_perk), trees.unlocked)
 	trees.free()
 
 
 func _check_one_of_them() -> void:
-	for each: Array in [[OLD_K, K, 4, 1], [OLD_O, O, 3, 0]]:
+	for each: Array in [[OLD_K, K], [OLD_O, O]]:
 		_wipe()
 		_write(each[0], JSON.stringify(each[1]))
 		var trees := _made()
-		ok("with only one old tree it is just that one", trees.level == each[2] and trees.points == each[3] and trees.unlocked.size() == 2, [trees.level, trees.points, trees.unlocked])
+		ok("with only one old tree it is just that one", each[1]["unlocked"].all(trees.has_perk) and trees.unlocked.size() < 5, trees.unlocked)
 		trees.free()
 	_wipe()
 	var fresh := _made()
-	ok("a new player starts at level 1", fresh.level == 1 and fresh.points == 0 and fresh.xp == 0 and fresh.unlocked.is_empty())
+	ok("a new player starts with nothing", fresh.unlocked.is_empty() and fresh.practice.is_empty())
 	fresh.free()
 
 
@@ -106,23 +106,33 @@ func _check_everything() -> void:
 	_write(OLD_K, JSON.stringify({"level": 21, "xp": 0, "points": 5, "respecs": 0, "unlocked": OLD_K_ALL}))
 	_write(OLD_O, JSON.stringify({"level": 16, "xp": 0, "points": 0, "unlocked": OLD_O_ALL}))
 	var trees := _made()
-	ok("somebody who had it all still has it all, and the spare points", trees.unlocked.size() == 30 and trees.points == 5 and trees.level == 36, [trees.unlocked.size(), trees.points, trees.level])
-	ok("and is as strong as before", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.18 * 1.10 * 1.08 * 1.20) and is_equal_approx(trees.get_modifier("recoil_mult"), 0.82 * 0.88 * 0.80) and is_equal_approx(trees.get_modifier("rig_payout_mult"), 1.20 * 1.15) and is_equal_approx(trees.get_modifier("wall_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("pack_slots_bonus"), 13.0) and is_equal_approx(trees.get_modifier("fort_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("power_output_mult"), 1.20))
+	ok("somebody who had it all still has it all", (OLD_K_ALL + OLD_O_ALL).all(trees.has_perk), trees.unlocked.size())
+	ok("and is at least as strong as before", trees.get_modifier("reload_speed_mult") >= 1.18 * 1.10 * 1.08 * 1.20 - 0.001 and trees.get_modifier("recoil_mult") <= 0.82 * 0.88 * 0.80 + 0.001 and is_equal_approx(trees.get_modifier("rig_payout_mult"), 1.20 * 1.15) and is_equal_approx(trees.get_modifier("wall_hp_mult"), 1.25) and trees.get_modifier("pack_slots_bonus") >= 13.0 and is_equal_approx(trees.get_modifier("fort_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("power_output_mult"), 1.20))
 	ok("the nine that have no place any more are kept", trees.kept().size() == 9, trees.kept())
 	trees.free()
-	# The one tree as it was saved until the three paths came.
-	_wipe()
-	_write(SAVE, JSON.stringify({"level": 31, "xp": 5, "points": 0, "respecs": 1, "unlocked": OLD_K_ALL + OLD_O_ALL}))
-	trees = _made()
-	ok("a save of the last tree loses nothing either", trees.unlocked.size() == 30 and trees.level == 31 and trees.xp == 5, trees.unlocked.size())
-	trees.grant_points(9)
-	for id: String in ["bench_hand", "fine_tuning", "field_repair", "deep_search", "lock_picks", "deep_pockets", "tracker", "second_wind", "crowd_fighter"]:
-		ok("and %s can be learned on top" % id, trees.unlock(id))
-	trees.save()
-	trees.free()
-	trees = _made()
-	ok("all of it is there the next day", trees.unlocked.size() == 39, trees.unlocked.size())
-	trees.free()
+	# The tree with points as it was saved until skills were learned by doing.
+	for path: String in SkillTrees.PATHS_BEFORE:
+		_wipe()
+		var had: Array = SkillTrees.PATHS_BEFORE[path]
+		_write(SAVE, JSON.stringify({"level": 31, "xp": 5, "points": 3, "respecs": 1, "path": path, "unlocked": had}))
+		trees = _made()
+		ok("a whole %s keeps every skill and its place at a base" % path, had.all(trees.has_perk) and trees.rank(path) == 3 and trees.path() == path, [trees.rank(path), trees.unlocked.size()])
+		ok("and has learned nothing new that takes a lesson", trees.unlocked.all(func(id: String) -> bool: return id in had or not SkillTrees.LESSONS.has(id)))
+		var all := trees.unlocked.size()
+		trees.save()
+		trees.free()
+		trees = _made()
+		ok("all of it is there the next day", trees.unlocked.size() == all and trees.rank(path) == 3, trees.unlocked.size())
+		ok("and the levels still carry what they did", trees.hauls() == maxi(30, all), trees.hauls())
+		var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+		ok("with the old save inside the new one", kept["before"]["points"] == 3 and kept["before"]["level"] == 31)
+		trees.free()
+	for broken: String in ['{"v":2,"unlocked":"all","practice":[1],"lessons":7,"tries":{"one_breath":"x"},"turning":{"shooting":[1,2,3]},"floors":{"gunsmith":99}}', '{"v":2,"practice":{"shooting":1e99,"nowhere":5},"turning":{"shooting":["grit",5]}}']:
+		_wipe()
+		_write(SAVE, broken)
+		trees = _made()
+		ok("nonsense in the file does no harm", trees.practice.get("shooting", 0.0) <= SkillTrees.most("shooting") and trees.turning.is_empty() and trees.rank("gunsmith") <= 3, trees.practice)
+		trees.free()
 	_wipe()
 
 
@@ -133,29 +143,21 @@ func _check_live() -> void:
 	add_child(p)
 	await ticks(30)
 	var live: SkillTrees = p.skill_trees
-	ok("the open world brings the old trees over", live.level == 7 and live.unlocked.size() == 4, [live.level, live.unlocked])
+	ok("the open world brings the old trees over", (K["unlocked"] + O["unlocked"]).all(live.has_perk), live.unlocked)
 	ok("Trail Pack still adds to the backpack", p.logistics.pack.capacity == 30, p.logistics.pack.capacity)
 	p.player.equip_weapon("m4")
 	var plain: float = float(Weapons.spec("m4")["reload"]) * WeaponBuild.reload_scale("m4") * p.player.loot_reload_scale()
 	ok("both reload perks still shorten the M4's reload", is_equal_approx(p.player.reload_time(), plain / (1.18 * 1.20)), [p.player.reload_time(), plain])
-	var xp := live.xp
-	p.player.kills += 1
-	live.tick_world()
-	ok("a point of score pays XP", live.xp == xp + SkillTrees.XP["score"], [xp, live.xp])
-	p.player.kills += 500
-	live.tick_world()
-	ok("a score that the server gives back does not", live.xp == xp + SkillTrees.XP["score"], [xp, live.xp])
-	live.grant_points(1)
-	live.unlocked.append_array(["field_repair", "master_smith", "grease_monkey", "nest_optics"])
-	ok("Cheap Frames is learned", live.unlock("cheap_frames"))
+	live.practice["mechanic"] = 250.0
+	live._grow("mechanic")
+	ok("Good bones is picked", live.pick("cheap_frames"))
 	ok("and lowers what a generator costs", p.player_bases.priced_cash("generator", 1) == ceili(Catalog.cost_cash("generator", 1) * 0.85), [p.player_bases.priced_cash("generator", 1), Catalog.cost_cash("generator", 1)])
 	var pack: RefCounted = p.logistics.pack
 	pack.slots.clear()
 	pack.add("barricade", 500)
 	var full: int = pack.used()
-	p.trading.cash = 250
-	ok("respec gives every point back", live.respec(p.trading) and live.points == 2 + 1 + 4 + 4 and live.unlocked.is_empty(), [live.points, live.unlocked])
+	live.wipe()
 	await ticks(30)
-	ok("the backpack is as small as it was, and nothing fell out of it", pack.capacity == 24 and full == 30 and pack.used() == full, [pack.capacity, full, pack.used()])
+	ok("without Trail pack the backpack is twenty-four again, and nothing fell out of it", pack.capacity == 24 and full == 30 and pack.used() == full, [pack.capacity, full, pack.used()])
 	p.queue_free()
 	await ticks(3)

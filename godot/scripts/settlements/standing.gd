@@ -66,6 +66,16 @@ static func set_flag(who: StringName, what: String) -> void:
 		_keep()
 
 
+## What they have sent with this player, see parcels.gd: when it left, or 0, and when there may be more.
+static func errand(who: StringName) -> Dictionary:
+	return _row(who).get("errand", {"sent": 0.0, "next": 0.0})
+
+
+static func set_errand(who: StringName, sent: float, next: float) -> void:
+	_row(who)["errand"] = {"sent": sent, "next": next}
+	_keep()
+
+
 static func _now() -> float:
 	return Time.get_unix_time_from_system()
 
@@ -101,6 +111,9 @@ static func _load() -> void:
 		var row: Variant = mine[key]
 		if key is String and row is Dictionary and _number(row.get("trust")) and _number(row.get("since")):
 			_book[key] = {"trust": clampf(row["trust"], -100.0, 100.0), "since": minf(row["since"], _now()), "deeds": _list(row.get("deeds")).filter(_is_deed), "flags": _list(row.get("flags")).filter(func(each: Variant) -> bool: return each is String)}
+			var errand: Variant = row.get("errand")
+			if errand is Dictionary and _number(errand.get("sent")) and _number(errand.get("next")):
+				_book[key]["errand"] = {"sent": clampf(errand["sent"], 0.0, _now()), "next": clampf(errand["next"], 0.0, _now() + 86400.0)}
 
 
 static func _keep() -> void:

@@ -95,6 +95,9 @@ const GOODS := {
 	"dog_tags": {"label": "Tom's Tags", "stack": 1},
 	"vet_kit": {"label": "Vet's Bag", "stack": 1},
 	"headset": {"label": "Henry's Headset", "stack": 1},
+	"town_corn": {"label": "Sack of Corn", "stack": 1},
+	"town_fish": {"label": "Box of Fish", "stack": 1},
+	"town_water": {"label": "Can of Water", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

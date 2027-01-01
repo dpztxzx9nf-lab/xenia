@@ -12,6 +12,7 @@ const Rules := preload("res://scripts/settlements/settlement_rules.gd")
 const Life := preload("res://scripts/settlements/group_life.gd")
 const Goods := preload("res://scripts/settlements/table_goods.gd")
 const Trade := preload("res://scripts/settlements/group_trade.gd")
+const Parcels := preload("res://scripts/settlements/parcels.gd")
 const Standing := preload("res://scripts/settlements/standing.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -42,6 +43,7 @@ var zone: Node3D
 var player: CharacterBody3D
 var rules := Rules.new()
 var prompt := LootHud.new()
+var parcels := Parcels.new()
 var told: Array = []  # As the rules have it.
 var lives: Dictionary[int, Life] = {}
 var tables: Dictionary[int, Goods] = {}
@@ -78,11 +80,13 @@ func _ready() -> void:
 		if world.player_bases:
 			world.player_bases.shoot_for_base(zombie, much, false))
 	add_child(prompt)
+	parcels.setup(self)
 	player.rounds_landed.connect(_on_shot)
 
 
 func _exit_tree() -> void:
 	rules.forget()
+	parcels.forget()
 	for i in Town.GROUPS.size():
 		for what: String in ["folk", "night", "tip"]:
 			News.forget(_news_id(what, i))
@@ -133,6 +137,7 @@ func _process(delta: float) -> void:
 		_slow = 0.4
 		for i in Town.GROUPS.size():
 			_mind_place(i)
+		parcels.look()
 	for i: int in lives:
 		var at := _level(i)
 		lives[i].tick(delta, told[i][6] if i < told.size() else [], _foes.get(i, []), at == Level.SHUT and _is_near(i), _halted.get(i, false))
@@ -321,6 +326,9 @@ func best_gift(i: int) -> Array:
 
 
 func _offer_table(i: int, key: String, pressed: bool) -> void:
+	if parcels.offer_table(i, key, pressed):
+		_held = -1.0
+		return
 	var gift := best_gift(i)
 	var short := _short(i)
 	var wants := "They need %s most" % String(Town.GROUPS[i]["stores"][short]["title"]).to_lower() if short >= 0 else "They have enough for now"
@@ -406,17 +414,22 @@ func _mind_trade(news := false) -> void:
 ## What they needed goes into the stores that everybody sees.
 func _traded(i: int, gave: Dictionary, worth: float) -> void:
 	var filled := Trade.for_stores(i, gave)
-	for row in filled:
+	fill(i, filled)
+	if lives.has(i):
+		lives[i].says(_one_of(lines(i)["traded"]))
+	_meet(i)
+	_change(i, &"traded", Trade.trust_for(i, filled, worth))
+
+
+## [[store, what, how many], ...] that is theirs from now on.
+func fill(i: int, filled: Array) -> void:
+	for row: Array in filled:
 		if not _decides():
 			_send({"do": "stock", "i": i, "store": row[0], "what": row[1], "count": row[2]}, _teller)
 		else:
 			rules.stock(i, row[0], row[1], row[2], here(), 0.5)
 	if _decides() and not filled.is_empty():
 		_flush(true)
-	if lives.has(i):
-		lives[i].says(_one_of(lines(i)["traded"]))
-	_meet(i)
-	_change(i, &"traded", Trade.trust_for(i, filled, worth))
 
 
 ## Somebody else may fill the store in the same moment. So online the thing stays in the pack until
@@ -500,7 +513,7 @@ func _offer_talk(i: int, each: Life.Person, key: String, pressed: bool) -> void:
 			each.talks = Life.TALKS
 			_meet(i)
 		return
-	if _offer_lesson(i, each, key, pressed):
+	if parcels.offer(i, each, key, pressed) or _offer_lesson(i, each, key, pressed):
 		return
 	prompt.offer(key, "Talk to %s" % person["name"], TINT, "%s. %s" % [person["title"], LEVELS[_level(i)]])
 	if pressed:
@@ -592,8 +605,9 @@ func talk(i: int, each: Life.Person) -> void:
 		return
 	if not fresh and turn % 4 == 0:
 		var deeds := Standing.deeds(who(i))
-		if not deeds.is_empty() and said["recall"].has(deeds[-1][0]):
-			each.folk.says(_one_of(said["recall"][deeds[-1][0]]))
+		var known: Array = [] if deeds.is_empty() else said["recall"].get(deeds[-1][0], Parcels.recalls(i, deeds[-1][0]))
+		if not known.is_empty():
+			each.folk.says(_one_of(known))
 			return
 	if not fresh and turn % 4 == 1 and level >= Level.KNOWN and _tip(i, each):
 		return

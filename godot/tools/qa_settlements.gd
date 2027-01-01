@@ -2,7 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## The ranch family: what is in the barn, what they say to whom, the table, what they remember, a gun
 ## in hand, taking what is theirs, shooting at them, and a night when infected come.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_settlements.tscn -- --no-signin
-## Add --only=trust, place, people, table, trade, gun, night, crew or chapel for one part.
+## Add --only=trust, place, people, table, trade, gun, night, crew, chapel or parcels for one part.
 
 const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const Rules := preload("res://scripts/settlements/settlement_rules.gd")
@@ -31,7 +31,7 @@ func _ready() -> void:
 	clear_all()
 	homes = p.settlements
 	p.zone.atmosphere.set_time_of_day(14.0)
-	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["trade", _trade], ["gun", _gun], ["night", _night], ["crew", _crew], ["chapel", _chapel]]:
+	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["trade", _trade], ["gun", _gun], ["night", _night], ["crew", _crew], ["chapel", _chapel], ["parcels", _parcels]]:
 		if only in ["", part[0]]:
 			await part[1].call()
 	_wipe()
@@ -504,3 +504,74 @@ func _chapel() -> void:
 			break
 	ok("infected come up the street", most >= 3 and least < 100.0, [most, least, homes.rules.rows[2]["won"], homes.rules.rows[2]["lost"]])
 	ok("and it ends", not homes.rules.rows[2]["trouble"], homes.rules.rows[2]["left"])
+
+
+## What they send to each other: the corn from the farm to the church, alone.
+func _parcels() -> void:
+	const Parcels := preload("res://scripts/settlements/parcels.gd")
+	const Item := preload("res://scripts/vehicles/vehicle_trunk.gd")
+	const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
+	_wipe()
+	_disarm()
+	var pack: RefCounted = p.logistics.pack
+	for n in Parcels.LOADS.size():
+		var row: Dictionary = Parcels.LOADS[n]
+		ok("%s is a thing with a name, a picture and somewhere to go" % row["item"], Item.ITEMS.has(row["item"]) and Sheet.ABOUT.has(row["item"]) and Sheet.USES.has(row["item"]) and ResourceLoader.exists("res://assets/icons/items/%s.png" % row["item"]))
+		ok("and they have a use for it", Town.GROUPS[Parcels.to_of(n)]["stores"][Parcels._store_of(n)]["takes"].has(row["what"]) and Parcels.from_of(n) >= 0)
+	pack.slots.clear()
+	p.zone.atmosphere.set_time_of_day(14.0)
+	put(at(Vector3(2.6, 0.2, 3.9)))
+	await ticks(420)
+	var june: Life.Person = homes.lives[0].find(Town.JUNE)
+	june.said = 0
+	ok("a stranger is not asked", not homes.parcels.offer(0, june, "E", false))
+	Standing.did(WHO, &"gave_food", 20.0)
+	ok("somebody they know is", homes.parcels.offer(0, june, "E", false) and "ask" in homes.prompt.offered() or homes.parcels.is_ready(0), homes.prompt.offered())
+	homes.parcels.offer(0, june, "E", true)
+	ok("she asks", june.folk.said == Parcels.LOADS[0]["ask"], june.folk.said)
+	homes.parcels.offer(0, june, "E", false)
+	ok("and holds it out", "Take the Sack of Corn" in homes.prompt.offered(), homes.prompt.offered())
+	homes.parcels.offer(0, june, "E", true)
+	ok("it is in the pack", pack.count("town_corn") == 1 and Standing.errand(WHO)["sent"] > 0.0)
+	ok("and the church is on the map", homes.News.knows(&"parcel:town_corn"))
+	ok("there is only one of it", not homes.parcels.is_ready(0) and not homes.parcels.take(0, june))
+	ok("it is not for the farm", homes.parcels.brought(0) == -1)
+	Standing.read_again()
+	# Lost on the way, somebody else brings it: it is the thing that counts.
+	pack.slots.clear()
+	homes.parcels.look()
+	ok("without it there is no marker", not homes.News.knows(&"parcel:town_corn"))
+	pack.add("town_corn")
+	put(Town.frame_of(2) * Vector3(2.9, 0.2, 7.1))
+	await ticks(600)
+	homes.rules.rows[2]["stores"] = [10.0, 50.0, 50.0]
+	await ticks(40)
+	var trust := [Standing.of(WHO), Standing.of(&"chapel")]
+	ok("at the table it can be handed over", homes.parcels.offer_table(2, "E", false) and "Hand Over the Sack of Corn" in homes.prompt.offered(), homes.prompt.offered())
+	var lying: int = p.loot.loose.size()
+	ok("so it is", homes.parcels.hand_over(0) and pack.count("town_corn") == 0 and not homes.parcels.hand_over(0))
+	ok("they eat of it", homes.rules.rows[2]["stores"][0] > 48.0, homes.rules.rows[2]["stores"])
+	ok("something comes back", p.loot.loose.size() > lying)
+	ok("both think better of who carried it", Standing.of(WHO) > trust[0] and Standing.of(&"chapel") > trust[1], [trust, Standing.of(WHO), Standing.of(&"chapel")])
+	ok("there is no more for a while", not homes.parcels.is_ready(0) and Standing.errand(WHO)["next"] > Parcels.now() + 2000.0)
+	# The church sends water, and it is opened on the way.
+	Standing.did(&"chapel", &"gave_sick", 20.0)
+	var lucille: Life.Person = homes.lives[2].find(Town.LUCILLE)
+	ok("the church sends water", homes.parcels.take(2, lucille) and pack.count("town_water") == 1)
+	var before := Standing.of(&"chapel")
+	lying = p.loot.loose.size()
+	ok("it can be opened", homes.parcels.open("town_water") and pack.count("town_water") == 0 and p.loot.loose.size() > lying and not homes.parcels.open("town_water"))
+	ok("and they hear of it", Standing.of(&"chapel") < before - 10.0 and Standing.deeds(&"chapel")[-1][0] == "opened" and not Parcels.recalls(2, "opened").is_empty(), Standing.of(&"chapel") - before)
+	# Fish does not keep.
+	_wipe()
+	Standing.set_errand(&"crew", Parcels.now() - 3000.0, 0.0)
+	pack.add("town_fish")
+	put(at(Vector3(2.6, 0.2, 3.9)))
+	await ticks(420)
+	homes.rules.rows[0]["stores"] = [50.0, 50.0, 10.0]
+	ok("late fish is not worth much", homes.parcels.hand_over(1) and homes.rules.rows[0]["stores"][2] < 30.0 and Standing.of(WHO) < 2.0, [homes.rules.rows[0]["stores"], Standing.of(WHO)])
+	_wipe()
+	Standing.did(&"crew", &"gave_water", 20.0)
+	Standing.set_errand(&"crew", Parcels.now() - 4000.0, 0.0)
+	ok("after an hour they stop waiting for word", not homes.parcels.is_ready(1))
+	pack.slots.clear()

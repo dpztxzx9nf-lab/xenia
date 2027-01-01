@@ -50,6 +50,7 @@ var packs: Array[Loot] = []
 var hud: LootHud
 var dice := RandomNumberGenerator.new()
 
+var looked_at := 0  # The physics frame in which one of them last looked for cover.
 var _serial := 0
 var _leads := false
 var _bare := false
@@ -235,6 +236,7 @@ func _physics_process(delta: float) -> void:
 					raider.set_replica(true)
 			for squad in squads:
 				squad.members.clear()
+				squad.fallen.clear()
 			_news = {"b": [], "s": [], "d": []}
 	if not _leads:
 		_send_hits(delta)
@@ -253,6 +255,7 @@ func _run(delta: float) -> void:
 	for squad in squads:
 		if _living(squad):
 			squad.tick(delta)
+			squad.tactics.tick(delta, squad)
 	_pace_clock -= delta
 	if _pace_clock <= 0.0:
 		_pace_clock = 0.25
@@ -274,6 +277,7 @@ func _clear() -> void:
 	raiders.clear()
 	for squad in squads:
 		squad.members.clear()
+		squad.fallen.clear()
 		if squad is Crew:
 			squad.leave()
 
@@ -376,11 +380,14 @@ func _make(id: int, role: int, number: int, at: Vector3, yaw: float, mirror: boo
 
 
 func _put_away(squad: Patrol) -> void:
-	for raider: Npc in squad.members:
+	for raider: Variant in squad.members + squad.fallen:
+		if not is_instance_valid(raider):
+			continue
 		raider.remove_from_group("zombies")
 		raiders.erase(raider)
 		raider.queue_free()
 	squad.members.clear()
+	squad.fallen.clear()
 	squad.calm()
 
 
@@ -388,13 +395,21 @@ func _put_away(squad: Patrol) -> void:
 func _take_over() -> void:
 	for squad in squads:
 		squad.members.clear()
+		squad.fallen.clear()
 		squad.calm()
 	for raider in raiders:
 		if raider.dead:
 			continue
 		_serial = maxi(_serial, raider.raider_id / squads.size())
 		raider.set_replica(false)
-		raider.squad.members.append(raider)
+		if raider.can_be_helped():
+			raider.put_down()
+			raider.wounds.fell = true
+			raider.squad.fallen.append(raider)
+		elif raider.unarmed:
+			raider.routed = true
+		elif raider.state == Npc.State.UP:
+			raider.squad.members.append(raider)
 	for squad in squads:
 		if _living(squad):
 			if squad is Crew and squad.plan:
@@ -476,22 +491,40 @@ func hear_broadcast(source: int, at: Vector3, reach: float, span: float) -> void
 			_tell(squad, source, WorldStimuli.Kind.RADIO, at)
 
 
-# Those who went down and can be talked to
+# Those who are out of it
 
-func spareable_near(reach: float) -> Npc:
-	var best: Npc = null
-	for raider in raiders:
-		if is_instance_valid(raider) and raider.spare_left > 0.0 and gap_to_player(raider.global_position) < reach:
-			reach = gap_to_player(raider.global_position)
-			best = raider
-	return best
+## What one who gave up puts down before them, once.
+func lay_pack(raider: Npc) -> void:
+	if not raider.gave_pack:
+		raider.gave_pack = true
+		leave_pack(raider)
 
 
-## They get up as somebody else's. What they carried stays where it fell.
-func take_spared(raider: Npc) -> void:
-	raider.spare_left = 0.0
+## Nobody came for them.
+func bled_out(raider: Npc) -> void:
+	raider.die()
+	var by: Node3D = raider.wounds.last_by if is_instance_valid(raider.wounds.last_by) else null
+	_on_down(raider, by, raider.wounds.last_zone)
+
+
+## Gone, and not to be seen again.
+func slip_away(raider: Npc) -> void:
+	raider.squad.drop(raider)
+	raider.remove_from_group("zombies")
 	raiders.erase(raider)
 	raider.queue_free()
+
+
+## Somebody to give up to.
+func person_near(raider: Npc, reach: float) -> bool:
+	for body: Node3D in world._bodies():
+		if is_threat(body) and body.global_position.distance_to(raider.global_position) < reach:
+			return raider.can_see(body)
+	return false
+
+
+func is_quiet(body: Node3D) -> bool:
+	return WeaponBuild.suppressed(player.weapon) if body == player and player else body.get_meta(&"quiet_gun", false) == true
 
 
 # Shots
@@ -537,6 +570,35 @@ func trace(raider: Npc, from: Vector3, way: Vector3, reach: float) -> Vector3:
 	elif not wall.is_empty():
 		_struck(wall, end, way, float(row["infected"]))
 	return end
+
+
+## Somebody has fired. Whoever a round passes close by keeps their head down.
+func rounds_past(by: Node3D, from: Vector3, ends: Array) -> void:
+	if not _leads or raiders.is_empty():
+		return
+	var quiet := is_quiet(by)
+	for raider in raiders:
+		if not raider.is_up() or raider.global_position.distance_to(from) > 140.0:
+			continue
+		var chest := raider.aim_center()
+		var best := Npc.Nerve.CLOSE
+		for end: Vector3 in ends.slice(0, 4):
+			best = minf(best, Geometry3D.get_closest_point_to_segment(chest, from, end).distance_to(chest))
+		if best < Npc.Nerve.CLOSE:
+			raider.round_passed(1.0 - 0.5 * best / Npc.Nerve.CLOSE, by, quiet)
+
+
+## The same, as another player's game tells it. Nothing in it is taken on trust.
+func rounds_said(by: Node3D, data: Dictionary) -> void:
+	if not _leads or raiders.is_empty() or not _numbers(data.get("from"), 3):
+		return
+	by.set_meta(&"quiet_gun", data.get("q", 0) == 1)
+	var from := by.global_position + Vector3.UP * 1.4  # Where they are known to be.
+	var ends: Array = []
+	for end: Variant in _list(data, "ends", 4):
+		if _numbers(end, 3):
+			ends.append(scene_of(Vector3(end[0], end[1], end[2])))
+	rounds_past(by, from, ends)
 
 
 ## What a round does to a thing that it hits.
@@ -688,16 +750,17 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if zone_hit == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
 	if raider.replica:
-		_owe(raider, amount, zone_hit)
+		_owe(raider, amount, zone_hit, AmmoTypes.code(player._round_kind) * 2 + int(raider.struck_arm))
 		raider.hit_from = player.global_position
 		raider.show_hit(zone_hit)
 		return true
-	hurt_raider(raider, amount, zone_hit, player)
+	hurt_raider(raider, amount, zone_hit, player, player._round_kind)
 	return true
 
 
-func _owe(raider: Npc, amount: float, zone_hit: int) -> void:
-	var key := [raider.raider_id, zone_hit]
+## `said` is the round, and whether it met an arm.
+func _owe(raider: Npc, amount: float, zone_hit: int, said := 0) -> void:
+	var key := [raider.raider_id, zone_hit, said]
 	_hits[key] = minf(float(_hits.get(key, 0.0)) + amount, MAX_HIT)
 
 
@@ -710,15 +773,16 @@ func gun_hit(raider: Npc, amount: float) -> void:
 
 
 ## `by` is whoever did it, if anybody did. True if it was the end of them.
-func hurt_raider(raider: Npc, amount: float, zone_hit: int, by: Node3D = null) -> bool:
+func hurt_raider(raider: Npc, amount: float, zone_hit: int, by: Node3D = null, round := "") -> bool:
 	if raider.dead or raider.replica:
 		return false
+	if by:
+		raider.wounds.last_by = by
+		raider.wounds.last_zone = zone_hit
 	if by and zone_hit != Zombie.Zone.BLAST:
 		raider.hit_from = by.global_position
-	if raider.take_hit(minf(amount, MAX_HIT), zone_hit):
+	if raider.take_hit(minf(amount, MAX_HIT), zone_hit, round, by is Zombie):
 		_on_down(raider, by, zone_hit)
-		if zone_hit in [Zombie.Zone.BODY, Zombie.Zone.LEGS]:
-			raider.give_up()
 		return true
 	if by:
 		raider.hurt_by(by)
@@ -727,20 +791,18 @@ func hurt_raider(raider: Npc, amount: float, zone_hit: int, by: Node3D = null) -
 
 func _on_down(raider: Npc, by: Node3D, zone_hit: int) -> void:
 	var squad := raider.squad
-	var at := squad.members.find(raider)
-	if at >= 0:
-		squad.members.remove_at(at)
-		squad.roles.remove_at(at)
-		squad.numbers.remove_at(at)
+	squad.drop(raider)
 	if squad.members.is_empty():
-		squad.roles.clear()
-		squad.rest = Patrol.REST
-		squad.calm()
+		if squad.fallen.is_empty():
+			squad.roles.clear()
+			squad.calm()
 	else:
-		if by and is_threat(by):
+		if by and is_threat(by) and not (is_quiet(by) and squad.mood != Patrol.Mood.FIGHT):
 			squad.spotted(by, flat(by.global_position), by is Zombie)
+		elif by and is_threat(by):
+			squad.startled(squad.leader(), by.global_position)
 		squad.say(Sounds.Bark.MAN_DOWN)
-	leave_pack(raider)
+	lay_pack(raider)
 	var who := _who(by)
 	if by and by == player:
 		_credit(zone_hit)
@@ -897,7 +959,7 @@ func _send_hits(delta: float) -> void:
 	_send_clock = SEND_EVERY
 	var rows: Array = []
 	for key: Array in _hits:
-		rows.append([key[0], snappedf(_hits[key], 0.01), key[1]])
+		rows.append([key[0], snappedf(_hits[key], 0.01), key[1], key[2]])
 	_hits.clear()
 	Net.send_to(world._keeper, {"t": "ow_raid_hit", "h": rows})
 
@@ -939,12 +1001,14 @@ func land_hits(from: int, rows: Variant, by: Node3D) -> void:
 	for row: Variant in rows:
 		if int(window[1]) >= 60:
 			break
-		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
+		if not (_numbers(row, 3) or _numbers(row, 4)) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
 		var raider := _find(int(row[0]))
 		if raider and float(row[1]) > 0.0:
-			hurt_raider(raider, float(row[1]), int(row[2]), by)
+			var said := clampi(int(row[3]), 0, 99) if row.size() > 3 else 0
+			raider.struck_arm = said & 1 != 0
+			hurt_raider(raider, float(row[1]), int(row[2]), by, AmmoTypes.in_code(said >> 1))
 	_asked[from] = window
 
 
@@ -984,7 +1048,7 @@ func accept(data: Dictionary) -> void:
 		var raider := _find(int(row[0]))
 		if raider:
 			raider.die()
-			leave_pack(raider)
+			lay_pack(raider)
 			if int(row[1]) == Net.local_id:
 				_credit(int(row[2]))
 	if not data.has("r"):

@@ -1087,6 +1087,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "kick": data.get("kick", false) == true, "q": int(data.get("q", 0) == 1), "sb": int(data.get("sb", 0) == 1), "hv": int(data.get("hv", 0) == 1)}, true, from)
 			if data.get("swing", false) != true:
 				_hear_shot(rec, data.get("q", 0) == 1, AmmoTypes.hush_said(data))
+				if not rec.get("downed", false):
+					raiders.rounds_said(rec["body"], data)
 		"swing":
 			_link.broadcast({"op": "shot", "id": rec["id"], "swing": true}, true, from)
 		"ow_hits", "hits":

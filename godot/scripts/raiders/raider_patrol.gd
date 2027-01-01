@@ -6,7 +6,9 @@ extends RefCounted
 ## Places in here are world metres, x and z, so a moving origin does not touch them.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Zombie := preload("res://scripts/zombie.gd")
 const Meshes := preload("res://scripts/raiders/raider_mesh.gd")
+const Tactics := preload("res://scripts/raiders/raider_tactics.gd")
 const Sounds := preload("res://scripts/raiders/raider_sounds.gd")
 
 enum Mood { PATROL, INSPECT, ALERT, FIGHT }
@@ -50,7 +52,10 @@ var leg := 0  # The point it is walking to.
 var step := 1
 var roles: Array[int] = []
 var numbers: Array[int] = []
-var members: Array = []  # Living raiders that are in the scene.
+var members: Array = []  # Raiders in the scene who are on their feet.
+var fallen: Array = []  # Those who are on the ground with something left in them.
+var tactics := Tactics.new()
+var hides_for := 0.0  # Seconds that they keep low, hit from who knows where.
 var rest := 0.0
 var mood := Mood.PATROL
 var pause := 0.0
@@ -123,6 +128,63 @@ func calm() -> void:
 	focus_kind = -1
 	foe = null
 	foe_at = Vector2.INF
+	hides_for = 0.0
+	tactics.clear()
+
+
+# Who is still in it
+
+func drop(one: Node3D) -> void:
+	fallen.erase(one)
+	var at := members.find(one)
+	if at < 0:
+		return
+	members.remove_at(at)
+	if at < roles.size():
+		roles.remove_at(at)
+		numbers.remove_at(at)
+	for other: Node3D in members:
+		other.nerve.lose("friend_dead" if one.dead else "friend_down")
+		if at == 0:
+			other.nerve.lose("leader")
+	if members.is_empty():
+		rest = REST
+
+
+func fell(one: Node3D) -> void:
+	drop(one)
+	fallen.append(one)
+	if members.is_empty():
+		var was := foe_at  # To crawl away from.
+		calm()
+		foe_at = was
+	elif mood != Mood.FIGHT:
+		mood = Mood.ALERT
+		search = SEARCH_FOR
+
+
+func back(one: Node3D) -> void:
+	fallen.erase(one)
+	members.append(one)
+	roles.append(one.role)
+	numbers.append(one.number)
+
+
+func fights_infected() -> bool:
+	return is_instance_valid(foe) and foe is Zombie
+
+
+## One of them was hit, and nobody heard from where. All they know is the side it came from.
+func startled(who: Node3D, from: Vector3) -> void:
+	if mood == Mood.FIGHT and hides_for <= 0.0:
+		return
+	if hides_for <= 0.0:
+		var here: Vector3 = who.global_position
+		var way := (from - here).slide(Vector3.UP).normalized().rotated(Vector3.UP, randf_range(-0.6, 0.6))
+		look_into(who.manager.flat(here + way * 22.0), WorldStimuli.Kind.GUNSHOT)
+		hides_for = randf_range(3.5, 5.5)
+		say(Sounds.Bark.WHERE)
+	search = maxf(search, SEARCH_FOR)
 
 
 ## Wrecks and crates close to the way are worth a look.
@@ -196,6 +258,7 @@ func lose_interest(delta: float) -> void:
 
 func tick(delta: float) -> void:
 	lose_interest(delta)
+	hides_for = maxf(0.0, hides_for - delta)
 	match mood:
 		Mood.INSPECT:
 			pause -= delta

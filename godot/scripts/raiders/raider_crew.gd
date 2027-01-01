@@ -21,6 +21,7 @@ func join(night: Night) -> void:
 	plan = night
 	roles.clear()
 	numbers.clear()
+	fallen.clear()
 
 
 func leave() -> void:
@@ -28,11 +29,17 @@ func leave() -> void:
 	plan = null
 	roles.clear()
 	numbers.clear()
+	fallen.clear()
 	calm()
 
 
 func order(who: Node3D, step: float) -> bool:
 	return plan != null and plan.order(who, step)
+
+
+## Whether the night's work cannot do without them just now.
+func needs(who: Node3D) -> bool:
+	return plan != null and plan.needs(who)
 
 
 ## Whether nothing keeps them from what they are at.

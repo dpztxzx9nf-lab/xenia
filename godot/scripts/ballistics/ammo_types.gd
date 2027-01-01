@@ -15,21 +15,22 @@ const CODES: Array[String] = ["", "hp", "ap", "sub", "slug"]
 ## damage: times the ordinary round, at the muzzle. flesh: on the bare skin of the infected, where a
 ## small round to the body goes straight through and counts for less. through: of what a vest or a
 ## helmet lets past, or all of it for armor-piercing. tears: how soon a limb gives. shoves: how hard it pushes.
-## cover: how much it goes through. raider, rival and game: on people who shoot back and on animals.
+## cover: how much it goes through. raider: on the plate that raiders wear, and bare: on their heads, arms and legs.
+## rival and game: on other players and on animals.
 ## bodies: how many it can go on through, with `after` of its punch. noise and hushed: how far off it is
 ## heard, without a suppressor and with one.
 const TYPES := {
 	"hp": {"label": "Hollow Points", "short": "Hollow point", "damage": 1.0, "torso": 1.05, "flesh": 1.15, "through": 0.5, "tears": 1.35, "shoves": 1.2, "cover": 0.45,
-		"raider": 0.70, "rival": 0.80, "game": 1.20, "bodies": 0, "noise": 1.0, "hushed": 1.0, "worth": 2.2,
-		"about": "They open up in flesh. Best on infected, poor on vests and raiders"},
+		"raider": 0.70, "bare": 1.25, "rival": 0.80, "game": 1.20, "bodies": 0, "noise": 1.0, "hushed": 1.0, "worth": 2.2,
+		"about": "They open up in flesh. Best on infected and bare legs, poor on vests"},
 	"ap": {"label": "Armor-Piercing", "short": "Armor-piercing", "damage": 1.0, "torso": 0.68, "flesh": 0.85, "through": 1.0, "tears": 0.7, "shoves": 0.8, "cover": 1.8,
-		"raider": 1.45, "rival": 1.20, "game": 0.85, "bodies": 2, "noise": 1.0, "hushed": 1.0, "worth": 2.8,
-		"about": "Through vests, helmets, cover and whoever stands behind. Best on raiders"},
+		"raider": 1.45, "bare": 0.9, "rival": 1.20, "game": 0.85, "bodies": 2, "noise": 1.0, "hushed": 1.0, "worth": 2.8,
+		"about": "Through vests, helmets, cover and whoever stands behind. Best on a raider's chest"},
 	"sub": {"label": "Subsonic", "short": "Subsonic", "damage": 0.85, "torso": 0.78, "flesh": 1.0, "through": 1.0, "tears": 1.0, "shoves": 1.0, "cover": 0.7,
-		"raider": 1.0, "rival": 1.0, "game": 1.0, "bodies": 0, "noise": 0.8, "hushed": 0.45, "worth": 2.2,
+		"raider": 1.0, "bare": 1.0, "rival": 1.0, "game": 1.0, "bodies": 0, "noise": 0.8, "hushed": 0.45, "worth": 2.2,
 		"about": "Slow, with no crack. Hardly heard from a suppressed gun, but it drops early"},
 	"slug": {"label": "Slugs", "short": "Slugs", "damage": 1.0, "torso": 1.0, "flesh": 1.0, "through": 1.0, "tears": 1.0, "shoves": 1.0, "cover": 3.0,
-		"raider": 1.0, "rival": 1.0, "game": 1.0, "bodies": 0, "noise": 1.0, "hushed": 1.0, "worth": 2.4,
+		"raider": 1.0, "bare": 1.0, "rival": 1.0, "game": 1.0, "bodies": 0, "noise": 1.0, "hushed": 1.0, "worth": 2.4,
 		"about": "One heavy ball instead of buckshot. A shotgun that reaches across a street"},
 }
 ## stack: how many go in one slot of a pack. box: how many lie together when found. each: what an

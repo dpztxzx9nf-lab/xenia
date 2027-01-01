@@ -1380,7 +1380,7 @@ func _raider_near(bay: int, reach: float) -> Node3D:
 	var from := bay_spot(bay)
 	var own := "b%d" % bay
 	for one: Node3D in get_tree().get_nodes_in_group(&"raiders"):
-		if one.dead:
+		if not one.is_up():
 			continue
 		var gap := _zone.to_local(one.global_position).distance_to(from)
 		if gap < reach and gap > 0.0:

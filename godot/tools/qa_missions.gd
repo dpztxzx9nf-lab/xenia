@@ -80,6 +80,8 @@ func _forget() -> void:
 	s._say_held()
 	s.voice.stop()
 	s.voice._wait = []
+	s.boat._where = Vector3.INF
+	s.boat._way = 0.0
 	s.voice.spoken.clear()
 	s._quiet = 0.0
 	s._next_call = s.CALL_AFTER
@@ -634,6 +636,13 @@ func _check_night() -> void:
 	await press()
 	ok("the county's frequency does", s.step_at(5) == 2 and pack.count("keepsake") == 1 and not p.hideouts.panel.is_open(), [s.steps, pack.count("keepsake")])
 	ok("and his letter is read", s.ui.showing == "note", s.ui.showing)
+	for i in 30:
+		p.player.lose_health(0.05)
+		await ticks(1)
+	ok("thirst does not take it out of the player's hands", s.ui.showing == "note", s.ui.showing)
+	p.player.take_damage(9.0)
+	await ticks(2)
+	ok("but a blow does", not s.ui.is_open(), s.ui.showing)
 	s.ui.close()
 	await ticks(60)
 	ok("nobody takes two", s.offered() == "", s.offered())

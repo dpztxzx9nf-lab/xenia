@@ -132,7 +132,8 @@ func _process(delta: float) -> void:
 	if not _say.is_empty() and not ui.is_open():
 		_mark(_say.pop_front(), true)
 	if ui.is_open():
-		if player.health < _health or player.dying or player.in_match or Boot.map_open:
+		# A blow, and not what thirst or a fever takes bit by bit.
+		if player.health < _health - 0.5 or player.dying or player.in_match or Boot.map_open:
 			ui.close()
 		_health = player.health
 

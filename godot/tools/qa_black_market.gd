@@ -355,6 +355,12 @@ func _check_trust() -> void:
 		var gains: Array = t.shelf().map(func(told: Dictionary) -> String: return told["id"]).filter(func(id: String) -> bool: return Bag.category(id) not in ["", "guns"] and t.trader.want(id, Bag.category(id)) * float(Bag.describe(id)["worth"]) * Bag.season(id) >= t.asks(id))
 		ok("%s: even family can't sell it straight back for more" % each.title, gains.is_empty(), gains)
 		ok("%s: nothing is on the shelf and under the counter as well" % each.title, Regulars.UNDER[each.title].values().all(func(ids: Dictionary) -> bool: return ids.keys().all(func(id: String) -> bool: return not Stalls.ALL[each.title]["shelf"].has(id) and not Bag.describe(id).is_empty())))
+	var most := 0.0
+	for each in m.stalls:
+		for i in 12:
+			p.trading.sold = {}
+			most = maxf(most, m.loot_of(each).reduce(func(sum: float, got: Array) -> float: return sum + got[1] * float(Bag.describe(got[2])["worth"]), 0.0))
+	ok("no robbery is worth the amends, wherever it is sold", most > 60.0 and most * 1.6 * 1.4 <= Regulars.AMENDS_WORTH, most)
 	# At gunpoint.
 	p.player.take_weapon("m4")
 	p.player.equip_weapon("m4")

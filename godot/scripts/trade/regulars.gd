@@ -16,7 +16,8 @@ const ROBBED := -80.0
 const SHOT := -70.0
 const WORD := 0.2  # What the others make of what happened at one stall.
 const AMENDS := "amends"
-const AMENDS_WORTH := 500.0  # More than there is to rob.
+const AMENDS_WORTH := 500.0  # More than anybody gives for what there is to rob,
+const LOOT_WORTH := 220.0  # which is never more than this. The good things are not left lying about.
 
 const PEOPLE := {
 	"Vault Hub": 900010, "Black Market Station": 900011, "Desert Rose Motel": 900012,

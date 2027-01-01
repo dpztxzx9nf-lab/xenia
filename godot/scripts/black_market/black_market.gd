@@ -253,18 +253,29 @@ func _tick_robbery(key: String) -> bool:
 
 ## Half of some of what lies there goes on the ground, and that was the last trade for a long while.
 func rob(stall: Stall) -> void:
-	var left := Stalls.shelf(stall.title, [], world.trading.sold)
-	left.shuffle()
-	var rows: Array = []
-	for told in left:
-		var row := _as_loot(told["id"], ceili(told["n"] * 0.5))
-		if rows.size() < GRABS and not row.is_empty():
-			rows.append(row)
-			Stalls.note_sold(stall.title, told["id"], row[1], world.trading.sold)
+	var loot := loot_of(stall)
+	for got in loot:
+		Stalls.note_sold(stall.title, got[2], got[1], world.trading.sold)
 	world.trading.save()
-	Spill.burst(world, stall.to_global(Vector3(-0.5, 1.0, 0.9)), rows, "Robbed")
+	Spill.burst(world, stall.to_global(Vector3(-0.5, 1.0, 0.9)), loot.map(func(got: Array) -> Array: return got[0]), "Robbed")
 	keepers.says(stall.title, Regulars.line("robbed", _next()))
 	_fallen(stall.title, &"robbed", Regulars.ROBBED)
+
+
+## [what loot_spill.gd calls it, how many, what the shelf calls it] of what somebody could grab.
+func loot_of(stall: Stall) -> Array[Array]:
+	var made: Array[Array] = []
+	var left := Stalls.shelf(stall.title, [], world.trading.sold)
+	left.shuffle()
+	var may := Regulars.LOOT_WORTH
+	for told in left:
+		var each := float(Bag.describe(told["id"])["worth"])
+		var n := mini(ceili(told["n"] * 0.5), int(may / each))
+		var row := _as_loot(told["id"], n) if n > 0 else []
+		if made.size() < GRABS and not row.is_empty():
+			made.append([row, row[1], told["id"]])
+			may -= each * row[1]
+	return made
 
 
 ## The same thing as loot_spill.gd calls it, or nothing for what can't lie on the ground.

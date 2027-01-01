@@ -7,7 +7,8 @@ extends Node
 ##
 ## What passes by, from Row.RUN on, takes turns: only the latest is shown. The supply run's line steps
 ## aside for whatever the player is in the middle of, and for a new player's first steps, which step
-## aside for the same, and for what happens at the player's base.
+## aside for the same, and for what happens at the player's base. So do the bonus of the night and drops
+## far away.
 ##
 ## A message of one or two labels is written here as a glass pill, in plain words, on one line when
 ## it is short. Its owner's labels keep what they say and are not seen.
@@ -42,6 +43,8 @@ const BETWEEN := 11.0
 const ONE_LINE := 460.0  # What is longer goes on two.
 const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
 const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
+const DROPS: Array[Row] = [Row.SUPPLY_DROP, Row.AIR_DROP]  # No help in the middle of a fight. They stay on the map.
+const ASIDE: Array[Row] = [Row.OBJECTIVE, Row.FIRST, Row.NIGHT]
 const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH, Row.BASE_NEWS]
 
 static var _beat := Beat.new(1.0 / 30.0)
@@ -221,7 +224,7 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 	for one in up:
 		pressing = pressing or one.row in PRESSING
 	for one in up:
-		if one.row < Row.RUN or new_here and not pressing and one.row in ELSEWHERE:
+		if one.row < Row.RUN or new_here and not pressing and one.row in ELSEWHERE or pressing and one.row in DROPS:
 			continue
 		var words: String = one._heading()
 		if one._turn == 0 or words != one._words:
@@ -232,7 +235,7 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 			latest = one
 	var shown_now: Array[Node] = []
 	for one in up:
-		one._waits = one.row >= Row.RUN and (one != latest or fighting) or one.row in [Row.OBJECTIVE, Row.FIRST] and pressing or one.row == Row.OBJECTIVE and new_here
+		one._waits = one.row >= Row.RUN and (one != latest or fighting) or one.row in ASIDE and pressing or one.row == Row.OBJECTIVE and new_here
 		if one._waits:
 			one._leave()
 		else:

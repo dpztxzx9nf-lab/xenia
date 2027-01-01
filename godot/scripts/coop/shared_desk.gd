@@ -570,7 +570,7 @@ func _handle_settled(rec: Dictionary, data: Dictionary) -> void:
 			if done:
 				_tell_all({"op": "ow_town", "rows": settled.pack()})
 			if data["do"] == "give":
-				_tell(rec, {"op": "ow_town", "do": "took" if done else "no"})
+				_tell(rec, {"op": "ow_town", "do": "took" if done else "no", "n": int(data["n"]) if ClanPass.number(data.get("n")) else 0})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

@@ -28,6 +28,11 @@ extends RefCounted
 const RIFLE: Array[String] = ["optic", "muzzle", "underbarrel", "side", "magazine", "stock", "finish"]
 const BULLPUP: Array[String] = ["optic", "muzzle", "underbarrel", "side", "magazine", "finish"]
 const PISTOL: Array[String] = ["optic", "muzzle", "side", "magazine", "finish"]
+## For one that is built round its silencer.
+const SILENCED: Array[String] = ["optic", "underbarrel", "side", "magazine", "stock", "finish"]
+## For one whose front grip is part of its frame.
+const STUBBY: Array[String] = ["optic", "muzzle", "side", "magazine", "finish"]
+const SILENCED_LONG: Array[String] = ["optic", "underbarrel", "magazine", "finish"]
 const SHOTGUN: Array[String] = ["optic", "muzzle", "side", "finish"]
 const MARKSMAN: Array[String] = ["optic", "muzzle", "underbarrel", "magazine", "finish"]
 const CROSSBOW: Array[String] = ["optic", "underbarrel", "side", "finish"]
@@ -159,6 +164,63 @@ const GUNS := {
 		"mag": {"slices": [[-0.015, 0.080, 0.141, 0.0115], [-0.040, 0.082, 0.142, 0.0115], [-0.065, 0.084, 0.146, 0.0115], [-0.090, 0.088, 0.150, 0.0115], [-0.108, 0.091, 0.154, 0.0115]], "well": -0.014, "reach": 0.045},
 		"cuts": {"muzzle": [AABB(Vector3(0.5978, 0.03, -0.02), Vector3(0.08, 0.05, 0.04))]},
 	},
+	"honeybadger": {
+		"slots": SILENCED, "look": "light", "own": "desert", "scale": 1.0,
+		"optics": ["reflex", "iron", "red_dot", "holo", "holo2", "magnifier", "scope"],
+		"rail": [0.2045, 0.056, 0.288], "seats": {"reflex": 0.090, "red_dot": 0.095, "holo": 0.115, "holo2": 0.115, "scope": 0.105}, "flip": [0.072, 0.272],
+		"under": [0.300, 0.1475, 0.0125, 0.0, 0.0],
+		"side": {"at": [0.252, 0.300], "face": [0.1725, 0.0215]},
+		"mag": {"slices": [[0.065, 0.105, 0.181, 0.0115], [0.040, 0.108, 0.184, 0.0115], [0.015, 0.113, 0.188, 0.0115], [-0.010, 0.120, 0.196, 0.0115], [-0.024, 0.125, 0.201, 0.0115]], "well": 0.081, "reach": 0.048},
+		"stock": [-0.052, 0.170, -0.268, 0.190, 0.084, 0.017],
+		"cuts": {"stock": [AABB(Vector3(-0.28, 0.07, -0.03), Vector3(0.2185, 0.13, 0.06))]},
+	},
+	"galil": {
+		"slots": RIFLE, "look": "metal", "scale": 1.0,
+		"optics": ["iron", "reflex", "red_dot", "holo", "holo2", "magnifier", "scope"],
+		"rail": [0.1140, -0.074, 0.188], "seats": {"reflex": 0.060, "red_dot": 0.060, "holo": 0.070, "holo2": 0.070, "scope": 0.075},
+		"muzzle": [0.5100, 0.0655, 0.0080, 0.0190, 0.150],
+		"under": [0.315, 0.0270, 0.0150, 0.0, 0.0],
+		"side": {"at": [0.245, 0.300, 0.355], "face": [0.0665, 0.0290]},
+		"mag": {"slices": [[0.010, 0.081, 0.143, 0.0120], [-0.015, 0.085, 0.148, 0.0120], [-0.040, 0.092, 0.157, 0.0120], [-0.065, 0.102, 0.170, 0.0120], [-0.085, 0.112, 0.186, 0.0120], [-0.098, 0.120, 0.201, 0.0135]], "well": 0.016, "reach": 0.042},
+		"stock": [-0.104, 0.058, -0.322, 0.076, -0.056, 0.016, 0.0220],
+		"cuts": {"optic": [AABB(Vector3(-0.080, 0.1142, -0.03), Vector3(0.036, 0.05, 0.06))], "muzzle": [AABB(Vector3(0.5075, 0.045, -0.02), Vector3(0.08, 0.05, 0.04))], "stock": [AABB(Vector3(-0.34, -0.07, -0.03), Vector3(0.2355, 0.17, 0.06))]},
+	},
+	"mp9": {
+		"slots": STUBBY, "look": "metal", "scale": 1.0,
+		"optics": ["iron", "reflex", "red_dot", "holo", "holo2"],
+		"rail": [0.1130, -0.076, 0.160], "seats": {"reflex": 0.020, "red_dot": 0.025, "holo": 0.035, "holo2": 0.035},
+		"muzzle": [0.2140, 0.0760, 0.0086, 0.0190, 0.135],
+		"side": {"at": [0.125, 0.150], "face": [0.0500, 0.0220]},
+		"mag": {"slices": [[-0.095, -0.044, 0.007, 0.0127], [-0.120, -0.044, 0.007, 0.0127], [-0.150, -0.044, 0.007, 0.0127], [-0.180, -0.044, 0.007, 0.0127]], "well": -0.089, "reach": 0.050},
+		"cuts": {"optic": [AABB(Vector3(-0.082, 0.1132, -0.03), Vector3(0.036, 0.05, 0.06)), AABB(Vector3(0.128, 0.1132, -0.03), Vector3(0.026, 0.05, 0.06))], "muzzle": [AABB(Vector3(0.2135, 0.05, -0.02), Vector3(0.05, 0.05, 0.04))]},
+	},
+	"mcx_spear": {
+		"slots": RIFLE, "look": "light", "own": "desert", "scale": 1.0,
+		"optics": ["holo", "iron", "reflex", "red_dot", "holo2", "magnifier", "scope", "marksman"],
+		"rail": [0.2045, 0.030, 0.428], "seats": {"reflex": 0.090, "red_dot": 0.095, "holo": 0.100, "holo2": 0.110, "scope": 0.095, "marksman": 0.030}, "flip": [-0.004, 0.436],
+		"muzzle": [0.5895, 0.1720, 0.0092, 0.0200, 0.160],
+		"under": [0.335, 0.1465, 0.0125, 0.0, 0.0],
+		"side": {"at": [0.303, 0.348, 0.393], "face": [0.1720, 0.0210]},
+		"mag": {"slices": [[0.065, 0.104, 0.184, 0.0131], [0.040, 0.105, 0.187, 0.0131], [0.020, 0.108, 0.191, 0.0131], [0.008, 0.110, 0.196, 0.0146]], "well": 0.081, "reach": 0.050},
+		"stock": [-0.070, 0.170, -0.276, 0.190, 0.066, 0.017],
+		"cuts": {"muzzle": [AABB(Vector3(0.5590, 0.15, -0.02), Vector3(0.10, 0.05, 0.04))], "stock": [AABB(Vector3(-0.29, 0.05, -0.03), Vector3(0.2155, 0.17, 0.06))]},
+	},
+	"vss": {
+		"slots": SILENCED_LONG, "look": "metal", "scale": 1.0,
+		"optics": ["scope", "iron", "reflex", "red_dot", "holo", "holo2", "marksman"],
+		"rail": [0.1110, -0.056, 0.146], "seats": {"reflex": 0.030, "red_dot": 0.030, "holo": 0.030, "holo2": 0.030, "scope": 0.040, "marksman": 0.010}, "flip": [-0.050, 0.138],
+		"under": [0.250, 0.0316, 0.0150, 0.0, 0.0],
+		"mag": {"slices": [[0.005, 0.063, 0.126, 0.0120], [-0.015, 0.065, 0.128, 0.0120], [-0.035, 0.068, 0.132, 0.0120], [-0.045, 0.070, 0.137, 0.0135]], "well": 0.012, "reach": 0.050},
+		"cuts": {},
+	},
+	"ksg": {
+		"slots": SHOTGUN, "look": "metal", "scale": 1.10,
+		"optics": ["reflex", "iron", "red_dot", "holo", "holo2", "scope"],
+		"rail": [0.1560, -0.140, 0.250], "seats": {"reflex": 0.010, "red_dot": 0.015, "holo": 0.030, "holo2": 0.030, "scope": 0.030}, "flip": [-0.088, 0.216],
+		"muzzle": [0.3540, 0.1180, 0.0124, 0.0210, 0.160],
+		"side": {"at": [0.198, 0.234, 0.270], "face": [0.1165, 0.0235]},
+		"cuts": {"muzzle": [AABB(Vector3(0.3538, 0.1030, -0.02), Vector3(0.03, 0.03, 0.04))]},
+	},
 	"uzi": {
 		"slots": RIFLE, "look": "metal", "scale": 1.12,
 		"optics": ["iron", "reflex", "red_dot", "holo", "holo2"],
@@ -195,6 +257,15 @@ const GUNS := {
 		"muzzle": [0.2960, 0.1780, 0.0160, 0.0285, 0.215],
 		"side": {"at": [0.165], "below": [0.1160]},
 		"mag": {"slices": [[-0.065, -0.118, -0.034, 0.0190], [-0.072, -0.119, -0.036, 0.0190]], "well": -0.064, "reach": 0.055},
+		"cuts": {},
+	},
+	"staccato": {
+		"slots": PISTOL, "look": "frame", "scale": 1.55,
+		"optics": ["iron", "reflex"],
+		"rail": [0.2045, -0.042, 0.050], "seats": {"reflex": 0.004}, "slide": true,
+		"muzzle": [0.2905, 0.1780, 0.0150, 0.0285, 0.215],
+		"side": {"at": [0.220], "below": [0.1180]},
+		"mag": {"slices": [[-0.086, -0.128, -0.025, 0.0210], [-0.100, -0.130, -0.027, 0.0210]], "well": -0.085, "reach": 0.055},
 		"cuts": {},
 	},
 	"deagle": {

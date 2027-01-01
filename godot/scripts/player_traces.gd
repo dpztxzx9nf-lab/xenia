@@ -4,6 +4,7 @@ extends RefCounted
 ## others, a few times a second, or nobody would ever hear them coming.
 
 const Lamp := preload("res://scripts/tactical_flashlight.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Creep := preload("res://scripts/zombie_variants.gd")
 
 const FRESH_MSEC := 1500  # A pose older than this says nothing about now.
@@ -37,4 +38,4 @@ static func leave(body: Node3D, pace: float, sprinting: bool, view: Vector3, afo
 static func drive(body: Node3D, state: Dictionary) -> void:
 	var going: Vector3 = state["l"] if state["l"] is Vector3 else Vector3(state["l"][0], state["l"][1], state["l"][2])
 	if int(state["e"]) == ENGINE_ON and (going.length() > ROLLS or float(state["th"]) > 0.12):
-		WorldStimuli.engine(body.global_position, maxf(float(state["th"]), going.length() / TOP_SPEED), body)
+		WorldStimuli.engine(body.global_position, maxf(float(state["th"]), going.length() / TOP_SPEED), body, CarParts.scale(int(state.get("m", 0)), "noise"))

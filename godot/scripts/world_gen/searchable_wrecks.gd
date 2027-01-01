@@ -19,6 +19,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
@@ -27,6 +28,7 @@ const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const AMMO := 40
 const SCRAP := 14
+const PART_CHANCE := 0.35  # Something on it can still be used on another vehicle.
 const SEEN_FROM := 140.0
 const CUE_SEEN := 90.0
 const SOLID := Vector3(1.85, 1.15, 4.3)
@@ -275,6 +277,8 @@ func finds_of(wreck: Dictionary) -> Array[Array]:
 	if rarity_dice.randf() < 0.34 + Weekly.rare_salvage_chance():
 		var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
 		found.append(["gun", 1, Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()], Worth.tier("wreck", rarity_dice, wreck["node"].position, night)])
+	if rarity_dice.randf() < PART_CHANCE:
+		found.append([CarParts.ITEM + CarParts.find(rarity_dice), 1])
 	# Plates to patch armor with. Only somebody who can do that knows what to take.
 	if SkillTrees.modifier("field_repair_bonus") + SkillTrees.modifier("hand_load_bonus") >= 0.5:
 		found.append(["salvage", rarity_dice.randi_range(2, 4)])

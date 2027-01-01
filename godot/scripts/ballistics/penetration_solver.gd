@@ -29,7 +29,7 @@ static func caliber_of(weapon: String) -> int:
 	var sound := String(gun.get("sound", ""))
 	if sound in ["pistol", "pistol_heavy", "smg"]:
 		return Caliber.PISTOL_SMG
-	if float(gun.get("range", 0.0)) >= 100.0 or weapon in ["svch", "bolt", "cal50"]:
+	if float(gun.get("range", 0.0)) >= 100.0 or weapon in ["svch", "bolt", "cal50"] or gun.get("pierces", false):
 		return Caliber.SNIPER_HIGH_CAL
 	return Caliber.ASSAULT_RIFLE
 

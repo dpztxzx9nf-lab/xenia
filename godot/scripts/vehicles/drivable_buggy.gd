@@ -47,7 +47,8 @@ const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
 const Tires := preload("res://scripts/vehicles/vehicle_tires.gd")
 const Wrench := preload("res://scripts/vehicles/vehicle_wrench.gd")
-const GarageKit := preload("res://scripts/vehicle_gear/vehicle_fittings_mesh.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const PartLook := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
 const Rider := preload("res://scripts/vehicles/bike_rider.gd")
 const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 
@@ -121,6 +122,10 @@ var fuel_max := 100.0
 var health_max := 100.0
 var damage_scale := 1.0
 var ram_power := 1.0
+var front_keep := 1.0  # Of any damage while something takes the knocks in front.
+var noise := 1.0  # How far the engine is heard, as a share of a stock one.
+var parts := 0  # What is bolted on, as a build of car_parts.gd.
+var own_parts := 0  # What this player bolted on. Online somebody else may have been here since.
 var lights_on := false
 var high_beam := false
 var boost := 1.0  # What is left, from 0 to 1.
@@ -133,7 +138,7 @@ var condition := Condition.new()
 var trunk := Trunk.new()
 ## Set where someone answers the key at the tail. Without it the whole vehicle is for getting in.
 var rear_is_cargo := false
-var front_is_work := false  # Something can be fitted to the bumper, so nobody gets in over it.
+var front_is_work := false  # A can or a kit in the pack is for it, so nobody gets in over the bumper.
 var locked := false
 var radio_on := false
 ## Which station, as a place in radio_stations.gd. A parked vehicle was left on one of them.
@@ -234,6 +239,7 @@ func _ready() -> void:
 	_build_hull()
 	_sound = Sound.new()
 	_show_model()
+	PartLook.wear(self, parts)
 	add_child(sync)
 	var headlights := Headlights.new()
 	headlights.buggy = self
@@ -309,9 +315,6 @@ func set_class(kind: String) -> bool:
 			_release(i, _way_out(occupant(i), i) if occupant(i) and is_inside_tree() else Vector3.INF)
 	vehicle_class = kind
 	profile = Profiles.of(kind)
-	trunk.capacity = int(profile["trunk"])
-	if has_meta(&"garage_fit") and (get_meta(&"garage_fit") as Dictionary).get("trunk") == true:
-		trunk.capacity += 4
 	body.setup(kind)
 	_reset_tires()
 	var old := model
@@ -330,7 +333,7 @@ func set_class(kind: String) -> bool:
 		_show_model()
 		_tail_state = -1
 		settle()
-		_refit_garage()
+	fit_own(own_parts)
 	if old:
 		if old.is_inside_tree():
 			old.queue_free()
@@ -861,7 +864,7 @@ func get_engine_health_pct() -> float:
 ## Percent of engine health. No single hit takes more than Condition.HIT_MOST.
 func apply_vehicle_damage(amount: float) -> void:
 	if not following:
-		health = Condition.worn(health, amount * damage_scale)
+		health = Condition.worn(health, amount * damage_scale * (front_keep if _goes_ahead() else 1.0))
 		_warn_care()
 		if Condition.dead(health):
 			_kill_engine()
@@ -986,12 +989,6 @@ func _is_rear(spot: Vector3) -> bool:
 func aims_cargo(player: Node3D) -> bool:
 	var look := Aim.at_craft(self, player)
 	return look != null and _is_rear(look.spot_in(global_transform))
-
-
-## The bumper is what this player aims at.
-func aims_front(player: Node3D) -> bool:
-	var look := Aim.at_craft(self, player)
-	return look != null and look.spot_in(global_transform).z < -float(profile["nose"]) + 0.3
 
 
 ## Hold-to-mend with a field wrench. Returns 0 to 1 progress. Dedicated servers apply the finish.
@@ -1119,6 +1116,8 @@ func get_network_state() -> Dictionary:
 		state["w"] = Sync.VARIANTS.find(model.variant)
 	if not class_fixed:
 		state["c"] = Profiles.index_of(vehicle_class)
+	if parts != 0:
+		state["m"] = parts
 	return state
 
 
@@ -1152,6 +1151,9 @@ func apply_network_state(state: Dictionary) -> bool:
 	steer = clean["st"]
 	if following:
 		_hear_extra(int(clean.get("x", 0)) if clean["o"][0] != 0 else int(clean.get("x", 0)) & (Sync.HIGH_BEAM | Sync.DAMAGE))
+		# Somebody at the wheel says what is on it. Parked, this player's own parts are there as well.
+		var told := int(clean.get("m", 0))
+		wear(told if clean["o"][0] != 0 else Parts.over(told, own_parts))
 		apply_tires_mask(int(clean.get("t", 0)))
 	high_beam = high_beam and lights_on
 	if not variant_fixed and clean.has("w") and Sync.VARIANTS[clean["w"]] != model.variant:
@@ -1177,6 +1179,7 @@ func _hear_extra(bits: int) -> void:
 func take_over() -> void:
 	if following:
 		following = false
+		wear(Parts.over(own_parts, parts))
 		boosting = false
 		body.gear = clampi(int(gear), 1, gear_count()) if gear.is_valid_int() else 1
 		body.rpm = rpm
@@ -1812,7 +1815,7 @@ func seat_aimed(player: Node3D) -> int:
 	if player == null or not is_instance_valid(player) or seat_of(player) >= 0 or player.get("in_match") == true:
 		return -1
 	var look := Aim.at_craft(self, player)
-	if look == null or rear_is_cargo and aims_cargo(player) or front_is_work and aims_front(player) or care_first(player):
+	if look == null or rear_is_cargo and aims_cargo(player) or front_is_work and look.spot_in(global_transform).z < -float(profile["nose"]) + 0.3 or care_first(player):
 		return -1
 	# A dirt bike is too slim to have a side to aim at.
 	var side: Vector3 = look.spot_in(global_transform) if float(profile["half_width"]) > 0.6 else to_local(player.global_position)
@@ -1911,11 +1914,39 @@ func _close_view() -> void:
 		hud.end()
 
 
-func _refit_garage() -> void:
-	if not has_meta(&"garage_fit"):
+## What this player bolted on in their garage. The room in the trunk goes by that alone, as the trunk
+## is theirs alone.
+func fit_own(build: int) -> void:
+	own_parts = build
+	trunk.capacity = int(profile["trunk"]) + Parts.more_slots(Parts.checked(build, vehicle_class))
+	parts = -1
+	wear(build)
+
+
+## Puts a whole build on, and everything that it does.
+func wear(build: int) -> void:
+	build = Parts.checked(build, vehicle_class)
+	if build == parts:
 		return
-	var fit: Dictionary = get_meta(&"garage_fit")
-	GarageKit.fit_kit(self, fit.get("armor") == true, fit.get("trunk") == true)
+	parts = build
+	fuel_max = 100.0 * Parts.scale(build, "fuel")
+	damage_scale = Parts.scale(build, "hurt")
+	ram_power = Parts.scale(build, "ram")
+	front_keep = Parts.scale(build, "keep")
+	noise = Parts.scale(build, "noise")
+	body.engine_pull = Parts.scale(build, "pull")
+	body.engine_top = Parts.scale(build, "top")
+	body.parts_grip = Parts.grip_of(build)
+	_tires.tough = Parts.flat_of(build)
+	_fit_tires()
+	fuel = minf(fuel, fuel_max)
+	if is_node_ready():
+		PartLook.wear(self, build)
+
+
+## It runs into whatever hurts it, or stands.
+func _goes_ahead() -> bool:
+	return velocity.length() < 1.2 or velocity.normalized().dot(-global_basis.z) > 0.35
 
 
 func _make_hud() -> void:

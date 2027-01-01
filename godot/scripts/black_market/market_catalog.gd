@@ -7,6 +7,7 @@ const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 ## The pages of a stall, besides what trade/stalls.gd puts on its shelf.
 const SALE := "Today Only"  # Only while the stall holds one, see flash_sale.gd.
 const RARE := "Contraband"
+const UNDER := "Under the Counter"  # Only for those they know, see trade/regulars.gd.
 const PARTS := "Attachments"
 const BLUEPRINTS := "Blueprints"
 const SKINS := "Finishes"

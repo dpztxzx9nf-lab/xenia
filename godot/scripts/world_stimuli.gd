@@ -53,9 +53,9 @@ const RIMFIRE_RADIUS := 26.0
 const CARBINE_RADIUS := 65.0
 const RIFLE_RADIUS := 75.0
 const GUN_RADIUS := {
-	"glock": PISTOL_RADIUS, "m18": PISTOL_RADIUS, "m1911": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
+	"glock": PISTOL_RADIUS, "m18": PISTOL_RADIUS, "staccato": PISTOL_RADIUS, "m1911": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
 	"uzi": CARBINE_RADIUS, "mpx": CARBINE_RADIUS, "mp5": CARBINE_RADIUS, "aug": CARBINE_RADIUS, "tavor": CARBINE_RADIUS, "mp7": CARBINE_RADIUS, "rattler": CARBINE_RADIUS, "m4": CARBINE_RADIUS,
-	"mossberg": 78.0, "mac1014": 78.0, "spas12": 78.0, "sawed_off": 80.0, "svch": 80.0, "lever3030": 78.0, "mini14": RIFLE_RADIUS, "ruger22": RIMFIRE_RADIUS, "bolt": 80.0, "lmg_tan": 80.0,
+	"mossberg": 78.0, "mac1014": 78.0, "spas12": 78.0, "sawed_off": 80.0, "svch": 80.0, "galil": RIFLE_RADIUS, "mcx_spear": 80.0, "ksg": 78.0, "vss": 25.0, "mp9": CARBINE_RADIUS, "honeybadger": 50.0, "lever3030": 78.0, "mini14": RIFLE_RADIUS, "ruger22": RIMFIRE_RADIUS, "bolt": 80.0, "lmg_tan": 80.0,
 	"cal50": 85.0, "rpg": 85.0, "m79": 60.0, "mgl": 60.0, "crossbow": 12.0, "bow": 6.0, "chainsaw": 45.0, "flamethrower": 60.0,
 }
 
@@ -334,9 +334,9 @@ static func klaxon(at: Vector3, by: Object = null) -> void:
 	sound(Kind.KLAXON, at, KLAXON_RADIUS, by)
 
 
-## `effort` goes from 0, just rolling, to 1, flat out.
-static func engine(at: Vector3, effort: float, by: Object = null) -> void:
-	sound(Kind.ENGINE, at, lerpf(ENGINE_RADIUS.x, ENGINE_RADIUS.y, clampf(effort, 0.0, 1.0)), by)
+## `effort` goes from 0, just rolling, to 1, flat out. `loud` is less than 1 behind a big muffler.
+static func engine(at: Vector3, effort: float, by: Object = null, loud := 1.0) -> void:
+	sound(Kind.ENGINE, at, lerpf(ENGINE_RADIUS.x, ENGINE_RADIUS.y, clampf(effort, 0.0, 1.0)) * loud, by)
 
 
 ## Stop everything that this source is making, in this very moment: a machine that is switched off.

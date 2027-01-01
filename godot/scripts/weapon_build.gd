@@ -111,10 +111,12 @@ const DEFAULTS := {
 	"magazine": "standard", "stock": "standard", "finish": "standard",
 }
 const EXTENDED := {
-	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42, "tavor": 42, "mp7": 50, "ruger22": 25, "mini14": 30,
-	"glock": 33, "m18": 32, "m1911": 10, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
+	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42, "tavor": 42, "mp7": 50, "honeybadger": 40, "mcx_spear": 25, "vss": 20, "galil": 50, "mp9": 42, "ruger22": 25, "mini14": 30,
+	"glock": 33, "m18": 32, "staccato": 26, "m1911": 10, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
 }
 const WINDOWED := ["m4", "ak", "scar", "rattler", "mpx", "svch", "mp5", "aug"]
+## Built round a silencer that does not come off.
+const SILENCED := ["honeybadger", "vss"]
 const BIPODS := ["svch", "bolt", "cal50", "lmg_tan"]
 const DRUMS := ["m4", "ak", "scar", "rattler", "mpx", "mp5"]
 const COUPLED := ["m4", "ak", "rattler", "mpx", "mp5"]
@@ -516,11 +518,13 @@ func spread_scale(kind: String) -> float:
 
 ## For the saved build, or for the one given.
 func flash_scale(kind: String, build: Dictionary = {}) -> float:
+	if kind in SILENCED:
+		return float(EFFECTS["suppressor"]["flash"])
 	return effect(kind, "flash", ["muzzle"], build)
 
 
 func suppressed(kind: String, build: Dictionary = {}) -> bool:
-	return String(build.get("muzzle", worn_id(kind, "muzzle"))) in QUIET
+	return kind in SILENCED or String(build.get("muzzle", worn_id(kind, "muzzle"))) in QUIET
 
 
 func compensated(kind: String, build: Dictionary = {}) -> bool:
@@ -529,7 +533,8 @@ func compensated(kind: String, build: Dictionary = {}) -> bool:
 
 ## Share of the bare gunshot radius zombies hear. A suppressor cuts it by about 60%.
 func stimuli_scale(kind: String, build: Dictionary = {}) -> float:
-	return effect(kind, "noise", ["muzzle"], build) * (Mods.hush(kind) if suppressed(kind, build) else 1.0)
+	var end := float(EFFECTS["suppressor"]["noise"]) if kind in SILENCED else effect(kind, "noise", ["muzzle"], build)
+	return end * (Mods.hush(kind) if suppressed(kind, build) else 1.0)
 
 
 ## What is left to multiply once WorldStimuli has counted the shot as quiet, loud or neither.

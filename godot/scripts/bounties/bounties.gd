@@ -363,6 +363,8 @@ func collect(id: int) -> bool:
 	if job["part"] != "" and parts.size() < OWED_MOST:
 		parts.append(job["part"])
 		_fit(parts.size() - 1)
+	if is_instance_valid(world.trading) and is_instance_valid(world.trading.market):
+		world.trading.market.note_job(_at.number)
 	_changed()
 	return true
 

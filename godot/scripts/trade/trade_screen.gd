@@ -29,6 +29,7 @@ var _panel: PanelContainer
 var _title: Label
 var _line: Label
 var _wants: Label
+var _said := ""
 var _have: VBoxContainer
 var _shelf: VBoxContainer
 var _pages: HFlowContainer
@@ -81,7 +82,7 @@ func open(on: Table) -> void:
 		said.append("Gives more for %s." % Goods.joined(likes))
 	if not plenty.is_empty():
 		said.append("Gives little for %s." % Goods.joined(plenty))
-	_wants.text = " ".join(said)
+	_said = " ".join(said)
 	page = ""
 	refresh()
 	_first()
@@ -135,6 +136,7 @@ func refresh() -> void:
 	_dirty = false
 	if not _open:
 		return
+	_wants.text = (String(table.trader.standing.call()) + " " if table.trader.standing.is_valid() else "") + _said
 	var held := _focus_next
 	_focus_next = ""
 	for id in buttons:

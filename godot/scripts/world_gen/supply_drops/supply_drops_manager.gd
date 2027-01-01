@@ -415,6 +415,8 @@ func _tick_shared(delta: float) -> void:
 		_heard = []
 		rules.forget()
 		_put_down()
+		_lays = false
+		_takes = false
 		if me != 0:
 			_send({"do": "hello"})
 	elif teller != _teller:
@@ -436,7 +438,10 @@ func _tick_shared(delta: float) -> void:
 	elif me != 0 and not _knows and _hush > 0.0:
 		_hush -= delta
 		if _hush <= 0.0:
+			# No answer. One that comes late still says what that world can do, and it counts.
 			_put_down()
+			_lays = false
+			_takes = false
 
 
 func _now() -> float:
@@ -448,8 +453,6 @@ func _put_down() -> void:
 	convoy.guarded = true
 	flare.guarded = true
 	_shown = [[-1, 0], [-1, 0], [-1, 0]]
-	_lays = false
-	_takes = false
 	for id: int in _things.keys():
 		_forget_thing(id)
 

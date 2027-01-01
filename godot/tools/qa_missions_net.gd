@@ -13,6 +13,7 @@ const CLEAN := 7 * Story.STEPS
 const HORN := 8 * Story.STEPS
 const MARBLE := 9 * Story.STEPS
 const GATE := 10 * Story.STEPS
+const LISTENED := 11 * Story.STEPS
 const Shared := preload("res://scripts/missions/story_rules.gd")
 
 var _heard: Dictionary[int, Array] = {}  # Guest -> what the server last said of it all.
@@ -53,6 +54,7 @@ func _ready() -> void:
 	await _horn()
 	await _marble()
 	await _gate()
+	await _listened()
 	await _gone()
 	for guest in all():
 		guest.close()
@@ -491,3 +493,36 @@ func _gate() -> void:
 	tell(_one, {"do": "leg", "leg": GATE + 5, "part": 0})
 	await ticks(60)
 	ok("what the family can spare is thrown out for everybody", did(_one).has(GATE + 5) and _one.lying.size() > 3, _one.lying.size())
+
+
+func _listened() -> void:
+	tell(_one, {"do": "legs", "held": [LISTENED + 3]})
+	tell(_two, {"do": "legs", "held": [LISTENED + 3]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, LISTENED + 3, Vector3(0.5, 0.1, 1.4))
+	at_leg(_two, LISTENED + 2, Vector3(1.0, 0.1, 2.0))
+	at_leg(_other, LISTENED + 3, Vector3(0.0, 0.1, 1.5))
+	await ticks(20)
+	tell(_other, {"do": "leg", "leg": LISTENED + 3, "part": 0})
+	await ticks(12)
+	ok("a stranger buries nobody", not did(_one).has(LISTENED + 3), _steps)
+	tell(_one, {"do": "leg", "leg": LISTENED + 3, "part": 0})
+	await ticks(14)
+	ok("he is buried for both, also for the one at the grave", did(_one).has(LISTENED + 3) and did(_two).has(LISTENED + 3), _steps)
+	tell(_one, {"do": "legs", "held": [LISTENED + 5]})
+	tell(_two, {"do": "legs", "held": [LISTENED + 5]})
+	at_leg(_one, LISTENED + 5, Vector3(0, 0.1, 1.4))
+	at_leg(_two, LISTENED + 5, Vector3(0.9, 0.1, 1.6))
+	await ticks(20)
+	for row: Array in [[_one, 3], [_two, 2], [_one, 0], [_two, 1]]:
+		tell(row[0], {"do": "leg", "leg": LISTENED + 5, "part": row[1]})
+		await ticks(6)
+	await ticks(14)
+	ok("both hear the callers", [_one, _two].all(func(guest: Guest) -> bool: return _heard[guest.id][0].any(func(row: Array) -> bool: return row[0] == LISTENED + 5 and row[2] > 65.0)), _heard[_two.id][0])
+	await ticks(480)
+	ok("and the dead do too, out in the open", not _server.shared.stories.boards[LISTENED + 5]["sent"].is_empty(), _server.shared.stories.boards)
+	for guest in all():
+		guest.lying.clear()
+	_server.shared.stories.boards[LISTENED + 5]["left"] = 1.0
+	await ticks(90)
+	ok("everybody has an answer", did(_one).has(LISTENED + 5) and did(_two).has(LISTENED + 5) and _one.lying.size() > 3, [_steps, _one.lying.size()])

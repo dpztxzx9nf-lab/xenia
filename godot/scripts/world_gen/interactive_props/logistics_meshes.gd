@@ -74,6 +74,8 @@ static func mesh_of(item: String) -> Mesh:
 			preload("res://scripts/missions/gate_props.gd").draw_tags(kit)
 		elif item == "vet_kit":
 			preload("res://scripts/missions/gate_props.gd").draw_bag(kit)
+		elif item == "headset":
+			preload("res://scripts/missions/vigil_props.gd").draw_headset(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()

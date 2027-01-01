@@ -42,6 +42,12 @@ const VIEWS := {
 	161: [[Vector3(0.2, 0, 1.5), -0.5], [Vector3(1.2, 0, 3.6), -0.15]],
 	163: [[Vector3(0.3, 0, 1.9), -0.35], [Vector3(1.9, 0, 3.9), 0.0], [Vector3(-3.0, 0, 7.0), 0.0]],
 	164: [[Vector3(0.3, 0, 1.7), -0.5]],
+	176: [[Vector3(1.5, 0, 1.0), -0.5], [Vector3(2.4, 0, 2.6), -0.25]],
+	177: [[Vector3(1.2, 0, 1.0), -0.6]],
+	178: [[Vector3(0.2, 0, 1.9), -0.35], [Vector3(2.6, 0, 4.0), -0.1]],
+	179: [[Vector3(1.5, 0, 1.4), -0.5]],
+	180: [[Vector3(0.2, 0, 1.7), 0.0], [Vector3(-3.5, 0, 6.5), 0.05]],
+	181: [[Vector3(0.0, 0, 1.5), -0.1], [Vector3(-2.0, 0, 5.5), 0.05]],
 	114: [[Vector3(0.9, 0, 2.2), -0.3], [Vector3(-3.0, 0, 6.0), 0.0], [Vector3(0.9, 0, 2.4), -0.3]],
 	82: [[Vector3(1.3, 0, 0.3), -0.5], [Vector3(4.6, 0, 0.4), 0.05]],
 }
@@ -135,6 +141,40 @@ func _ready() -> void:
 			s.ui.read(Plan.step_of(161)["note"])
 			await _wait(20)
 			await _shoot("wren-note")
+		"bury":
+			s.rules.guards[178] = [0, 1, 2, 3].map(func(_i: int) -> Dictionary: return {"id": 0, "share": 1.0, "dead": true})
+			_come_to(178)
+			await _stand(178, Vector3(2.0, 0, 3.0))
+			s.boards[178] = [[0, 0, 0, 0], 0.0, 0]
+			s._show_board(178, false)
+			_pitch = -0.2
+			await _shoot("bury-half")
+			s.boards.erase(178)
+			_come_to(179)
+			await _stand(179, Vector3(1.0, 0, 1.3), false)
+			print("prompt: ", s.offered())
+			s._carried = 179
+			s._report(179, 0)
+			await _wait(100)
+			_yaw = deg_to_rad(150.0)
+			_pitch = -0.25
+			await _wait(230)
+			await _shoot("bury-done")
+			await _stand(178, Vector3(-3.0, 0, 3.6), false)
+			await _shoot("bury-side")
+			p.logistics.pack.add("headset")
+			await _stand(180, Vector3(0.2, 0, 1.7))
+			s._use(180, 0)
+			await _wait(200)
+			await _shoot("bury-ada")
+			await _stand(181, Vector3(0.0, 0, 1.4), false)
+			for lever: int in [3, 2, 0, 1]:
+				s._report(181, lever)
+				await _wait(30)
+			await _wait(1200)
+			await _shoot("bury-calls")
+			await _stand(180, Vector3(-0.3, 0, 2.6), false)
+			await _shoot("bury-set")
 		"chalk":
 			_come_to(148)
 			for row: Array in Plan.step_of(148)["chalk"]:
@@ -179,6 +219,8 @@ func _ready() -> void:
 				if step == 82:
 					s.steps[3] = 3
 					p.logistics.pack.add("keepsake")
+				if step == 180:
+					p.logistics.pack.add("headset")
 				if step == 5:
 					p.logistics.pack.add("medicine")
 				for i: int in VIEWS[step].size():

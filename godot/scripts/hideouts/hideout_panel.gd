@@ -13,7 +13,7 @@ const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
-enum Mode { SHUT, NOTE, RING, DIAL, SAFE }
+enum Mode { SHUT, NOTE, RING, DIAL, SAFE, BOARD }
 
 const PAPER := Color("e8dfc6")
 const PENCIL := Color("3a3a40")
@@ -39,6 +39,7 @@ var _player: CharacterBody3D
 var _page: Control
 var _title := ""
 var _lines := PackedStringArray()
+var _rows: Array[Array] = []
 var _middle := Vector2.ZERO  # Of the ring's map, in world metres.
 var _roads: Array[PackedVector2Array] = []
 var _mouse_before := Input.MOUSE_MODE_CAPTURED
@@ -93,6 +94,14 @@ func show_ring(middle: Vector2) -> void:
 		_trace_roads()
 	_open(Mode.RING)
 	_sound("click")
+
+
+## Strips on a rack: `rows` of a flight's number, its hangar, when it was due and when it left.
+func show_board(title: String, rows: Array[Array]) -> void:
+	_title = title
+	_rows = rows
+	_open(Mode.BOARD)
+	_sound("wrap")
 
 
 func show_dial() -> void:
@@ -331,6 +340,8 @@ func _draw_page() -> void:
 			_draw_dial()
 		Mode.SAFE:
 			_draw_safe()
+		Mode.BOARD:
+			_draw_board()
 
 
 func _hint(words: String) -> void:
@@ -363,6 +374,27 @@ func _draw_note() -> void:
 		at.y += 31 * s
 		_page.draw_string(UiKit.font(500), at, line, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(18 * s), PENCIL)
 	_page.draw_set_transform(Vector2.ZERO)
+	_hint("%s or %s puts it back" % [_use_key(), _back_key()])
+
+
+func _draw_board() -> void:
+	var s := _size()
+	var size := Vector2(610, 122 + 54 * _rows.size()) * s
+	var area := Rect2(_heart() - size * 0.5, size)
+	Glass.fill(_page, Rect2(area.position + Vector2(5, 7) * s, size), Color(0, 0, 0, 0.35), 8 * s)
+	Glass.fill(_page, area, Color("262a2e"), 8 * s)
+	var columns: Array[float] = [34.0, 178.0, 322.0, 452.0]
+	_page.draw_string(UiKit.font(700), area.position + Vector2(24, 42) * s, _title, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(22 * s), PAPER)
+	for k in 4:
+		_page.draw_string(UiKit.font(600), area.position + Vector2(columns[k], 80) * s, ["Flight", "Hangar", "Due", "Left"][k], HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(16 * s), BRASS)
+	for i in _rows.size():
+		var strip := Rect2(area.position + Vector2(18, 94 + 54 * i) * s, Vector2(574, 44) * s)
+		_page.draw_rect(strip, PAPER if i % 2 == 0 else PAPER.darkened(0.06))
+		_page.draw_rect(Rect2(strip.position, Vector2(6 * s, strip.size.y)), [Color("4f8fb0"), Color("d9a531")][i % 2])
+		for k in 4:
+			var words := str(_rows[i][k])
+			_page.draw_line(strip.position + Vector2(columns[k] - 30, 0) * s, strip.position + Vector2(columns[k] - 30, 44) * s, Color(0.2, 0.2, 0.25, 0.25), s)
+			_page.draw_string(UiKit.font(700 if k == 0 else 500), strip.position + Vector2(columns[k] - 18, 30) * s, words, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(21 * s), PENCIL)
 	_hint("%s or %s puts it back" % [_use_key(), _back_key()])
 
 

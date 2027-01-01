@@ -22,6 +22,7 @@ const Box := preload("res://scripts/audio/sound_box.gd")
 const KINDS := {
 	&"lookout": preload("res://scripts/hideouts/lookout_hideout.gd"),
 	&"vault": preload("res://scripts/hideouts/vault_hideout.gd"),
+	&"tower": preload("res://scripts/hideouts/tower_hideout.gd"),
 }
 const GUNS := 4  # What the stash of one holds.
 const HOLD := 0.9

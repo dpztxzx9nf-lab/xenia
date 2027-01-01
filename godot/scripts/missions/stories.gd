@@ -196,7 +196,7 @@ func _mark(mission: int, say: bool) -> void:
 	var id := _news_id(mission)
 	if is_done(mission):
 		if say:
-			News.over(id, Plan.MISSIONS[mission]["title"], "You found out what became of them")
+			News.over(id, Plan.MISSIONS[mission]["title"], Plan.MISSIONS[mission].get("ends", "You found out what became of them"))
 		else:
 			News.forget(id)
 		return
@@ -547,6 +547,7 @@ func _hear_done(rows: Array) -> void:
 			var pack: RefCounted = world.logistics.pack
 			if pack.find(step["item"]) >= 0:
 				pack.take(pack.find(step["item"]))
+		if leg % Plan.STEPS == Plan.count_of(mission) - 1:
 			_quiet = 0.0
 			_next_call = CALL_NEXT
 		if step.has("voice"):

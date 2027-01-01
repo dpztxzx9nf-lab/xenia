@@ -77,7 +77,21 @@ func _ready() -> void:
 	ok("whoever stands beside them gets them out", not rules.rows.has(number) and freed.size() == 1 and int(freed[0]["freed"][0][0]) == number and int(freed[0]["freed"][0][1]) == _owner.id, freed)
 	_friend.say("ow_folk", {"do": "free", "id": number})
 	await ticks(14)
-	ok("and only once", heard(_friend, "ow_folk").size() == news.size())
+	ok("and only once", heard(_friend, "ow_folk").filter(func(data: Dictionary) -> bool: return not data["freed"].is_empty()).size() == 1)
+
+	# Somebody a mission is about: there for as long as somebody is after them.
+	var leg: int = _server.shared.stories.Plan.REYES
+	var doctor: int = _server.shared.stories.REYES
+	put(_owner, Spots.ROWS[Spots.CHURCH][1] + Vector3(0.6, 0.2, -1.2))
+	await ticks(40)
+	ok("the doctor is not there without the mission", not rules.rows.has(doctor))
+	_owner.say("ow_story", {"do": "legs", "held": [leg]})
+	await ticks(60)
+	ok("with it she is", rules.rows.has(doctor), rules.rows.keys())
+	_owner.say("ow_folk", {"do": "free", "id": doctor})
+	await ticks(90)
+	var ends := heard(_owner, "ow_story").filter(func(data: Dictionary) -> bool: return not data["did"].is_empty())
+	ok("getting her out ends the mission", ends.size() == 1 and int(ends[0]["did"][0][0]) == leg and ends[0]["did"][0][1].map(func(id: Variant) -> int: return int(id)) == [_owner.id] and not rules.rows.has(doctor), ends)
 	_owner.close()
 	await ticks(60)
 	ok("nothing is left of a guide who goes", _server.zone.get_children().filter(func(node: Node) -> bool: return node is StandInType).is_empty())

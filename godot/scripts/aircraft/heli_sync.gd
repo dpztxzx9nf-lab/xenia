@@ -4,6 +4,7 @@ extends RefCounted
 ## the seat that the local player took and gives it up again when somebody was quicker.
 ## A server from before this says nothing of helicopters. Then it stays this player's own.
 
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Vehicles := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const OP := "ow_heli"
@@ -42,7 +43,9 @@ var _asked := 0.0
 var _heard := -1
 var _wait := 0.0
 var _care_wait := 0.0
-var _told := [100.0, 100.0]  # Fuel and engine, as last heard.
+var _told := [100.0, 100.0]  # Fuel and engine, as last heard or sent on.
+var _due := [0.0, 0.0]  # What was filled in and mended here since, and not sent yet.
+var _hurt := 0.0  # What it took here, not sent yet.
 var _rope_wait := 0.0
 var _flags := -1
 var _buffer: Array[Dictionary] = []
@@ -139,7 +142,11 @@ func _settle_role() -> void:
 	_lag = INF
 	_flags = -1
 	_wait = 0.0
+	_due = [0.0, 0.0]
+	_hurt = 0.0
 	if following:
+		# The next word of it says what it has, and nothing here counts as added until then.
+		_told = [craft.fuel, craft.health]
 		return
 	craft.take_over()
 
@@ -160,16 +167,31 @@ func _say() -> void:
 	_flags = flags
 
 
-## Filling and mending one that another game looks after. It goes there as what was added.
+## Shots and blasts at one that another game looks after.
+func struck(amount: float) -> void:
+	_hurt += clampf(amount, 0.0, Condition.HIT_MOST)
+
+
+## Every word of it says anew how full and how whole it is, so what was added here is put aside before.
+func _note_care() -> void:
+	_due[0] += maxf(0.0, craft.fuel - _told[0])
+	_due[1] += maxf(0.0, craft.health - _told[1])
+	_told = [craft.fuel, craft.health]
+
+
+## Filling, mending and hurting one that another game looks after. It goes there as what was added.
 func _watch_care(delta: float) -> void:
 	_care_wait -= delta
 	if _care_wait > 0.0:
 		return
 	_care_wait = CARE_EVERY
-	var more := [maxf(0.0, craft.fuel - _told[0]), maxf(0.0, craft.health - _told[1])]
-	if more[0] > 0.05 or more[1] > 0.05:
-		_told = [craft.fuel, craft.health]
-		tell.call({"op": OP, "id": craft.id, "do": "care", "f": snappedf(more[0], 0.01), "h": snappedf(more[1], 0.01), "sure": true})
+	_note_care()
+	if _due[0] > 0.05 or _due[1] > 0.05:
+		tell.call({"op": OP, "id": craft.id, "do": "care", "f": snappedf(_due[0], 0.01), "h": snappedf(_due[1], 0.01), "sure": true})
+		_due = [0.0, 0.0]
+	if _hurt > 0.05:
+		tell.call({"op": OP, "id": craft.id, "do": "hit", "h": snappedf(minf(_hurt, 200.0), 0.01), "sure": true})
+		_hurt = 0.0
 
 
 # What the server says
@@ -237,6 +259,12 @@ func _do_for_another(data: Dictionary) -> void:
 			if Vehicles._is_number(data.get("f"), 200.0) and Vehicles._is_number(data.get("h"), 200.0):
 				craft.add_fuel(maxf(0.0, data["f"]))
 				craft.repair_vehicle(maxf(0.0, data["h"]))
+		"hit":
+			if Vehicles._is_number(data.get("h"), 200.0):
+				var left := maxf(0.0, data["h"])
+				while left > 0.0:  # No single knock takes more than so much.
+					craft.apply_vehicle_damage(minf(left, Condition.HIT_MOST))
+					left -= Condition.HIT_MOST
 
 
 func _take_in(data: Dictionary) -> void:
@@ -251,8 +279,9 @@ func _take_in(data: Dictionary) -> void:
 	_buffer.append(state)
 	while _buffer.size() > 30:
 		_buffer.pop_front()
-	craft.fuel = clampf(float(data["f"]), 0.0, craft.fuel_max)
-	craft.health = clampf(float(data["h"]), 0.0, craft.health_max)
+	_note_care()
+	craft.fuel = clampf(float(data["f"]) + _due[0], 0.0, craft.fuel_max)
+	craft.health = clampf(float(data["h"]) + _due[1], 0.0, craft.health_max)
 	_told = [craft.fuel, craft.health]
 	if flags == _flags:
 		return

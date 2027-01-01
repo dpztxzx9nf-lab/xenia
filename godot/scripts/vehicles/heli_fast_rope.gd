@@ -2,6 +2,8 @@ extends Node3D
 ## A fast-rope hanging under a hovering helicopter. Passengers slide down it onto roofs
 ## and pads; the landing is slow enough that nobody takes a fall.
 
+const Climb := preload("res://scripts/anim_climb.gd")
+const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 const Combat := preload("res://scripts/vehicles/passenger_combat.gd")
 
 const LOW := 5.0
@@ -20,6 +22,7 @@ var _rope := MeshInstance3D.new()
 var _coil := MeshInstance3D.new()
 var _length := 0.0
 var _was_health: Dictionary = {}
+var _guns: Dictionary[int, String] = {}  # Both hands are on the rope.
 
 
 func setup(heli: Node3D) -> void:
@@ -119,7 +122,9 @@ func rappel(player: Node3D) -> bool:
 	if player.get("match_controls_locked") != null:
 		player.match_controls_locked = true
 	riders.append(player)
+	_guns[player.get_instance_id()] = Combat.holster(player)
 	_place(player, 0.4)
+	View.hand_back(player, _ahead())
 	if craft.hud:
 		craft.hud.note("RAPPELLING")
 	return true
@@ -127,6 +132,13 @@ func rappel(player: Node3D) -> bool:
 
 func riding(player: Node3D) -> bool:
 	return riders.has(player)
+
+
+## A hold lasts for one picture, and there are more of those than steps of the physics.
+func _process(_delta: float) -> void:
+	for who in riders:
+		if is_instance_valid(who) and is_instance_valid(who.get("humanoid")):
+			who.humanoid.hold_on("fastrope", 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -179,14 +191,21 @@ func _pose_rope() -> void:
 	_rope.global_transform = Transform3D(Basis.from_scale(Vector3(1.0, long, 1.0)), top + Vector3.DOWN * long * 0.5)
 
 
+## The way that whoever is on it faces: where the nose points.
+func _ahead() -> Vector3:
+	return (-craft.global_basis.z).slide(Vector3.UP).normalized()
+
+
 func _along(player: Node3D) -> float:
-	var top: Vector3 = craft.global_position + Vector3(0.0, 0.2, 0.12)
+	var top: Vector3 = craft.global_position + Vector3(0.0, 0.2, 0.0)
 	return clampf(top.y - player.global_position.y, 0.0, _length)
 
 
 func _place(player: Node3D, along: float) -> void:
-	var hang: Vector3 = craft.global_position + Vector3(0.0, 0.15 - along, 0.12)
+	var ahead := _ahead()
+	var hang := Vector3(_coil.global_position.x, craft.global_position.y + 0.2 - along, _coil.global_position.z) - ahead * Climb.FAST_ROPE_AHEAD
 	player.global_position = hang
+	Boot.face_direction(player, Vector3.UP, ahead)
 	if player is CharacterBody3D:
 		player.velocity = Vector3.ZERO
 	var human: Variant = player.get("humanoid")
@@ -231,8 +250,8 @@ func _land(player: Node3D) -> void:
 	if player.get("health") != null:
 		player.health = maxf(float(player.health), kept)
 	_was_health.erase(player.get_instance_id())
-	var View := preload("res://scripts/vehicles/vehicle_camera.gd")
-	View.hand_back(player, -craft.global_basis.z)
+	Combat.hold_weapon(player, _guns.get(player.get_instance_id(), ""))
+	_guns.erase(player.get_instance_id())
 	if craft.hud:
 		craft.hud.note("ON THE GROUND")
 

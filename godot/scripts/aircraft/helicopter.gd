@@ -461,7 +461,8 @@ func get_engine_health_pct() -> float:
 
 func apply_vehicle_damage(amount: float) -> void:
 	if sync.following:
-		return  # Whoever flies it knows what it took.
+		sync.struck(amount)  # Whoever flies it, or the server, takes it off.
+		return
 	health = Condition.worn(health, amount * damage_scale)
 
 

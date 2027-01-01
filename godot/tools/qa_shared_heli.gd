@@ -291,6 +291,19 @@ func _check_care() -> void:
 	craft.repair_vehicle(25.0)
 	await ticks(40)
 	ok("filling and mending count for everybody too", is_equal_approx(desk.rows["airfield"]["f"], 50.0) and is_equal_approx(desk.rows["airfield"]["h"], 75.0) and is_equal_approx(craft.fuel, 50.0), [desk.rows["airfield"]["f"], desk.rows["airfield"]["h"]])
+	# A word of it that comes before this was sent takes nothing away.
+	craft.add_fuel(10.0)
+	craft.repair_vehicle(5.0)
+	deliver(desk._news("airfield"))
+	await ticks(40)
+	ok("nor is a can wasted when news of it comes at that moment", is_equal_approx(desk.rows["airfield"]["f"], 60.0) and is_equal_approx(desk.rows["airfield"]["h"], 80.0), [desk.rows["airfield"]["f"], desk.rows["airfield"]["h"]])
+	craft.shot_hit(25.0)
+	await ticks(40)
+	ok("shots at one that stands there hurt it for everybody", is_equal_approx(desk.rows["airfield"]["h"], 60.0) and is_equal_approx(craft.health, 60.0), [desk.rows["airfield"]["h"], craft.health])
+	desk.rows["airfield"]["by"] = FRIEND
+	var struck: Array = desk.hear(ME, Vehicles._vector(desk.rows["airfield"]["p"]), true, {"id": "airfield", "do": "hit", "h": 12.0}, time)
+	ok("and shots at one that somebody flies go to their game", struck.size() == 1 and struck[0][0] == "one" and struck[0][2] == FRIEND and struck[0][1]["ask"] == "hit", [struck])
+	desk.rows["airfield"]["by"] = 0
 	var far: Array = desk.hear(FRIEND, Vehicles._vector(desk.rows["airfield"]["p"]) + Vector3(60, 0, 0), true, {"id": "airfield", "do": "care", "f": 50.0, "h": 0.0}, time)
 	ok("but not from far away", far.is_empty())
 	for junk: Dictionary in [{}, {"id": 4, "do": "sit"}, {"id": "airfield", "do": "sit", "s": "x"}, {"id": "airfield", "do": "sit", "s": 9}, {"id": "airfield", "do": "fly", "p": [1]}, {"id": "airfield", "do": "care", "f": -5.0, "h": 0.0}, {"id": "airfield", "do": 7}]:

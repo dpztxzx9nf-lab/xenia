@@ -117,13 +117,19 @@ func _check_fast_rope() -> void:
 	ok("the hover is slow enough to drop the rope", craft.rope.can_deploy(), [craft.altitude, craft.velocity])
 	ok("the fast-rope deploys", craft.rope.deploy() and craft.rope.deployed and craft.rope._rope.visible)
 	var health_before: float = p.player.health
+	var held: String = p.player.weapon
 	ok("the passenger can grab the rope", craft.rope.rappel(p.player) and craft.rope.riding(p.player))
+	await ticks(4)
+	var told: Dictionary = p.player.net_state()
+	ok("they hold it with both hands, in the games of friends too", p.player.weapon == "" and told.get("mt") == "fastrope" and told["fl"] == true and told["w"] == "", [p.player.weapon, told.get("mt")])
+	ok("and see it from behind themselves", p.player.camera_rig.camera.current)
 	var slid := 0
 	while craft.rope.riding(p.player) and slid < 900:
 		await get_tree().physics_frame
 		slid += 1
 	ok("the rappel reaches the ground", not craft.rope.riding(p.player) and craft.seat_of(p.player) < 0, [slid, p.player.global_position])
 	ok("touchdown costs no health", is_equal_approx(p.player.health, health_before), [health_before, p.player.health])
+	ok("with their gun in hand again", p.player.weapon == held and p.player.net_state().get("mt") != "fastrope", p.player.weapon)
 	ok("the rider is walking again", p.player.is_physics_processing() and not p.player.match_controls_locked)
 	var gap: float = p.player.global_position.y - float(craft.height_of.call(p.player.global_position))
 	ok("the rider is standing on the ground", gap < 1.2, gap)

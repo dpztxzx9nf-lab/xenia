@@ -7,10 +7,12 @@ extends RefCounted
 const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Sync := preload("res://scripts/aircraft/heli_sync.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Vehicles := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const SIT_REACH := 9.0
 const CARE_REACH := 14.0  # A petrol pump stands a little way off.
+const SHOT_REACH := 900.0
 const BESIDE := 70.0  # Metres that somebody aboard may be from where it was last.
 const SHOWN := 1700.0  # Whoever is further off hears only of seats and of where it was put down.
 const FASTEST := 75.0  # m/s.
@@ -99,6 +101,13 @@ func hear(who: int, here: Vector3, fit: bool, data: Dictionary, now: float) -> A
 				return [["one", {"op": Sync.OP, "id": id, "ask": "care", "f": data["f"], "h": data["h"]}, row["by"]]] if row["by"] != who else []
 			row["f"] = minf(100.0, row["f"] + data["f"])
 			row["h"] = minf(100.0, row["h"] + data["h"])
+			return [_news(id)]
+		"hit":
+			if not _number(data.get("h"), 200.0) or data["h"] <= 0.0 or Vehicles._vector(row["p"]).distance_to(here) > SHOT_REACH:
+				return []
+			if row["by"] != 0:
+				return [["one", {"op": Sync.OP, "id": id, "ask": "hit", "h": data["h"]}, row["by"]]] if row["by"] != who else []
+			row["h"] = maxf(Condition.HEALTH_LEAST, row["h"] - data["h"])
 			return [_news(id)]
 		"drop":
 			return _drop_crate(who, data, now)

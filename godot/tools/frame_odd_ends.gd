@@ -13,6 +13,7 @@ const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const LASTS := 5.0
 const BUILD: Array[String] = ["ram_plow", "heavy_plates", "jerry_rack", "roof_rack", "supercharger", "run_flats"]
 
+var _house := Vector3.ZERO
 var _sums := {}  # What -> all milliseconds of its frames.
 
 
@@ -139,10 +140,11 @@ func _packed() -> void:
 		p.hordes.end(slot)
 	var house: Houses.House = Houses.all()[Houses.all().find_custom(func(one: Houses.House) -> bool: return one.pad == &"desert_rose_motel" and one.what == &"lodging")]
 	var slot: int = p.hordes.fill(house, 0.75)
-	var street: Vector3 = p._open_ground(house.stand * Vector3(4.0, 0.2, 24.0))
-	var middle: Vector3 = p.zone.to_global(house.stand * Vector3(0, 1.5, 2.0))
+	var street: Vector3 = house.stand * Vector3(4.0, 0.2, 24.0)
+	var middle: Vector3 = house.stand * Vector3(0, 1.5, 2.0)
+	_house = middle
 	await _stand(street, 0.0)
-	_face(middle)
+	_face(p.zone.to_global(middle))  # After moving, as that shifts the origin.
 	await _wait(6.0)
 	_up("in front")
 	await _time("in front of a full house")
@@ -151,7 +153,7 @@ func _packed() -> void:
 	_up("inside")
 	await _time("inside a full house")
 	await _stand(street, 0.0)
-	_face(middle)
+	_face(p.zone.to_global(middle))  # After moving, as that shifts the origin.
 	p.throwables._on_bottle_shattered(p.zone.to_global(house.stand * Vector3(0, 0.3, 2.6)), Vector3.UP, null)
 	await _wait(9.0)
 	_up("fire")
@@ -164,7 +166,7 @@ func _up(where: String) -> void:
 	var near := 0
 	for zombie: Node3D in get_tree().get_nodes_in_group("zombies"):
 		near += int(zombie.visible and zombie.global_position.distance_to(p.player.global_position) < 40.0)
-	print("COST %s: %d infected within 40 m" % [where, near])
+	print("COST %s: %d infected within 40 m, %.0f m from the middle of it" % [where, near, p.player.global_position.distance_to(p.zone.to_global(_house))])
 
 
 func _stand(at: Vector3, yaw: float) -> void:

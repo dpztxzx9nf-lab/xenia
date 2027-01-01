@@ -422,9 +422,11 @@ func _simulate(delta: float) -> void:
 
 func _tick_player(rec: Dictionary, delta: float) -> void:
 	if rec.get("downed", false):
-		if not _help_near(rec):
+		rec["down_for"] = float(rec.get("down_for", 0.0)) + delta
+		# Their game is told first, and only then says whether this is a last stand.
+		if not _help_near(rec) and float(rec["down_for"]) > WorldNet.DOWN_WORD:
 			var alone := TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0
-			rec["down_left"] = minf(float(rec["down_left"]), WorldNet.LAST_STAND_TIME if _can_rise(rec) else alone)
+			rec["down_left"] = minf(float(rec["down_left"]), WorldNet.LAST_STAND_TIME if _can_rise(rec) else alone - WorldNet.DOWN_WORD)
 		if not rec.get("helped", false):
 			rec["down_left"] = float(rec["down_left"]) - delta * (WorldNet.LIFTED_BLEEDS if int(rec.get("lifted_by", 0)) != 0 else 1.0)
 		if float(rec["down_left"]) <= 0.0:
@@ -1010,6 +1012,7 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}, from := Ve
 func _put_down(rec: Dictionary, by: Dictionary = {}) -> void:
 	rec["downed"] = true
 	rec["down_left"] = WorldNet.DOWNED_RESPAWN
+	rec["down_for"] = 0.0
 	rec["body"].set_meta("downed", true)
 	_leave_buggy(int(rec["id"]))
 	_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)

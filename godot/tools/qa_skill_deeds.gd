@@ -233,6 +233,9 @@ func _check_fists() -> void:
 	var back := infected(1.5)
 	p.player._hurt_combat_target(back, 0.1, Zombies.Zone.MELEE)
 	ok("a tap from behind is a Silent kill", back.dead)
+	back = infected(1.5)
+	p.player._hurt_combat_target(back, 0.1, Zombies.Zone.HEAD)
+	ok("and so is one on the head", back.dead)
 	var front := infected(1.5)
 	front.rotation.y += PI
 	p.player._hurt_combat_target(front, 0.1, Zombies.Zone.MELEE)

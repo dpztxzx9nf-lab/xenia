@@ -2283,13 +2283,15 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
 	if zone == Zombie.Zone.MELEE:
 		amount *= SkillTrees.modifier("melee_damage_mult")
-		if node is Zombie and with != "kick":
-			if _close_infected() == 1:
-				amount *= SkillTrees.modifier("duel_damage_mult")
-			if _from_behind(node):
-				node.set_meta(&"unaware_at", Time.get_ticks_msec())
-				if SkillTrees.modifier("silent_kill_bonus") > 0.0 and node.kind < Zombie.Kind.BRUTE:
-					amount = maxf(amount, TAKEN_BY_SURPRISE)
+	# A swing at the head comes with its zone, and is a swing all the same.
+	var by_hand := with == "" and (zone == Zombie.Zone.MELEE or zone == Zombie.Zone.HEAD and (weapon == "" or Weapons.is_melee(weapon)))
+	if node is Zombie and by_hand:
+		if _close_infected() == 1:
+			amount *= SkillTrees.modifier("duel_damage_mult")
+		if _from_behind(node):
+			node.set_meta(&"unaware_at", Time.get_ticks_msec())
+			if SkillTrees.modifier("silent_kill_bonus") > 0.0 and node.kind < Zombie.Kind.BRUTE:
+				amount = maxf(amount, TAKEN_BY_SURPRISE)
 	if _breath_shot and node is Zombie:
 		amount *= BREATH_HITS
 	if node is Zombie and SkillTrees.modifier("crowd_damage_mult") > 1.0 and _close_infected() >= CROWD:

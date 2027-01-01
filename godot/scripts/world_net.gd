@@ -22,6 +22,7 @@ const LIFT_LOST := 12.0  # Metres in one step that nobody walks. Then they have 
 const REVIVE_TIME := 4.0
 const DOWNED_RESPAWN := 25.0
 const LAST_STAND_TIME := 10.0  # How long somebody with Last stand has when nobody is near to help them.
+const DOWN_WORD := 0.8  # Seconds for word that somebody is down to get there and back.
 const LAST_STAND_REST := 300.0  # A kill only gets them back up by themselves this often.
 const RESTART_NOTICE := 10  # Seconds of warning before the server restarts for an update.
 const RESTART_FILE := "res://restart-warning"

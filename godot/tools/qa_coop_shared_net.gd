@@ -217,14 +217,18 @@ func _last_stand() -> void:
 	ok("they can be helped up all the same", not rec(_friend)["downed"], rec(_friend)["health"])
 	put(_friend, at + Vector3(300, 0, 0))
 	await ticks(6)
+	_friend.state = {"w": "glock"}
+	await ticks(8)
 	_server._put_down(rec(_friend))
-	await ticks(30)
+	await ticks(18)
+	_friend.state = {"w": "glock", "dn": true, "ls": true, "mt": "prone", "mw": 1.0}
+	await ticks(60)
 	ok("with nobody near there are ten seconds", rec(_friend)["down_left"] > 8.0 and rec(_friend)["down_left"] <= 10.0, rec(_friend)["down_left"])
 	_friend.say("ow_hits", {"h": [[990003, 30.0, 0]]})
 	await ticks(8)
 	ok("and a kill gets them up", not rec(_friend)["downed"] and not _owner.row_of(_friend.id).get("dn", true), rec(_friend)["down_left"])
 	_server._put_down(rec(_friend))
-	await ticks(4)
+	await ticks(56)
 	ok("but not twice in a row", rec(_friend)["down_left"] <= 5.0, rec(_friend)["down_left"])
 	put(_friend, at + Vector3(2.5, 0, 0))
 	rec(_friend)["rise_ok"] = 0

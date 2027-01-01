@@ -51,11 +51,17 @@ func _bare() -> void:
 		if kind != DevMode.STARTER:
 			me.drop_weapon(kind)
 	pack.slots.clear()
-	skills.unlocked.clear()
+	_know(0)
 	skills._rebuild_mods()
-	skills.level = 1
 	skills.tick_world()
 	kit.bag.sync()
+
+
+## As many skills as that, which do nothing by themselves.
+func _know(count: int) -> void:
+	skills.unlocked.clear()
+	for i in count:
+		skills.unlocked.append("old_%d" % i)
 
 
 func _lay(gun: String, tier := 0) -> Pickup:
@@ -70,11 +76,12 @@ func _check_numbers() -> void:
 	var missing := Weapons.ORDER.filter(func(kind: String) -> bool: return kind != "" and not Carry.POUNDS.has(kind))
 	ok("every weapon has a weight", missing.is_empty(), missing)
 	ok("a new player lifts 80 lb, with 24 slots", _near(Carry.limit(), 80.0) and pack.capacity == 24, [Carry.limit(), pack.capacity])
-	skills.level = 11
-	ok("ten levels add 20 lb", _near(Carry.limit(), 100.0), Carry.limit())
-	skills.level = 99
-	ok("levels stop adding at 60 lb", _near(Carry.limit(), 140.0), Carry.limit())
-	skills.unlocked.assign(["trail_pack", "apex_hunter"])
+	_know(10)
+	ok("ten skills add 20 lb", _near(Carry.limit(), 100.0), Carry.limit())
+	_know(98)
+	ok("skills stop adding at 60 lb", _near(Carry.limit(), 140.0), Carry.limit())
+	_know(28)
+	skills.unlocked.append_array(["trail_pack", "apex_hunter"] as Array[String])
 	skills._rebuild_mods()
 	skills.tick_world()
 	ok("both perks add 50 lb and 12 slots", _near(Carry.limit(), 190.0) and pack.capacity == 36 and kit.bag.room() == 36, [Carry.limit(), pack.capacity])
@@ -90,9 +97,9 @@ func _check_limit() -> void:
 	var heavy := _lay("lmg_tan")
 	ok("an LMG is too heavy and stays", not p.loot.take(heavy) and "lmg_tan" not in me.owned_weapons and is_instance_valid(heavy) and heavy in p.loot.loose)
 	ok("a better M4 is no heavier", p.loot.take(_lay("m4", 3)) and me.loot_rarity_of("m4") == 3)
-	skills.level = 11
-	ok("ten levels later the LMG fits", p.loot.take(heavy) and "lmg_tan" in me.owned_weapons, me.carry.words())
-	skills.level = 1
+	_know(10)
+	ok("ten skills later the LMG fits", p.loot.take(heavy) and "lmg_tan" in me.owned_weapons, me.carry.words())
+	_know(0)
 	ok("nothing is lost over the limit", me.carry.left() < 0.0 and me.carry.plates_fit() == 0 and me.owned_weapons.size() == 8 and pack.count("armor") == 4)
 
 
@@ -117,7 +124,7 @@ func _check_ground() -> void:
 
 
 func _check_others() -> void:
-	skills.level = 1
+	_know(0)
 	var trunk := Bag.Trunk.new(6)
 	trunk.put({"id": "weapon", "n": 1, "weapon": "cal50", "rarity": 2, "mag": 3, "reserve": 5})
 	trunk.put({"id": "armor", "n": 8})
@@ -152,7 +159,7 @@ func _pad(button: JoyButton, seconds := 0.05) -> void:
 
 
 func _check_keys() -> void:
-	skills.level = 31
+	_know(30)
 	for kind: String in ["ak", "deagle", "machete", "crowbar", "scar", "m4"]:
 		me.take_weapon(kind, 1)
 	await ticks(10)
@@ -205,7 +212,7 @@ func _check_keys() -> void:
 
 
 func _check_sheet() -> void:
-	skills.level = 31
+	_know(30)
 	for kind: String in ["ak", "deagle", "machete", "crowbar", "scar", "m4"]:
 		me.take_weapon(kind, 1)
 	await ticks(10)
@@ -236,7 +243,8 @@ func _check_sheet() -> void:
 	for kind: String in Weapons.ORDER:
 		if kind != "" and kind not in me.owned_weapons:
 			me.owned_weapons.append(kind)
-	skills.unlocked.assign(["trail_pack", "apex_hunter"])
+	_know(28)
+	skills.unlocked.append_array(["trail_pack", "apex_hunter"] as Array[String])
 	skills._rebuild_mods()
 	skills.tick_world()
 	kit._refresh(true)
@@ -273,7 +281,7 @@ func _check_looks() -> void:
 
 
 func _check_kit() -> void:
-	skills.level = 1
+	_know(0)
 	var drops: Node = null
 	for child in p.find_children("*", "", true, false):
 		if child.has_method("snapshot_kit"):

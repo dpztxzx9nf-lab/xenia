@@ -25,6 +25,7 @@ enum Smoke { CLEAR, LIGHT, HEAVY }
 
 const MISS_TIME := 0.26
 const MISS_POWER := 0.12
+const LIMP_POWER := 0.38  # What is left in a wrecked engine, with Limp home.
 const GAP_LOW := 3.6  # Seconds between misses with 15% left, and with nearly nothing.
 const GAP_DRY := 1.1
 
@@ -83,11 +84,11 @@ func power() -> float:
 
 
 ## A short word for the dashboard, or "" when all is well. The worst comes first.
-func status(fuel: float, health: float) -> String:
+func status(fuel: float, health: float, limping := false) -> String:
 	if fuel <= 0.0:
 		return "OUT OF FUEL"
 	if dead(health):
-		return "ENGINE DEAD"
+		return "LIMPING HOME" if limping else "ENGINE DEAD"
 	if missing > 0.0:
 		return "SPUTTERING"
 	if health < BURNS:

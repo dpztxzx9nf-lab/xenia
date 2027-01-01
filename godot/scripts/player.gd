@@ -11,6 +11,10 @@ const TAC_RECOVER_TIME := 3.5  # seconds from spent to fresh, while not in a tac
 const TAC_LEAST := 1.2  # seconds of it that must be ready before another can start
 const CROWD := 4  # As many infected within CROWD_NEAR metres make a crowd, for Crowd Fighter.
 const CROWD_NEAR := 10.0
+const BREATH_TIME := 1.0  # Seconds of aiming without a step until the breath is held, for One breath,
+const BREATH_HITS := 1.5  # and what that one shot is worth.
+const BREATH_KICKS := 0.35
+const TAKEN_BY_SURPRISE := 20.0  # Damage. More than any walker or runner has, and less than one hit may do online.
 const CROWD_KEPT := 200  # Milliseconds.
 const TAC_DOUBLE_TAP := 0.32
 static var SPRINT_TO_FIRE := 0.15
@@ -55,6 +59,7 @@ const GrenadeRound := preload("res://scripts/grenade_round.gd")
 const GunFeel := preload("res://scripts/gun_feel.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Practice := preload("res://scripts/progression/practice.gd")
 const Melee := preload("res://scripts/melee.gd")
 const Brawl := preload("res://scripts/melee_combat.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
@@ -154,6 +159,7 @@ var hurt_flash := 0.0
 var dying := false
 ## Open-world DBNO: slow crawl while downed, instead of freezing in place.
 var downed_crawl := false
+var last_stand := false  # Down, with a pistol still in the hand. See Last stand in the skill tree.
 ## Who carries this player while they are down, or null.
 var carried_by: Node3D
 var _die_left := 0.0
@@ -208,7 +214,9 @@ var _wall_hit: Dictionary = {}
 var _casings: Array[MeshInstance3D] = []
 var _next_casing := 0
 var tactical := false
-var _crowded := false
+var _close_by := 0
+var _breath := 0.0
+var _breath_shot := false
 var _crowd_until := 0
 var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
@@ -353,7 +361,7 @@ func catch_breath(amount: float) -> void:
 
 
 func _tac_pool() -> float:
-	return TAC_SPRINT_TIME * SkillTrees.modifier("sprint_stamina_mult")
+	return TAC_SPRINT_TIME * SkillTrees.modifier("sprint_stamina_mult") * SkillTrees.modifier("tac_time_mult")
 
 
 func _on_skills_changed() -> void:
@@ -546,17 +554,65 @@ func _begin_death() -> void:
 	velocity = Vector3.ZERO
 	_stop_saw()
 	_reloading = false
+	var gun := _last_gun()
+	if gun != "":
+		_set_weapon(gun)
+	last_stand = gun != "" and weapon == gun
 	if humanoid:
 		humanoid.rotation.x = 0.0
-		humanoid.set_downed(true)
+		humanoid.set_downed(not last_stand)
 	if movement_tech:
 		movement_tech.reset()
 	if survival and survival.has_method("on_death"):
 		survival.on_death()
 
 
+## The pistol that somebody who goes down can still use, or "".
+func _last_gun() -> String:
+	if not downed_crawl or in_match or gun_post != null or SkillTrees.modifier("last_stand_bonus") <= 0.0:
+		return ""
+	var guns: Array[String] = [weapon]
+	guns.append_array(Weapons.SIDEARMS)
+	for gun in guns:
+		if gun in Weapons.SIDEARMS and gun in owned_weapons and _ammo.has(gun) and int(_ammo[gun]["mag"]) + int(_ammo[gun]["reserve"]) > 0:
+			return gun
+	return ""
+
+
+func _end_last_stand() -> void:
+	if last_stand:
+		last_stand = false
+		net_prone = false
+		if camera_rig:
+			camera_rig.set_framing(false, false, false)
+		net_raising = false
+		humanoid.set_move_tech_pose("", 0.0)
+
+
+## On the belly with the pistol out. They hardly get anywhere, but they aim, shoot and reload.
+func _make_last_stand(delta: float, up: Vector3) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var view_dir := -camera.global_basis.z if camera else cam_forward
+	var ahead := view_dir.slide(up)
+	if ahead.length_squared() > 0.001:
+		Boot.face_direction(self, up, ahead.normalized())
+	_update_stance_inputs()
+	if camera_rig:
+		camera_rig.set_framing(false, is_aiming(), false)
+	_tick_combat(delta)
+	net_raising = true
+	net_prone = true
+	net_pitch = asin(clampf(view_dir.dot(up), -1.0, 1.0))
+	humanoid.set_sprint_style(false, true)
+	humanoid.set_player_stance(true, velocity.slide(up), true)
+	humanoid.set_weapon_pose(reload_phase(), net_pitch)
+	humanoid.animate(delta, net_speed, false, is_on_floor(), true, true)
+	humanoid.set_move_tech_pose("prone", 1.0)
+
+
 ## Back on your feet where you fell.
 func revive(amount: float) -> void:
+	_end_last_stand()
 	_clear_control_latches()
 	dying = false
 	_die_left = 0.0
@@ -569,6 +625,7 @@ func revive(amount: float) -> void:
 
 
 func respawn() -> void:
+	_end_last_stand()
 	if _visual_shots:
 		_visual_shots.clear()
 	_clear_control_latches()
@@ -1645,7 +1702,7 @@ func _update_modal_release_gate() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or (dying or health <= 0.0) and not last_stand:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
 	if event.is_action_pressed("reload") and not fortify_lock:
@@ -1746,6 +1803,8 @@ func _shoot(gun: Dictionary) -> void:
 		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon))
 	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.Mods.hush(weapon))
 	var mode := String(gun["mode"])
+	_breath_shot = breath_held() and mode != "rocket"
+	_breath = 0.0
 	if mode == "rocket":
 		_shot_left = 0.12
 		_fire_rocket(gun)
@@ -1756,6 +1815,7 @@ func _shoot(gun: Dictionary) -> void:
 	else:
 		_fire_hitscan(gun, 0.0)
 	_apply_kick(gun)
+	_breath_shot = false
 	shots_fired += 1
 	if humanoid and humanoid.has_method("fire"):
 		humanoid.fire()
@@ -1950,11 +2010,12 @@ func _fire_bolt(gun: Dictionary) -> void:
 	var tip: Vector3 = _visual_anchor().get("position", _muzzle())
 	var bolt := Bolt.new()
 	get_parent().add_child(bolt)
+	bolt.breath = _breath_shot
 	bolt.launch(self, from, dir, tip, float(gun["range"]))
 
 
 ## A crossbow bolt covers this much of its path. Says what it met, or nothing.
-func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+func bolt_path(from: Vector3, dir: Vector3, reach: float, breath := false) -> Dictionary:
 	var gun := Weapons.spec("crossbow")
 	_impact_count = 0
 	_shot_dir = dir
@@ -1965,7 +2026,9 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	if best == null:
 		return {"position": end, "sticks": true}
 	_went_in(best)
+	_breath_shot = breath
 	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
+	_breath_shot = false
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)
 		_mark_hit(_picked_zone, dealt)
@@ -2231,7 +2294,20 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
 	if zone == Zombie.Zone.MELEE:
 		amount *= SkillTrees.modifier("melee_damage_mult")
-	if node is Zombie and SkillTrees.modifier("crowd_damage_mult") > 1.0 and _in_a_crowd():
+	# A swing at the head comes with its zone, and is a swing all the same.
+	var by_hand := with == "" and (zone == Zombie.Zone.MELEE or zone == Zombie.Zone.HEAD and (weapon == "" or Weapons.is_melee(weapon)))
+	if node is Zombie:
+		node.set_meta(&"by_hand", by_hand or zone == Zombie.Zone.MELEE)
+	if node is Zombie and by_hand:
+		if _close_infected() == 1:
+			amount *= SkillTrees.modifier("duel_damage_mult")
+		if _from_behind(node):
+			node.set_meta(&"unaware_at", Time.get_ticks_msec())
+			if SkillTrees.modifier("silent_kill_bonus") > 0.0 and node.kind < Zombie.Kind.BRUTE:
+				amount = maxf(amount, TAKEN_BY_SURPRISE)
+	if _breath_shot and node is Zombie:
+		amount *= BREATH_HITS
+	if node is Zombie and SkillTrees.modifier("crowd_damage_mult") > 1.0 and _close_infected() >= CROWD:
 		amount *= SkillTrees.modifier("crowd_damage_mult")
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
@@ -2259,9 +2335,23 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	return felt
 
 
-## Whether there are enough infected round the player to call it a horde. Kept for a moment, because
-## one blast of pellets asks many times.
-func _in_a_crowd() -> bool:
+## Somebody who knows of nothing, with their back to the player.
+func _from_behind(node: Node3D) -> bool:
+	return Practice.unaware(node, self) and (-node.global_basis.z).dot(node.global_position.direction_to(global_position)) < 0.2
+
+
+## Whether the player has held their breath for long enough, with One breath.
+func breath_held() -> bool:
+	return _breath >= BREATH_TIME and SkillTrees.modifier("one_breath_bonus") > 0.0
+
+
+func _tick_breath(delta: float) -> void:
+	_breath = _breath + delta if is_aiming() and velocity.length_squared() < 0.09 else 0.0
+
+
+## How many infected are round the player. Kept for a moment, because one blast of pellets asks
+## many times.
+func _close_infected() -> int:
 	var now := Time.get_ticks_msec()
 	if now >= _crowd_until:
 		_crowd_until = now + CROWD_KEPT
@@ -2269,15 +2359,16 @@ func _in_a_crowd() -> bool:
 		for zombie in get_tree().get_nodes_in_group("zombies"):
 			if zombie.get("dead") != true and zombie.global_position.distance_squared_to(global_position) < CROWD_NEAR * CROWD_NEAR:
 				close += 1
-		_crowded = close >= CROWD
-	return _crowded
+		_close_by = close
+	return _close_by
 
 
 func _apply_kick(gun: Dictionary) -> void:
+	var held := BREATH_KICKS if _breath_shot else 1.0
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult"))
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * held)
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult")
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * held
 		var recovery := float(gun["recover"])
 		_burst = 0.0 if _burst_gun != weapon else GunFeel.resume(_burst, _since_shot, Weapons.cycle_time(weapon))
 		_burst_gun = weapon
@@ -2425,7 +2516,7 @@ func _wants_aim() -> bool:
 
 
 func is_aiming() -> bool:
-	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
+	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying and not last_stand or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
 	return _wants_aim()
@@ -2533,7 +2624,7 @@ func _crawl(delta: float) -> void:
 	var tangent := velocity - up * radial
 	if not is_on_floor():
 		radial -= GRAVITY * delta
-	tangent = tangent.move_toward(wish * CRAWL_SPEED, ACCEL * delta)
+	tangent = tangent.move_toward(wish * CRAWL_SPEED * (0.5 if last_stand else 1.0), ACCEL * delta)
 	if input.length() < 0.1 and is_on_floor():
 		tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
 	velocity = tangent + up * radial
@@ -2542,7 +2633,9 @@ func _crawl(delta: float) -> void:
 	net_sprinting = false
 	net_tactical = false
 	net_crouching = true
-	if humanoid:
+	if last_stand:
+		_make_last_stand(delta, up)
+	elif humanoid:
 		humanoid.set_downed(true)
 
 
@@ -2862,6 +2955,7 @@ func _physics_process(delta: float) -> void:
 		_ease_facing(up, planar, delta)
 	else:
 		Boot.align_to_up(self, up)
+	_tick_breath(delta)
 	# Resolve shots only after the body is facing the same direction as the reticle.
 	_tick_combat(delta)
 	if sprinting and weapon != "" and not _pending_shot and not Input.is_action_pressed("attack"):
@@ -2987,6 +3081,8 @@ func _move_tech_net() -> Dictionary:
 	if kind == "" and stealth != null and stealth.is_prone():
 		kind = "prone"
 		weight = float(stealth.prone_weight)
+	if last_stand:
+		return {"mt": "prone", "mw": 1.0, "ls": true}
 	if dying or kind == "" or weight <= 0.01:
 		return {}
 	var made := {"mt": kind, "mw": snappedf(clampf(weight, 0.0, 1.0), 0.01)}

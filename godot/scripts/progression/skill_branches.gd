@@ -76,7 +76,7 @@ const PERKS := {
 	"cool_head": {"title": "Cool head", "icon": "eye-off", "tip": "Infected have to be 15% closer to make you out."},
 	"night_owl": {"title": "Night owl", "icon": "moon", "tip": "In the dark they have to be another 30% closer."},
 	"still_life": {"title": "Still life", "icon": "trees", "tip": "Crouch and keep still, and they have to be another 40% closer."},
-	"can_maker": {"title": "Suppressor maker", "icon": "volume-off", "tip": "At any Gunsmith you can build a suppressor out of scrap, for every gun that takes one."},
+	"can_maker": {"title": "Suppressor maker", "icon": "volume-off", "tip": "At any Gunsmith you can build a suppressor out of scrap, for every gun that takes one. Soda bottles that you tape on last twice as long."},
 	"silent_kill": {"title": "Silent kill", "icon": "slice", "tip": "A blow from behind with a hand weapon kills any infected that has not noticed you, also when you are on your feet. Only brutes survive it."},
 	"iron_lungs": {"title": "Iron lungs", "icon": "run", "tip": "20% more stamina, and it comes back faster."},
 	"parkour_flow": {"title": "Parkour flow", "icon": "stairs-up", "tip": "You climb and get up from a slide 15% faster."},

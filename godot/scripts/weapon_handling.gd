@@ -46,6 +46,7 @@ const DEFS := {
 	"mossberg": {"finish": "pump", "travel": 0.075, "slide": 0.085},
 	"mac1014": {"finish": "port", "travel": 0.075},
 	"sawed_off": {"finish": "pump", "travel": 0.075, "slide": 0.080},
+	"pipe_shotgun": {"finish": "none", "travel": 0.0},
 	"rpg": {"finish": "none", "travel": 0.0, "back": 0.22},
 	"chainsaw": {"finish": "none", "travel": 0.0},
 	"flamethrower": {"finish": "none", "travel": 0.0},
@@ -80,6 +81,7 @@ const PORTS := {
 	"mossberg": [Vector3(0.136, 0.053, 0.020), 0.0102, 0.058, true],
 	"mac1014": [Vector3(0.230, 0.132, 0.022), 0.0102, 0.058, true],
 	"sawed_off": [Vector3(0.242, 0.052, 0.022), 0.0102, 0.058, true],
+	"pipe_shotgun": [Vector3(0.090, 0.090, 0.010), 0.0105, 0.060, true],
 }
 
 ## Push straight back (metres), muzzle rise (radians), roll (radians), and seconds to settle.
@@ -98,7 +100,7 @@ static var RECOIL := {
 	"deagle": [0.045, 0.230, 0.050, 0.27], "svch": [0.036, 0.048, 0.016, 0.21],
 	"bolt": [0.054, 0.070, 0.026, 0.33], "cal50": [0.080, 0.082, 0.022, 0.32], "lmg_tan": [0.016, 0.012, 0.014, 0.11],
 	"mossberg": [0.066, 0.090, 0.026, 0.30],
-	"mac1014": [0.050, 0.068, 0.022, 0.23], "sawed_off": [0.072, 0.190, 0.060, 0.36], "rpg": [0.018, 0.045, 0.030, 0.50],
+	"mac1014": [0.050, 0.068, 0.022, 0.23], "sawed_off": [0.072, 0.190, 0.060, 0.36], "pipe_shotgun": [0.074, 0.150, 0.066, 0.38], "rpg": [0.018, 0.045, 0.030, 0.50],
 	"chainsaw": [0.0, 0.0, 0.0, 0.1], "flamethrower": [0.002, 0.002, 0.002, 0.1],
 	"revolver": [0.040, 0.250, 0.040, 0.26], "bow": [0.010, 0.012, 0.008, 0.16], "crossbow": [0.016, 0.022, 0.012, 0.20],
 }
@@ -146,7 +148,7 @@ static func cycle_cues(kind: String) -> Array:
 	match String(Weapons.spec(kind).get("mode", "")):
 		"bolt":
 			return [[length * 0.26, "bolt_open"], [length * 0.55, "bolt_close"]]
-		"pump":
+		"pump" when DEFS[kind]["finish"] == "pump":
 			return [[length * 0.24, "pump_back"], [length * 0.47, "pump_forward"]]
 	return []
 
@@ -268,7 +270,7 @@ const FEEL_OF := {
 	"m4": "rifle", "ak": "rifle", "scar": "rifle", "aug": "rifle", "tavor": "rifle", "mp5": "smg", "mp7": "smg", "m18": "pistol", "m1911": "pistol", "staccato": "pistol", "mcx_spear": "rifle", "vss": "dmr", "ksg": "shotgun", "honeybadger": "smg", "mp9": "smg", "galil": "rifle", "ruger22": "smg", "mini14": "dmr", "lever3030": "dmr",
 	"spas12": "shotgun",
 	"rattler": "smg", "uzi": "smg", "mpx": "smg", "glock": "pistol", "deagle": "pistol", "revolver": "pistol",
-	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "svch": "dmr", "bolt": "sniper", "cal50": "sniper",
+	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "pipe_shotgun": "shotgun", "svch": "dmr", "bolt": "sniper", "cal50": "sniper",
 	"lmg_tan": "heavy",
 }
 

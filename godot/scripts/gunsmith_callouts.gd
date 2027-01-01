@@ -40,7 +40,7 @@ const OWN := {
 }
 ## What is fitted there names the piece better than the place does.
 const FITTED := {
-	"muzzle": {"suppressor": "SUPPRESSOR", "short_can": "SUPPRESSOR", "heavy_can": "SUPPRESSOR", "compensator": "COMPENSATOR", "brake": "MUZZLE BRAKE", "choke": "CHOKE"},
+	"muzzle": {"suppressor": "SUPPRESSOR", "short_can": "SUPPRESSOR", "heavy_can": "SUPPRESSOR", "bottle": "BOTTLE", "compensator": "COMPENSATOR", "brake": "MUZZLE BRAKE", "choke": "CHOKE"},
 	"under": {"bare": "", "bipod": "BIPOD"},
 	"side": {"none": "", "laser": "LASER", "red_laser": "LASER", "light": "FLASHLIGHT", "mini_light": "FLASHLIGHT", "search_light": "SEARCHLIGHT"},
 }

@@ -384,14 +384,14 @@ func _tread(what: String, surface: String, at: Vector3, volume_db: float, reach:
 
 
 func play_melee_swing(kind: String, at: Vector3) -> void:
-	var heavy := kind in ["crowbar", "baseball_bat", "fire_axe", "sledgehammer", "shovel", "riot_shield"]
+	var heavy := kind in ["crowbar", "baseball_bat", "nail_bat", "fire_axe", "sledgehammer", "shovel", "riot_shield"]
 	play_3d("melee_swing_heavy" if heavy else "melee_swing_light", at, -5.0 if heavy else -8.0, 22.0, 5.0)
 
 
 func play_melee_hit(kind: String, at: Vector3) -> void:
 	var clip := "melee_hit_blade"
 	match kind:
-		"baseball_bat":
+		"baseball_bat", "nail_bat":
 			clip = "melee_hit_wood_bat"
 		"crowbar", "iron_club", "sledgehammer", "shovel":
 			clip = "melee_hit_metal_crowbar"

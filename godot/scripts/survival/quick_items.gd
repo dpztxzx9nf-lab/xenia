@@ -35,6 +35,9 @@ const WORN_BREATH := 0.45
 const WORN_SHAKES := 0.25
 const BEATS := Vector2(0.44, 0.80)  # Seconds from one heartbeat to the next, in the rush and after it.
 
+const KNOCKS := 0.7  # Seconds between two blows of the hammer,
+const KNOCKS_REACH := 14.0  # and how far off the infected hear them.
+
 const TAPE_ARMOR := 15.0
 const TAPE_ARMOR_MOST := 50.0  # Tape does not make a plate better than half.
 const ANSWER := 2.0  # Seconds that another game or the server gets to say that the tape holds.
@@ -54,6 +57,7 @@ var blood := 0.0  # Of the poncho: 1 when fresh, 0 when it is clean or not worn.
 var _kit: Node
 var _source: RefCounted  # The trunk or pack that the thing in hand is taken from.
 var _beat := 0.0
+var _knock := 0.0
 var _shots := 0
 var _taping := {}  # A vehicle that another game runs: {craft, health, tires, source, left}.
 var _voice: AudioStreamPlayer
@@ -66,7 +70,48 @@ func _init(kit: Node) -> void:
 # Using them
 
 static func is_one(id: String) -> bool:
-	return TAKES.has(id)
+	return TAKES.has(id) or Homemade.is_job(id)
+
+
+static func words_of(id: String) -> String:
+	return Homemade.job_words(id) if Homemade.is_job(id) else String(WORDS.get(id, ""))
+
+
+static func act_of(id: String) -> String:
+	return ACTS.get(id, "wrap")
+
+
+static func sound_of(id: String) -> String:
+	return SOUNDS.get(id, "tape")
+
+
+## Begin to put something together out of the pack, see homemade.gd.
+func make(id: String) -> bool:
+	if _kit.wrap_left > 0.0:
+		return false
+	var no := Homemade.refusal(id, _kit.player, _logistics().pack, _scrap())
+	if no != "":
+		_say_no(no)
+		return false
+	_knock = KNOCKS
+	_kit.begin(id, Homemade.seconds(id), "wrap")
+	return true
+
+
+func _scrap() -> int:
+	var wallet: Variant = _kit.world.get("trading") if _kit.world else null
+	return wallet.within_reach().y if is_instance_valid(wallet) else 0
+
+
+## Hammering can be heard, by everybody around.
+func work(id: String, delta: float) -> void:
+	if id not in ["make_nail_bat", "make_pipe_shotgun"]:
+		return
+	_knock -= delta
+	if _knock <= 0.0:
+		_knock = KNOCKS * randf_range(0.8, 1.3)
+		WorldSfx.play_3d("hammer", _kit.player.global_position + Vector3.UP, -10.0, 26.0, 5.0)
+		WorldStimuli.sound(WorldStimuli.Kind.TOOLS, _kit.player.global_position, KNOCKS_REACH, _kit.player)
 
 
 ## Begin with the first of these in `source`. Says whether it did.
@@ -118,6 +163,9 @@ func refusal(id: String) -> String:
 
 ## It is done. survival_kit.gd calls this when the time is up.
 func done(id: String) -> void:
+	if Homemade.is_job(id):
+		Homemade.done(id, _kit.world, _kit.player)
+		return
 	if _source == null or _source.count(id) < 1:
 		return
 	match id:

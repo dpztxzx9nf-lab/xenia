@@ -139,6 +139,8 @@ static func fit(kind: String, part: String, pack: RefCounted) -> bool:
 	var left := on(kind).filter(func(other: String) -> bool: return place_of(other) != place_of(part))
 	var old := at(kind, place_of(part))
 	_settle(kind, left + [part])
+	if part == Homemade.BOTTLE:
+		Homemade.fresh(kind)
 	if old != "":
 		pocket([old])
 	return true
@@ -151,6 +153,11 @@ static func take_off(kind: String, category: String) -> bool:
 	_settle(kind, on(kind).filter(func(other: String) -> bool: return other != old))
 	pocket([old])
 	return true
+
+
+## It is gone for good, as a soda bottle that has burst.
+static func lose(kind: String, part: String) -> void:
+	_settle(kind, on(kind).filter(func(other: String) -> bool: return other != part))
 
 
 ## Rounds that a smaller magazine has no room for go back into the pocket.
@@ -175,6 +182,9 @@ static func _settle(kind: String, parts: Array) -> void:
 
 ## Into the pack, or at the player's feet when that is full.
 static func pocket(parts: Array) -> void:
+	parts = parts.filter(func(part: String) -> bool: return part != Homemade.BOTTLE)  # It is torn getting the tape off.
+	if parts.is_empty():
+		return
 	var here: Node = world.get_ref() if world else null
 	var logistics: Variant = here.get("logistics") if here else null
 	if not is_instance_valid(logistics):
@@ -191,7 +201,7 @@ static func pocket(parts: Array) -> void:
 
 ## The gun they came on was one that is carried already.
 static func stripped(kind: String, parts: Array) -> void:
-	var real := clean(kind, parts)
+	var real := clean(kind, parts).filter(func(part: String) -> bool: return part != Homemade.BOTTLE)
 	if real.is_empty():
 		return
 	pocket(real)

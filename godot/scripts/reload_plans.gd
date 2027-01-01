@@ -54,7 +54,7 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 				_slap()
 			"mpx", "uzi", "mp5", "aug", "tavor", "mp7", "mp9":
 				_handle_gun(dry)
-			"m79":
+			"m79", "pipe_shotgun":
 				_break_open()
 			"mgl":
 				_drum(rounds)
@@ -1041,7 +1041,7 @@ func _break_open() -> void:
 	_made["swing"] = [[0.115, 0.0], [0.200, 1.0], [0.735, 1.0], [0.805, 0.0]]
 	_made["throws"] = 0.195
 	_made["load_on"] = "barrel"
-	_made["pin"] = Vector3(0.150, 0.0516, 0.0)
+	_made["pin"] = Vector3(0.150 if _kind == "m79" else 0.134, 0.0516, 0.0)
 	_gone(0.0, 0.355)
 	_rest(0.0)
 	_on(0.090, "support", {"part": "barrel", "stop": true})

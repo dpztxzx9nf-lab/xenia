@@ -4,7 +4,7 @@ extends RefCounted
 
 const Kit := preload("res://scripts/map_kit.gd")
 
-const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker", "lockpick", "painkillers", "adrenaline", "duct_tape", "poncho", "banknotes"]
+const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker", "lockpick", "painkillers", "adrenaline", "duct_tape", "poncho", "banknotes", "nails", "pipe", "soda_bottle"]
 
 const INK := Color("23262D")
 const IRON := Color("4A525C")
@@ -36,6 +36,9 @@ static func draw(kit: Kit, id: String) -> void:
 		"duct_tape": _tape(kit)
 		"poncho": _poncho(kit)
 		"banknotes": _banknotes(kit)
+		"nails": _nails(kit)
+		"pipe": _pipe(kit)
+		"soda_bottle": _soda(kit)
 
 
 ## Winds a line round an axis that lies along x or stands up.
@@ -250,3 +253,57 @@ static func _poncho(kit: Kit) -> void:
 		kit.tube(Vector3(x, 0.02, 0.135), Vector3(x, 0.155, 0.085), 0.006, ROPE, 6)
 		kit.tube(Vector3(x, 0.155, 0.085), Vector3(x, 0.165, -0.085), 0.006, ROPE, 6)
 		kit.tube(Vector3(x, 0.165, -0.085), Vector3(x, 0.02, -0.135), 0.006, ROPE, 6)
+
+
+## A carton of nails with its lid torn open, and some that fell out.
+static func _nails(kit: Kit) -> void:
+	var card := Color("9A7448")
+	var iron := Color("7E858B")
+	kit.box(Vector3(0, 0.06, 0), Vector3(0.22, 0.12, 0.15), card, Basis.IDENTITY, 0.004)
+	kit.box(Vector3(0, 0.06, 0.0765), Vector3(0.15, 0.06, 0.002), CREAM, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.07, 0.078), Vector3(0.12, 0.012, 0.002), RED, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.122, 0), Vector3(0.2, 0.004, 0.13), card.darkened(0.6), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.15, -0.085), Vector3(0.21, 0.07, 0.004), card.lightened(0.08), Basis(Vector3.RIGHT, -0.5), 0.0)
+	for i in 17:
+		var at := Vector3(-0.08 + 0.01 * i, 0.125 + 0.008 * (i % 3), 0.045 * sin(i * 2.4))
+		var way := Vector3(cos(i * 1.9), 0.12 * sin(i * 3.1), sin(i * 1.9)) * 0.04
+		_nail(kit, at - way, at + way, iron.lightened(0.12 * (i % 3)))
+	for i in 4:
+		var at := Vector3(0.13 + 0.025 * (i % 2), 0.006, 0.05 - 0.05 * i)
+		var way := Vector3(cos(i * 2.1 + 0.5), 0, sin(i * 2.1 + 0.5)) * 0.045
+		_nail(kit, at - way, at + way, iron)
+
+
+static func _nail(kit: Kit, head: Vector3, tip: Vector3, tint: Color) -> void:
+	kit.tube(head, tip, 0.0042, tint, 6, 0.001)
+	kit.tube(head, head + (tip - head).normalized() * 0.003, 0.010, tint, 8)
+
+
+## Two lengths of galvanized pipe, threaded at the ends, with a coupling on one.
+static func _pipe(kit: Kit) -> void:
+	var zinc := Color("8E979C")
+	for i in 2:
+		var turn := Basis(Vector3.UP, 0.16 - 0.34 * i)
+		var at := Vector3(0, 0.03 + 0.058 * i, 0.02 - 0.04 * i)
+		var way := turn.x
+		kit.tube(at - way * 0.3, at + way * 0.3, 0.028, zinc.darkened(0.1 * i), 18)
+		for side: float in [-1.0, 1.0]:
+			for ring in 5:
+				kit.tube(at + way * side * (0.262 + ring * 0.008), at + way * side * (0.266 + ring * 0.008), 0.0296, zinc.darkened(0.35), 18)
+			kit.tube(at + way * side * 0.3, at + way * side * 0.301, 0.021, INK, 16)
+		if i == 1:
+			kit.tube(at + way * 0.25, at + way * 0.33, 0.037, zinc.lightened(0.12), 18)
+			kit.tube(at + way * 0.33, at + way * 0.331, 0.026, INK, 16)
+
+
+## An empty green soda bottle lying on its side, its label half torn off.
+static func _soda(kit: Kit) -> void:
+	var green := Color("3F8F5B")
+	var y := 0.052
+	var line := [[-0.17, 0.040], [-0.155, 0.050], [-0.10, 0.051], [-0.085, 0.046], [0.02, 0.046], [0.035, 0.051], [0.07, 0.049], [0.12, 0.030], [0.15, 0.016], [0.175, 0.015]]
+	for i in line.size() - 1:
+		kit.tube(Vector3(line[i][0], y, 0), Vector3(line[i + 1][0], y, 0), line[i][1], green.lightened(0.10 * (i % 2)), 18, line[i + 1][1], i == 0)
+	kit.tube(Vector3(-0.07, y, 0), Vector3(0.005, y, 0), 0.0475, CREAM, 18, -1.0, false)
+	kit.tube(Vector3(-0.045, y, 0), Vector3(-0.02, y, 0), 0.0480, RED, 18, -1.0, false)
+	kit.tube(Vector3(0.158, y, 0), Vector3(0.162, y, 0), 0.020, green.lightened(0.2), 14)
+	kit.tube(Vector3(0.175, y, 0), Vector3(0.176, y, 0), 0.012, INK, 12)

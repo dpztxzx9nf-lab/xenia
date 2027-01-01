@@ -14,7 +14,7 @@ const ALL := {
 	"Vault Hub": {
 		"line": "Everybody comes through here, so I take a little of everything.",
 		"wants": {"food": 1.1, "good:coffee": 1.3},
-		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3, "special:hp": 1},
+		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:nails": 2, "pack:soda_bottle": 4, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3, "special:hp": 1},
 	},
 	"Black Market Station": {
 		"line": "Iron and brass, no questions. Bring me smokes, whiskey or something that shoots.",
@@ -39,7 +39,7 @@ const ALL := {
 	"Red Mesa Airfield": {
 		"line": "Nothing swims or grows out here. Feed my crew, and bring fuel and parts.",
 		"wants": {"fish": 1.6, "food": 1.4, "pack:fuel_can": 1.3, "metal": 1.2, "hides": 0.8},
-		"shelf": {"pack:repair_kit": 4, "pack:duct_tape": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "pack:parachute": 1, "pack:grapple": 1, "pack:drone": 1, "good:batteries": 10, "ammo": 6, "special:ap": 2, "special:hp": 1},
+		"shelf": {"pack:repair_kit": 4, "pack:duct_tape": 4, "pack:nails": 3, "pack:pipe": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "pack:parachute": 1, "pack:grapple": 1, "pack:drone": 1, "good:batteries": 10, "ammo": 6, "special:ap": 2, "special:hp": 1},
 	},
 }
 

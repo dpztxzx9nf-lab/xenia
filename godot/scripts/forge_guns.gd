@@ -260,3 +260,114 @@ static func bottle(m: Kit) -> void:
 ## Along the bottle, from its valve down.
 static func _hung() -> Transform3D:
 	return Transform3D(Basis(HANGS, HANGS.cross(Vector3.BACK) * -1.0, Vector3.BACK), VALVE)
+
+
+# --- Pipe shotgun -----------------------------------------------------------
+# Sawn and filed by somebody with a hacksaw and an evening: a stock out of a beam, water pipe for a
+# barrel, a gate hinge that it tips on, hose clamps and a lot of tape. It opens about the same
+# point as the M79, so that it is loaded with the same hands.
+
+const PIPE_BORE := 0.0516
+const PIPE_HINGE := Vector2(0.2036, 0.0106)
+const ZINC := Color(0.370, 0.385, 0.400, 2.5 / 16.0)
+const PINE := Color(0.560, 0.350, 0.150, 4.5 / 16.0)
+const DUCT := Color(0.300, 0.310, 0.325, 5.5 / 16.0)
+const RUST := Color(0.290, 0.120, 0.050, 2.5 / 16.0)
+
+
+static func pipe_shotgun(m: Kit) -> void:
+	# The stock: one piece of a two by four, sawn to a wrist and left square at the butt.
+	m.paint = PINE
+	m.bar([[-0.2700, 0.0330, 0.0530, 0.0185], [-0.2660, 0.0332, 0.0550, 0.0200], [-0.1700, 0.0330, 0.0410, 0.0200], [-0.0950, 0.0250, 0.0275, 0.0195], [-0.0500, 0.0140, 0.0225, 0.0180],
+		[-0.0100, 0.0150, 0.0225, 0.0185], [0.0200, 0.0220, 0.0270, 0.0205], [0.0950, 0.0240, 0.0280, 0.0210]], 20, 6.0)
+	# A piece of old tyre nailed on behind, for the shoulder.
+	m.ink("rubber")
+	m.bar([[-0.2770, 0.0330, 0.0520, 0.0180], [-0.2755, 0.0330, 0.0545, 0.0195], [-0.2695, 0.0332, 0.0545, 0.0200]], 20, 6.0)
+	for y: float in [0.0000, 0.0660]:
+		m.screw(Vector3(-0.2772, y, 0.0), Vector3.LEFT, 0.0036)
+	# Tape round the wrist, where the hand goes and where the wood would split.
+	m.paint = DUCT
+	m.wound([[-0.0880, 0.0240, 0.0285, 0.0206], [-0.0500, 0.0140, 0.0236, 0.0191], [-0.0120, 0.0150, 0.0236, 0.0196]], 0.0210, 0.0009, 20)
+	# Two straps of flat iron hold the breech to the wood and run forward to the hinge.
+	m.paint = ZINC
+	for side: float in [-1.0, 1.0]:
+		m.plate(PackedVector2Array([Vector2(0.0120, 0.0340), Vector2(0.0120, 0.0140), Vector2(0.1100, -0.0010), Vector2(0.2040, -0.0010), Vector2(0.2140, 0.0050), Vector2(0.2150, 0.0130), Vector2(0.2060, 0.0200), Vector2(0.1180, 0.0215), Vector2(0.0980, 0.0340)]), 0.0014, 0.0005, 0.0222 * side)
+		for at: Vector2 in [Vector2(0.0240, 0.0240), Vector2(0.0560, 0.0200), Vector2(0.0860, 0.0240)]:
+			m.screw(Vector3(at.x, at.y, 0.0236 * side), Vector3.BACK * side, 0.0040)
+	m.paint = RUST
+	m.rivet(PIPE_HINGE.x, PIPE_HINGE.y, 0.0262, 0.0062)
+	# The breech: a pipe cap held by a clamp, with a bolt for a firing pin.
+	m.paint = ZINC
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, PIPE_BORE, 0.0))
+	m.lathe([Vector2(0.0480, 0.0), Vector2(0.0480, 0.0170), Vector2(0.0510, 0.0205), Vector2(0.0980, 0.0205), Vector2(0.1010, 0.0190), Vector2(0.1010, 0.0)], 8)
+	m.ink("dark_steel")
+	m.lathe([Vector2(0.0120, 0.0), Vector2(0.0120, 0.0058), Vector2(0.0150, 0.0072), Vector2(0.0260, 0.0072), Vector2(0.0290, 0.0044), Vector2(0.0490, 0.0044)], 12)
+	m.paint = ZINC
+	for i in 5:  # the spring behind it
+		m.lathe([Vector2(0.0300 + 0.0037 * i, 0.0046), Vector2(0.0308 + 0.0037 * i, 0.0066), Vector2(0.0320 + 0.0037 * i, 0.0066), Vector2(0.0328 + 0.0037 * i, 0.0046)], 12)
+	m.place = Transform3D.IDENTITY
+	_clamp(m, 0.0620, 0.0340, 0.0392, 0.0232)
+	_clamp(m, 0.0860, 0.0335, 0.0396, 0.0240)
+	# A bent nail for a trigger, in a guard of strap iron.
+	m.paint = RUST
+	m.bar(Kit.eased([[0.0420, 0.0000, 0.0026, 0.0026], [0.0400, -0.0140, 0.0026, 0.0026], [0.0450, -0.0270, 0.0024, 0.0024]], 4), 10)
+	m.paint = ZINC
+	m.bar(Kit.eased([[0.0820, -0.0030, 0.0012, 0.0060], [0.0800, -0.0240, 0.0012, 0.0060], [0.0600, -0.0370, 0.0012, 0.0060], [0.0300, -0.0370, 0.0012, 0.0060], [0.0120, -0.0220, 0.0012, 0.0060], [0.0080, -0.0060, 0.0012, 0.0060]], 4), 10, 4.0)
+
+
+## A hose clamp round barrel and wood: [x, middle, half height, half width], and its screw.
+static func _clamp(m: Kit, x: float, y: float, high: float, wide: float) -> void:
+	m.ink("chrome")
+	m.bar([[x - 0.0055, y, high - 0.0008, wide - 0.0008], [x - 0.0050, y, high, wide], [x + 0.0050, y, high, wide], [x + 0.0055, y, high - 0.0008, wide - 0.0008]], 24, 2.6)
+	m.box(Vector3(x, y, wide + 0.0030), Vector3(0.0120, 0.0160, 0.0070), 0.0012)
+	m.ink("dark_steel")
+	m.screw(Vector3(x, y + 0.0080, wide + 0.0030), Vector3.UP, 0.0034)
+
+
+## All that tips: the pipe with its wider breech, the piece of wood under it, and the bead.
+static func pipe_barrel(m: Kit) -> void:
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, PIPE_BORE, 0.0))
+	m.paint = ZINC
+	# A coupling over the back end, then plain pipe with a thread cut at the muzzle.
+	m.lathe([Vector2(0.1035, 0.0112), Vector2(0.1035, 0.0188), Vector2(0.1050, 0.0202), Vector2(0.1560, 0.0202), Vector2(0.1580, 0.0186), Vector2(0.1580, 0.0158)], 28)
+	m.lathe([Vector2(0.1560, 0.0158), Vector2(0.4250, 0.0158)], 28)
+	var thread := []
+	for i in 9:
+		thread.append_array([Vector2(0.4250 + 0.0032 * i, 0.0158), Vector2(0.4266 + 0.0032 * i, 0.0147)])
+	thread.append_array([Vector2(0.4545, 0.0152), Vector2(0.4550, 0.0146), Vector2(0.4550, 0.0112)])
+	m.lathe(thread, 28)
+	m.paint = Kit.DARK
+	m.lathe([Vector2(0.1036, 0.0112), Vector2(0.1720, 0.0108), Vector2(0.1720, 0.0)], 24)
+	m.lathe([Vector2(0.4550, 0.0112), Vector2(0.4000, 0.0108), Vector2(0.4000, 0.0)], 24)
+	# Rust has started where the zinc was filed off.
+	m.paint = RUST
+	m.lathe([Vector2(0.1580, 0.0159), Vector2(0.1582, 0.0164), Vector2(0.1640, 0.0162), Vector2(0.1660, 0.0158)], 28)
+	m.place = Transform3D.IDENTITY
+	# The fore-end, a cut of the same beam, and tape over both.
+	m.paint = PINE
+	m.bar([[0.2180, 0.0150, 0.0170, 0.0170], [0.2220, 0.0140, 0.0200, 0.0200], [0.3520, 0.0150, 0.0190, 0.0195], [0.3600, 0.0170, 0.0150, 0.0165]], 20, 5.0)
+	m.paint = DUCT
+	for at: float in [0.2380, 0.3240]:
+		m.bar([[at - 0.0140, 0.0310, 0.0384, 0.0206], [at - 0.0135, 0.0310, 0.0390, 0.0212], [at + 0.0020, 0.0310, 0.0392, 0.0214], [at + 0.0025, 0.0310, 0.0398, 0.0220], [at + 0.0150, 0.0310, 0.0396, 0.0218], [at + 0.0155, 0.0310, 0.0388, 0.0210]], 24, 2.8)
+	# The knuckle of the gate hinge, between the two straps.
+	m.paint = RUST
+	m.rivet(PIPE_HINGE.x, PIPE_HINGE.y, 0.0200, 0.0092)
+	m.plate(PackedVector2Array([Vector2(0.1960, 0.0100), Vector2(0.2100, 0.0060), Vector2(0.2240, 0.0100), Vector2(0.2240, 0.0360), Vector2(0.1960, 0.0370)]), 0.0120, 0.0010)
+	# A nut with a slot filed in it to look through, and the head of a brass screw for a bead.
+	m.ink("dark_steel")
+	for side: float in [-1.0, 1.0]:
+		m.box(Vector3(0.1180, 0.0800, 0.0048 * side), Vector3(0.0080, 0.0200, 0.0050), 0.0006)
+	m.box(Vector3(0.1180, 0.0770, 0.0), Vector3(0.0076, 0.0130, 0.0140), 0.0006)
+	m.paint = BRASS
+	m.box(Vector3(0.4440, 0.0760, 0.0), Vector3(0.0034, 0.0190, 0.0030), 0.0004)
+	m.box(Vector3(0.4440, 0.0862, 0.0), Vector3(0.0044, 0.0044, 0.0044), 0.0012)
+
+
+## One red shell, its rim against the breech.
+static func pipe_shell(m: Kit) -> void:
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, PIPE_BORE, 0.0))
+	m.paint = BRASS
+	m.lathe([Vector2(0.1020, 0.0), Vector2(0.1020, 0.0114), Vector2(0.1036, 0.0114), Vector2(0.1036, 0.0104), Vector2(0.1160, 0.0104)], 20)
+	m.ink("red")
+	m.lathe([Vector2(0.1160, 0.0104), Vector2(0.1162, 0.0101), Vector2(0.1640, 0.0101), Vector2(0.1670, 0.0086), Vector2(0.1660, 0.0)], 20)
+	m.place = Transform3D.IDENTITY

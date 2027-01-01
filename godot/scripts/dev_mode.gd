@@ -10,9 +10,9 @@ const SAVE_PATH := "user://world_loadout.cfg"
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const DROP_ORDER: Array[String] = [
 	"combat_knife", "ruger22", "m18", "m1911", "staccato", "mpx", "mp9", "mp5", "mp7", "m4", "mossberg", "deagle", "ak", "uzi", "galil", "honeybadger", "vss", "mcx_spear", "mini14", "lever3030", "scar",
-	"ksg", "mac1014", "spas12", "tavor", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
+	"ksg", "mac1014", "spas12", "tavor", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off", "pipe_shotgun",
 	"crossbow", "bow", "cal50", "aug", "m79", "rpg", "mgl", "chainsaw", "flamethrower", "camp_hatchet", "crowbar",
-	"baseball_bat", "iron_club", "machete", "fire_axe", "sledgehammer", "katana", "spear", "shovel", "riot_shield",
+	"baseball_bat", "nail_bat", "iron_club", "machete", "fire_axe", "sledgehammer", "katana", "spear", "shovel", "riot_shield",
 ]
 
 static var _looted: Array[String] = []
@@ -62,6 +62,7 @@ static func load_saved() -> void:
 	_tiers.clear()
 	_dirt.clear()
 	_special.clear()
+	Homemade.left.clear()
 	var file := ConfigFile.new()
 	if file.load(SAVE_PATH) != OK:
 		GunParts.begin()
@@ -89,6 +90,7 @@ static func load_saved() -> void:
 			var row: Variant = special[kind]
 			if kind is String and (kind in _looted or kind == STARTER) and row is Array and row.size() == 2 and row[0] is String and row[1] is int and row[1] > 0 and row[0] in AmmoTypes.kinds(kind):
 				_special[kind] = row
+	Homemade.load_state(file.get_value("loadout", "homemade", {}))
 	_load_parts(file)
 
 
@@ -141,6 +143,11 @@ static func note_special(kind: String, round: String, n: int) -> void:
 		_special_old = true
 
 
+## The same for a nail that bent and a bottle that has taken one more shot.
+static func note_homemade() -> void:
+	_special_old = true
+
+
 ## Rounds that go from a gun into the pack are saved on both sides at once, or they would be in both
 ## after a restart.
 static func save_special() -> void:
@@ -161,6 +168,7 @@ static func save() -> void:
 	file.set_value("loadout", "parts", parts)
 	file.set_value("loadout", "dirt", _dirt)
 	file.set_value("loadout", "special", _special)
+	file.set_value("loadout", "homemade", Homemade.pack_state())
 	if file.save(SAVE_PATH) != OK:
 		push_warning("Could not save the open world loadout")
 

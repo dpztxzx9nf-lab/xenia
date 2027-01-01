@@ -18,7 +18,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 
 const PACK := {"fuel_can": 34, "repair_kit": 44, "medkit": 36, "armor": 40, "barricade": 34, "roadblock": 76, "road_flare": 15,
 	"fishing_rod": 66, "handset": 88, "siege_kit": 190, "parachute": 220, "grapple": 480, "drone": 660, "drone_wreck": 60, "noisemaker": 12, "lockpick": 8,
-	"painkillers": 18, "adrenaline": 32, "duct_tape": 12, "poncho": 16, "banknotes": 0,
+	"painkillers": 18, "adrenaline": 32, "duct_tape": 12, "poncho": 16, "banknotes": 0, "nails": 6, "pipe": 8, "soda_bottle": 2,
 	"salvage": 8, "steel": 14, "ingot": 40, "bundle": 24, "marine_part": 20}
 const WHAT_FOR := {"fuel_can": "Fills the tank of any vehicle", "repair_kit": "Mends a damaged engine", "barricade": "Blocks a door or a path",
 	"roadblock": "A steel barrier for a gate", "medkit": "Gives back health", "armor": "Adds armor", "road_flare": "Light to see by, and the infected go to it",
@@ -27,6 +27,7 @@ const WHAT_FOR := {"fuel_can": "Fills the tank of any vehicle", "repair_kit": "M
 	"drone_wreck": "It could be mended", "noisemaker": "Draws the infected to where it lies", "lockpick": "Opens padlocks and safes without a sound",
 	"painkillers": "No limp and a steady hand for three minutes", "adrenaline": "Runs you hard, and then you are worn out",
 	"duct_tape": "Holds a tire, a tank or a cracked plate", "poncho": "Bloody enough, the infected walk past", "banknotes": "Nobody takes them any more. They still burn",
+	"nails": "Through a bat, or for a shotgun made of pipe", "pipe": "Two of them are half a shotgun", "soda_bottle": "With tape, a silencer for a few shots",
 	"bundle": "A magazine and a bandage"}
 const GADGETS := {"molotov": 22, "frag": 34, "c4": 48, "tripwire": 14, "smoke": 26}
 ## What food fills is worth so much of it. Fresh from a kitchen it is worth more than raw.
@@ -121,7 +122,7 @@ static func describe(id: String) -> Dictionary:
 			return _row(Gadgets.label_of(what), GADGETS[what], Gadgets.tint_of(what), what) if GADGETS.has(what) and Gadgets.is_one(what) else {}
 		"pack":
 			if GunParts.is_item(what) and Trunk.ITEMS.has(what):
-				var loose := _row(Trunk.ITEMS[what]["label"], LOOSE, Glass.INK, what)
+				var loose := _row(Trunk.ITEMS[what]["label"], Homemade.WORTH.get(what, LOOSE), Glass.INK, what)
 				loose["detail"] = GunParts.effect_words(GunParts.part_of(what))
 				return loose
 			if AmmoTypes.is_item(what):
@@ -141,6 +142,8 @@ static func _row(label: String, each: float, tint: Color, picture: String, step 
 
 ## What a gun fetches, by what it is, how good it still is from 0 to 1, and how many parts are on it.
 static func gun_worth(kind: String, quality: float, parts := 0) -> float:
+	if Homemade.WORTH.has(kind):
+		return Homemade.WORTH[kind]
 	if Weapons.is_melee(kind):
 		return BLADE * lerpf(WORN, PERFECT, quality)
 	var new_one := float(Prices.CONTRABAND[kind]["price"]) if Prices.CONTRABAND.has(kind) else GUN
@@ -162,7 +165,7 @@ func about(id: String) -> Dictionary:
 			var i := int(what)
 			return _row(creel.label(i), creel.worth(i), Color("9FB8C4"), "fish") if creel and i < creel.fish.size() else {}
 		"gun":
-			var bolted := GunParts.on(what).size()  # They go along with it.
+			var bolted := GunParts.on(what).filter(func(part: String) -> bool: return part != Homemade.BOTTLE).size()  # They go along with it.
 			var on := Parts.on(what).size() + bolted
 			var row := _row(Glass.title(what), gun_worth(what, quality(what), on - bolted) + LOOSE * bolted, Rarity.color_of(player.loot_rarity_of(what)), what)
 			var state := Rarity.tier_name(player.loot_rarity_of(what)).capitalize()

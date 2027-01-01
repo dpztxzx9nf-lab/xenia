@@ -57,6 +57,7 @@ GUNS = {
     "lmg_tan": dict(frame=(470, .052), bolt=(880, .050), mag=(410, .013), heft=.80, loose=.70, made="poly"),
     "mossberg": dict(frame=(760, .030), bolt=(900, .038), mag=(620, .008), heft=.52, loose=.65, made="poly"),
     "mac1014": dict(frame=(860, .028), bolt=(1210, .036), mag=(660, .008), heft=.44, loose=.20, made="poly"),
+    "pipe_shotgun": dict(frame=(690, .034), bolt=(1120, .052), mag=(640, .008), heft=.46, loose=.95, made="steel"),
     "sawed_off": dict(frame=(610, .042), bolt=(770, .046), mag=(590, .008), heft=.58, loose=.80, made="poly"),
     "crossbow": dict(frame=(520, .014), bolt=(1300, .026), mag=(1700, .012), heft=.30, loose=.20, made="poly"),
     "bow": dict(frame=(640, .012), bolt=(1500, .022), mag=(2100, .010), heft=.14, loose=.15, made="poly"),
@@ -175,7 +176,7 @@ def make(kind, cue, stroke, seed):
         return x, -11 + 2 * heft
     if cue == "grab":  # Out of the pouch, with what is in it.
         put(x, cloth(rng, .15, 350, 3400), 0, .8)
-        full = {"revolver": 5, "bolt": 3, "crossbow": 1, "rpg": 1, "m79": 1, "mgl": 2}.get(kind, 2 if kind in ("mossberg", "mac1014", "spas12", "sawed_off") else 6)
+        full = {"revolver": 5, "bolt": 3, "crossbow": 1, "rpg": 1, "m79": 1, "pipe_shotgun": 1, "mgl": 2}.get(kind, 2 if kind in ("mossberg", "mac1014", "spas12", "sawed_off") else 6)
         put(x, rattle(rng, .09, mag[0] * 1.7, mag[1] * .6, full), .05, .45)
         return x, -15 + 3 * heft
     if cue.startswith("mag_out"):

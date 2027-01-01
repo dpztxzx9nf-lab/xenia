@@ -60,6 +60,7 @@ const DEFS := {
 	"bow": {"type": "iron", "rear": Vector2(-0.0200, 0.1150), "front": Vector2(0.5760, 0.1150), "eye": 0.080, "zoom": 1.35, "time": 0.22},
 	"crossbow": {"type": "iron", "rear": Vector2(-0.0460, 0.1640), "front": Vector2(0.4560, 0.1640), "eye": 0.075, "zoom": 1.45, "time": 0.28},
 	"mac1014": {"type": "iron", "rear": Vector2(0.087, 0.1740), "front": Vector2(0.771, 0.1680), "eye": 0.100, "zoom": 1.18, "time": 0.25},
+	"pipe_shotgun": {"type": "bead", "rear": Vector2(0.118, 0.0885), "front": Vector2(0.4440, 0.0880), "eye": 0.150, "zoom": 1.12, "time": 0.24},
 	"sawed_off": {"type": "bead", "rear": Vector2(0.160, 0.0850), "front": Vector2(0.6415, 0.0845), "eye": 0.190, "zoom": 1.10, "time": 0.19},
 	"cal50": {"type": "scope", "rear": Vector2(-0.030, 0.163), "front": Vector2(0.257, 0.163), "eye": 0.090, "zoom": 5.0, "time": 0.40, "scope": "posts"},
 	"bolt": {"type": "scope", "rear": Vector2(0.030, 0.1120), "front": Vector2(0.330, 0.1120), "eye": 0.090, "zoom": 3.5, "time": 0.29, "scope": "duplex",

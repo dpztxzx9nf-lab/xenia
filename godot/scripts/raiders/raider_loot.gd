@@ -9,7 +9,7 @@ const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const STAYS := 180.0
 const REACH := 2.2
 ## By role: the least and the most of each.
-const CASH := {Meshes.Role.SCOUT: [18, 36], Meshes.Role.RIFLEMAN: [26, 48], Meshes.Role.BREACHER: [38, 72]}
+const WORTH := {Meshes.Role.SCOUT: [18, 36], Meshes.Role.RIFLEMAN: [26, 48], Meshes.Role.BREACHER: [38, 72]}
 const SCRAP := {Meshes.Role.SCOUT: [4, 8], Meshes.Role.RIFLEMAN: [5, 11], Meshes.Role.BREACHER: [8, 16]}
 const AMMO_CHANCE := 0.75
 const MED_CHANCE := 0.28
@@ -26,7 +26,7 @@ static var _bags: Dictionary[Color, Mesh] = {}
 
 static func roll(kind: int, dice: RandomNumberGenerator) -> Dictionary:
 	return {
-		"cash": dice.randi_range(CASH[kind][0], CASH[kind][1]),
+		"swap": dice.randi_range(WORTH[kind][0], WORTH[kind][1]),
 		"scrap": dice.randi_range(SCRAP[kind][0], SCRAP[kind][1]),
 		"ammo": dice.randf() < AMMO_CHANCE,
 		"medkit": dice.randf() < MED_CHANCE,

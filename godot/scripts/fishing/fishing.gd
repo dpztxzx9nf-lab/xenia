@@ -925,7 +925,7 @@ func _clear_catch() -> void:
 ## It comes up full of water and gives what is in it.
 func _open_bag() -> void:
 	var from := _shore()
-	var rows: Array = [["cash", luck.randi_range(18, 60)], ["scrap", luck.randi_range(4, 12)], ["ammo", 1]]
+	var rows: Array = [["swap", luck.randi_range(18, 60), "sea"], ["scrap", luck.randi_range(4, 12)], ["ammo", 1]]
 	if luck.randf() < 0.18:
 		rows.append(["gun", 1, ["glock", "revolver", "mossberg"][luck.randi() % 3], luck.randi_range(1, 2)])
 	Spill.burst(world, zone.to_global(from + Vector3.UP * 0.5), rows, "Sunken Bag")

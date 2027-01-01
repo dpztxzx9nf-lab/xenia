@@ -20,7 +20,7 @@ func _ready() -> void:
 	var spot := _spot()
 	await stand(spot)
 	ok("a core stands", bases.plant_core(spot), bases.last_error)
-	p.trading.add_cash(90000, "QA")
+	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	ok("nobody knows of a new one", bases.stir == 0.0 and Pull.given(bases, 1.0).is_empty(), bases.stir)
 	_check_gives()

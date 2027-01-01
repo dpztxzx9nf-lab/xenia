@@ -78,7 +78,7 @@ func _check_numbers() -> void:
 
 func _check_thin() -> void:
 	var rules := _rules()
-	var rows := [["gun", 1, "ak", Rarity.Tier.LEGENDARY], ["armor", 50], ["cash", 100], ["scrap", 10]]
+	var rows := [["gun", 1, "ak", Rarity.Tier.LEGENDARY], ["armor", 50], ["swap", 100, "till"], ["scrap", 10]]
 	ok("a first haul is all there", Rules.thin(rows, 1.0, rules.dice) == rows)
 	var guns := 0
 	var best := 0
@@ -86,8 +86,8 @@ func _check_thin() -> void:
 	var poor := 0
 	for i in 400:
 		var left := Rules.thin(rows, 0.6, rules.dice)
-		most = maxi(most, left.filter(func(row: Array) -> bool: return row[0] == "cash")[0][1])
-		poor += int(left.all(func(row: Array) -> bool: return row[0] in ["cash", "scrap"]))
+		most = maxi(most, left.filter(func(row: Array) -> bool: return row[0] == "swap")[0][1])
+		poor += int(left.all(func(row: Array) -> bool: return row[0] in ["swap", "scrap"]))
 		for row: Array in left:
 			if row[0] == "gun":
 				guns += 1
@@ -188,13 +188,13 @@ func _check_world() -> void:
 		var sort: String = thing["of"].name if thing is Dictionary else "%s %s" % [(thing.get_script() as Script).resource_path.get_file(), thing.title() if thing.has_method("title") else "can"]
 		if thing.get("grounded") != false and not sorts.has(sort) and not Keeper.is_open(thing):
 			sorts[sort] = thing
-	var cash: int = p.trading.cash
+	var cash: int = p.trading.hardware
 	var looted: int = Career.loot_crates + Career.wrecks_looted
 	for sort: String in sorts:
 		stock.rules._put(stock.key_of(sorts[sort]), 0.0)
 	await ticks(150)
 	ok("what is empty is seen to be", sorts.values().all(Keeper.is_open), sorts.keys().filter(func(sort: String) -> bool: return not Keeper.is_open(sorts[sort])))
-	ok("and pays nobody here", p.loot.loose.filter(func(one: Node) -> bool: return one.passing).is_empty() and p.trading.cash == cash and Career.loot_crates + Career.wrecks_looted == looted)
+	ok("and pays nobody here", p.loot.loose.filter(func(one: Node) -> bool: return one.passing).is_empty() and p.trading.hardware == cash and Career.loot_crates + Career.wrecks_looted == looted)
 	for sort: String in sorts:
 		stock.rules._put(stock.key_of(sorts[sort]), 0.5)
 	await ticks(150)

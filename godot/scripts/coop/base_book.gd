@@ -23,7 +23,7 @@ const MOST_NEWS := 12
 
 var path := DEFAULT  # "" keeps nothing on disk.
 ## uid -> {row, seen, id, away: {}}. `away` is what happened since the owner's game was last told:
-## {n, rev, cash, scrap, news: [[what, who, when, how often]]}, or empty. `rev` goes up with every
+## {n, rev, hardware, scrap, news: [[what, who, when, how often]]}, or empty. `rev` goes up with every
 ## change, so that an owner's game can only have heard of what it was really sent.
 var rows: Dictionary[String, Dictionary] = {}
 
@@ -165,12 +165,12 @@ func wear(id: int, part: String, worn: float, by: String, now: int) -> bool:
 	if broke:
 		_note(away, "broke", by, now)
 		if part.begins_with("b") and row["bays"].get(part.substr(1), {}).get("kind") == "vault":
-			row["loose"] = [floori(row["stash_cash"] * Rules.SPILLS), floori(row["stash_scrap"] * Rules.SPILLS)]
+			row["loose"] = [floori(row["stash_hardware"] * Rules.SPILLS), floori(row["stash_scrap"] * Rules.SPILLS)]
 	_changed = true
 	return broke
 
 
-## What lies in front of the broken vault for whoever takes it: cash and scrap.
+## What lies in front of the broken vault for whoever takes it: hardware and scrap.
 func loose(id: int) -> Vector2i:
 	var lies: Array = row_of(id).get("loose", [0, 0])
 	return Vector2i(lies[0], lies[1])
@@ -185,11 +185,11 @@ func take(id: int, by: String, now: int) -> Vector2i:
 		return Vector2i.ZERO
 	var away := _away(entry)
 	var row: Dictionary = entry["row"].duplicate(true)
-	row["stash_cash"] -= got.x
+	row["stash_hardware"] -= got.x
 	row["stash_scrap"] -= got.y
 	row["loose"] = [0, 0]
 	entry["row"] = row
-	away["cash"] += got.x
+	away["hardware"] += got.x
 	away["scrap"] += got.y
 	_note(away, "took", by, now)
 	_changed = true
@@ -251,7 +251,7 @@ func news_for(uid: String) -> Dictionary:
 	if not rows.has(uid) or rows[uid]["away"].is_empty():
 		return {}
 	var away: Dictionary = rows[uid]["away"]
-	return {"n": away["n"], "rev": away["rev"], "cash": away["cash"], "scrap": away["scrap"], "news": away["news"], "wear": rows[uid]["row"]["wear"], "loose": rows[uid]["row"]["loose"], "gate": rows[uid]["row"]["gate_locked"]}
+	return {"n": away["n"], "rev": away["rev"], "hardware": away["hardware"], "scrap": away["scrap"], "news": away["news"], "wear": rows[uid]["row"]["wear"], "loose": rows[uid]["row"]["loose"], "gate": rows[uid]["row"]["gate_locked"]}
 
 
 ## Their game has written it down, as it was at that point.
@@ -272,7 +272,7 @@ func _entry(id: int) -> Dictionary:
 ## every change.
 func _away(entry: Dictionary) -> Dictionary:
 	if entry["away"].is_empty():
-		entry["away"] = {"n": randi_range(1, 0x7FFFFFFF), "rev": 0, "cash": 0, "scrap": 0, "news": []}
+		entry["away"] = {"n": randi_range(1, 0x7FFFFFFF), "rev": 0, "hardware": 0, "scrap": 0, "news": []}
 	entry["away"]["rev"] += 1
 	return entry["away"]
 
@@ -314,6 +314,7 @@ static func _clean_away(told: Variant) -> Dictionary:
 				news.append([line[0], line[1], int(line[2]), int(line[3])])
 	return {
 		"n": int(told["n"]), "news": news, "rev": maxi(1, int(told["rev"])) if ClanPass.number(told.get("rev")) else 1,
-		"cash": maxi(0, int(told["cash"])) if ClanPass.number(told.get("cash")) else 0,
+		# Written down while there was cash, and not heard by the owner yet.
+		"hardware": maxi(0, int(told["hardware"])) if ClanPass.number(told.get("hardware")) else Rules.cash_lost(told.get("cash")),
 		"scrap": maxi(0, int(told["scrap"])) if ClanPass.number(told.get("scrap")) else 0,
 	}

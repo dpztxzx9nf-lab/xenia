@@ -1,18 +1,18 @@
 extends Node
-## Cash and Scrap on the player as two short lines, and at home what is stored as a third. hud/hud_dock.gd gives them their place in the corner.
+## Hardware and Scrap on the player as two short lines, and at home what is stored as a third. hud/hud_dock.gd gives them their place in the corner.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const LOOK_EVERY := 0.25
-const CASH := Color("E8C547")
+const HARDWARE := Color("E8C547")
 const EMERALD := UiKit.GOOD
 const SCRAP := Color("D4A054")
 const STEEL := UiKit.MUTED
 
 var keeper: Node
-var _cash := _label()
+var _hardware := _label()
 var _scrap := _label()
 var _stored := _label()
 var _look_wait := 0.0
@@ -21,7 +21,7 @@ var _told := Vector2i(-1, -1)
 
 func _init() -> void:
 	name = "WalletChips"
-	add_child(_cash)
+	add_child(_hardware)
 	add_child(_scrap)
 	add_child(_stored)
 	_stored.add_theme_color_override("font_color", STEEL)
@@ -38,25 +38,25 @@ func _process(delta: float) -> void:
 	_look_wait -= delta
 	if _look_wait <= 0.0:
 		_look_wait = LOOK_EVERY
-		var stored: Vector2i = keeper.within_reach() - Vector2i(keeper.cash, keeper.scrap)
+		var stored: Vector2i = keeper.within_reach() - Vector2i(keeper.hardware, keeper.scrap)
 		_stored.visible = stored != Vector2i.ZERO
-		_stored.text = "STORED  $%s  ·  %s" % [MoneyKey.grouped(stored.x), MoneyKey.grouped(stored.y)]
-	var now := Vector2i(keeper.cash, keeper.scrap)
+		_stored.text = "STORED  %s  ·  %s" % [MoneyKey.grouped(stored.x), MoneyKey.grouped(stored.y)]
+	var now := Vector2i(keeper.hardware, keeper.scrap)
 	if now == _told:
 		return
 	_told = now
-	_cash.text = "$  %s" % MoneyKey.grouped(now.x)
-	_cash.add_theme_color_override("font_color", EMERALD if now.x > 0 else CASH)
+	_hardware.text = "HARDWARE  %s" % MoneyKey.grouped(now.x)
+	_hardware.add_theme_color_override("font_color", EMERALD if now.x > 0 else HARDWARE)
 	_scrap.text = "SCRAP  %s" % MoneyKey.grouped(now.y)
 	_scrap.add_theme_color_override("font_color", SCRAP if now.y > 0 else STEEL)
 
 
 func money_chips() -> Array:
-	return [_cash, _scrap, _stored]
+	return [_hardware, _scrap, _stored]
 
 
 func chip_text() -> String:
-	return "%s\n%s" % [_cash.text, _scrap.text]
+	return "%s\n%s" % [_hardware.text, _scrap.text]
 
 
 static func _label() -> Label:
@@ -67,6 +67,6 @@ static func _label() -> Label:
 
 
 func _apply_settings() -> void:
-	HUD_PREFS.contrast_label(_cash)
+	HUD_PREFS.contrast_label(_hardware)
 	HUD_PREFS.contrast_label(_scrap)
 	HUD_PREFS.contrast_label(_stored)

@@ -122,7 +122,7 @@ func _check_trials() -> void:
 
 func _run_trial(trial: TimeTrial, tag: String) -> void:
 	ok("%s start kiosk is in reach" % tag, trial.offer(trial.kiosk_at(), "E").get("act", "") == "start", trial.offer(trial.kiosk_at(), "E"))
-	var cash_was: int = p.trading.cash
+	var cash_was: int = p.trading.hardware
 	var scrap_was: int = p.trading.scrap
 	ok("%s countdown starts" % tag, trial.start() and trial.phase == TimeTrial.Phase.COUNTDOWN, trial.phase)
 	var waited := 0.0
@@ -138,8 +138,8 @@ func _run_trial(trial: TimeTrial, tag: String) -> void:
 	ok("%s records a medal tier" % tag, trial.last_medal >= 0 and trial.last_medal <= 3 and trial.medal_name() != "", [trial.last_medal, trial.medal_name()])
 	ok("%s records a personal best" % tag, trial.best > 0.0, trial.best)
 	await ticks(4)
-	ok("%s pays Cash and Scrap" % tag, p.trading.cash == cash_was + trial.last_cash and p.trading.scrap == scrap_was + trial.last_scrap, [p.trading.cash - cash_was, p.trading.scrap - scrap_was, arenas.last_reward])
-	ok("%s payout is Cash and Scrap" % tag, int(arenas.last_reward.get("cash", 0)) > 0 and int(arenas.last_reward.get("scrap", 0)) > 0, arenas.last_reward)
+	ok("%s pays Cash and Scrap" % tag, p.trading.hardware == cash_was + trial.last_hardware and p.trading.scrap == scrap_was + trial.last_scrap, [p.trading.hardware - cash_was, p.trading.scrap - scrap_was, arenas.last_reward])
+	ok("%s payout is Cash and Scrap" % tag, int(arenas.last_reward.get("hardware", 0)) > 0 and int(arenas.last_reward.get("scrap", 0)) > 0, arenas.last_reward)
 
 
 func _check_zombies() -> void:
@@ -182,10 +182,10 @@ func _check_zombies() -> void:
 	yard.clear_wave()
 	await ticks(10)
 	ok("clearing the wave opens the extract window", yard.phase == Yard.Phase.BREAK, yard.phase)
-	ok("round 1 pays Cash and Scrap into the pot", yard.pending_cash > 0 and yard.pending_scrap > 0, [yard.pending_cash, yard.pending_scrap])
-	var cash_was: int = p.trading.cash
+	ok("round 1 pays Cash and Scrap into the pot", yard.pending_hardware > 0 and yard.pending_scrap > 0, [yard.pending_hardware, yard.pending_scrap])
+	var cash_was: int = p.trading.hardware
 	var scrap_was: int = p.trading.scrap
 	ok("extract banks the pot", yard.extract() and yard.phase == Yard.Phase.OVER, yard.phase)
-	arenas._pay(yard.banked_cash, yard.banked_scrap, "zombie extract")
-	ok("extract pays Cash and Scrap", p.trading.cash > cash_was and p.trading.scrap > scrap_was, [p.trading.cash - cash_was, p.trading.scrap - scrap_was])
+	arenas._pay(yard.banked_hardware, yard.banked_scrap, "zombie extract")
+	ok("extract pays Cash and Scrap", p.trading.hardware > cash_was and p.trading.scrap > scrap_was, [p.trading.hardware - cash_was, p.trading.scrap - scrap_was])
 	ok("the extract switch is in reach", yard.extract_at().distance_to(yard.site) > 1.0, yard.extract_at())

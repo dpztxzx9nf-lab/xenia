@@ -578,7 +578,10 @@ func _last_gun() -> String:
 	var guns: Array[String] = [weapon]
 	guns.append_array(Weapons.SIDEARMS)
 	for gun in guns:
-		if gun in Weapons.SIDEARMS and gun in owned_weapons and _ammo.has(gun) and int(_ammo[gun]["mag"]) + int(_ammo[gun]["reserve"]) > 0:
+		if gun not in Weapons.SIDEARMS or gun not in owned_weapons:
+			continue
+		_ensure_ammo(gun)  # One that was not drawn yet is loaded too.
+		if int(_ammo[gun]["mag"]) + int(_ammo[gun]["reserve"]) > 0:
 			return gun
 	return ""
 

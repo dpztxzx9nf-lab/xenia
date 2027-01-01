@@ -228,7 +228,7 @@ var extract_beacons
 var benches
 var fittings: VehicleFittings
 var hideouts: Hideouts
-var trading: Wallet  # Cash and Scrap, for every reward and price.
+var trading: Wallet  # Hardware, Scrap and goods, for every reward and price.
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
 var skill_trees: SkillTrees
@@ -1349,7 +1349,7 @@ func _on_own_shot(_from: Vector3, _ends: Array) -> void:
 
 func _hear_shot(by: Node3D, quiet: bool) -> void:
 	if _standing(by) and not zone.in_camp(by.global_position):
-		Variants.hear_shot(_zombies.values(), by, quiet)
+		Variants.hear_shot(_zombies.values(), by, quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))))
 		if by != player:  # player.gd reports this player's own.
 			WorldStimuli.gunshot(String(by.get("_weapon")), by.global_position, quiet, by)
 

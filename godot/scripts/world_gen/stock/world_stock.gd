@@ -28,6 +28,7 @@ const CATCH_UP := 60.0
 const AT_ONCE := 50  # In one message. A long one gets lost on the relay.
 const MOST_ROWS := 16
 const MOST_MONEY := 1200
+const COUNTED: Array[String] = ["swap", "hardware", "scrap"]
 const REACH := 9.0  # Metres from the middle of a container. A trawler is long.
 const CLEAR := 260.0  # No band goes to work this near a player, and nobody sees a lid that far off.
 
@@ -145,7 +146,7 @@ static func thin(rows: Array, part: float, roll: RandomNumberGenerator) -> Array
 	var left: Array = []
 	for row: Array in rows:
 		var some := row.duplicate()
-		if row[0] in ["cash", "scrap"]:
+		if row[0] in COUNTED:
 			some[1] = maxi(1, roundi(row[1] * minf(part * roll.randf_range(0.7, 1.25), 0.95)))
 			left.append(some)
 		elif row[0] in ["gun", "blueprint", "skin"]:
@@ -158,8 +159,8 @@ static func thin(rows: Array, part: float, roll: RandomNumberGenerator) -> Array
 				some[1] = maxi(1, ceili(row[1] * part))
 			left.append(some)
 	# Whoever hides something hides at least one thing worth finding.
-	if left.all(func(row: Array) -> bool: return row[0] in ["cash", "scrap"]):
-		var plain := rows.filter(func(row: Array) -> bool: return not row[0] in ["cash", "scrap", "gun", "blueprint", "skin"])
+	if left.all(func(row: Array) -> bool: return row[0] in COUNTED):
+		var plain := rows.filter(func(row: Array) -> bool: return not row[0] in COUNTED + ["gun", "blueprint", "skin"])
 		left.append(plain[roll.randi() % plain.size()] if not plain.is_empty() else ["ammo", 1])
 	return left
 

@@ -34,7 +34,7 @@ const SAY_EVERY := 0.12
 const TINT := Color("BFE8D2")
 const BAD := Color("FF8A7A")
 ## What somebody gives to whoever brought them to the camp: all they still had on them.
-const THANKS: Array = [["cash", 160], ["scrap", 35], ["medkit", 1]]
+const THANKS: Array = [["swap", 160, "pay"], ["scrap", 35], ["medkit", 1]]
 
 
 ## Somebody who still sits where they hid.

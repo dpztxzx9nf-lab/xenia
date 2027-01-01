@@ -1,5 +1,5 @@
 extends CanvasLayer
-## What the player carries, top right: cash, and scrap beside it. Under that, at a bank or at home,
+## What the player carries, top right: hardware, and scrap beside it. Under that, at a bank or at home,
 ## what is stored within reach. Scrap turns gold when no more of it fits. A gain or a loss shows for a moment next to it.
 
 const Glass := preload("res://scripts/hud/glass.gd")
@@ -39,7 +39,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	var wallet: Node = _world.trading
-	var now := Vector2i(int(wallet.cash), int(wallet.scrap))
+	var now := Vector2i(int(wallet.hardware), int(wallet.scrap))
 	if now != _shown:
 		if _shown.x >= 0 and now.x != _shown.x:
 			_news = (_news if _news_left > 0.0 else 0) + now.x - _shown.x
@@ -68,9 +68,11 @@ func _draw_face() -> void:
 	_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x + 1.0, 4.0, 19, 19), false, Color(0, 0, 0, 0.4))
 	_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, 3.0, 19, 19), false, Glass.GOLD if heavy else Glass.SOFT)
 	x -= 14.0
-	x -= Glass.write(_face, Vector2(x, 20), "$" + Sheet.grouped(_shown.x), 25, Glass.INK, 1.0, 700)
+	x -= Glass.write(_face, Vector2(x, 20), Sheet.grouped(_shown.x), 22, Glass.INK, 1.0, 700) + 24.0
+	_face.draw_texture_rect(Glass.icon("hardware"), Rect2(x + 1.0, 3.0, 20, 20), false, Color(0, 0, 0, 0.4))
+	_face.draw_texture_rect(Glass.icon("hardware"), Rect2(x, 2.0, 20, 20), false, Glass.INK)
 	if _news_left > 0.0 and _news != 0:
 		var tint := Glass.GREEN if _news > 0 else Glass.RED
-		Glass.write(_face, Vector2(x - 14.0, 20), ("+$" if _news > 0 else "−$") + Sheet.grouped(absi(_news)), 20, Color(tint, minf(_news_left * 2.0, 1.0)), 1.0)
+		Glass.write(_face, Vector2(x - 14.0, 20), ("+" if _news > 0 else "−") + Sheet.grouped(absi(_news)), 20, Color(tint, minf(_news_left * 2.0, 1.0)), 1.0)
 	if _stored != Vector2i.ZERO:
-		Glass.write(_face, Vector2(0, 46), "$%s stored here" % Sheet.grouped(_stored.x), 16, Glass.SOFT, 1.0, 500)
+		Glass.write(_face, Vector2(0, 46), "%s hardware stored here" % Sheet.grouped(_stored.x), 16, Glass.SOFT, 1.0, 500)

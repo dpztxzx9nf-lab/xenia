@@ -415,7 +415,7 @@ func _check_guns() -> void:
 	ok("the optic adds a quarter to a headshot", is_equal_approx((before - target.health) / head, 1.25), [head, before - target.health])
 	before = target.health
 	p.player._hurt_combat_target(target, 1.0, Zombie.Zone.BODY)
-	ok("and nothing to the body", is_equal_approx(before - target.health, 1.0), before - target.health)
+	ok("and nothing to the body", is_equal_approx(before - target.health, Zombie.FLESH_TAKES), before - target.health)
 	ok("the sights come up 30% faster", is_equal_approx(WeaponSights.raise_time("m4"), raise * 0.70), [raise, WeaponSights.raise_time("m4")])
 	var mark: Color = WeaponSights.gun("m4")["mark"][2]
 	ok("round an amber mark", mark.r > 0.9 and mark.g > 0.2 and mark.g < 0.6, mark)

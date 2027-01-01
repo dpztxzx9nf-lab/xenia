@@ -456,6 +456,27 @@ func _infected() -> void:
 	ok("one dies", first.dead)
 	await _wait(4.2)
 	ok("and comes back", gym.dummies._ones[0] != first and not gym.dummies._ones[0].dead)
+	var second: CharacterBody3D = gym.dummies._ones[1]
+	second.health = 50.0
+	second.full_health = 50.0
+	var speed := []
+	for on_its_own: bool in [true, false]:
+		second.led = not on_its_own
+		second.replica = not on_its_own
+		second.balance.clear()
+		second.hit_by = "ak"
+		second.hit_from = second.global_position + Vector3(4, 1, 0)
+		second.take_hit(1.0, 0)
+		speed.append(second.balance.speed.length())
+	second.balance.clear()
+	ok("a hit pushes it as far as it does in the game", speed[0] > 0.1 and is_equal_approx(speed[0], speed[1]), speed)
+	second.hit_by = "mossberg"
+	second.hit_from = second.global_position + Vector3(4, 1, 0)
+	second.take_hit(4.2, 0)
+	await _wait(0.5)
+	ok("one goes down alive", second.humanoid.felled and second.humanoid.is_falling() and not second.dead)
+	await _wait(4.0)
+	ok("and gets up", not second.humanoid.felled and not second.dead and second.humanoid.head_position().y > 1.0)
 	gym.set_dummies("Walk")
 	await _wait(1.0)
 	ok("they walk", gym.dummies._ones[1].global_position.distance_to(gym.dummies.place(1)) > 0.2)

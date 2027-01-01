@@ -36,6 +36,7 @@ const GREETS := 24.0  # Metres.
 const LINE_LONG := 3200.0  # Of a bearing on the map.
 const TINT := Color("8FE3C8")
 const WARN := Color("FF9A6B")
+const ONLY_ONE: Array[StringName] = [&"deposits", &"reed", &"envelope"]
 
 signal moved_on(mission: int, step: int)
 
@@ -320,8 +321,8 @@ func _shown(leg: int) -> bool:
 	if not row.has("prop"):
 		return false
 	if row.has("later"):
-		return step_at(leg / Plan.STEPS) >= leg % Plan.STEPS
-	return row["do"] in [Do.FIND, Do.BOARD, Do.BEARING, Do.SIGNAL, Do.BEACON, Do.DIG, Do.VALVES, Do.USE] or is_started(leg / Plan.STEPS)
+		return is_started(leg / Plan.STEPS) and step_at(leg / Plan.STEPS) >= leg % Plan.STEPS
+	return row["do"] in [Do.FIND, Do.BOARD, Do.BEARING, Do.SIGNAL, Do.BEACON, Do.DIG, Do.VALVES, Do.USE] or row.has("stands") or is_started(leg / Plan.STEPS)
 
 
 ## One at a time is made, so that nobody sees a slow frame.
@@ -349,9 +350,9 @@ func _mind_props() -> void:
 				_show_board(leg, false)
 				if step_at(mission) > step:
 					piece.open_door()
-			if props.has(leg) and Plan.step_of(leg)["prop"] == &"deposits":
-				# There is only one of it: in the ground, or with whoever took it.
-				props[leg].visible = _use_of(leg) != "" and not _carries("envelopes")
+			if props.has(leg) and Plan.step_of(leg)["prop"] in ONLY_ONE:
+				# It lies there, or is with whoever took it.
+				props[leg].visible = _use_of(leg) != "" and not _carries(Plan.step_of(leg)["item"])
 
 
 ## The named ones wear their name, for everybody.
@@ -415,11 +416,12 @@ func _show_board(leg: int, heard: bool, tripped := false) -> void:
 		WorldSfx.play_made(Props.Box.take("trip"), at, 2.0, 120.0, 16.0)
 		WorldSfx.play_made(Props.Box.take("relay_off"), at, -2.0, 60.0, 9.0)
 		return
-	var goes: bool = over or not row.is_empty() and row[1] > 0.0
+	# What was started stays on, but for a horn, which calls more than boats.
+	var goes: bool = over and not piece._horn.is_finite() or not row.is_empty() and row[1] > 0.0
 	var starts := goes and not piece.running
 	if piece.panel.show_state(row[0] if not row.is_empty() else [], goes) and heard:
 		WorldSfx.play_made(Props.Box.take("lever"), at, -3.0, 50.0, 8.0)
-		if starts and piece._blades:
+		if starts and (piece._blades or piece._horn.is_finite()):
 			WorldSfx.play_made(Props.Box.take("engine_start"), piece.to_global(Vector3(1.7, 0.8, 0)), 0.0, 90.0, 10.0)
 	piece.set_running(goes)
 
@@ -477,6 +479,9 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 	if words == "full":
 		prompt.say("Your pack is full", WARN, "Make room first")
 		return
+	if words == "lacks":
+		prompt.say(Plan.step_of(leg)["lacks"], WARN)
+		return
 	if props[leg].panel:
 		words = "%s: %s" % [words, Plan.step_of(leg)["levers"][found[1]]]
 	prompt.offer(key, words, TINT, _needle(leg, found[1]) if Plan.step_of(leg)["do"] == Do.VALVES else _sent(leg))
@@ -503,7 +508,8 @@ func _is_down(leg: int, part: int) -> bool:
 	return Plan.step_of(leg)["do"] == Do.BOARD and boards.has(leg) and part in boards[leg][0]
 
 
-## What the key would do at that place now. "" is nothing, and "full" is not with this pack.
+## What the key would do at that place now. "" is nothing, "full" is not with this pack, and "lacks" is not before the
+## step ahead of it is done.
 func _use_of(leg: int) -> String:
 	var row := Plan.step_of(leg)
 	var mine := step_at(leg / Plan.STEPS)
@@ -520,6 +526,8 @@ func _use_of(leg: int) -> String:
 				return "full"
 			return row["prompt"] if mine == step else row["again"]
 		Do.BOARD, Do.SIGNAL, Do.BEACON, Do.VALVES:
+			if mine < step and row.has("lacks"):
+				return "lacks"
 			return row["prompt"] if mine <= step and (not boards.has(leg) or boards[leg][1] <= 0.0) else ""
 		Do.FETCH:
 			if is_done(leg / Plan.STEPS) or mine < step or mine > step and _carries(row["item"]):

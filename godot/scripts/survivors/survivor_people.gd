@@ -33,6 +33,13 @@ const NAMED := {
 	900002: {"woman": true, "trade": Trade.MEDIC, "title": "Runs the farm", "name": "June Hale", "skin": "ember", "past": "grew up on this farm", "lively": 0.2},
 	900003: {"woman": false, "trade": Trade.GUARD, "title": "Keeps watch", "name": "Cole Hale", "skin": "field", "past": "hunted this valley since he was a boy", "lively": 0.3},
 	900004: {"woman": true, "trade": Trade.MECHANIC, "title": "Fixes things, people too", "name": "Wren Adair", "skin": "mina", "past": "was going to be a vet", "lively": 0.7},
+	# Those who keep a Black Market stall, see trade/regulars.gd.
+	900010: {"woman": true, "trade": Trade.GUARD, "title": "Trader", "name": "Marla", "skin": "imani", "past": "ran a pawn shop", "lively": 0.5},
+	900011: {"woman": false, "trade": Trade.GUARD, "title": "Trader", "name": "Sully", "skin": "bone", "past": "sold guns at fairs", "lively": 0.3},
+	900012: {"woman": true, "trade": Trade.MEDIC, "title": "Nurse", "name": "Opal", "skin": "rhea", "past": "was a nurse", "lively": 0.4},
+	900013: {"woman": false, "trade": Trade.GUARD, "title": "Trapper", "name": "Amos", "skin": "rowan", "past": "trapped these woods", "lively": 0.2},
+	900014: {"woman": true, "trade": Trade.MECHANIC, "title": "Harbor master", "name": "Noor", "skin": "mina", "past": "ran the ferry", "lively": 0.5},
+	900015: {"woman": false, "trade": Trade.MECHANIC, "title": "Crew chief", "name": "Dutch", "skin": "niko", "past": "kept planes flying", "lively": 0.5},
 }
 
 const HIDING: Array[String] = ["Is somebody there? In here!", "Quiet. They're right outside.", "Please. I can't get past them alone.", "Don't shoot. I'm not bitten."]

@@ -286,18 +286,27 @@ func struck(from: Vector3, to: Vector3) -> int:
 	var least := INF
 	for k in people.size():
 		var folk := people[k].folk
-		if folk.down or folk.humanoid == null:
-			continue
-		var mid := folk.global_position + Vector3.UP * 0.9
-		if Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) > REACH:
-			continue
-		var bones: Skeleton3D = folk.humanoid._dst
-		for part in PARTS:
-			var pair := Geometry3D.get_closest_points_between_segments(from, to, joint(bones, part[0]), joint(bones, part[1]))
-			if pair[0].distance_to(pair[1]) < part[2] and from.distance_to(pair[0]) < least:
-				least = from.distance_to(pair[0])
-				best = k
+		var far := through(folk, from, to) if not folk.down else INF
+		if far < least:
+			least = far
+			best = k
 	return best
+
+
+## How far along that shot goes into somebody's body, or INF.
+static func through(folk: Folk, from: Vector3, to: Vector3) -> float:
+	var least := INF
+	if folk.humanoid == null:
+		return least
+	var mid := folk.global_position + Vector3.UP * 0.9
+	if Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) > REACH:
+		return least
+	var bones: Skeleton3D = folk.humanoid._dst
+	for part in PARTS:
+		var pair := Geometry3D.get_closest_points_between_segments(from, to, joint(bones, part[0]), joint(bones, part[1]))
+		if pair[0].distance_to(pair[1]) < part[2]:
+			least = minf(least, from.distance_to(pair[0]))
+	return least
 
 
 static func joint(bones: Skeleton3D, title: String) -> Vector3:

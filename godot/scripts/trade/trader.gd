@@ -15,6 +15,8 @@ const KEEP := 1.35  # Everybody asks for more than they give.
 var title := ""
 ## What they say when you walk up.
 var line := ""
+## -> how they stand with the player, in words.
+var standing: Callable
 ## Item or category -> how much more or less it is worth to them, see trade_bag.gd for both.
 var wants: Dictionary = {}
 ## -> [{id, n}] of what they have. A row may say more of itself, see `about`.

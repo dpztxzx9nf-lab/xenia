@@ -15,9 +15,13 @@ const ModSave := preload("res://scripts/weapon_mods/weapon_mod_save.gd")
 const LifeSave := preload("res://scripts/wildlife/wildlife_save.gd")
 const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
+const Standing := preload("res://scripts/settlements/standing.gd")
+const Regulars := preload("res://scripts/trade/regulars.gd")
+const Bag := Market.Bag
+const Stalls := Market.Stalls
 const ACCOUNT := "qa_black_market"
 const BUILDS := "user://qa_market_builds.cfg"
-const FILES: Array[String] = ["user://qa_market_mods.json", "user://qa_market_life.json", "user://qa_market_cash.json", "user://qa_market_pack.json", BUILDS, "user://xenia_career_qa_black_market.json"]
+const FILES: Array[String] = ["user://qa_market_mods.json", "user://qa_market_life.json", "user://qa_market_cash.json", "user://qa_market_pack.json", BUILDS, "user://xenia_career_qa_black_market.json", "user://qa_market_standing.json"]
 
 var m: Market
 
@@ -32,6 +36,8 @@ func _ready() -> void:
 	LifeSave.path = FILES[1]
 	TradeSave.path = FILES[2]
 	PackSave.path = FILES[3]
+	Standing.path = FILES[6]
+	Standing.read_again()
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(20)
@@ -48,6 +54,7 @@ func _ready() -> void:
 		await _check_selling()
 		await _check_letting_go()
 		_check_disk()
+		await _check_trust()
 	p.queue_free()
 	await ticks(3)
 	_clean_up()
@@ -312,6 +319,87 @@ func _check_selling() -> void:
 	Climate.release()
 	life.pelts["boar_hide"] = 2
 	life.save()
+
+
+func _check_trust() -> void:
+	var stall: Stall = m.stalls.filter(func(each: Stall) -> bool: return each.title == "Timber Lodge")[0]
+	var other := "Kelp Bay Harbor"
+	var who := Regulars.who(stall.title)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Standing.path))
+	Standing.read_again()
+	p.trading.sold = {}
+	m.keepers.keepers[stall.title].quiet = 0.0
+	await go_to(stall)
+	await ticks(60)
+	var folk: Node3D = m.keepers.folk_of(stall.title)
+	ok("somebody stands beside the stall and greets them", folk != null and folk.said in Regulars.LINES[Regulars.Level.STRANGER], folk.said if folk else "nobody")
+	var t := table()
+	var asked: float = t.asks("good:soap")
+	ok("a stranger pays the full price and hears of nothing else", is_equal_approx(asked, 6.0 * 1.35) and row("gun:bolt").is_empty() and row("pack:noisemaker").is_empty(), asked)
+	p.trading.hardware = 900
+	t = table()
+	t.want("gadget:tripwire", 2)
+	t.make_fair()
+	ok("a trade earns a little trust", t.strike() and Standing.of(who) > 0.1 and Standing.of(who) <= Regulars.MOST_A_TRADE, Standing.of(who))
+	m.note_job(m.stalls.find(stall))
+	ok("a job done here earns more, and the others hear of it", Standing.of(who) > 5.0 and is_equal_approx(Standing.of(Regulars.who(other)), 1.0), [Standing.of(who), Standing.of(Regulars.who(other))])
+	Standing.did(who, &"stood", 20.0)
+	t = table()
+	ok("somebody they know pays less", t.asks("good:soap") < asked * 0.95, [t.asks("good:soap"), asked])
+	ok("and sees what is under the counter, but not all of it for sale", row("pack:noisemaker")["page"] == Catalog.UNDER and row("pack:noisemaker")["why"] == "" and row("gun:bolt")["why"] != "", [row("pack:noisemaker"), row("gun:bolt")])
+	Standing.did(who, &"stood", 60.0)
+	ok("family gets all of it", row("gun:bolt")["why"] == "" and Regulars.level(stall.title) == Regulars.Level.FAMILY)
+	for each in m.stalls:
+		t = m.table_with(m.trader_of(each))
+		Standing.did(Regulars.who(each.title), &"stood", 100.0)
+		var gains: Array = t.shelf().map(func(told: Dictionary) -> String: return told["id"]).filter(func(id: String) -> bool: return Bag.category(id) not in ["", "guns"] and t.trader.want(id, Bag.category(id)) * float(Bag.describe(id)["worth"]) * Bag.season(id) >= t.asks(id))
+		ok("%s: even family can't sell it straight back for more" % each.title, gains.is_empty(), gains)
+		ok("%s: nothing is on the shelf and under the counter as well" % each.title, Regulars.UNDER[each.title].values().all(func(ids: Dictionary) -> bool: return ids.keys().all(func(id: String) -> bool: return not Stalls.ALL[each.title]["shelf"].has(id) and not Bag.describe(id).is_empty())))
+	# At gunpoint.
+	p.player.take_weapon("m4")
+	p.player.equip_weapon("m4")
+	m.ui.close()
+	var lying: int = p.loot.loose.size()
+	await turn_to(folk.global_position + Vector3.UP * 1.25)
+	Input.action_press("weapon_aim")
+	await ticks(40)
+	await turn_to(folk.global_position + Vector3.UP * 1.25)
+	ok("with a gun pointed at them the key is for something else", "Rob" in m.offered(), [m.offered(), p.player.is_aiming(), p.player.weapon, folk.global_position.distance_to(p.player.global_position), m._robbing])
+	ok("and they shrink back", folk.humanoid.pose_clip == "Idle_Shield_Loop", folk.said)
+	Input.action_press("interact")
+	await ticks(60)
+	ok("it takes a while", Regulars.level(stall.title) == Regulars.Level.FAMILY)
+	await ticks(120)
+	Input.action_release("interact")
+	await ticks(10)
+	ok("then half of what lies there is on the ground", p.loot.loose.size() > lying, p.loot.loose.size() - lying)
+	ok("they are done with the player, and the others heard", Standing.of(who) > -80.1 and Standing.deeds(who)[-1][0] == "robbed" and Standing.deeds(Regulars.who(other))[-1][0] == "heard_robbed" and Standing.of(Regulars.who(other)) < 90.0, [Standing.of(who), Standing.of(Regulars.who(other))])
+	Standing.did(who, &"robbed", Regulars.ROBBED)
+	ok("there is nothing to rob twice", await _again(), m.offered())
+	Input.action_release("weapon_aim")
+	await ticks(30)
+	t = table()
+	ok("all that is left is to make up for it", t.shelf().map(func(told: Dictionary) -> String: return told["id"]) == [Regulars.AMENDS], t.shelf())
+	p.trading.hardware = 900
+	t.want(Regulars.AMENDS, 1)
+	ok("which costs more than there was to take", t.make_fair() and t.given() >= Regulars.AMENDS_WORTH and t.strike(), t.hitch())
+	ok("and then they start over", Regulars.level(stall.title) == Regulars.Level.STRANGER and not row("pack:barricade").is_empty(), Standing.of(who))
+	var chest: Vector3 = folk.global_position + Vector3.UP * 1.1
+	p.player.net_shot.emit(chest + Vector3(0, 0.1, 3), [chest + Vector3(0, 2.5, -3)])
+	ok("a shot over their head hits nobody", not m.keepers.is_down(stall.title))
+	p.player.net_shot.emit(chest + Vector3(0, 0, 3), [chest - Vector3(0, 0, 3)])
+	await ticks(5)
+	ok("one that hits them ends it", m.keepers.is_down(stall.title) and folk.down and Regulars.level(stall.title) == Regulars.Level.SHUT and not m.open_at(stall), Standing.of(who))
+	m.keepers.keepers[stall.title].hurt = 0.1
+	await ticks(30)
+	ok("they get up again", not folk.down and not m.keepers.is_down(stall.title))
+
+
+func _again() -> bool:
+	Input.action_press("interact")
+	await ticks(5)
+	Input.action_release("interact")
+	return not "Hold to Rob" in m.offered()
 
 
 func _check_letting_go() -> void:

@@ -211,7 +211,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		stash.tick(free, key, pressed)
 		return
 	if panel.is_open():
-		if pressed:
+		if pressed and not Controller.in_hand():
 			panel.press()
 		hud.offer("", "")
 		return

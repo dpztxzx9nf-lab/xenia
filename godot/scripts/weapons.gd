@@ -4,8 +4,8 @@ class_name Weapons
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
 const ORDER: Array[String] = [
-	"", "m4", "ak", "scar", "aug", "rattler", "mpx", "mp5", "uzi", "glock", "deagle",
-	"revolver", "mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
+	"", "m4", "ak", "scar", "aug", "tavor", "rattler", "mpx", "mp5", "mp7", "uzi", "glock", "m18", "deagle",
+	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
 	"crossbow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
 	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
@@ -14,7 +14,7 @@ const ORDER: Array[String] = [
 ## Weapons that left the roster, and the closest one that stayed. Saved loadouts and
 ## other players on an older build can still name them.
 const RETIRED := {
-	"m18": "glock", "gauge12": "mossberg", "tavor": "m4", "hti": "cal50", "m99": "cal50",
+	"gauge12": "mossberg", "hti": "cal50", "m99": "cal50",
 	"xm500": "cal50", "ballista": "bolt",
 	"bolt_tan": "bolt", "cal50_tan": "cal50", "deagle_silver": "deagle", "lmg_black": "lmg_tan",
 }
@@ -109,6 +109,24 @@ static var DEFS := {
 		"recover": 6.4, "kick": 0.15, "sound": "rifle", "pellets": 1, "spread": 0.018,
 		"casing": true, "flash": 0.14,
 	},
+	"tavor": {
+		"label": "TAVOR X95", "mode": "auto", "rpm": 750.0, "damage": 0.95, "range": 62.0,
+		"aim": 0.70, "mag": 30, "reserve": 90, "reload": 2.70, "reload_dry": 3.05, "recoil": 0.034,
+		"recover": 8.2, "kick": 0.11, "sound": "rifle", "pellets": 1, "spread": 0.012,
+		"casing": true, "flash": 0.13,
+	},
+	"mp7": {
+		"label": "MP7", "mode": "auto", "rpm": 950.0, "damage": 0.46, "range": 40.0,
+		"aim": 0.78, "mag": 40, "reserve": 120, "reload": 2.25, "reload_dry": 2.65, "recoil": 0.020,
+		"recover": 10.2, "kick": 0.07, "sound": "smg", "pellets": 1, "spread": 0.017,
+		"casing": true, "flash": 0.11,
+	},
+	"m18": {
+		"label": "M18", "mode": "semi", "cycle": 0.16, "damage": 0.64, "range": 32.0,
+		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 1.95, "reload_dry": 2.10, "recoil": 0.021,
+		"recover": 10.4, "kick": 0.07, "sound": "pistol", "pellets": 1, "spread": 0.015,
+		"casing": true, "flash": 0.12,
+	},
 	"glock": {
 		"label": "GLOCK", "mode": "semi", "cycle": 0.15, "damage": 0.62, "range": 32.0,
 		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 2.00, "reload_dry": 2.10, "recoil": 0.022,
@@ -150,6 +168,12 @@ static var DEFS := {
 		"aim": 0.95, "mag": 7, "reserve": 28, "recoil": 0.084,
 		"recover": 4.8, "kick": 0.21, "sound": "boom", "pellets": 9, "spread": 0.052,
 		"casing": true, "flash": 0.14, "falloff": 8.5,
+	},
+	"spas12": {
+		"label": "SPAS-12", "mode": "semi", "cycle": 0.34, "damage": 0.54, "range": 22.0,
+		"aim": 0.98, "mag": 8, "reserve": 32, "recoil": 0.090,
+		"recover": 4.6, "kick": 0.22, "sound": "boom", "pellets": 9, "spread": 0.050,
+		"casing": true, "flash": 0.15, "falloff": 9.0,
 	},
 	"sawed_off": {
 		"label": "SAWED-OFF", "mode": "pump", "cycle": 1.05, "damage": 0.48, "range": 12.0,

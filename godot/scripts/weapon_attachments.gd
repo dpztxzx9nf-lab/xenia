@@ -49,6 +49,8 @@ static func cuts(kind: String, build: Dictionary) -> Array:
 		made.append_array(table["muzzle"])
 	if table.has("stock") and String(build["stock"]) != "standard":
 		made.append_array(table["stock"])
+	if table.has("underbarrel") and String(build["underbarrel"]) != "bare":
+		made.append_array(table["underbarrel"])
 	return made
 
 

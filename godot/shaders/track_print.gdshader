@@ -2,9 +2,9 @@ shader_type spatial;
 render_mode cull_disabled, shadows_disabled, skip_vertex_transform, depth_draw_never, blend_mix;
 
 // The print of a hoof or a paw, pressed into the ground. INSTANCE_CUSTOM.x says which: 0 a cloven
-// hoof, 1 a paw. .y is how fresh it is. -Z is the way the animal went.
+// hoof, 1 a paw. .y is how fresh it is, .z how much snow lies. -Z is the way the animal went.
 
-varying flat vec2 look;
+varying flat vec3 look;
 
 float oval(vec2 p, vec2 at, vec2 size, float lean) {
 	p -= at;
@@ -13,7 +13,7 @@ float oval(vec2 p, vec2 at, vec2 size, float lean) {
 }
 
 void vertex() {
-	look = INSTANCE_CUSTOM.xy;
+	look = INSTANCE_CUSTOM.xyz;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// A little towards the eye, so that no blade of the ground swallows it.
 	VERTEX = seen * (1.0 - min(0.004, 0.09 / max(length(seen), 0.001)));
@@ -33,6 +33,8 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.3, inside);
 	// Bare earth, darker where it went in deepest.
 	ALBEDO = mix(vec3(0.115, 0.075, 0.045), vec3(0.038, 0.024, 0.015), edge);
+	// In snow it is a hollow with blue shade in it.
+	ALBEDO = mix(ALBEDO, mix(vec3(0.50, 0.56, 0.66), vec3(0.27, 0.33, 0.44), edge), smoothstep(0.25, 0.5, look.z));
 	ALPHA = edge * mix(0.45, 0.9, look.y);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;

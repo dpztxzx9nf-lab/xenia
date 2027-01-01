@@ -24,6 +24,10 @@ const SPLITS := {
 	"mpx": {"stock": -0.0620, "front": 0.2460, "muzzle": 0.3920},
 	"mp5": {"stock": -0.1125, "front": 0.1940, "muzzle": 0.3795},
 	"aug": {"front": 0.2101, "muzzle": 0.3560},
+	"tavor": {"front": 0.1365, "muzzle": 0.4158},
+	"mp7": {"stock": -0.1275, "front": 0.2105, "muzzle": 0.2322},
+	"m18": {"front_box": AABB(Vector3(0.050, 0.1555, -1.0), Vector3(2.0, 1.0, 2.0))},
+	"spas12": {"stock": 0.0400, "front": 0.2955},
 	"uzi": {"stock_box": AABB(Vector3(-1.0, -1.0, -1.0), Vector3(0.9155, 1.0985, 2.0)), "front": 0.3050},
 	"glock": {"front_box": AABB(Vector3(0.050, 0.1590, -1.0), Vector3(2.0, 1.0, 2.0))},
 	"deagle": {"front_box": AABB(Vector3(0.050, 0.1580, -1.0), Vector3(2.0, 1.0, 2.0))},
@@ -49,6 +53,7 @@ const TRAVEL := {
 ## Weapons whose pieces come away in their own directions.
 const OWN := {
 	"glock": {"front": Vector3(0.030, 0.060, 0.0), "action": Vector3(0.0, 0.135, 0.0), "muzzle": Vector3(0.120, 0.060, 0.0), "side": Vector3(0.060, -0.070, 0.0), "mag": Vector3(-0.048, -0.165, 0.0)},
+	"m18": {"front": Vector3(0.030, 0.060, 0.0), "action": Vector3(0.0, 0.135, 0.0), "muzzle": Vector3(0.120, 0.060, 0.0), "side": Vector3(0.060, -0.070, 0.0), "mag": Vector3(-0.040, -0.165, 0.0)},
 	"deagle": {"front": Vector3(0.060, 0.060, 0.0), "action": Vector3(-0.020, 0.140, 0.0), "muzzle": Vector3(0.150, 0.060, 0.0), "side": Vector3(0.060, -0.040, 0.0), "optic": Vector3(0.060, 0.150, 0.0), "mag": Vector3(-0.020, -0.165, 0.0)},
 	"revolver": {"front": Vector3(0.075, 0.0, 0.0), "stock": Vector3(-0.020, -0.055, 0.0), "muzzle": Vector3(0.120, 0.0, 0.0), "side": Vector3(0.075, -0.045, 0.0), "optic": Vector3(0.0, 0.060, 0.0)},
 	"uzi": {"front": Vector3(0.090, 0.0, 0.0), "mag": Vector3(0.0, -0.165, 0.0), "stock": Vector3(-0.080, -0.050, 0.0), "under": Vector3(0.0, -0.075, 0.0), "side": Vector3(0.0, 0.0, 0.080), "muzzle": Vector3(0.170, 0.0, 0.0)},

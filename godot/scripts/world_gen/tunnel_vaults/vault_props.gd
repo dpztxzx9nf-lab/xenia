@@ -197,6 +197,9 @@ func take(row: Dictionary, player: CharacterBody3D) -> void:
 	if not row["gun"].visible:
 		return
 	var kind: String = row["kind"]
+	if player.get("carry") and not player.carry.can_take(kind):
+		said.emit(player.carry.refusal(kind), AMBER)
+		return
 	row["gun"].hide()
 	row["left"] = RESTOCK_SECONDS
 	if player.has_method("act"):

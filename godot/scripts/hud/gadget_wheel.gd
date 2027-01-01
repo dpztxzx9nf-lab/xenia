@@ -3,6 +3,8 @@ extends CanvasLayer
 ## see field_gear/field_gear.gd. It is up while X is held, or
 ## D-pad left on a controller. The mouse, the wheel or the right stick choose, and letting go does
 ## it. A tap on X still sends up the drone, and every gadget keeps a key of its own.
+##
+## Holding 1, 2 or 3, or Y on a controller, brings up the same ring with every weapon on the player.
 
 const Glass := preload("res://scripts/hud/glass.gd")
 const Gear := preload("res://scripts/field_gear/field_gear.gd")
@@ -23,6 +25,7 @@ static var is_open := false
 var world: Node
 var at := -1
 var items: Array[String] = []
+var guns := false  # It shows the weapons now, not the gadgets.
 
 var _face := Control.new()
 var _glass := ColorRect.new()
@@ -62,14 +65,15 @@ static func of(host: Node) -> CanvasLayer:
 
 
 ## Up for as long as this key or button is held.
-func open(key: Key, pad := -1, device := 0) -> void:
+func open(key: Key, pad := -1, device := 0, weapons := false) -> void:
 	if visible:
 		return
+	guns = weapons
 	_key = key
 	_pad = pad
 	_device = device
-	items = ORDER.filter(carried)
-	if pad >= 0:
+	items = world.hud.kit.bag.all_guns() if guns else ORDER.filter(carried)
+	if pad >= 0 and not guns:
 		items.append("backpack")  # It has no button of its own.
 	at = -1
 	_pull = Vector2.ZERO
@@ -197,6 +201,12 @@ func _gear() -> Node:
 
 
 func _read_states() -> void:
+	if guns:
+		var bag: RefCounted = world.hud.kit.bag
+		for kind in items:
+			var rounds: String = bag.ammo_of(kind)
+			_states[kind] = [rounds + " rounds" if rounds != "" else "In your hands" if world.player.weapon == kind else "Let go to hold", true]
+		return
 	var player: Node = world.player
 	var light: Variant = world.get("field_kit")
 	var lit: bool = is_instance_valid(light) and light.can_use()
@@ -235,6 +245,9 @@ func _read_states() -> void:
 
 
 func _do(what: String) -> void:
+	if guns:
+		world.hud.kit.bag.take_up(what)
+		return
 	var player: Node = world.player
 	match what:
 		"flashlight":
@@ -291,14 +304,23 @@ func _draw_face() -> void:
 		var can: bool = _states[id][1]
 		var tint := Color(Glass.DARK if i == at and can else Glass.INK, (1.0 if can else 0.42) * solid)
 		var spot := Vector2.from_angle(_angle(i)) * (RING + CORE) * 0.5
+		if guns:
+			var shown := Glass.picture(id)
+			if shown:
+				var wide := clampf(TAU * (RING + CORE) * 0.5 / items.size() * 0.86, 30.0, 92.0)
+				var room := Glass.fitted(shown, Rect2(spot - Vector2(wide, wide * 0.6) * 0.5, Vector2(wide, wide * 0.6)))
+				_face.draw_texture_rect(shown, room, false, Color(1.3, 1.3, 1.3, solid))
+			continue
 		_face.draw_texture_rect(Glass.icon(id), Rect2(spot + Vector2(-ICON * 0.5, -ICON + 4.0), Vector2.ONE * ICON), false, tint)
 		Glass.write(_face, spot + Vector2(0, 23), NAMES[id], 16, tint, 0.5, 600, false)
 	if at < 0:
-		Glass.write(_face, Vector2(0, 6), "Gadgets", 24, Color(Glass.INK, solid), 0.5, 700, false)
+		Glass.write(_face, Vector2(0, 6), "Weapons" if guns else "Gadgets", 24, Color(Glass.INK, solid), 0.5, 700, false)
 		return
 	var chosen := items[at]
-	Glass.write(_face, Vector2(0, 0), NAMES[chosen], 28, Color(Glass.INK, solid), 0.5, 700, false)
+	Glass.write(_face, Vector2(0, 0), Glass.title(chosen) if guns else NAMES[chosen], 23 if guns else 28, Color(Glass.INK, solid), 0.5, 700, false)
 	Glass.write(_face, Vector2(0, 26), _states[chosen][0], 15, Color(Glass.SOFT, Glass.SOFT.a * solid), 0.5, 500, false)
+	if guns:
+		return
 	var own: String = OS.get_keycode_string(world.field_kit.flare_key()) if chosen == "flare" and world.field_kit else KEYS[chosen]
 	if _pad < 0 and own != "":
 		Glass.key(_face, Vector2(-Glass.key_wide(own, 13) * 0.5, 52), own, 13, solid)

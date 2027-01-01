@@ -121,7 +121,7 @@ func _check_modifiers() -> void:
 	ok("Salvage Eye is on", trees.get_modifier("salvage_eye") >= 0.5)
 	ok("both reload perks count", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
 	ok("and every recoil and aim perk", is_equal_approx(trees.get_modifier("recoil_mult"), 0.80 * 0.82 * 0.88) and is_equal_approx(trees.get_modifier("ads_sway_mult"), 0.80 * 0.82))
-	ok("backpack slots, hunting, bases and turrets", is_equal_approx(trees.get_modifier("pack_slots_bonus"), 4.0) and is_equal_approx(trees.get_modifier("hunt_yield_mult"), 1.25 * 1.15) and Trees.station_cost(200) == 170 and is_equal_approx(trees.get_modifier("turret_range_mult"), 1.20), Trees.station_cost(200))
+	ok("backpack slots, hunting, bases and turrets", is_equal_approx(trees.get_modifier("pack_slots_bonus"), 12.0) and is_equal_approx(trees.get_modifier("hunt_yield_mult"), 1.25 * 1.15) and Trees.station_cost(200) == 170 and is_equal_approx(trees.get_modifier("turret_range_mult"), 1.20), Trees.station_cost(200))
 	ok("Heavy Hitter raises melee", is_equal_approx(trees.get_modifier("melee_damage_mult"), 1.25) and is_equal_approx(trees.get_modifier("melee_stagger_mult"), 1.25))
 	ok("Parkour Flow speeds recovery", is_equal_approx(trees.get_modifier("slide_recovery_mult"), 1.15) and is_equal_approx(trees.get_modifier("mantle_speed_mult"), 1.15))
 	ok("Demolitionist raises blasts", is_equal_approx(trees.get_modifier("blast_radius_mult"), 1.20) and is_equal_approx(trees.get_modifier("blast_damage_mult"), 1.20))

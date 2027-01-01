@@ -37,6 +37,7 @@ const SECOND_HAND := 0.06  # Of what a stall wants for a perfect one. The rest i
 const BLADE := 24.0
 const WORN := 0.6
 const PERFECT := 1.5
+const DIRT := 0.1  # What the most dirt there is takes off how good it is.
 const PART := 40.0  # Each part on it.
 
 const CATEGORIES := {"goods": "comforts", "metal": "hardware", "meds": "medicine", "food": "food", "hides": "hides",
@@ -132,9 +133,10 @@ static func gun_worth(kind: String, quality: float, parts := 0) -> float:
 	return roundf(new_one * SECOND_HAND * lerpf(WORN, PERFECT, quality) + PART * parts)
 
 
-## How good the one that is carried still is. The one place to change when guns wear.
+## How good the one that is carried still is, from beat up to match grade. Dirt takes a little off.
 func quality(kind: String) -> float:
-	return float(player.loot_rarity_of(kind)) / float(Rarity.Tier.CONTRABAND)
+	var state := float(player.loot_rarity_of(kind)) / float(Rarity.Tier.CONTRABAND)
+	return maxf(0.0, state - DIRT * player.wear.of(kind)) if player.get("wear") else state
 
 
 ## The same of what is really carried: a fish by its weight, a gun by its state.
@@ -148,7 +150,12 @@ func about(id: String) -> Dictionary:
 		"gun":
 			var on := Parts.on(what).size()
 			var row := _row(Glass.title(what), gun_worth(what, quality(what), on), Rarity.color_of(player.loot_rarity_of(what)), what)
-			row["detail"] = "%d %s on it" % [on, "part" if on == 1 else "parts"] if on > 0 else ""
+			var state := Rarity.tier_name(player.loot_rarity_of(what)).capitalize()
+			if Weapons.is_melee(what):
+				state = ""
+			elif player.get("wear") and player.wear.is_dirty(what):
+				state += ", dirty"
+			row["detail"] = state + (", %d %s on it" % [on, "part" if on == 1 else "parts"] if on > 0 else "")
 			return row
 	return describe(id)
 
@@ -324,6 +331,18 @@ func give(id: String, n: int) -> void:
 			world.logistics._changed()
 
 
+## The weapons and plates among these, in pounds. A better one of what is carried only replaces it.
+func _lift(of: Dictionary) -> float:
+	var sum := 0.0
+	for id: String in of:
+		var what := what_of(id)
+		if kind_of(id) == "gun" or (kind_of(id) == "rare" and what not in player.owned_weapons):
+			sum += Carry.weight_of(what)
+		elif id == "pack:armor":
+			sum += Carry.PLATE * of[id]
+	return sum
+
+
 ## Whether all of it finds a place once the other side has what it gets, or what does not fit.
 func lacks_room(given: Dictionary, got: Dictionary) -> String:
 	var box := Trunk.new(world.logistics.pack.capacity)
@@ -334,6 +353,9 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 				box.spend(what_of(id))
 	var heavy := 0.0
 	var light := 0.0
+	var lift := _lift(got) - _lift(given)
+	if lift > 0.0 and player.get("carry") and lift > player.carry.left() + 0.001:
+		return "Too heavy. That is %s lb more, and you can lift %s" % [Carry.said(lift), Carry.said(maxf(0.0, player.carry.left()))]
 	for id: String in given:
 		if category(id) == "food":
 			light += Food.pounds(_food_of(id)) * given[id]

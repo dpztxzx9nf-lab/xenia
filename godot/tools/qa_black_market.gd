@@ -266,6 +266,21 @@ func _check_selling() -> void:
 	hub.make_fair()
 	ok("nobody gives the gun away that the part is for", not hub.strike(), hub.hitch())
 	hub.clear()
+	# What can be lifted. The rocket launcher is 18 pounds, and the M4 that goes the other way 7.5.
+	var carry: RefCounted = p.player.carry
+	var filler: int = carry.plates_fit()
+	for i in filler:
+		p.logistics.pack.slots.append({"id": "armor", "n": 1})
+	var loaded: String = hub.bag.lacks_room({}, {"gun:rpg": 1})
+	ok("what is too heavy stays on the table", "Too heavy" in loaded and "Too heavy" in hub.bag.lacks_room({}, {"pack:armor": 1}), [loaded, carry.words()])
+	ok("unless enough goes the other way", "Too heavy" not in hub.bag.lacks_room({"pack:armor": 3}, {"gun:rpg": 1}), hub.bag.lacks_room({"pack:armor": 3}, {"gun:rpg": 1}))
+	for i in filler:
+		p.logistics.pack.slots.pop_back()
+	p.player.loot_rarity["m4"] = 4
+	var clean: float = hub.bag.about("gun:m4")["worth"]
+	p.player.wear.dirt["m4"] = 1.0
+	ok("a dirty gun is worth a little less", hub.bag.about("gun:m4")["worth"] < clean and "dirty" in hub.bag.about("gun:m4")["detail"], [clean, hub.bag.about("gun:m4")])
+	p.player.wear.clean("m4")
 	# Who wants what.
 	var fish := {}
 	for stall in m.stalls:

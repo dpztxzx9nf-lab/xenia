@@ -81,6 +81,7 @@ func _ready() -> void:
 	Boot.player_skin = _skin
 	_make_room()
 	_player = load("res://scenes/player.tscn").instantiate()
+	Boot.flat_world = true
 	_player.flat_ground = true
 	add_child(_player)
 	var rig: Node3D = load("res://scripts/orbit_camera.gd").new()
@@ -187,6 +188,7 @@ func _play_out(scene: Array) -> void:
 	var middle := _player.global_position + _aside() * 0.5 + Vector3.UP * 0.95
 	_eye.global_position = middle + toward * (60.0 if _far else 4.6) + Vector3.UP * 0.4
 	_eye.look_at(middle)
+	_eye.reset_physics_interpolation()  # Or it glides over from the last picture.
 	_eye.make_current()
 	_friend._process(0.0)  # Their lamp looks different from in front.
 	RenderingServer.render_loop_enabled = true

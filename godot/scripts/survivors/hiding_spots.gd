@@ -7,6 +7,8 @@ extends RefCounted
 ## A number in here is part of what games tell each other. Only ever add at the end, up to MOST.
 
 const MOST := 64
+const CHURCH := 19
+const KEPT: Array[int] = [CHURCH]  # For somebody out of a story, see survivor_people.gd. Nobody else goes there.
 
 const ROWS: Array[Array] = [
 	[&"main_street", Vector3(-128.00, 31.19, 40.50), 0.00, Vector3(-119.00, 30.72, 36.00), "the clinic on Main Street"],

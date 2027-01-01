@@ -55,7 +55,8 @@ func _ready() -> void:
 	_line.modulate = Color("FFF3DC")
 	_line.visible = false
 	_line.visibility_range_end = 26.0
-	_line.width = 720.0
+	_line.font_size = 50
+	_line.width = 800.0
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_line)
 

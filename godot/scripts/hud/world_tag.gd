@@ -21,6 +21,7 @@ static func over(into: Node3D, words: String, at: Vector3, tint := UiKit.INK) ->
 
 
 static func dress(tag: Label3D) -> void:
+	tag.font = UiKit.far_font()  # Stays whole when it is small.
 	tag.font_size = FONT
 	tag.pixel_size = LETTER
 	tag.outline_size = 12

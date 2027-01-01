@@ -87,6 +87,8 @@ func _fill_dock() -> void:
 	Glass.soften(_world._net_label)
 	dock.add_row([_world._net_label])
 	_weekly = _world.field_hud.get_node_or_null("WeeklyJoinBadge")
+	if _weekly:
+		_weekly.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN  # No wider than its words, or it touches the name of the place.
 	dock.add_row([_weekly])
 	dock.add_row([_world.stealth.decoys.hud_label()])
 

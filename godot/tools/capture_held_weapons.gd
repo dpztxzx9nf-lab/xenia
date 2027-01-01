@@ -10,6 +10,7 @@ const Melee := preload("res://scripts/melee.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const BESIDE := ["body", "strike", "burn", "tank"]  # Seen from the side, without the HUD.
 
+var _pitch := -0.02  # Of the view.
 var p: Node3D
 var _hidden: Array[CanvasLayer] = []
 
@@ -53,6 +54,9 @@ func _ready() -> void:
 		await _wait(70)
 		for view in _said("only", "eye,aim,reload,body").split(","):
 			_show_hud(view not in BESIDE)
+			if kind == "bow" and view in ["aim", "drawn", "body"]:
+				Input.action_press("attack")
+				await _wait(50)
 			match view:
 				"aim":
 					Input.action_press("weapon_aim")
@@ -63,6 +67,16 @@ func _ready() -> void:
 					await _wait(int(p.player.reload_time() * 60.0 * float(_said("at", "0.47"))))
 				"spray":
 					await _spray()
+				"stuck":  # An arrow in one of the infected, who has come close.
+					_pitch = -0.20
+					var ahead: Vector3 = (p.player.cam_forward as Vector3).slide(Vector3.UP).normalized()
+					p._make_zombie(p._next_id, p.player.global_position + ahead * 2.6, false, 0, false, 0)
+					p._next_id += 1
+					Input.action_press("weapon_aim")
+					Input.action_press("attack")
+					await _wait(50)
+					Input.action_release("attack")
+					await _wait(20)
 				"cycle":  # A bolt, pump or lever half way through its stroke.
 					Input.action_press("attack")
 					await _wait(int(Weapons.cycle_time(kind) * 60.0 * 0.42))
@@ -106,6 +120,7 @@ func _ready() -> void:
 						if turn != _said("turns", "-0.95").split(",")[-1]:
 							await _take("%s-body%s" % [kind, turn])
 			await _take("%s-%s" % [kind, view])
+			_pitch = -0.02
 			Input.action_release("weapon_aim")
 			Input.action_release("attack")
 			if view == "reload":
@@ -164,7 +179,7 @@ func _wait(frames: int, pause := 0) -> void:
 		p.player.health = 100.0
 		p.player.look_yaw = 0.0
 		p.player.camera_rig.yaw = 0.0
-		p.player.camera_rig.pitch = -0.02
+		p.player.camera_rig.pitch = _pitch
 		await get_tree().physics_frame
 		if pause:
 			OS.delay_msec(pause)

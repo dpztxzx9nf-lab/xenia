@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The missions with a story, in a world of the player's own: the call, every step of Relief Two
 ## with real keys, what is lost and fetched again, and what is still there after a new start.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..10]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..11]
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
@@ -20,7 +20,9 @@ const NAMES := 6 * Plan.STEPS
 const CLEAN := 7 * Plan.STEPS
 const HORN := 8 * Plan.STEPS
 const MARBLE := 9 * Plan.STEPS
-const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json"]
+const GATE := 10 * Plan.STEPS
+const Standing := preload("res://scripts/settlements/standing.gd")
+const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json", "user://qa_story_standing.json"]
 
 var s: Stories
 
@@ -32,6 +34,8 @@ func _ready() -> void:
 	Stories.Save.path = FILES[0]
 	TradeSave.path = FILES[1]
 	PackSave.path = FILES[2]
+	Standing.path = FILES[4]
+	Standing.read_again()
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(20)
@@ -48,7 +52,7 @@ func _ready() -> void:
 		s.steps.clear()
 		await _check_dead_air()
 		_forget()
-	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean], ["9", _check_horn], ["10", _check_marble]]:
+	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean], ["9", _check_horn], ["10", _check_marble], ["11", _check_gate]]:
 		if part in ["all", each[0]]:
 			if is_instance_valid(p.first_steps):
 				p.first_steps.queue_free()
@@ -876,4 +880,93 @@ func _check_marble() -> void:
 	await press()
 	await ticks(90)
 	ok("which ends it", s.is_done(9) and pack.count("marble") == 0 and s.voice.spoken.back() == "marble_end" and s.props[MARBLE + 5]._brought.visible, [s.steps, s.voice.spoken])
+	await _paid("scrap", 80)
+
+
+# The Gate
+
+## Before Wren, with empty hands, wherever in the barn she is.
+func _to_wren() -> String:
+	if p.player.weapon != "":
+		p.player._set_weapon("")
+	put(Plan.at_of(GATE) * Vector3(0, 0.15, 0.6))
+	await ticks(420)
+	var folk: Node3D = p.settlements.body_of(Plan.Town.WREN)
+	for i in 6:
+		if folk == null:
+			return "nobody"
+		var way: Vector3 = (p.player.global_position - folk.global_position).slide(Vector3.UP)
+		put(p.zone.to_local(folk.global_position + (way.normalized() if way.length() > 0.1 else Vector3.BACK) * 1.7) + Vector3.UP * 0.1)
+		await ticks(20)
+		turn_to(folk.global_position + Vector3.UP * 1.1)
+		await ticks(20)
+		if "Wren" in p.settlements.offered():
+			break
+	return p.settlements.offered()
+
+
+func _check_gate() -> void:
+	ok("it comes after Relief Two", Plan.MISSIONS[10]["id"] == &"the_gate" and Plan.MISSIONS[10]["after"] == 0)
+	p.zone.atmosphere.set_time_of_day(14.0)
+	p.settlements.rules.rows[0]["rest"] = 1e9
+	s.call_out(10)
+	var words: String = await _to_wren()
+	ok("Wren can be told", "Tell Wren about Relief Two" in words, [words, here()])
+	await press()
+	await ticks(90)
+	ok("and she answers", s.step_at(10) == 1 and s.voice.spoken.back() == "gate_wren" and Standing.flag(&"ranch", "met"), [s.steps, s.voice.spoken])
+	words = await _to_wren()
+	ok("after that it is small talk again", "Talk to Wren" in words, words)
+	await note_at(GATE + 1, Vector3(0.1, 0, 1.3), "Look at the picture")
+	var notes: Array = s.journal_rows()[0]["notes"]
+	ok("the picture is in the journal", notes.any(func(row: Array) -> bool: return row.size() == 3 and ResourceLoader.exists(row[2])), notes)
+	var pack: RefCounted = p.logistics.pack
+	words = await stand_at(GATE + 2, Vector3(0.3, 0, 1.3))
+	ok("his tags are there", "Take Tom's tags" in words, [words, here(), Plan.at_of(GATE + 2).origin])
+	await press()
+	await ticks(60)
+	ok("once", s.step_at(10) == 3 and pack.count("dog_tags") == 1 and not s.props[GATE + 2].visible, [s.steps, pack.count("dog_tags")])
+	ok("no pin says where the gate is", not Stories.News.knows(Stories._news_id(10)))
+	ok("and the picture stays in the pocket this far off", s.picture.showing == "")
+	ok("Wren remembers something", s.hints_from(Plan.Town.WREN).size() == 2 and s.hints_from(Plan.Town.JUNE).is_empty())
+	await guarded(GATE + 3, Vector3(1.9, 0.1, 6.0), 4)
+	ok("near it the picture is held up", s.picture.showing == Plan.GATE_PICTURE and s.picture.visible)
+	# What it shows is what is seen from where he stood: the steeple right before the elevator.
+	var farms := Plan.Places.field().poi(&"millbrook")
+	var eye := Plan.at_of(GATE + 3) * Vector3(1.9, 0, 3.9)
+	var bell := Vector2(farms["x"] + 19.4 - eye.x, farms["z"] + 66.0 - eye.z)
+	var bins := Vector2(farms["x"] - 74.0 - eye.x, farms["z"] - 34.0 - eye.z)
+	ok("one tower stands before the other", absf(bell.angle_to(bins)) < 0.01, bell.angle_to(bins))
+	words = await stand_at(GATE + 3, Vector3(0.2, 0, 1.6))
+	ok("it can be dug up", "Dig" in words, [words, here(), Plan.at_of(GATE + 3).origin])
+	Input.action_press("interact")
+	for i in 500:
+		await ticks(1)
+		if s.step_at(10) == 4:
+			break
+	Input.action_release("interact")
+	await ticks(90)
+	ok("at the foot of the post", s.step_at(10) == 4 and s.props.has(GATE + 4) and s.picture.showing == "", s.steps)
+	words = await stand_at(GATE + 4, Vector3(0.2, 0, 1.6))
+	ok("there is something in the ground", "Lift it out" in words, [words, here()])
+	await press()
+	await ticks(60)
+	ok("it goes along", s.step_at(10) == 5 and pack.count("vet_kit") == 1, s.steps)
+	pack.take(pack.find("dog_tags"))
+	await ticks(90)
+	ok("without his tags it is not over", s.word_for(Plan.Town.WREN) == "" and s._aim_step(10) == 2 and not s.is_done(10), s._aim_step(10))
+	words = await stand_at(GATE + 2, Vector3(0.3, 0, 1.3))
+	ok("they are where they were", "Take Tom's tags" in words, [words, here()])
+	await press()
+	await ticks(60)
+	ok("and then it goes on", pack.count("dog_tags") == 1 and s._aim_step(10) == 5, [pack.count("dog_tags"), s._aim_step(10)])
+	var trust := Standing.of(&"ranch")
+	p.zone.atmosphere.set_time_of_day(2.0)
+	words = await _to_wren()
+	ok("by night she can be woken for it", "Wake Wren Adair" in words or "Give Wren what Tom kept" in words, words)
+	await press()
+	await ticks(90)
+	ok("which ends it", s.is_done(10) and pack.count("vet_kit") == 0 and pack.count("dog_tags") == 0 and s.voice.spoken.back() == "gate_end", [s.steps, s.voice.spoken])
+	ok("and is not forgotten", Standing.of(&"ranch") > trust + 20.0 and Standing.deeds(&"ranch")[-1][0] == "tom", [trust, Standing.of(&"ranch")])
+	p.zone.atmosphere.set_time_of_day(14.0)
 	await _paid("scrap", 80)

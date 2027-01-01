@@ -41,6 +41,7 @@ const ABOUT := {
 	"lockpick": "Opens padlocks and safes without a sound",
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
+	"dog_tags": "Adair, Thomas. For Wren, at the farm", "vet_kit": "For Wren, at the farm north of Main Town",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",
 	"duct_tape": "Holds a flat tire, a leaking tank or a cracked plate", "poncho": "Smear it over a dead infected and the others walk past. Rain or a shot ends it",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",

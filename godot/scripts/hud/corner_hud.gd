@@ -126,7 +126,7 @@ func _rounds() -> Array:
 	var parts := said.split("/")
 	var left := int(parts[0])
 	var whole: int = player.mag_capacity(gun) if player.has_method("mag_capacity") else int(Weapons.spec(gun).get("mag", 1))
-	return [str(left) + ("%" if gun == "flamethrower" else ""), parts[1].strip_edges() if parts.size() > 1 else "", left <= ceili(whole * LOW_ROUNDS)]
+	return [str(left) + ("%" if gun == "flamethrower" else ""), parts[1].strip_edges() if parts.size() > 1 else "", left <= (ceili(whole * LOW_ROUNDS) if whole > 1 else 0)]
 
 
 ## The other slots that hold something, from the right: [number, picture id, count, right edge, width].

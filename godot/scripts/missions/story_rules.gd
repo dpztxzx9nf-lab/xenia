@@ -133,12 +133,12 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	if not Plan.is_leg(leg):
 		return false
 	var step := Plan.step_of(leg)
-	if not _near(spot, Plan.at_of(leg).origin, REACH + slack):
+	if not _near(spot, Plan.at_of(leg).origin, float(step.get("reach", REACH)) + slack):
 		return false
 	match step["do"]:
 		Do.FIND when not step.has("pays"):  # Those that pay are for whoever is at them.
 			_finish(leg, who)
-		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING, Do.STAY, Do.LOCK, Do.USE:
+		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING, Do.STAY, Do.LOCK, Do.USE, Do.ASK:
 			if not holders.get(leg, {}).has(who) or step["do"] == Do.LOCK and part != step["code"]:
 				return false
 			_finish(leg, who)

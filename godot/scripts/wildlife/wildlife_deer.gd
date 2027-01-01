@@ -7,7 +7,7 @@ enum Mood { GRAZE, ALERT, BOLT }
 
 const WALK := 1.05
 const BOLT := 12.5
-const SIGHT := Vector3(7.0, 17.0, 30.0)  # Somebody crouching, walking or sprinting.
+const SIGHT := Vector3(8.0, 26.0, 44.0)  # Somebody crouching, walking or sprinting.
 const WOLF_SIGHT := 26.0
 const INFECTED_SIGHT := 17.0  # They have learnt how far one of those can run.
 const LOOK_EVERY := 0.2
@@ -74,6 +74,7 @@ func _ready() -> void:
 	_acceleration = 11.0
 	_graze_left = life.dice.randf_range(3.0, 9.0)
 	add_to_group(&"wildlife")
+	add_to_group(&"grazers")
 	wild.graze = 1.0
 	if life.resting_hour() and life.dice.randf() < 0.45:
 		_rest_left = life.dice.randf_range(20.0, 90.0)
@@ -90,7 +91,8 @@ func think(delta: float) -> void:
 	_mood_left -= delta
 	_look_wait -= delta
 	_call_wait -= delta
-	_lame = maxf(0.0, _lame - delta * 0.02)
+	if bleed <= 0.0:
+		_lame = maxf(0.0, _lame - delta * 0.02)
 	if _bolt_in >= 0.0:
 		_bolt_in -= delta
 		if _bolt_in < 0.0:
@@ -207,6 +209,8 @@ func _calm_down() -> void:
 	mood = Mood.GRAZE
 	_stroll_left = 0.0
 	_graze_left = life.dice.randf_range(4.0, 9.0)
+	if bleed > 0.0:
+		_rest_left = Hunt.LIES_UP  # Nobody came after it, so it lies down.
 
 
 func _notice() -> void:
@@ -226,6 +230,12 @@ func _notice() -> void:
 			return
 		if gap < sees:
 			worry(who[0])
+	var smell: Array = life.hunt.scent_at(position)
+	if not smell.is_empty():
+		if smell[1] > Hunt.ALARMS:
+			raise_alarm(smell[0])
+			return
+		worry(smell[0])
 	_mind_hunters(shy)
 
 
@@ -289,7 +299,7 @@ func run_from_fire(from: Vector3) -> void:
 
 
 func hurt_by(from: Vector3) -> void:
-	_lame = minf(0.5, _lame + 0.18)
+	_lame = minf(0.62, _lame + (0.42 if where == Hunt.Where.LEGS else 0.18))
 	life.startle_herd(self, life.to_local(from))
 
 

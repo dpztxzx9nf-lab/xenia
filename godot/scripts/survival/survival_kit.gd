@@ -25,6 +25,8 @@ const TAIL_WIND := 0.05  # and with it.
 const BodyHeat := preload("res://scripts/survival/body_heat.gd")
 const Wounds := preload("res://scripts/survival/wounds.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
+const SMOKES := 3  # Raw meat that goes over the smoke at once,
+const JERKY := 2  # and what comes off it.
 const FULL_WORDS := "You carry all the food you can. Store some at home"
 const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
 const HINT_FOR := 6.0  # Seconds that the line about food stays when nothing is needed.
@@ -76,6 +78,11 @@ var chill: float:
 	set(value):
 		body.chill = clampf(value, 0.0, 1.0)
 var lining := 0  # How many pieces of fur_lining.gd have been sewn.
+var leather := 0:  # And of leather.
+	set(pieces):
+		leather = pieces
+		SkillTrees.soft_steps = Fur.BOOTS if leather > 0 else 1.0
+		SkillTrees.sewn_slots = Fur.PACK if leather > 1 else 0
 var played := 0.0  # Seconds.
 var wrap_left := 0.0
 var fall_left := 0.0
@@ -141,6 +148,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	save()
 	_clear_stew()
+	SkillTrees.soft_steps = 1.0
+	SkillTrees.sewn_slots = 0
 
 
 func _bind_world() -> void:
@@ -209,7 +218,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Whether [F] waits here for a tap or a hold, before the flashlight gets it.
 func takes_key() -> bool:
-	return listen_keys and player != null and _hands_free() and (next_meal() != "" or _near_campfire() and _can_cook_any() or can_sew())
+	return listen_keys and player != null and _hands_free() and (next_meal() != "" or _near_campfire() and _can_cook_any() or can_sew() or can_smoke())
 
 
 func _process(delta: float) -> void:
@@ -367,7 +376,9 @@ func hint_words() -> String:
 	if _near_campfire() and _can_cook_any():
 		return "[F] Cook %s    hold to pick a meal" % Catalog.label(next_dish())
 	if can_sew():
-		return "[F] Sew %s    %s" % [Fur.PIECES[lining]["label"], sew_words()]
+		return "[F] Sew %s    %s" % [_next_sewn()["label"], sew_words()]
+	if can_smoke():
+		return "[F] Smoke %d Raw Meat into Jerky" % SMOKES
 	var next := next_meal()
 	if next != "" and (_hint_left > 0.0 or needs.strength() < 1.0):
 		return "[F] %s %s  x%d    hold for the next" % ["Drink" if Catalog.is_drink(next) else "Eat", Catalog.label(next), satchel.count(next)]
@@ -650,7 +661,9 @@ func wheel_state() -> Array:
 	if _near_campfire() and _can_cook_any():
 		return ["Let go to cook %s" % Catalog.label(next_dish()), _hands_free()]
 	if can_sew():
-		return ["Let go to sew %s" % Fur.PIECES[lining]["label"], _hands_free()]
+		return ["Let go to sew %s" % _next_sewn()["label"], _hands_free()]
+	if can_smoke():
+		return ["Let go to smoke meat into jerky", _hands_free()]
 	var next := next_meal()
 	if next == "":
 		return ["Nothing to eat or drink", false]
@@ -793,7 +806,7 @@ func serve(id: String) -> void:
 
 
 func use_field() -> bool:
-	if _near_campfire() and _cook_next() or sew():
+	if _near_campfire() and _cook_next() or sew() or smoke():
 		return true
 	return eat_chosen()
 
@@ -1024,12 +1037,16 @@ func _spot() -> Vector3:
 
 ## Sewing is done by the light of a fire, with nothing better to do there.
 func can_sew() -> bool:
-	return lining < Fur.PIECES.size() and _near_campfire() and is_instance_valid(satchel.larder) and not Fur.plan(lining, satchel.larder.pelts).is_empty()
+	return (lining < Fur.PIECES.size() or leather < Fur.LEATHER.size()) and _near_campfire() and not _next_sewn().is_empty()
+
+
+func _next_sewn() -> Dictionary:
+	return Fur.next(lining, leather, satchel.larder.pelts) if is_instance_valid(satchel.larder) else {}
 
 
 func sew_words() -> String:
 	var parts := PackedStringArray()
-	for row in Fur.plan(lining, satchel.larder.pelts):
+	for row: Array in _next_sewn()["uses"]:
 		var label: String = Fur.Goods.PELTS[row[0]]["label"] if Fur.Goods.PELTS.has(row[0]) else "Pelt"
 		parts.append("%d %s%s" % [row[1], label, "s" if row[1] > 1 else ""])
 	return ", ".join(parts)
@@ -1038,9 +1055,28 @@ func sew_words() -> String:
 func sew() -> bool:
 	if not can_sew():
 		return false
-	for row in Fur.plan(lining, satchel.larder.pelts):
+	var made := _next_sewn()
+	for row: Array in made["uses"]:
 		satchel.larder.hand_over(row[0], row[1])
-	lining += 1
+	if made["leather"]:
+		leather += 1
+	else:
+		lining += 1
+	_play(Sounds.wrap_done())
+	save()
+	return true
+
+
+## Thin strips over the smoke: less of a meal than a roast, but it weighs next to nothing on a long way.
+func can_smoke() -> bool:
+	return is_instance_valid(satchel.larder) and satchel.larder.raw_meat >= SMOKES and _near_campfire()
+
+
+func smoke() -> bool:
+	if not can_smoke():
+		return false
+	satchel.larder.hand_over("raw", SMOKES)
+	satchel.add("spiced_jerky", JERKY)
 	_play(Sounds.wrap_done())
 	save()
 	return true
@@ -1147,7 +1183,7 @@ func _play(stream: AudioStreamWAV) -> void:
 
 
 func pack_state() -> Dictionary:
-	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "wounds": wounds.pack_state(), "bleeding": bleeding, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
+	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "heat": body.heat, "soak": body.soak, "lining": lining, "leather": leather, "wounds": wounds.pack_state(), "bleeding": bleeding, "played": roundf(played), "needs": needs.pack_state(), "picked": _picked}
 
 
 func load_state(data: Dictionary) -> void:
@@ -1169,6 +1205,7 @@ func load_state(data: Dictionary) -> void:
 	body.heat = _number(data, "heat", 0.0, 1.0)
 	body.soak = _number(data, "soak", 0.0, 1.0)
 	lining = int(_number(data, "lining", 0.0, Fur.PIECES.size()))
+	leather = int(_number(data, "leather", 0.0, Fur.LEATHER.size()))
 	# A save from before this was counted is one of somebody who knows their way about.
 	played = _number(data, "played", 0.0, 1e9, 0.0 if data.is_empty() else EASY_FOR)
 	if buffs["hearty_stew"] > 0.0:

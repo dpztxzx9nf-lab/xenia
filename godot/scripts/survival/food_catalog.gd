@@ -83,8 +83,8 @@ const FISH_FEEDS := 30.0
 ## A drink from the canteen, or from the water of a base, fills by this much.
 const DRINK := 25.0
 
-## Campfire recipes, best first: what each spends of the raw food in the satchel. Jerky takes
-## days to dry, so that is only ever found.
+## Campfire recipes, best first: what each spends of the raw food in the satchel. Jerky is
+## raw meat smoked over a fire by itself, see smoke() in survival_kit.gd.
 const RECIPES := {
 	"meat_potatoes": {"meat": 1, "potato": 1},
 	"fish_potatoes": {"fish": 1, "potato": 1},

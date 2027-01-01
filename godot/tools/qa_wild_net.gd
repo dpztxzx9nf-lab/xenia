@@ -79,6 +79,17 @@ func _share() -> void:
 	await ticks(30)
 	ok("and can kill", mine[1].dead)
 	ok("which the friend is told", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 1 and one[7] <= 0.0))))
+	# A friend's shot through the lungs: it bleeds here, and that is told as well.
+	mine[0].health = mine[0].full_health
+	friend.log.clear()
+	say(WildNet.DEED, {"h": [[7007, 1, 7, 0, 1.0, spot.x, spot.y, spot.z, 1]], "d": [], "b": []})
+	await ticks(20)
+	ok("where a friend's shot went in counts here", mine[0].bleed > mine[0].full_health * 0.05, mine[0].bleed)
+	ok("and the friend hears that it bleeds", heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 0 and one[7] > 0.0 and int(one[6]) & 1024))))
+	mine[0].torn = 1.5
+	await wait_for(func() -> bool: return mine[0].dead, 20.0)
+	await ticks(40)
+	ok("it bleeds to death, and they are told how shot up it is", mine[0].dead and heard(WildNet.STATE).any(func(data: Dictionary) -> bool: return data["g"].any(func(group: Array) -> bool: return group[2] == 7 and group[4].any(func(one: Array) -> bool: return int(one[0]) == 0 and one[7] <= 0.0 and one[8] >= 150))), mine[0].health)
 	for one: Node3D in mine:
 		if is_instance_valid(one):
 			one.queue_free()
@@ -102,6 +113,10 @@ func _share() -> void:
 	await ticks(20)
 	var hits := heard(WildNet.DEED)
 	ok("a shot at it is passed on", hits.size() == 1 and is_equal_approx(hits[0]["h"][0][4], 1.5) and hits[0]["h"][0][3] == 1 and theirs[1].health < 7.6, hits)
+	ok("with where it went in", hits[0]["h"][0].size() == 9 and hits[0]["h"][0][8] == -1, hits)
+	say(WildNet.STATE, {"g": [[8000, 2, 11, 0, [row(0, at + Vector3(0, 0, 11.7), "bison_bull", 8.0, 1024, 3.0), row(1, at + Vector3(5, 0, 0), "bison_cow", 7.0)]]]})
+	await ticks(10)
+	ok("one of theirs that bleeds does so here", theirs[0].is_bleeding() and not theirs[1].is_bleeding(), [theirs[0].bleed, theirs[1].bleed])
 	# A bite, where the server keeps health.
 	place(w.to_local(theirs[0].global_position) + Vector3(2, 0.2, 0))
 	await ticks(30)

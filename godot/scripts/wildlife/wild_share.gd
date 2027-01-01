@@ -113,7 +113,7 @@ static func _turns_in(body: Node3D) -> float:
 
 
 static func _row(one: Node3D) -> Array:
-	return [one.slot, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01), snappedf(one.eaten, 0.01) if one.dead else snappedf(one.speed, 0.1), _turns_in(one) if one.dead else one.holding(), snappedf(one.health, 0.01), one.calls, one.snaps, one.coat]
+	return [one.slot, snappedf(one.position.x, 0.01), snappedf(one.position.y, 0.01), snappedf(one.position.z, 0.01), snappedf(one.rotation.y, 0.01), snappedf(one.eaten, 0.01) if one.dead else snappedf(one.speed, 0.1), _turns_in(one) if one.dead else one.holding(), snappedf(one.health, 0.01), roundi(one.torn * 100.0) if one.dead else one.calls, one.snaps, one.coat]
 
 
 func accept(from: int, data: Dictionary) -> void:
@@ -129,6 +129,7 @@ func accept(from: int, data: Dictionary) -> void:
 				var one := _find(hit)
 				if one and one.led_by == 0 and not one.dead:
 					one.hit_from = life.to_global(Vector3(hit[5], hit[6], hit[7]))
+					one.where = clampi(int(hit[8]), -1, 3) if hit.size() > 8 else -1
 					one.take_hit(hit[4])
 			for row: Array in deeds[1]:
 				_taken[str([int(row[0]), int(row[1]), int(row[2]), int(row[3])])] = WorldStimuli.now()
@@ -214,6 +215,7 @@ func _hear(from: int, key: Vector3i, far: bool, rows: Array) -> void:
 				one.hit_from = one.global_position
 				one.die()
 		if one.dead and float(row[7]) <= 0.0:
+			one.torn = maxf(one.torn, clampf(float(row[8]) * 0.01, 0.0, 9.0))
 			if turns_in > 0.0:
 				# Should this game have to look after it by then.
 				one.set_meta(&"turns_at", WorldStimuli.now() + minf(turns_in, 90.0))
@@ -258,7 +260,7 @@ func _known(one: Node3D) -> bool:
 func pass_hit(one: Node3D, amount: float) -> void:
 	if _known(one):
 		var from: Vector3 = life.to_local(one.hit_from)
-		_hits.append(_name_of(one) + [snappedf(amount, 0.01), snappedf(from.x, 0.1), snappedf(from.y, 0.1), snappedf(from.z, 0.1)])
+		_hits.append(_name_of(one) + [snappedf(amount, 0.01), snappedf(from.x, 0.1), snappedf(from.y, 0.1), snappedf(from.z, 0.1), one.where])
 
 
 func pass_dressed(one: Node3D) -> void:

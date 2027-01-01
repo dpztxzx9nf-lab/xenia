@@ -11,6 +11,7 @@ const WildRig := preload("res://scripts/wildlife/wild_rig.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Hunt := preload("res://scripts/wildlife/hunt.gd")
 
 const NEAR := 45.0  # Closer than this, the floor is asked for by a ray.
 const UNDER_LAND := 3.0  # Further down than this is a tunnel, not a dip in the ground.
@@ -57,6 +58,13 @@ var calls := 0
 var snaps := 0
 ## How much of it something has eaten, 0 to 1.
 var eaten := 0.0
+
+## Where the line that was last tried went in, see Hunt.Where. Whoever fires asks for it right before.
+var where := Hunt.Where.NONE
+var bleed := 0.0  # Health a second.
+var torn := 0.0  # How shot up the hide is.
+var shots := 0
+var mine := false  # This player has hit it.
 
 ## How often it has sprung clear when a zombie swings back at it.
 var dodges := 0.45
@@ -135,7 +143,7 @@ func tick(delta: float) -> void:
 		_follow_lead(delta)
 	else:
 		_tick_blow(delta)
-		if dead:
+		if dead or bleed > 0.0 and life.hunt.drain(self, delta):
 			return
 		think(delta)
 		move(delta)
@@ -295,6 +303,12 @@ func bulk() -> AABB:
 
 ## Which part a shot along this line touches, or -1 for a miss.
 func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
+	var zone := _zone_met(from, dir, radius)
+	where = Hunt.place_hit(self, from, dir, zone) if zone >= 0 else Hunt.Where.NONE
+	return zone
+
+
+func _zone_met(from: Vector3, dir: Vector3, radius: float) -> int:
 	var girth: float = rig.plan["half"]
 	var skull := to_global(rig.skull())
 	if _miss(from, dir, skull, skull) <= girth * 0.72 + radius * 0.05:
@@ -341,10 +355,11 @@ func snap_at() -> void:
 
 
 ## In the weapons' own damage, about 1 for a rifle round. True if it died of this.
-func take_hit(amount: float, _zone: int = 0) -> bool:
+func take_hit(amount: float, zone: int = 0) -> bool:
 	if dead or not is_finite(amount) or amount <= 0.0:
 		return false
 	health -= amount
+	life.hunt.wound(self, amount, where, zone == Zombie.Zone.BLAST)
 	WorldSfx.play_impact("flesh", aim_center())
 	if led_by != 0:
 		life.share.pass_hit(self, amount)
@@ -353,7 +368,12 @@ func take_hit(amount: float, _zone: int = 0) -> bool:
 		return true
 	if led_by == 0:
 		hurt_by(hit_from)
+	where = Hunt.Where.NONE
 	return false
+
+
+func is_bleeding() -> bool:
+	return bleed > 0.0
 
 
 ## It was hurt from there, a place in the scene.
@@ -383,6 +403,8 @@ func die() -> void:
 		wild.droop = 0.0
 		wild.jaw = 0.10
 	life.note_death(self)
+	if mine:
+		life.hunt.fell(self)
 
 
 # When another player's game thinks for it
@@ -402,11 +424,12 @@ func told(row: Array) -> void:
 		rig.lunge = 0.35
 	_heard_snaps = int(row[9])
 	hold_like(int(row[6]))
+	bleed = maxf(bleed, full_health * 0.01) if int(row[6]) & 1024 else 0.0
 
 
 ## How it holds itself, in one number: see hold_like().
 func holding() -> int:
-	var bits := (4 if rig.crouch > 0.3 else 0) | (8 if rig.tail > 0.5 else 0) | (16 if rig.ears < -0.4 else 0) | (32 if rig.ears > 0.6 else 0) | (256 if rig.neck > 0.15 else 0) | (512 if rig.neck < -0.4 else 0)
+	var bits := (4 if rig.crouch > 0.3 else 0) | (8 if rig.tail > 0.5 else 0) | (16 if rig.ears < -0.4 else 0) | (32 if rig.ears > 0.6 else 0) | (256 if rig.neck > 0.15 else 0) | (512 if rig.neck < -0.4 else 0) | (1024 if is_bleeding() else 0)
 	if wild:
 		bits |= (1 if wild.graze > 0.5 else 0) | (2 if wild.bed > 0.5 else 0) | (64 if wild.droop > 0.3 else 0) | (128 if wild.jaw > 0.15 else 0)
 	return bits

@@ -320,6 +320,7 @@ const WEAPON_SCALE := {
 	"lmg_tan": 0.92,
 }
 var _hand_attach: BoneAttachment3D
+var _told := ""
 ## Lays both arms round something heavy once everything else is posed, see coop/carry_pose.gd.
 var burden: Callable
 ## Somebody carries this body, and poses it too. See coop/lift_pose.gd.
@@ -1055,6 +1056,18 @@ func fire() -> void:
 func set_worn(much: float) -> void:
 	if _rifle:
 		_rifle.worn = much
+
+
+## The parts, the paint and the wear of somebody else's gun, in the letters their game sent.
+func set_told_build(kind: String, words: String) -> void:
+	if _rifle == null or _told == kind + words:
+		return
+	_told = kind + words
+	_rifle.told_of = kind
+	_rifle.told = WeaponBuild.heard(kind, words) if words != "" else {}
+	_rifle.worn = WeaponBuild.wear_heard(words)
+	if kind == _weapon:
+		refresh_weapon()
 
 
 ## Keep the bolt, slide or rocket in step with the ammunition.

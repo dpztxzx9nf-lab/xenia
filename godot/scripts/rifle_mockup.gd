@@ -9,6 +9,7 @@ const Finish := preload("res://scripts/weapon_finish.gd")
 const Forge := preload("res://scripts/weapon_forge.gd")
 const Guns := preload("res://scripts/forge_guns.gd")
 const Mods := preload("res://scripts/weapon_mods/weapon_mod_meshes.gd")
+const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
 const GLASS := preload("res://shaders/sight_glass.gdshader")
@@ -150,6 +151,9 @@ var use_saved_build := false
 ## Gunsmith shows a build that is not saved yet, and marks the free sockets of one category.
 var preview_spec: Dictionary = {}
 var preview_active := ""
+## What another player's game says is on their gun, and which gun that is. See heard() in weapon_build.gd.
+var told: Dictionary = {}
+var told_of := ""
 
 ## How worn it looks, from 0 as it left the factory to 1. See gun_wear.gd.
 var worn := 0.0:
@@ -207,7 +211,10 @@ func show_kind(kind: String) -> void:
 		model.scale.z = -1.0
 	add_child(model)
 	var build := {}
-	if use_saved_build and WeaponBuild.supports(kind):
+	var theirs := told if told_of == kind else {}
+	if not theirs.is_empty():
+		build = theirs if WeaponBuild.supports(kind) else {}
+	elif use_saved_build and WeaponBuild.supports(kind):
 		build = preview_spec if not preview_spec.is_empty() else WeaponBuild.worn(kind)
 	_add_part(model, "Body", kind, build)
 	for part: String in PARTS.get(kind, []):
@@ -235,8 +242,8 @@ func show_kind(kind: String) -> void:
 		# Their moving parts are modelled about their own pins, so they need placing at once.
 		animate(0.0, -1.0)
 	if build.is_empty():
-		if use_saved_build:
-			Mods.fit_melee(model, kind)
+		if use_saved_build or not theirs.is_empty():
+			Mods.fit_melee(model, kind, theirs.get("mods", []) if not use_saved_build else Registry.on(kind))
 		_dress_skin(model, kind, build)
 		_copy_magazine(model)
 		return
@@ -271,6 +278,8 @@ func _dress_skin(model: Node3D, kind: String, build: Dictionary) -> void:
 		finish = String(build.get("finish", "standard"))
 	elif not preview_spec.is_empty():
 		finish = String(preview_spec.get("finish", "standard"))
+	elif told_of == kind and not told.is_empty():
+		finish = String(told.get("finish", "standard"))
 	elif use_saved_build:
 		finish = WeaponBuild.finish_of(kind)
 	Finish.dress_skin(self, finish)

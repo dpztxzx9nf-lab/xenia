@@ -31,6 +31,7 @@ var _look_applied := false
 const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Arrow := preload("res://scripts/arrow.gd")
+const Ammo := preload("res://scripts/ballistics/ammo_types.gd")
 const CarryPose := preload("res://scripts/coop/carry_pose.gd")
 const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const CarPartMeshes := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
@@ -452,8 +453,11 @@ func _process(delta: float) -> void:
 	if kind != _weapon:
 		_weapon = kind
 		_reload_phase = -1.0
+		humanoid.set_told_build(kind, _build_told(b))
 		humanoid.set_weapon(kind)
 		_audio.ready_weapon(kind)
+	elif kind != "":
+		humanoid.set_told_build(kind, _build_told(b))
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
@@ -504,6 +508,11 @@ func _process(delta: float) -> void:
 	_tick_tank()
 	_render_queued_shots(now)
 	refresh_tag()
+
+
+static func _build_told(pose: Dictionary) -> String:
+	var said: Variant = pose.get("gb", "")
+	return said if said is String and said.length() <= WeaponBuild.TOLD_MOST else ""
 
 
 func play_emote(kind: String) -> void:
@@ -599,14 +608,14 @@ func _render_shot(data: Dictionary) -> void:
 	if _weapon != "" and _weapon not in ["chainsaw", "flamethrower"]:
 		var late := WorldSfx.sound_delay(global_position)
 		if late > 0.0:
-			get_tree().create_timer(late, false).timeout.connect(_sound_shot.bind(_weapon))
+			get_tree().create_timer(late, false).timeout.connect(_sound_shot.bind(_weapon, data))
 		else:
-			_sound_shot(_weapon)
+			_sound_shot(_weapon, data)
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
 			visual_ends.append(_here(at))
-		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon) * (0.16 if _weapon in WeaponBuild.SILENCED else 1.0), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon) * (WeaponBuild.flash_scale(_weapon, _heard_build()) if data.get("q", 0) != 1 else 0.16), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
 	if _weapon in ["crossbow", "bow"] and not ends.is_empty() and get_parent():
 		var bolt: Node3D = Bolt.new() if _weapon == "crossbow" else Arrow.new()
 		get_parent().add_child(bolt)
@@ -621,9 +630,16 @@ func _render_shot(data: Dictionary) -> void:
 		ends = []
 
 
-func _sound_shot(kind: String) -> void:
-	var hushed: bool = kind in WeaponBuild.SILENCED
-	_audio.play_shot(kind, hushed)
+## What is on the gun in their hands.
+func _heard_build() -> Dictionary:
+	var words := "" if _buf.is_empty() else _build_told(_buf[-1])
+	return WeaponBuild.heard(_weapon, words)
+
+
+func _sound_shot(kind: String, data: Dictionary) -> void:
+	var hushed: bool = kind in WeaponBuild.SILENCED or data.get("q", 0) == 1
+	var build := _heard_build() if kind == _weapon else {"muzzle": ""}
+	_audio.play_shot(kind, hushed, String(build.get("muzzle", "")) in WeaponBuild.LOUD, Ammo.hush_said(data))
 	if kind not in ["crossbow", "bow"] and not hushed:  # A string and a bolt do not carry.
 		WorldSfx.far_shots(global_position, false)
 

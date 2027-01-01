@@ -49,6 +49,8 @@ const MOUNTS := {
 		"edge": [Vector3(0.366, 0.0085, 0), Vector3(0.390, -0.0060, 0), Vector3(0.4055, -0.0350, 0), Vector3(0.4020, -0.0660, 0), Vector3(0.3850, -0.0890, 0)]},
 	"baseball_bat": {"wrap": [0.300, 0.400, 0.0260, 0.0260], "size": 1.0, "thick": 0.0220, "barrel": true,
 		"edge": [Vector3(0.440, -0.0315, 0), Vector3(0.510, -0.0340, 0), Vector3(0.655, -0.0338, 0)]},
+	"nail_bat": {"wrap": [0.300, 0.400, 0.0260, 0.0260], "size": 1.0, "thick": 0.0220, "barrel": true,  # The same bat under its nails.
+		"edge": [Vector3(0.440, -0.0315, 0), Vector3(0.510, -0.0340, 0), Vector3(0.655, -0.0338, 0)]},
 	"iron_club": {"wrap": [0.590, 0.676, 0.0066, 0.0066], "size": 0.75, "thick": 0.0080,
 		"edge": [Vector3(0.784, -0.0150, 0.0040), Vector3(0.776, -0.0150, -0.0820)]},
 	"machete": {"wrap": [0.078, 0.150, 0.0200, 0.0036], "size": 0.75, "thick": 0.0050,
@@ -70,8 +72,8 @@ static var _coats: Dictionary[String, ShaderMaterial] = {}
 
 
 ## Bolt what is fitted onto a hand weapon.
-static func fit_melee(model: Node3D, kind: String) -> void:
-	for id: String in Registry.on(kind):
+static func fit_melee(model: Node3D, kind: String, mods: Array) -> void:
+	for id: String in mods:
 		if MOUNTS.has(kind):
 			_fit_head(model, kind, id)
 

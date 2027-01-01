@@ -22,6 +22,7 @@ const CATEGORIES: Array[Dictionary] = [
 	{"id": "finish", "label": "FINISH"},
 ]
 
+## Other players are told of a part by its place in its list, so a new one goes to the end.
 const PARTS := {
 	"optic": [
 		{"id": "factory", "label": "FACTORY SIGHT", "blurb": "The sight it ships with."},
@@ -404,6 +405,60 @@ func part_id(kind: String, category: String) -> String:
 ## open world's alone. Anywhere else this is the saved build.
 func worn(kind: String) -> Dictionary:
 	return Mods.over(kind, current(kind))
+
+
+# What others see of it
+
+## The places of a build as they are told to other players, one letter for each. Parts are told by
+## their number in PARTS, so new ones go to the end of their list.
+const TOLD: Array[String] = ["optic", "muzzle", "underbarrel", "side", "magazine", "stock", "finish"]
+const TOLD_MOST := 24
+
+
+## The weapon as it is carried, in a few letters: its parts, its rail, how worn it is and its mods.
+func told(kind: String, wear := 0.0) -> String:
+	var build := current(kind) if supports(kind) else {"finish": finish_of(kind)}
+	var words := ""
+	for category in TOLD:
+		words += _letter(PARTS[category].find_custom(func(part: Dictionary) -> bool: return part["id"] == build.get(category, "")))
+	words += _letter(int(build.get("side_slot", 0))) + _letter(roundi(clampf(wear, 0.0, 1.0) * 25.0))
+	for id: String in Mods.on(kind):
+		words += _letter(Mods.ALL.find(id))
+	return words
+
+
+## A build out of what somebody else's game told of it. Whatever makes no sense is as it left the
+## factory. A hand weapon has only a finish and mods.
+func heard(kind: String, words: Variant) -> Dictionary:
+	var letters: String = words if words is String and words.length() <= TOLD_MOST else ""
+	var raw := {}
+	for i in TOLD.size():
+		var at := _number(letters, i)
+		if at >= 0 and at < PARTS[TOLD[i]].size():
+			raw[TOLD[i]] = PARTS[TOLD[i]][at]["id"]
+	var mods: Array[String] = []
+	for i in range(TOLD.size() + 2, letters.length()):
+		var at := _number(letters, i)
+		if at >= 0 and at < Mods.ALL.size() and Mods.ALL[at] not in mods and Mods.fits(kind, Mods.ALL[at]) and not mods.any(Mods.clash.bind(Mods.ALL[at])):
+			mods.append(Mods.ALL[at])
+	if not supports(kind):
+		return {"finish": raw.get("finish", "standard"), "mods": mods}
+	if _number(letters, TOLD.size()) >= 0:
+		raw["side_slot"] = _number(letters, TOLD.size())
+	return Mods.with(kind, _validated(kind, raw), mods)
+
+
+## How worn it looks, out of the same letters.
+static func wear_heard(words: Variant) -> float:
+	return clampf(_number(words, TOLD.size() + 1) / 25.0, 0.0, 1.0) if words is String and words.length() <= TOLD_MOST else 0.0
+
+
+static func _letter(number: int) -> String:
+	return char(65 + number) if number >= 0 and number < 26 else "-"
+
+
+static func _number(letters: String, at: int) -> int:
+	return letters.unicode_at(at) - 65 if at < letters.length() and letters[at] >= "A" and letters[at] <= "Z" else -1
 
 
 func worn_id(kind: String, category: String) -> String:

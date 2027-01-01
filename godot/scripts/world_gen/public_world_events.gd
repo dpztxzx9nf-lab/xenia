@@ -44,6 +44,7 @@ const PACK_SLEEP := 210.0
 const CRASH_PACK := 8
 const DROP_PACK := 7
 const NIGHT_MULT := 2.0
+const NIGHT_SAID := 12.0  # Seconds that the screen says so, when night falls.
 const ALERT_NIGHT := 1.22
 const NEWS := &"event"
 const PATIENCE := 4.0  # Seconds. A world from before this never answers.
@@ -122,7 +123,7 @@ var _ask_wait := 0.0
 var _track_wait := 0.0
 var _layer: CanvasLayer
 var _pill: Label
-var _pulse := 0.0
+var _pulse := 0.0  # Seconds of this night that the player has seen.
 
 
 static func is_night_hour(hour: float) -> bool:
@@ -714,7 +715,7 @@ func _build_hud() -> void:
 func _tick_hud(delta: float) -> void:
 	if _layer == null:
 		return
-	_pulse += delta
+	_pulse = _pulse + delta if _night else 0.0
 	_layer.visible = not Boot.map_open
-	_pill.visible = _night
-	_pill.modulate.a = 0.72 + 0.28 * absf(sin(_pulse * 2.4))
+	_pill.visible = _night and _pulse < NIGHT_SAID
+	_pill.modulate.a = clampf(NIGHT_SAID - _pulse, 0.0, 1.0)

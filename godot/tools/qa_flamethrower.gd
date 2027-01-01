@@ -224,6 +224,25 @@ func _check_tank() -> void:
 	await ticks(12)
 	var down: Array = all.tanks.filter(func(t: Node3D) -> bool: return not t.home)
 	ok("and set down again it stands in front", not all.carrying() and down.size() == 1 and down[0].grounded and down[0].global_position.distance_to(p.player.global_position) < 1.2 and p.player.weapon != "")
+	# Slantwise against a wall.
+	all._drop(down[0])
+	var wall := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	(slab.shape as BoxShape3D).size = Vector3(0.2, 3.0, 8.0)
+	wall.add_child(slab)
+	p.add_child(wall)
+	wall.global_position = p.player.global_position - p.player.global_basis.z.slide(Vector3.UP).normalized().rotated(Vector3.UP, deg_to_rad(65)) * 0.45
+	wall.global_rotation.y = p.player.global_rotation.y + deg_to_rad(65) + PI * 0.5
+	await ticks(3)
+	var can := CylinderShape3D.new()
+	can.radius = 0.15
+	can.height = 0.3
+	var room := Transform3D(Basis.IDENTITY, all._room_ahead() + Vector3.UP * 0.6)
+	ok("one set down beside a wall does not stand in it", _hits(p.get_world_3d().direct_space_state, can, room, p.player) == [], room.origin.distance_to(p.player.global_position))
+	wall.free()
+	down = [all._add_tank(p.zone.to_local(p.player.global_position + Vector3(0, 0, -1.0)), 0.0, false)]
+	await until(func() -> bool: return down[0].grounded, 4.0)
 	# At home.
 	var bases: Node = p.player_bases
 	bases._planted = false
@@ -274,7 +293,9 @@ func _check_tank() -> void:
 	all._grow_old(burst)
 	ok("one of theirs that blew up is cleared away", burst not in all.tanks)
 	var belongs: Node3D = all.tanks[0]
-	put(belongs.spot + Vector3(1.6, 0.6, 0.6))
+	# On the open side, not in the wall that it stands by.
+	var rack: Dictionary = all.stands.filter(func(each: Dictionary) -> bool: return each["spot"].distance_to(belongs.spot) < 2.0)[0]
+	put(belongs.spot + Basis(Vector3.UP, rack["yaw"]) * Vector3(0, 0.6, 1.4))
 	await until(func() -> bool: return belongs.grounded, 6.0)
 	all.hear(belongs.position, Desk.OFF, true)
 	ok("one that a friend carried off is gone", belongs.gone and not belongs._whole.visible)

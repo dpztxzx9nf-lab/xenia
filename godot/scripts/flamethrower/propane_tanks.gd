@@ -377,14 +377,18 @@ func put_down() -> void:
 	_world.props._play("clank", tank.aim_center())
 
 
-## In front of the player, or at their feet if something is in the way.
+## In front of the player, or as far that way as a whole tank gets before something is in the way.
 func _room_ahead() -> Vector3:
-	var chest := _player.global_position + Vector3.UP * 0.7
-	var way := -_player.global_basis.z.slide(Vector3.UP).normalized()
-	var query := PhysicsRayQueryParameters3D.create(chest, chest + way * 0.95, 1, [_player.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var far := 0.68 if hit.is_empty() else maxf(chest.distance_to(hit["position"]) - 0.22, 0.0)
-	return chest + way * minf(far, 0.68) - Vector3.UP * 0.7
+	var can := CylinderShape3D.new()
+	can.radius = 0.18
+	can.height = 0.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = can
+	query.collision_mask = 1
+	query.exclude = [_player.get_rid()]
+	query.transform.origin = _player.global_position + Vector3.UP * 0.6
+	query.motion = -_player.global_basis.z.slide(Vector3.UP).normalized() * 0.68
+	return _player.global_position + query.motion * get_world_3d().direct_space_state.cast_motion(query)[0]
 
 
 ## A tank stands here from now on: the one that belongs here, or another.

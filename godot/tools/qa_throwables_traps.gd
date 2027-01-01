@@ -406,6 +406,8 @@ func _check_molotov() -> void:
 	ok("one that walks on its own burns as well", await until(func() -> bool: return fallen(walker) or walker.health < walker.full_health, 3.0))
 	clear_all()
 	# How long it lasts, dry, in the rain, and under a roof. Timed side by side.
+	# In winter a storm brings snow, which puts out no fire.
+	Climate.hold(1.4)
 	fire.douse()
 	var sky: WorldWeather = p.zone.atmosphere.climate
 	var dry := t.ignite(street(0, -6, 0.0))
@@ -424,14 +426,15 @@ func _check_molotov() -> void:
 	ok("heavy rain puts it out much sooner", wet_for < dry_for * 0.6 and wet_for > 2.0, "%.1f s against %.1f s" % [wet_for, dry_for])
 	ok("but not under a roof", roofed.is_burning() and roofed.burn_rate() == 1.0)
 	sky.force_state(WorldWeather.State.LIGHT_RAIN, 0.0)
-	await ticks(8)
-	await frames(3)
+	# The storm front itself takes some seconds to pass over.
+	await until(func() -> bool: return t.rain() < 0.5, 20.0)
 	roofed.sheltered = false
-	ok("a light rain hardly matters", roofed.burn_rate() < 1.5, roofed.burn_rate())
+	ok("a light rain hardly matters", roofed.burn_rate() < 1.5, [roofed.burn_rate(), t.rain(), sky.hazard_rain])
 	sky.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(8)
 	for i in Manager.MOST_FIRES + 2:
 		t.ignite(street(i * 2.0 - 5.0, -8, 0.0))
+	Climate.release()
 	ok("only so many burn at once", t.fires.filter(func(one: Fire) -> bool: return one.is_burning()).size() == Manager.MOST_FIRES)
 
 
@@ -591,7 +594,8 @@ func _check_c4() -> void:
 	var noise := WorldStimuli.strongest(barrel.global_position + Vector3(140, 0, 0))
 	ok("it is heard very far off", noise != null and noise.kind == WorldStimuli.Kind.CRASH)
 	ok("and nothing is armed any more", t.armed() == 0 and t.hud.armed_text() == "" and find("C4Charge") == null)
-	# On a drum that somebody shoots.
+	# On a drum that somebody shoots. The blast has thrown the player about.
+	put(barrel.spot + Vector3(3.0, 0.3, 0))
 	barrel.respawn()
 	await ticks(3)
 	var rider := t.throw_charge(barrel.aim_center() - t._hand() + Vector3.DOWN * 0.1)
@@ -599,7 +603,8 @@ func _check_c4() -> void:
 	booms.clear()
 	rider.went_off.connect(func(_gone: Node3D) -> void: booms.append(1))
 	barrel.take_hit(5.0)
-	ok("it goes off with the drum it is on", rider.target == barrel and await until(func() -> bool: return booms.size() == 1, 1.0))
+	var on: Node3D = rider.target
+	ok("it goes off with the drum it is on", on == barrel and await until(func() -> bool: return booms.size() == 1, 1.0), "on %s, planted %s, drum dead %s, health %.0f, went off %d" % [on, rider.planted if is_instance_valid(rider) else "gone", barrel.dead, barrel.health, booms.size()])
 	# On a wall that stays, and a door that swings.
 	put(town(-16.0, -43.6, 0.4))
 	await until(func() -> bool: return p.no_fake.doors.any(func(one: Door) -> bool: return one.global_position.distance_to(p.player.global_position) < 4.0), 4.0)
@@ -920,8 +925,9 @@ func _grass_near(fires: Node3D) -> Vector3i:
 
 func _check_net() -> void:
 	var friend: Node3D = p._remote_for(77)
-	var at := street(20, 0, 0.0)
+	# Standing there moves the world's origin, so ask for the place afterwards.
 	await stand(town(OPEN.x, OPEN.y))
+	var at := street(20, 0, 0.0)
 	var was: int = t.hud.breaches
 	Net.message.emit(77, {"t": "ow_breach", "p": WorldNet.pack_vec3(at + p._frame)})
 	ok("a friend's wire warns this player too, and says whose", t.hud.breaches == was + 1 and "'s wire" in t.hud._breach_words and absf(t.hud.breach_gap() - at.distance_to(p.player.global_position)) < 1.0, t.hud.breach_text())

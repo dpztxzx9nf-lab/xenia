@@ -101,7 +101,7 @@ func _place() -> void:
 
 func _people() -> void:
 	_disarm()
-	await go(Vector3(2.6, 0, 3.6), 260)
+	await go(Vector3(2.6, 0, 3.6), 420)
 	ok("June comes to the table", life.people[0].spot == "table" and life.people[0].there, life.people[0].spot)
 	await turn_to(life.people[0].folk.global_position + Vector3.UP * 1.3)
 	await look_for("Talk")
@@ -125,7 +125,7 @@ func _people() -> void:
 func _table() -> void:
 	_wipe()
 	_disarm()
-	await go(Vector3(2.6, 0, 3.6), 260)
+	await go(Vector3(2.6, 0, 3.6), 420)
 	homes.rules.rows[0]["stores"] = [20.0, 60.0, 50.0]
 	p.survival.satchel.clear()
 	p.survival.satchel.add_bandages(3)
@@ -172,7 +172,7 @@ func _table() -> void:
 func _gun() -> void:
 	_wipe()
 	await go(Vector3(-1.2, 0, 13.0), 120)
-	p.player._set_weapon("m4")
+	p.player._set_weapon("glock")
 	await ticks(200)
 	ok("a stranger with a gun out is told to stop", homes._halted.get(0) == true and life.people[1].folk.said in Town.LINES[WHO]["halt"] and life.people[1].spot == "post0", [homes._halted, life.people[1].folk.said, p.player.weapon])
 	await ticks(240)

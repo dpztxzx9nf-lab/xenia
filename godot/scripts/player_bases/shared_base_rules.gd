@@ -6,6 +6,7 @@ extends RefCounted
 ## use the vault, work the gate and wake up there. Whatever they do is asked of the owner's game,
 ## so there is only ever one vault and one set of walls.
 
+const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
@@ -66,6 +67,8 @@ static func clean(raw: Variant) -> Dictionary:
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
 		"clan": ClanTag.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
+		"unlit": raw.get("unlit") == true, "stove": raw.get("stove") == true,
+		"stir": clampf(float(raw["stir"]), -1.0, Pull.MOST_STIR) if ClanPass.number(raw.get("stir")) else -1.0,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),

@@ -13,9 +13,9 @@ const CORE := 125.0
 const ICON := 38.0
 const LEAST := 3  # Slices, or a single gadget would fill the ring.
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
-const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "aid", "rod", "whistle", "send"]
-const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "aid": "First Aid", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
-const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "aid": "H", "rod": "", "whistle": "", "send": "", "backpack": "Tab"}
+const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "aid", "quick", "rod", "whistle", "send"]
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "aid": "First Aid", "quick": "Quick use", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "aid": "H", "quick": "", "rod": "", "whistle": "", "send": "", "backpack": "Tab"}
 
 ## True while it is up, so the view does not turn with it.
 static var is_open := false
@@ -101,6 +101,8 @@ func carried(what: String) -> bool:
 			return is_instance_valid(animals) and not animals.crew.dogs.is_empty()
 		"food":
 			return is_instance_valid(world.get("survival")) and world.survival.wheel_state()[0] != "Nothing to eat or drink"
+		"quick":
+			return is_instance_valid(world.get("survival")) and not world.survival.quick.carried().is_empty()
 		"aid":
 			return is_instance_valid(world.get("survival")) and (world.survival._medkits() > 0 or world.survival.next_aid() != "")
 	return true
@@ -226,6 +228,7 @@ func _read_states() -> void:
 	var meals: Variant = world.get("survival")
 	_states["food"] = meals.wheel_state() if is_instance_valid(meals) else ["Nothing to eat or drink", false]
 	_states["aid"] = meals.aid_state() if is_instance_valid(meals) else ["Nothing to treat", false]
+	_states["quick"] = meals.quick.wheel_state() if is_instance_valid(meals) else ["Nothing to use", false]
 	var angler: Variant = world.get("fishing")
 	_states["rod"] = angler.wheel_state() if is_instance_valid(angler) else ["Nowhere to fish", false]
 	var animals: Variant = world.get("wildlife")
@@ -257,6 +260,8 @@ func _do(what: String) -> void:
 			world.survival.use_field(true)
 		"aid":
 			world.survival.do_aid()
+		"quick":
+			world.survival.quick.use_best()
 		"rod":
 			world.fishing.wheel()
 		"whistle":

@@ -165,6 +165,7 @@ static func shift(by: Vector3) -> void:
 
 const SMOKE_WIDE := 4.6  # Metres from the middle of a cloud to its edge.
 const SMOKE_FOR := 20.0
+const MOST_SMOKES := 32
 const SMOKE_GROWS := 2.5  # Seconds until it stands,
 const SMOKE_THINS := 4.0  # and that it takes to go at the end.
 const SMOKE_HIDES := 1.5  # Metres of it that nobody sees through.
@@ -186,6 +187,8 @@ static func smoke_share(age: float) -> float:
 
 static func smoke(at: Vector3) -> void:
 	_smokes = _smokes.filter(func(old: Smoke) -> bool: return now() - old.since < SMOKE_FOR)
+	if _smokes.size() >= MOST_SMOKES:
+		_smokes.pop_front()
 	var cloud := Smoke.new()
 	cloud.at = at
 	cloud.since = now()

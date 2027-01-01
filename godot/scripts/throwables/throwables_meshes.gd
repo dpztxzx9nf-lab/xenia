@@ -47,6 +47,7 @@ static func mesh_of(id: String) -> Mesh:
 		match id:
 			"molotov": _bottle(kit)
 			"frag": _frag(kit)
+			"smoke": _smoke(kit)
 			"c4": _brick(kit)
 			"stake": _stake(kit)
 			_: _bundle(kit)
@@ -82,6 +83,25 @@ static func _frag(kit: Kit) -> void:
 	kit.tube(Vector3(0, 0.05, 0), Vector3(0, 0.078, 0), 0.016, STEEL, 8)
 	kit.box(Vector3(0.024, 0.052, 0), Vector3(0.05, 0.009, 0.016), STEEL, Basis(Vector3.BACK, -0.3), 0.0)
 	kit.box(Vector3(0.05, 0.012, 0), Vector3(0.008, 0.075, 0.016), STEEL, Basis(Vector3.BACK, 0.08), 0.0)
+
+
+## A plain can with its spoon down the side, holes in the lid and a band that says what is in it.
+static func _smoke(kit: Kit) -> void:
+	var grey := Color("59605F")
+	kit.tube(Vector3(0, -0.072, 0), Vector3(0, -0.066, 0), 0.034, DARK, 14)
+	kit.tube(Vector3(0, -0.066, 0), Vector3(0, 0.052, 0), 0.032, grey, 14)
+	kit.tube(Vector3(0, 0.014, 0), Vector3(0, 0.034, 0), 0.0328, Color("D9DEE0"), 14)
+	kit.tube(Vector3(0, 0.052, 0), Vector3(0, 0.060, 0), 0.034, DARK, 14, 0.024)
+	kit.tube(Vector3(0, 0.060, 0), Vector3(0, 0.084, 0), 0.013, STEEL, 8)
+	for i in 4:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 4.0 + 0.78)
+		kit.tube(way * 0.019 + Vector3.UP * 0.056, way * 0.019 + Vector3.UP * 0.0615, 0.0045, Color("0E1012"), 6)
+	kit.box(Vector3(0.020, 0.080, 0), Vector3(0.044, 0.007, 0.014), STEEL, Basis(Vector3.BACK, -0.3), 0.0)
+	kit.box(Vector3(0.040, 0.030, 0), Vector3(0.006, 0.095, 0.014), STEEL, Basis(Vector3.BACK, 0.06), 0.0)
+	for i in 8:
+		var a := TAU * i / 8.0
+		var b := TAU * (i + 1) / 8.0
+		kit.tube(Vector3(-0.022 + cos(a) * 0.012, 0.074 + sin(a) * 0.012, 0), Vector3(-0.022 + cos(b) * 0.012, 0.074 + sin(b) * 0.012, 0), 0.0016, STEEL, 5)
 
 
 ## Lies flat with its back to -y, which goes against whatever it sticks to.

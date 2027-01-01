@@ -16,6 +16,7 @@ const Sounds := preload("res://scripts/throwables/throwables_sounds.gd")
 const Molotov := preload("res://scripts/throwables/molotov_cocktail.gd")
 const Fire := preload("res://scripts/throwables/fire_patch.gd")
 const Frag := preload("res://scripts/throwables/frag_grenade.gd")
+const Smoke := preload("res://scripts/throwables/smoke_grenade.gd")
 const Charge := preload("res://scripts/throwables/c4_charge.gd")
 const Tripwire := preload("res://scripts/throwables/tripwire_flare.gd")
 const Blast := preload("res://scripts/throwables/gadget_blast.gd")
@@ -323,12 +324,12 @@ func draw_back() -> void:
 		return
 	if counts[selected] == 0:
 		cycle()
-	var flight: Array = {"molotov": [Molotov.SPEED, Molotov.LIFT], "frag": [Frag.SPEED, Frag.LIFT], "c4": [Charge.SPEED, Charge.LIFT]}.get(selected, [])
+	var flight: Array = {"molotov": [Molotov.SPEED, Molotov.LIFT], "frag": [Frag.SPEED, Frag.LIFT], "c4": [Charge.SPEED, Charge.LIFT], "smoke": [Frag.SPEED, Frag.LIFT]}.get(selected, [])
 	if flight.is_empty() or selected == "c4" and _live_charges().size() >= MOST_CHARGES:
 		use()
 		return
 	var id := selected
-	if hold.begin(Meshes.mesh_of(id), Meshes.paint(), flight[0], flight[1], func() -> void: _throw_drawn(id)) and id == "frag":
+	if hold.begin(Meshes.mesh_of(id), Meshes.paint(), flight[0], flight[1], func() -> void: _throw_drawn(id)) and id in ["frag", "smoke"]:
 		_play("pin", _hand())
 
 
@@ -350,6 +351,7 @@ func use() -> Node3D:
 		"frag": made = throw_frag()
 		"c4": made = throw_charge()
 		"tripwire": made = place_wire()
+		"smoke": made = throw_smoke()
 	if made == null:
 		return null
 	wait = COOLDOWN
@@ -409,6 +411,24 @@ func throw_frag(way := Vector3.ZERO) -> Frag:
 	if hold.age < 0.0:
 		_play("pin", _hand())
 	return frag
+
+
+func throw_smoke(way := Vector3.ZERO) -> Smoke:
+	var can := new_smoke()
+	can.went_off.connect(func(at: Vector3) -> void:
+		_tell(What.SMOKED, can, at)
+		_play("smoke", at))
+	_launch(can, What.SMOKE, Frag.SPEED, Frag.LIFT, way)
+	if hold.age < 0.0:
+		_play("pin", _hand())
+	return can
+
+
+func new_smoke() -> Smoke:
+	var can := Smoke.new()
+	can.viewer = _player
+	can.bounced.connect(func(at: Vector3, speed: float) -> void: _play("clink", at, linear_to_db(clampf(speed / 7.0, 0.15, 1.0))))
+	return can
 
 
 func throw_charge(way := Vector3.ZERO) -> Charge:

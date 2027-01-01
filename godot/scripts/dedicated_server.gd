@@ -546,6 +546,8 @@ func _pass_throw(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> voi
 			return
 		word.merge(good)
 		spots.append(WorldNet.vec3(good["p"]))
+		if int(good["w"]) == SharedThrows.What.SMOKED:
+			WorldStimuli.smoke(spots[0])  # Nobody sees through it here either.
 	else:
 		word["c"] = SharedThrows.checked_fires(data.get("c"), zone.to_local(at), FireSquare.SIZE)
 		for square: Array in word["c"]:

@@ -9,6 +9,7 @@ extends RefCounted
 
 const Wounds := preload("res://scripts/survival/wounds.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
+const Zombie := preload("res://scripts/zombie.gd")
 const Poncho := preload("res://scripts/survival/gut_poncho.gd")
 
 ## Seconds each takes to do.

@@ -879,6 +879,25 @@ func repair_vehicle(amount: float) -> float:
 	return health - had
 
 
+## Whether duct tape has anything to hold here: a flat tire or a leaking tank.
+func tape_helps() -> bool:
+	return _tires.any() or health < Condition.TAPE_MOST - 1.0
+
+
+## One flat tire, or with none the engine and its tank. Says which: "tire" or "leak".
+func tape_up() -> String:
+	if _tires.any():
+		var flat := _tires.mask()
+		_tires.apply_mask(flat & (flat - 1))
+		for i in tire_hp.size():
+			if flat & 1 << i and not _tires.popped[i]:
+				tire_hp[i] = Tires.TAPED_HP
+		_fit_tires()
+		return "tire"
+	health = maxf(health, minf(Condition.TAPE_MOST, health + Condition.TAPE))
+	return "leak"
+
+
 ## A bullet that met the bodywork. `at` is the world hit, used to pick a tyre.
 func shot_hit(amount: float, at: Vector3 = Vector3.INF) -> void:
 	apply_vehicle_damage(amount * SHOT_DENT)
@@ -1033,6 +1052,9 @@ func _tick_engine(delta: float) -> void:
 		# Left running with nobody at the wheel, it costs nothing.
 		if occupant(DRIVER) != null or not autopilot.is_empty():
 			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta / maxf(SkillTrees.modifier("fuel_economy_mult"), 0.05))
+			if health < Condition.BURNS:
+				fuel = maxf(0.0, fuel - Condition.LEAKS * delta)
+				_damage.leak(delta)
 			_miss(delta)
 			_warn_care()
 			if Condition.dead(health) or health < Condition.BURNS:

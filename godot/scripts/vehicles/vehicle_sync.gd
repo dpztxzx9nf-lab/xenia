@@ -297,6 +297,9 @@ func _hear_ask(from: int, wish: String) -> void:
 		"mend":
 			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
 				buggy.repair_vehicle(Condition.KIT)
+		"tape":
+			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
+				buggy.tape_up()
 		"wrench":
 			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
 				buggy.health = buggy.health_max

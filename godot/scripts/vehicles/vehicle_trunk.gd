@@ -26,6 +26,10 @@ const ITEMS := {
 	"medicine": {"label": "Medicine Case", "stack": 1},
 	"keepsake": {"label": "Henry's Tin", "stack": 1},
 	"envelopes": {"label": "Box of Envelopes", "stack": 1},
+	"painkillers": {"label": "Painkillers", "stack": 3},
+	"adrenaline": {"label": "Adrenaline Shot", "stack": 2},
+	"duct_tape": {"label": "Duct Tape", "stack": 3},
+	"poncho": {"label": "Rain Poncho", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

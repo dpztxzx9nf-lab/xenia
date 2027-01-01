@@ -14,6 +14,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const Traces := preload("res://scripts/player_traces.gd")
+const Wounds := preload("res://scripts/survival/wounds.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -1351,6 +1352,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	body.set_meta("crouching", data.get("cr", false) == true)
 	body.set_meta("prone", data.get("pr", false) == true)
 	body.set_meta("lamp", data.get("lamp", false) == true)
+	body.set_meta(&"masked", Wounds.heard(data.get("wd", 0)) & Wounds.MASKED != 0)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 
 
@@ -1776,7 +1778,7 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 				return
 			state["b"] = flags | 4
 			state["s"] = station
-		"fuel", "mend", "wrench":
+		"fuel", "mend", "wrench", "tape":
 			# A driver's own game knows better. This is for one that nobody drives.
 			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
 				return
@@ -1786,6 +1788,18 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 				var extra := int(state.get("x", 0))
 				state["x"] = extra & ~Sync.DAMAGE
 				state.erase("t")
+			elif wish == "tape":
+				# One tire, the first that is flat, and with none the engine.
+				var flat := int(state.get("t", 0))
+				if flat != 0:
+					state["t"] = flat & (flat - 1)
+					if int(state["t"]) == 0:
+						state.erase("t")
+				else:
+					var extra := int(state.get("x", 0))
+					var had := 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07
+					var held := maxf(had, minf(Condition.TAPE_MOST, had + Condition.TAPE))
+					state["x"] = (extra & ~Sync.DAMAGE) | (floori((100.0 - held) * 0.07 + 0.001) << Sync.DAMAGE_SHIFT)
 			else:
 				var extra := int(state.get("x", 0))
 				var mended := minf(100.0, 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07 + Condition.KIT)

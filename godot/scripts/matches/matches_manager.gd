@@ -50,6 +50,7 @@ var hud: Hud
 var board: BoardUi
 var answers: Voice
 var asks: Voice
+var swaps: Node  # trade/swaps.gd, which shares the key with a challenge.
 var boards: Boards
 
 var _state := {}  # What the referee says, as Rules.checked() has it.
@@ -72,6 +73,8 @@ var _done_left := 0.0
 var _hits := {}
 var _hit_wait := 0.0
 var _held := 0.0
+var _press := []  # Who the key is held at, and since when.
+var _clock := 0.0
 var _rings: Dictionary[int, Ring] = {}
 var _targets: Dictionary[int, Target] = {}
 var _tinted := {}
@@ -221,6 +224,7 @@ func accept(from: int, data: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
 	if global_transform != zone.global_transform:
 		global_transform = zone.global_transform
 	_tick_shared(delta)
@@ -756,6 +760,8 @@ func _against(uid: String) -> String:
 
 
 func _speak_ask(free: bool, key: String, pressed: bool) -> void:
+	var held := _press
+	_press = []  # Whoever looks away has let go.
 	if board.is_open():
 		asks.offer("", "")
 		if pressed:
@@ -788,9 +794,34 @@ func _speak_ask(free: bool, key: String, pressed: bool) -> void:
 	if other < 0:
 		asks.offer("", "")
 		return
-	asks.offer(key, "Challenge %s" % title_of(other), Hud.GOLD, _against(uid_of(other)))
+	if swaps and swaps.wants_me(other):
+		asks.offer(key, "Trade with %s" % title_of(other), Hud.GOLD, "You both lay something down, and both agree")
+		if pressed:
+			swaps.ask(other)
+		return
+	var trades: bool = swaps != null and swaps.can_ask()
+	asks.offer(key, "Challenge %s" % title_of(other), Hud.GOLD, _against(uid_of(other)) + (". Hold to trade instead" if trades else ""))
+	if not trades:
+		if pressed:
+			_challenge(other)
+		return
+	# A tap is for a fight, and to hold it is for a trade.
 	if pressed:
+		_press = [other, _clock]
+	elif not held.is_empty() and held[0] == other:
+		_press = held
+	if _press.is_empty():
+		return
+	var share: float = (_clock - _press[1]) / swaps.HOLD
+	if share < 1.0 and Input.is_action_pressed("interact"):
+		asks.progress(share)
+		return
+	_press = []
+	asks.progress(-1.0)
+	if share < 1.0:
 		_challenge(other)
+	else:
+		swaps.ask(other)
 
 
 ## Nobody means to challenge the friend beside them while infected are at both their throats.

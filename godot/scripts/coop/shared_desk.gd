@@ -15,6 +15,7 @@ const Rescues := preload("res://scripts/survivors/rescue_rules.gd")
 const Stories := preload("res://scripts/missions/story_rules.gd")
 const Settled := preload("res://scripts/settlements/settlement_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
+const Swaps := preload("res://scripts/trade/swap_rules.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
 const Attacks := preload("res://scripts/player_bases/base_attack.gd")
@@ -41,6 +42,7 @@ var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
 var matches := Matches.new()
+var swaps := Swaps.new()
 var book := Book.new()
 var raids := Raids.new()
 var _owed: Dictionary[int, Array] = {}  # Who -> the bases they have not been told of yet.
@@ -92,6 +94,9 @@ static func serve(server: Node, ground: Node3D) -> Node:
 		if server._by_id.has(id):
 			made._tell(server._by_id[id], {"op": "ow_duel"}.merged(words))
 	made.matches.shout = func(words: Dictionary) -> void: made._tell_all({"op": "ow_duel"}.merged(words))
+	made.swaps.where = made._fighter_spot
+	made.swaps.busy = made.matches.fighting
+	made.swaps.tell = func(id: int, words: Dictionary) -> void: made.tell_id(id, {"op": "ow_swap"}.merged(words))
 	made.add_child(made.walls)
 	return made
 
@@ -126,6 +131,7 @@ func tick(delta: float) -> void:
 	if attacks.siege.news:
 		attacks.siege.news = false
 		_tell_all(_night())
+	swaps.tick(delta)
 	if matches.tick(delta):
 		_tell_all({"op": "ow_duel", "rows": matches.pack()})
 
@@ -216,6 +222,7 @@ func left(rec: Dictionary) -> void:
 	var id := int(rec["id"])
 	jobs.leave(id)
 	stories.leave(id)
+	swaps.gone(id)
 	raids.gone(id)
 	_owed.erase(id)
 	if not rec.has("base") or book.number_of(rec["uid"]) != id:
@@ -271,6 +278,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_settled(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
+		"ow_swap":
+			swaps.handle(int(rec["id"]), data)
 		"ow_duel":
 			# Who they are to the others is known from their secret. Without one it is only a claim.
 			matches.handle(int(rec["id"]), data.merged({"u": rec["uid"]}, true) if rec.get("uid", "") != "" else data)

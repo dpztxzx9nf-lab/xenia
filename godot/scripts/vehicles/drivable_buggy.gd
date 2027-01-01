@@ -1024,7 +1024,7 @@ func stop_field_repair() -> void:
 func status_label() -> String:
 	if _tires.any():
 		return "FLAT TIRE"
-	return condition.status(fuel, health)
+	return condition.status(fuel, health, limps())
 
 
 ## How far someone stands from the bodywork, on the level.
@@ -1075,7 +1075,7 @@ func _tick_engine(delta: float) -> void:
 			_damage.cough()
 			if hud and local_seat() >= 0:
 				hud.note("OUT OF FUEL")
-		elif Condition.dead(health):
+		elif Condition.dead(health) and not limps():
 			_kill_engine()
 			if hud and local_seat() >= 0:
 				hud.note("ENGINE DEAD")
@@ -1355,13 +1355,13 @@ func _drive(delta: float) -> void:
 	if body.two_wheeled:
 		_look_for_landing(up)
 	var along := velocity.dot(-global_basis.z)
-	body.running = engine == Engine_.ON and not Condition.dead(health)
-	body.throttle = throttle * condition.power()
+	body.running = engine == Engine_.ON and (not Condition.dead(health) or limps())
+	body.throttle = throttle * condition.power() * (Condition.LIMP_POWER if limps() else 1.0)
 	body.steer = steer
 	_fit_tires()
 	body.wet = float(road_wet.call()) if road_wet.is_valid() else 0.0
 	body.handbrake = handbrake
-	body.boosting = boosting and condition.missing <= 0.0
+	body.boosting = boosting and condition.missing <= 0.0 and not limps()
 	body.ridden = crewed
 	body.reversing = brake > 0.05 and along <= 0.6 and body.running and crewed and not handbrake
 	body.brake = brake
@@ -2020,7 +2020,14 @@ func _warn_care() -> void:
 		hud.note("ENGINE DAMAGED")
 
 
+## A wrecked engine that somebody at the wheel can still coax home, see Limp home in the skill tree.
+func limps() -> bool:
+	return Condition.dead(health) and local_seat() == DRIVER and SkillTrees.modifier("limp_home_bonus") > 0.0
+
+
 func _kill_engine() -> void:
+	if limps():
+		return
 	if engine == Engine_.ON or engine == Engine_.STARTING:
 		engine = Engine_.OFF
 		_stalled = true

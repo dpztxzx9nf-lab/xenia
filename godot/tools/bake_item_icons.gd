@@ -57,7 +57,7 @@ func _ready() -> void:
 		shown.mesh = Pick.mesh_of(pair[0])
 		shown.material_override = Pick.paint_of(pair[0])
 		await _snap(shown, pair[1], TILT, THING)
-	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine"] + Goods.Gadgets.IDS.filter(func(id: String) -> bool: return id != "road_flare"):
+	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine", "book_guns", "book_cars", "book_locks"] + Goods.Gadgets.IDS.filter(func(id: String) -> bool: return id != "road_flare"):
 		await _snap(Goods.make(id), id, Vector3(12, 12, 42) if id == "fishing_rod" else TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)

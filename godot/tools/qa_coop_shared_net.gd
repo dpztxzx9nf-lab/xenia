@@ -397,6 +397,32 @@ func _lure() -> void:
 	await ticks(12)
 	var flares := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_flare")
 	ok("a friend sees one flare fly, at a speed an arm can throw", flares.size() == 1 and int(flares[0]["id"]) == _owner.id and WorldNet.vec3(flares[0]["v"]).length() < 25.1, flares)
+	# Grenades, bottles, charges and wires, and the grass they set alight.
+	_friend.log.clear()
+	_owner.log.clear()
+	put(_stranger, at + Vector3(700, 0, 0))
+	await ticks(12)
+	var throw := {"w": 0, "n": 7, "p": WorldNet.pack_vec3(hand), "v": [0, 3, 400]}
+	_owner.say("ow_throw", throw)
+	_owner.say("ow_throw", throw.merged({"p": WorldNet.pack_vec3(hand + Vector3(30, 0, 0))}, true))
+	_owner.say("ow_throw", throw.merged({"w": 4, "p": WorldNet.pack_vec3(hand + Vector3(30, 0, 0))}, true))
+	_owner.say("ow_throw", throw.merged({"w": 99}, true))
+	_owner.say("ow_throw", throw.merged({"v": "far"}, true))
+	_owner.say("ow_throw", {})
+	var square := [roundi(at.x / _server.FireSquare.SIZE), roundi(at.z / _server.FireSquare.SIZE), at.y, 900.0, 1.0]
+	_owner.say("ow_fires", {"c": [square, [9000, 0, 0.0, 5.0, 1.0], "x"]})
+	_owner.say("ow_fires", {"c": "all"})
+	await ticks(20)
+	var throws := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_throw")
+	ok("they see a grenade leave the hand and where it went off, and nothing that no arm can do", throws.size() == 2 and int(throws[0]["w"]) == 0 and int(throws[1]["w"]) == 4 and int(throws[0]["id"]) == _owner.id and WorldNet.vec3(throws[0]["v"]).length() < 34.1, throws)
+	var fires := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_fires")
+	ok("and the grass burn that is near, no longer than grass burns", fires.size() == 1 and fires[0]["c"].size() == 1 and float(fires[0]["c"][0][3]) <= 40.0, fires)
+	ok("whoever threw it hears nothing back, and nobody far away does", _owner.log.is_empty() and _stranger.log.all(func(data: Dictionary) -> bool: return data["op"] not in ["ow_throw", "ow_fires"]), _owner.log.size())
+	for i in 60:
+		_owner.say("ow_throw", throw)
+	await ticks(20)
+	throws = _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_throw")
+	ok("sixty at once do not come through", throws.size() < 24, throws.size())
 
 
 func _boats_of(guest: Guest) -> Array:

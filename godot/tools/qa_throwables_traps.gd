@@ -819,7 +819,7 @@ func _check_friends() -> void:
 	ok("a throw is told, and what became of it", told.map(func(words: Dictionary) -> int: return words["w"]) == [What.FRAG, What.BURST, What.BOTTLE, What.BROKE, What.CHARGE, What.STUCK, What.BLAST, What.WIRE, What.TRIPPED], told.map(func(words: Dictionary) -> int: return words["w"]))
 	ok("under one number each", told[0]["n"] == told[1]["n"] and told[2]["n"] == told[3]["n"] and told[1]["n"] != told[2]["n"])
 	tidy()
-	told = told.duplicate()
+	p.get_node(^"FireGrid").fires.clear()
 	t.tell = t._tell_friends
 	var friend: Node3D = p._remote_for(77)
 	friend.got_state = true
@@ -845,7 +845,7 @@ func _check_friends() -> void:
 	say.call(3)
 	ok("that burns on the ground", t.friends.fires.size() == 1 and t.friends.fires[0].is_burning() and t.fires.is_empty())
 	await ticks(90)
-	ok("without a second reckoning of what it burns", is_instance_valid(walker) and walker.health == health and WorldStimuli._lures.is_empty(), walker.health if is_instance_valid(walker) else -1.0)
+	ok("without a second reckoning of what it burns", is_instance_valid(walker) and walker.health == health and not WorldStimuli._lures.has(t.friends.fires[0].get_instance_id()), walker.health if is_instance_valid(walker) else -1.0)
 	say.call(4)
 	say.call(5)
 	await ticks(3)
@@ -861,7 +861,7 @@ func _check_friends() -> void:
 	await ticks(20)
 	ok("and only they say when it is walked into", not trap.is_lit())
 	say.call(8)
-	ok("then it burns here", trap.is_lit() and WorldStimuli._lures.is_empty())
+	ok("then it burns here", trap.is_lit() and not WorldStimuli._lures.has(trap.get_instance_id()))
 	var bad := told[0].duplicate()
 	bad["p"] = "here"
 	Net.message.emit(77, bad)

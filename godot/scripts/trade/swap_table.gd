@@ -7,6 +7,7 @@ const Carry := preload("res://scripts/survival/carry.gd")
 const Creel := preload("res://scripts/fishing/fish_creel.gd")
 const Fish := preload("res://scripts/fishing/fish_catalog.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Rules := preload("res://scripts/trade/swap_rules.gd")
 const Wear := preload("res://scripts/gun_wear.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 
@@ -168,6 +169,9 @@ func hitch() -> String:
 		return "Update Xenia to trade for what %s laid down" % name_of_them
 	if mine.is_empty() and theirs.is_empty():
 		return "Lay down what you would give"
+	# What the one between us would not pass on must not leave my pack either.
+	if mine.size() > Rules.MOST_ROWS or mine.values().any(func(n: int) -> bool: return n > Rules.MOST_OF_ONE):
+		return "That is too much for one trade. Take some of it back"
 	for id in mine:
 		if bag.have(id) < mine[id]:
 			return "You don't have that any more"

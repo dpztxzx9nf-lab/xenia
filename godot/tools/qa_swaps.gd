@@ -152,6 +152,12 @@ func _duel() -> void:
 	await wait_for(func() -> bool: return s.table.wait <= 0.0)
 	await ticks(3)
 	ok("what this game does not know is not traded for", s.ui._strike.disabled and "Update" in s.ui._verdict.text, s.ui._verdict.text)
+	s.table.lie([])
+	var pile: Dictionary[String, int] = s.table.mine.duplicate()
+	for i in Rules.MOST_ROWS + 1:
+		s.table.mine["fish:%d" % i] = 1
+	ok("nobody gives more kinds of things than are passed on", "too much" in s.table.hitch(), s.table.hitch())
+	s.table.mine.assign(pile)
 	pl.drop_weapon("m79")
 	pl.take_weapon("mgl", 0)
 	pl._ensure_ammo("mgl")

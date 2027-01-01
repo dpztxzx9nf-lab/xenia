@@ -3197,7 +3197,7 @@ func _pose_melee() -> void:
 		if Melee.two_handed(gun):
 			# Follow the handle from where the right hand really ended up.
 			var grip := _held_tool(tool, held)
-			var other := Melee.fist(grip, grip * Vector3(Melee.left_at(gun, tool), 0.0, 0.0), true)
+			var other := Melee.fist(grip, grip * Melee.left_place(gun, tool), true)
 			_reach_arm("upperarm_l", "lowerarm_l", "hand_l", other.origin, elbow_l)
 			_set_wrist_basis("hand_l", other.basis)
 			_pose_pistol_fingers("l", FIST_FINGERS)

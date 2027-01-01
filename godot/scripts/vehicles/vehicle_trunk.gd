@@ -35,6 +35,8 @@ const ITEMS := {
 	"medicine": {"label": "Medicine Case", "stack": 1},
 	"keepsake": {"label": "Henry's Tin", "stack": 1},
 	"envelopes": {"label": "Box of Envelopes", "stack": 1},
+	"horn_reed": {"label": "Horn Reed", "stack": 1},
+	"marble": {"label": "Envelope 41", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }
@@ -174,6 +176,8 @@ static func checked(row: Variant) -> Dictionary:
 		clean["rarity"] = Rarity.clamp_tier(int(row["rarity"]) if _is_number(row.get("rarity")) else 0)
 		for part: String in ["mag", "reserve"]:
 			clean[part] = clampi(int(row[part]) if _is_number(row.get(part)) else 0, 0, 9999)
+		if _is_number(row.get("dirt")):
+			clean["dirt"] = clampf(row["dirt"], 0.0, 1.0)
 	if clean["n"] < 1:
 		return {}
 	clean["n"] = mini(clean["n"], stack_of(clean))

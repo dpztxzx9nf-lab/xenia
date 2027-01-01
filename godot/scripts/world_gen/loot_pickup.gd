@@ -1,6 +1,6 @@
 extends Node3D
 ## Something that came out of whatever was opened: a weapon, ammo, armor, a medkit, money, food and
-## so on. It jumps out in an arc. A weapon then hovers and turns in the light of its rarity, and
+## so on. It jumps out in an arc. A weapon then hovers and turns in the light of its condition, and
 ## everything else drops to the ground and lies there until someone takes it.
 
 const Kit := preload("res://scripts/map_kit.gd")
@@ -8,6 +8,7 @@ const Drops := preload("res://scripts/zrounds_drops.gd")
 const Display := preload("res://scripts/weapon_display.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
+const Wear := preload("res://scripts/gun_wear.gd")
 const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
 const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
@@ -57,6 +58,7 @@ var age := 0.0
 var refused := false
 ## The rounds in a weapon that a player put down, and the spare ones with it. -1 is a fresh one.
 var rounds := Vector2i(-1, -1)
+var dirt := 0.0  # How dirty that one is, see gun_wear.gd.
 ## How much of it there is: dollars, scrap, points of armor, rounds. 0 is the usual amount.
 var count := 0
 var which := ""  # Of food.
@@ -69,9 +71,10 @@ var waits_for := Vector3.INF
 var met := false
 
 var _model: Node3D
+var _shown: Node3D  # The weapon itself.
 var _ring: MeshInstance3D
 var _beam: Node3D
-var _light: Node3D  # Behind a weapon, in the colour of its rarity.
+var _light: Node3D  # Behind a weapon, in the colour of its condition.
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _facing := 0.0
@@ -96,6 +99,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	position = from
 	if kind == Kind.WEAPON:
 		_model = _gun(gun)
+		_shown.worn = Wear.look(rarity, 0.0)
 		Glow.dress(_model, rarity)
 		var size := Display.bounds(_model, Transform3D.IDENTITY).size
 		_light = Glow.light(rarity, maxf(size.x, size.y))
@@ -135,14 +139,14 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	_ring.visible = kind != Kind.WEAPON  # The light of its rarity lies there.
 	add_child(_ring)
 	_beam = Beam.new()
-	_beam.setup(rarity, drop + (0.0 if kind == Kind.WEAPON else CLEAR))
+	_beam.setup(rarity, drop + (0.0 if kind == Kind.WEAPON else CLEAR), kind != Kind.WEAPON)
 	_beam.position.y = -drop
 	add_child(_beam)
 	_pose()
 
 
 func tint() -> Color:
-	return TINTS[kind] if kind >= Kind.CASH else Rarity.color_of(rarity)
+	return TINTS[kind] if kind >= Kind.CASH else Beam.colour_of(rarity, kind != Kind.WEAPON)
 
 
 func rarity_name() -> String:
@@ -238,10 +242,11 @@ func _lie(part: float) -> void:
 # Models, all of them life size and centred
 
 ## The real weapon, as big as it is in the hand.
-static func _gun(gun: String) -> Node3D:
+func _gun(gun: String) -> Node3D:
 	var pivot := Node3D.new()
 	var shown := Display.model(gun)
 	pivot.add_child(shown)
+	_shown = shown
 	var box := Display.bounds(shown, Transform3D.IDENTITY)
 	# Tipped up a little, like something on show.
 	shown.basis = Basis(Vector3.BACK, 0.2).scaled(shown.scale)

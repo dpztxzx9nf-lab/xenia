@@ -590,7 +590,7 @@ func drop_gun(kind: String) -> bool:
 	if not can_drop_gun(kind):
 		return false
 	var bag: Dictionary = player.get("_ammo").get(kind, {})
-	var item := {"id": "weapon", "n": 1, "weapon": kind, "rarity": rarity_of(kind), "mag": int(bag.get("mag", 0)),
+	var item := {"id": "weapon", "n": 1, "weapon": kind, "rarity": rarity_of(kind), "mag": int(bag.get("mag", 0)), "dirt": Carry.dirt_on(player, kind),
 		"reserve": player.spare_with(kind) if player.has_method("spare_with") else int(bag.get("reserve", 0))}
 	if String(player.get("weapon")) == kind:
 		turn(_slot_of(kind))  # The next of its kind comes to hand, if there is one.
@@ -682,6 +682,7 @@ func _leave_in_world(item: Dictionary) -> void:
 		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)))
 		if id == "weapon" and item.has("mag"):
 			pickup.rounds = Vector2i(int(item["mag"]), int(item["reserve"]))
+			pickup.dirt = float(item.get("dirt", 0.0))
 		if loot.get("loose") is Array:
 			loot.loose.append(pickup)
 		return

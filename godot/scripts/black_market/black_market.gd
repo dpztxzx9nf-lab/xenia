@@ -190,7 +190,7 @@ func hint(tab: String) -> String:
 			var left := int(world.public_events.seconds_left())
 			return "Only here, and only for %d:%02d more. Attachments are for the weapon in your hands: %s" % [left / 60, left % 60, _weapon_label() if _weapon() != "" else "none"]
 		Catalog.RARE:
-			return "Better than Legendary, with parts fitted. Each is sold at one stall. You pay with what you carry"
+			return "Better than Like New, with parts fitted. Each is sold at one stall. You pay with what you carry"
 		Catalog.PARTS, Catalog.SKINS:
 			return "For the weapon in your hands: %s" % (_weapon_label() if _weapon() != "" else "none. Draw one first")
 		Catalog.BLUEPRINTS:

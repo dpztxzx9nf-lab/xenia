@@ -21,6 +21,7 @@ const HANDS := 94.0
 const QUICK := 74.0
 const CELL := 66.0
 const SPARE := 50.0  # A weapon that is carried but in none of the slots.
+const LEAST_SPARE := 36.0  # With a great many of them the whole sheet gets smaller instead.
 const MONEY := 78.0
 const PART := 18.0  # Between the parts of the sheet.
 const HEAD := 25.0
@@ -34,7 +35,7 @@ const ABOUT := {
 	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Break it up for scrap", "steel": "Break it up for scrap",
-	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town",
+	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town", "horn_reed": "For the horn beside Kelp Bay Light", "marble": "One marble. It is not yours to open",
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
@@ -168,7 +169,7 @@ func _lay_cells() -> void:
 		var per := ACROSS if _spares.size() <= ACROSS * 3 else 9
 		var lines := ceili(_spares.size() / float(per))
 		var wide := (inner - GAP * (per - 1)) / per
-		var high := minf(SPARE, (3.0 * SPARE + 2.0 * GAP + GAP) / lines - GAP)
+		var high := clampf((3.0 * SPARE + 2.0 * GAP + GAP) / lines - GAP, LEAST_SPARE, SPARE)
 		for i in _spares.size():
 			others.append({"kind": Kind.SPARE, "index": i, "box": Rect2(PAD + i % per * (wide + GAP), y + i / per * (high + GAP), wide, high)})
 		y += lines * (high + GAP) - GAP
@@ -631,7 +632,7 @@ func _draw_cell(i: int) -> void:
 		Glass.fill(_face, box, Glass.INK, 15.0)
 		Glass.fill(_face, box.grow(-2.0), Color(0.2, 0.19, 0.225), 13.0)
 	Glass.fill(_face, box, Glass.CELL_EMPTY if item.is_empty() else (Glass.CELL_ON if chosen or held else Glass.CELL), 15.0)
-	# A weapon's cell is filled with the colour of its rarity, brightest behind its picture.
+	# A weapon's cell is filled with the colour of its condition, brightest behind its picture.
 	if item.get("id", "") == "weapon":
 		var tier := int(item.get("rarity", 0))
 		var colour := Rarity.color_of(tier)
@@ -701,8 +702,18 @@ func _card_rows() -> Array[Array]:
 		for chip: Dictionary in bag.mods_of(kind):
 			if String(chip["part"]) not in ["—", "factory", "flash_hider", "standard", "bare", "none"]:  # What it comes with is no news.
 				parts.append(String(chip["part"]).replace("_", " ").capitalize())
+		var dirty := _dirt_words(kind)
+		if dirty != "":
+			rows.append([dirty, 16, Glass.RED if player.wear.is_dirty(kind) else Glass.SOFT, 600, ""])
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows
+
+
+## How clean a gun on the body is, or nothing while it is spotless.
+func _dirt_words(kind: String) -> String:
+	if player.get("wear") == null or not player.wear.wants_cleaning(kind):
+		return ""
+	return "Dirty, and it may jam. Hold Reload to clean it" if player.wear.is_dirty(kind) else "A little dirty"
 
 
 func _lay_card() -> void:

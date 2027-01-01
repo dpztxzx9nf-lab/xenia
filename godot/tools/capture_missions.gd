@@ -20,6 +20,11 @@ const VIEWS := {
 	48: [[Vector3(0.0, 0, 1.0), -0.6], [Vector3(1.6, 0, 3.0), -0.2]],
 	49: [[Vector3(0.3, 0, 1.5), -0.05], [Vector3(1.6, 0, 3.6), 0.0], [Vector3(-0.7, 0, 0.4), -0.04]],
 	50: [[Vector3(0.0, 0, 1.6), -0.35], [Vector3(-1.2, 0, 5.0), 0.0]],
+	64: [[Vector3(0.2, 0, 1.5), 0.0], [Vector3(2.5, 0, 7.0), 0.0]],
+	65: [[Vector3(0.7, 0, 3.0), -0.35], [Vector3(2.5, 0, 6.5), -0.1]],
+	66: [[Vector3(0.6, 0, 3.4), -0.05], [Vector3(-3.0, 0, 9.0), 0.1], [Vector3(-3.0, 0, 9.0), 0.1]],
+	81: [[Vector3(0.0, 0, 1.0), -0.55], [Vector3(1.2, 0, 6.5), 0.0]],
+	82: [[Vector3(1.3, 0, 0.3), -0.5], [Vector3(4.6, 0, 0.4), 0.05]],
 }
 
 var p: Node3D
@@ -91,6 +96,19 @@ func _ready() -> void:
 				s.open_journal()
 			await _wait(10)
 			await _shoot(what)
+		"trail":
+			_come_to(65)
+			var marks: Array[Vector2] = Plan.TAPE
+			for i in range(0, marks.size() - 1, 2):
+				var spot := Vector3(marks[i].x, Plan.Places.height_at(marks[i].x, marks[i].y), marks[i].y)
+				var way := marks[i + 1] - marks[i]
+				_yaw = atan2(-way.x, -way.y)
+				_pitch = -0.1
+				p.player.global_position = p.zone.to_global(spot + Vector3.UP)
+				p.zone.terrain.flush()
+				await _hold_at(spot, 80, 15)
+				await _wait(40)
+				await _shoot("trail-%d" % i)
 		"fps":
 			for step: int in VIEWS:
 				_come_to(step)
@@ -100,6 +118,9 @@ func _ready() -> void:
 			for word in what.split(","):
 				var step := int(word)
 				_come_to(step)
+				if step == 82:
+					s.steps[3] = 3
+					p.logistics.pack.add("keepsake")
 				if step == 5:
 					p.logistics.pack.add("medicine")
 				for i: int in VIEWS[step].size():
@@ -107,6 +128,10 @@ func _ready() -> void:
 					await _stand(step, view[0], i == 0)
 					_pitch = view[1]
 					if step == 3:
+						await _wait(260)
+					if step == 66 and i == 2:
+						s.boards[66] = [[0], 60.0, 0]
+						s._show_board(66, false)
 						await _wait(260)
 					if step == 48:
 						var top := p.zone.to_global(Plan.at_of(48).origin) as Vector3

@@ -51,6 +51,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_parcel(kit)
 		elif item == "medicine":
 			_draw_medicine(kit)
+		elif item == "keepsake":
+			_draw_keepsake(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -198,6 +200,15 @@ static func _draw_parcel(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.11, 0.02), Vector3(0.39, 0.23, 0.012), cord, Basis.IDENTITY, 0.0)
 	kit.tube(Vector3(0.04, 0.224, 0.02), Vector3(0.04, 0.234, 0.02), 0.026, Color("A8322A"), 12)
 	kit.box(Vector3(-0.1, 0.222, -0.06), Vector3(0.11, 0.004, 0.07), Color("F0E6CC"), Basis(Vector3.UP, 0.15), 0.0)
+
+
+## A flat tobacco tin with rounded corners and a band of string.
+static func _draw_keepsake(kit: Kit) -> void:
+	var red := Color("8C3B2E")
+	kit.box(Vector3(0, 0.03, 0), Vector3(0.24, 0.06, 0.16), red.darkened(0.15), Basis.IDENTITY, 0.014)
+	kit.box(Vector3(0, 0.066, 0), Vector3(0.25, 0.024, 0.17), red, Basis.IDENTITY, 0.012)
+	kit.box(Vector3(0, 0.079, 0), Vector3(0.16, 0.003, 0.09), Color("D9C48F"), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0.05, 0.042, 0), Vector3(0.008, 0.083, 0.176), Color("CDBE98"), Basis.IDENTITY, 0.0)
 
 
 ## A hard cold box with a lid, two catches and a green cross.

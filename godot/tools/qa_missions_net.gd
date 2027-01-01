@@ -6,6 +6,8 @@ extends "res://tools/qa_bounties_net.gd"
 const Story := preload("res://scripts/missions/story_plan.gd")
 const AIR := 2 * Story.STEPS
 const LOW := 3 * Story.STEPS
+const TAPE := 4 * Story.STEPS
+const NIGHT := 5 * Story.STEPS
 const Shared := preload("res://scripts/missions/story_rules.gd")
 
 var _heard: Dictionary[int, Array] = {}  # Guest -> what the server last said of it all.
@@ -39,6 +41,8 @@ func _ready() -> void:
 	await _bring()
 	await _bearings()
 	await _lamp()
+	await _tape()
+	await _night()
 	await _gone()
 	for guest in all():
 		guest.close()
@@ -268,6 +272,64 @@ func _lamp() -> void:
 	await ticks(20)
 	ok("infected come for the light", most >= 1, most)
 	ok("and the boat answers both", did(_one).has(LOW + 1) and did(_two).has(LOW + 1) and not did(_other).has(LOW + 1), _steps)
+
+
+## Orange Tape: one lights the fire, and it counts for both who hold on beside it.
+func _tape() -> void:
+	tell(_one, {"do": "legs", "held": [TAPE + 2]})
+	tell(_two, {"do": "legs", "held": [TAPE + 2]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, TAPE + 2, Vector3(0, 0.1, 2.6))
+	at_leg(_two, TAPE + 2, Vector3(3, 0.1, 4))
+	at_leg(_other, TAPE + 2, Vector3(300, 0.1, 0))
+	await ticks(20)
+	tell(_one, {"do": "leg", "leg": TAPE + 2, "part": 1})
+	await ticks(12)
+	var rules: Shared = _server.shared.stories
+	ok("nonsense lights nothing", not rules.boards.has(TAPE + 2) or rules.boards[TAPE + 2]["left"] == 0.0)
+	tell(_one, {"do": "leg", "leg": TAPE + 2, "part": 0})
+	await ticks(14)
+	ok("the other sees it burn", _heard[_two.id][0].any(func(row: Array) -> bool: return row[0] == TAPE + 2 and row[2] > 60.0), _heard[_two.id][0])
+	rules.boards[TAPE + 2]["left"] = 12.0
+	for i in 1000:
+		await ticks(1)
+		if i % 20 == 0:
+			at_leg(_one, TAPE + 2, Vector3(0, 0.1, 2.6))
+			at_leg(_two, TAPE + 2, Vector3(3, 0.1, 4))
+		if not rules.boards.has(TAPE + 2):
+			break
+	await ticks(20)
+	ok("and it counts for both", did(_one).has(TAPE + 2) and did(_two).has(TAPE + 2) and not did(_other).has(TAPE + 2), _steps)
+
+
+## Night Watch: the server knows the number too, and who is not that far opens nothing.
+func _night() -> void:
+	tell(_one, {"do": "legs", "held": [NIGHT]})
+	tell(_two, {"do": "legs", "held": [NIGHT]})
+	at_leg(_one, NIGHT, Vector3(-0.7, 0.1, 0.9))
+	at_leg(_two, NIGHT, Vector3(0.7, 0.1, 0.9))
+	await ticks(12)
+	tell(_one, {"do": "leg", "leg": NIGHT, "part": 0})
+	await ticks(14)
+	ok("whoever is in the tower hears the voice", did(_one).has(NIGHT) and did(_two).has(NIGHT), _steps)
+	at_leg(_one, NIGHT + 1, Vector3(0, -0.75, 1.0))
+	at_leg(_two, NIGHT + 1, Vector3(1, -0.75, 3.0))
+	at_leg(_other, NIGHT + 1, Vector3(0, -0.75, 1.2))
+	await ticks(12)
+	tell(_other, {"do": "leg", "leg": NIGHT + 1, "part": 468})
+	tell(_one, {"do": "leg", "leg": NIGHT + 1, "part": 123})
+	await ticks(14)
+	ok("not with a wrong number, and not by a stranger", not did(_one).has(NIGHT + 1) and not did(_other).has(NIGHT + 1), _steps)
+	tell(_one, {"do": "leg", "leg": NIGHT + 1, "part": 468})
+	await ticks(14)
+	ok("the right one opens it for both", did(_one).has(NIGHT + 1) and did(_two).has(NIGHT + 1), _steps)
+	for guest in all():
+		guest.lying.clear()
+	at_leg(_one, NIGHT + 2, Vector3(1.2, 0.1, 0))
+	await ticks(12)
+	tell(_one, {"do": "leg", "leg": NIGHT + 2, "part": 0})
+	await ticks(30)
+	ok("and the boat pays for the tin", did(_one).has(NIGHT + 2) and _one.lying.size() > 3, [did(_one), _one.lying.size()])
 
 
 func _gone() -> void:

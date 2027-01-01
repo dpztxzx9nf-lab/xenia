@@ -135,7 +135,7 @@ var _taken: Dictionary[Vector2i, PackedVector3Array] = {}  # x, z, radius
 var _yards: Array[Dictionary] = []
 
 ## Open ground that something of a mission stands on: x, z, radius. See missions/story_plan.gd.
-const STORY_GROUND: Array[Vector3] = [Vector3(2375.0, -700.0, 11.0)]
+const STORY_GROUND: Array[Vector3] = [Vector3(2375.0, -700.0, 11.0), Vector3(1112.0, -4956.0, 7.0)]
 
 static var _plan: RefCounted
 static var _lock := Mutex.new()

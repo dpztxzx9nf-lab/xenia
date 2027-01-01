@@ -1,7 +1,7 @@
 extends Node3D
 ## The Marguerite, the boat of "Low Water". She lies off the lighthouse and blinks until somebody
 ## answers with the lamp, then says over and over where to meet. At Gull Cove she waits off the end
-## of the pier, and leaves once her crate is open. Every game shows her as its own player has it.
+## of the pier, and leaves once her crate is open. In "Night Watch" she comes back there. Every game shows her as its own player has it.
 
 const Plan := preload("res://scripts/missions/story_plan.gd")
 
@@ -18,6 +18,7 @@ const GONE := 420.0
 
 var stories: Node3D
 var mission := -1
+var later := -1  # Night Watch, in which she comes back.
 var lit := false
 
 var _glow: MeshInstance3D
@@ -33,12 +34,18 @@ func setup(owner_of: Node3D) -> void:
 	name = "StoryBoat"
 	stories = owner_of
 	mission = Plan.MISSIONS.find_custom(func(row: Dictionary) -> bool: return row["id"] == &"low_water")
+	later = Plan.MISSIONS.find_custom(func(row: Dictionary) -> bool: return row["id"] == &"night_watch")
 	visible = false
 
 
 ## Where she is for a player who is at `step`, or nowhere.
 static func berth(step: int) -> Vector3:
 	return OFF_LIGHT if step in [0, 1] else OFF_PIER if step == 2 else Vector3.INF
+
+
+## She has come for what Henry Okafor left.
+func back() -> bool:
+	return stories.is_started(later) and not stories.is_done(later) and stories.step_at(later) >= 1
 
 
 ## Every now and then: whether she is to be seen from here, and where.
@@ -50,9 +57,11 @@ func mind(here: Vector3) -> void:
 	var spot := berth(step)
 	if step == 2 and here.distance_to(OFF_LIGHT) < SEEN:
 		spot = OFF_LIGHT  # She has not left yet, and still says where.
-	if step > 2 and _way > 0.0 and _way < GONE:
+	if back():
+		spot = OFF_PIER
+	if step > 2 and not back() and _way > 0.0 and _way < GONE:
 		spot = _where
-	elif step > 2 and _where == OFF_PIER and _way == 0.0:
+	elif step > 2 and not back() and _where == OFF_PIER and _way == 0.0:
 		spot = OFF_PIER
 		_way = 0.01
 	var seen := spot.is_finite() and here.distance_to(spot) < SEEN

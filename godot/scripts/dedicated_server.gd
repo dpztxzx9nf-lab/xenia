@@ -1427,6 +1427,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 
 # The noise comes from where the server knows the player to be, not from where they say.
 func _hear_shot(rec: Dictionary, quiet: bool, hush := 1.0) -> void:
+	rec["body"].set_meta(&"quiet_gun", quiet or Weapons.is_strung(_gun_of(rec)))  # For the raiders.
 	if not rec.get("downed", false) and not zone.in_camp(rec["body"].global_position):
 		Variants.hear_shot(_zombies.values(), rec["body"], quiet or Weapons.is_strung(_gun_of(rec)), hush)
 		WorldStimuli.gunshot(_gun_of(rec), rec["body"].global_position, quiet, rec["body"], false, hush)

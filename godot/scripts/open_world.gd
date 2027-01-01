@@ -1365,6 +1365,7 @@ func _on_own_shot(from: Vector3, ends: Array) -> void:
 
 
 func _hear_shot(by: Node3D, quiet: bool, hush := 1.0) -> void:
+	by.set_meta(&"quiet_gun", quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))))  # For the raiders.
 	if _standing(by) and not zone.in_camp(by.global_position):
 		Variants.hear_shot(_zombies.values(), by, quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))), hush)
 		if by != player:  # player.gd reports this player's own.

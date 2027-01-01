@@ -524,7 +524,7 @@ func person_near(raider: Npc, reach: float) -> bool:
 
 
 func is_quiet(body: Node3D) -> bool:
-	return WeaponBuild.suppressed(player.weapon) if body == player and player else body.get_meta(&"quiet_gun", false) == true
+	return WeaponBuild.suppressed(player.weapon) or Weapons.is_strung(player.weapon) if body == player and player else body.get_meta(&"quiet_gun", false) == true
 
 
 # Shots
@@ -592,7 +592,6 @@ func rounds_past(by: Node3D, from: Vector3, ends: Array) -> void:
 func rounds_said(by: Node3D, data: Dictionary) -> void:
 	if not _leads or raiders.is_empty() or not _numbers(data.get("from"), 3):
 		return
-	by.set_meta(&"quiet_gun", data.get("q", 0) == 1)
 	var from := by.global_position + Vector3.UP * 1.4  # Where they are known to be.
 	var ends: Array = []
 	for end: Variant in _list(data, "ends", 4):

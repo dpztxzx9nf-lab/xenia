@@ -30,6 +30,7 @@ const CARGO_CASH := 260
 const CARGO_SCRAP := 70
 const FLARE_CASH := 70
 const FLARE_SCRAP := 18
+const DRONE_CHANCE := 0.3  # In what the army drops.
 const PLATE := 20.0
 const MOST_GUNS := 4
 
@@ -51,7 +52,7 @@ static func rows_of(kind: int, part: int, roll: RandomNumberGenerator, bonus: fl
 	var pay := func(cash: float, scrap: float) -> Array: return [["cash", roundi(cash * bonus)], ["scrap", roundi(scrap * bonus)]]
 	match [kind, part]:
 		[Kind.DROP, _]:
-			return pay.call(DROP_CASH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]]
+			return pay.call(DROP_CASH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
 		[Kind.CONVOY, 2]:
 			return pay.call(CARGO_CASH * Weekly.cash_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night)]
 		[Kind.CONVOY, _]:

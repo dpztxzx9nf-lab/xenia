@@ -3,6 +3,7 @@ extends RefCounted
 ## They stand on y = 0 with their broad front to +z.
 
 const Kit := preload("res://scripts/map_kit.gd")
+const Gadgets := preload("res://scripts/field_gear/gear_meshes.gd")
 
 const RED := Color("C22A1F")
 const RED_LIGHT := Color("D9402F")
@@ -55,6 +56,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_medicine(kit)
 		elif item == "keepsake":
 			_draw_keepsake(kit)
+		elif item in Gadgets.IDS:
+			Gadgets.draw(kit, item)
 		elif item == "envelopes":
 			preload("res://scripts/missions/town_props.gd").draw_box(kit)
 		else:

@@ -14,7 +14,7 @@ const RED := UiKit.BAD
 
 var prompt: LootHud
 var last_banner := ""
-var news := TopBanners.Row.EVENT  # Where its banner goes. Set it before this enters the tree.
+var news := TopBanners.Row.RUN  # Where its banner goes. Set it before this enters the tree.
 
 var _banner: Control
 var _big: Label

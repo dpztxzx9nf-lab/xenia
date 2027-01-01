@@ -42,8 +42,7 @@ const SMALL := 16
 const BETWEEN := 11.0
 const ONE_LINE := 460.0  # What is longer goes on two.
 const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
-const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
-const DROPS: Array[Row] = [Row.SUPPLY_DROP, Row.AIR_DROP]  # No help in the middle of a fight. They stay on the map.
+const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away. No help to a new player or in the middle of a fight, and it stays on the map.
 const ASIDE: Array[Row] = [Row.OBJECTIVE, Row.FIRST, Row.NIGHT]
 const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH, Row.BASE_NEWS]
 
@@ -223,10 +222,8 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 	var fighting := up.any(func(one: Node) -> bool: return one.row == Row.MATCH)
 	for one in up:
 		pressing = pressing or one.row in PRESSING
-	# Nor is somebody whose base is under attack.
-	var home := up.any(func(one: Node) -> bool: return one.row == Row.BASE_NEWS)
 	for one in up:
-		if one.row < Row.RUN or (home or new_here and not pressing) and one.row in ELSEWHERE or pressing and one.row in DROPS:
+		if one.row < Row.RUN or (new_here or pressing) and one.row in ELSEWHERE:
 			continue
 		var words: String = one._heading()
 		if one._turn == 0 or words != one._words:

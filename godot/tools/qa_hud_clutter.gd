@@ -132,6 +132,22 @@ func _check_messages() -> void:
 	await get_tree().create_timer(0.3).timeout
 	ok("and so is what came of their own work", _news() == [TopBanners.Row.BASE_NEWS], [_news(), told._big.text])
 	first.queue_free()
+	await get_tree().create_timer(7.0).timeout
+	# In a holdout the word on the wave stays, whatever goes on elsewhere.
+	var held: CanvasLayer = load("res://scripts/poi_holdouts/holdout_hud.gd").new()
+	p.add_child(held)
+	held.follow("HOLDOUT", "Fetch the power cell")
+	held.announce("WAVE 2", "Bring a power cell from the rack")
+	await get_tree().create_timer(0.3).timeout
+	var far := Label.new()
+	far.text = "A plane is down"
+	p.hud.add_child(far)
+	TopBanners.join(far, TopBanners.Row.EVENT)
+	await get_tree().create_timer(0.4).timeout
+	ok("in a holdout the word on the wave stays", _news() == [TopBanners.Row.RUN], _news())
+	far.queue_free()
+	held.queue_free()
+	await get_tree().create_timer(0.3).timeout
 	var map: Control = p._full_map._world
 	var view := map.get_viewport_rect().size
 	map._sheet.position.y = 32.0

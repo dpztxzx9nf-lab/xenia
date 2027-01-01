@@ -141,7 +141,7 @@ func _keeps_all(spot: Vector3) -> void:
 	await _go_to(spot)
 	ok("a base stands", bases.plant_core(spot), bases.last_error)
 	bases.walls_tier = 2
-	bases.stash_cash = 900
+	bases.stash_hardware = 900
 	bases.stash_scrap = 77
 	bases.wear = {"w3": 100.0, "b4": 40.0}
 	for key: String in OLD:
@@ -151,12 +151,12 @@ func _keeps_all(spot: Vector3) -> void:
 	bases.load_state()
 	var kept := OLD.keys().all(func(key: String) -> bool: return bases._bays.get(key, {}).get("kind", "") == OLD[key][0] and int(bases._bays[key]["tier"]) == OLD[key][1])
 	ok("a base from before keeps every machine and its tier", kept, bases._bays)
-	ok("and its vault and its damage", bases.stash_cash == 900 and bases.stash_scrap == 77 and bases.wear.get("w3") == 100.0)
+	ok("and its vault and its damage", bases.stash_hardware == 900 and bases.stash_scrap == 77 and bases.wear.get("w3") == 100.0)
 	bases.wear = {}
 
 
 func _builds() -> void:
-	bases.trade.cash = 99999
+	bases.trade.hardware = 99999
 	bases.trade.scrap = 9999
 	bases._bays = {}
 	bases._raise()
@@ -193,7 +193,7 @@ func _walks(where: String) -> void:
 			ok("the player walks through the door of the home %s" % where, absf(got.x) < Rooms.HALF and got.z < Rooms.HALF - 0.4 and absf(got.y) < 0.3, got)
 		elif Rooms.has_shop(kind):
 			got = await _walk_in(i, Vector3(0.0 if kind != "garage" else 0.9, 0, 4.4), 70)
-			bases.trade.cash = maxi(bases.trade.cash, 50)  # The vault asks for something to put in it.
+			bases.trade.hardware = maxi(bases.trade.hardware, 50)  # The vault asks for something to put in it.
 			var use: String = {"gunsmith": "Gunsmith Bay", "garage": "Repair and Refuel", "armory": "Magazines", "vault": "Store", "generator": " the "}[kind]
 			ok("the player walks into the %s %s" % [kind, where], got.z < 1.5 and absf(got.y) < 0.35 and await Facing.about(p, use), [got, use])
 
@@ -249,7 +249,7 @@ func _home() -> void:
 func _vault() -> void:
 	var i: int = bases._bay_with("vault")
 	var turn := Catalog.bay_turn(i) + bases._yaw
-	bases.trade.cash = maxi(bases.trade.cash, 50)
+	bases.trade.hardware = maxi(bases.trade.hardware, 50)
 	await stand(bases.bay_spot(i) + Vector3(0, 0.1, 1.0).rotated(Vector3.UP, turn), turn)
 	await ticks(10)
 	ok("the vault can be aimed at", await Facing.about(p, "Store"), Facing.said(p))

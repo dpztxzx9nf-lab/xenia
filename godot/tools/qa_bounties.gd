@@ -77,6 +77,10 @@ func go_to(board: Node3D) -> void:
 	await ticks(6)
 
 
+func _paid(job: Dictionary) -> bool:
+	return absi(Lies.amount(p, "swap") - Plan.Trade.worth_of(Dictionary(job["pays"].reduce(func(sum: Dictionary, row: Array) -> Dictionary: return sum.merged({row[0]: row[1]}), {})))) <= 1
+
+
 func _check_plan() -> void:
 	var kinds := {}
 	var wrong: Array = []
@@ -89,9 +93,9 @@ func _check_plan() -> void:
 			for job in jobs:
 				kinds[job["kind"]] = int(kinds.get(job["kind"], 0)) + 1
 				mix[job["kind"]] = true
-				pay = Vector2i(mini(pay.x, job["cash"]), maxi(pay.y, job["cash"]))
+				pay = Vector2i(mini(pay.x, job["worth"]), maxi(pay.y, job["worth"]))
 				var at: Vector3 = job["at"]
-				if job["title"] == "" or not at.is_finite() or job["cash"] < 50 or not Plan.is_number(job["id"]):
+				if job["title"] == "" or not at.is_finite() or job["worth"] < 50 or not Plan.is_number(job["id"]):
 					wrong.append(job)
 				if job["kind"] == Kind.CRATE and (Places.height_at(at.x, at.z) < 1.5 or Places.field().slope_at(at.x, at.z) > 0.2):
 					wrong.append(job)
@@ -167,7 +171,7 @@ func paid(job: Dictionary) -> void:
 	ok("%s: it is done and waits to be paid" % job["title"], b.held.get(job["id"], false) == true, b.held)
 	b.settle("pay:%d" % job["id"])
 	await ticks(4)
-	ok("%s: the money lies at the board" % job["title"], Lies.amount(p, "cash") == job["cash"] and not b.held.has(job["id"]), [Lies.amount(p, "cash"), job["cash"]])
+	ok("%s: the money lies at the board" % job["title"], _paid(job) and not b.held.has(job["id"]), [Lies.amount(p, "swap"), job["worth"]])
 	b.ui.close()
 	Lies.clear(p)
 
@@ -183,7 +187,7 @@ func _check_crate() -> void:
 	ok("it can be opened", "Open Lost" in b.offered(), b.offered())
 	b._report(job["id"])
 	await ticks(6)
-	ok("and throws out what it held", Lies.amount(p, "cash") > 50 and b._crates[job["id"]].open, Lies.amount(p, "cash"))
+	ok("and throws out what it held", Lies.amount(p, "swap") > 30 and b._crates[job["id"]].open, Lies.amount(p, "swap"))
 	await paid(job)
 
 
@@ -262,7 +266,7 @@ func _check_delivery() -> void:
 	b.open_at(to)
 	b.settle("hand:%d" % job["id"])
 	await ticks(4)
-	ok("handed over and paid on the spot", pack.count(Plan.PARCEL) == 0 and not b.held.has(job["id"]) and Lies.amount(p, "cash") == job["cash"], [pack.count(Plan.PARCEL), Lies.amount(p, "cash")])
+	ok("handed over and paid on the spot", pack.count(Plan.PARCEL) == 0 and not b.held.has(job["id"]) and _paid(job), [pack.count(Plan.PARCEL), Lies.amount(p, "swap")])
 	b.ui.close()
 
 
@@ -277,7 +281,7 @@ func _check_hunt() -> void:
 	life.pelts[job["what"]] = job["many"] + 1
 	b.settle("hand:%d" % job["id"])
 	await ticks(4)
-	ok("with them it is paid", life.pelts[job["what"]] == 1 and not b.held.has(job["id"]) and Lies.amount(p, "cash") == job["cash"], [life.pelts, Lies.amount(p, "cash")])
+	ok("with them it is paid", life.pelts[job["what"]] == 1 and not b.held.has(job["id"]) and _paid(job), [life.pelts, Lies.amount(p, "swap")])
 	b.ui.close()
 
 

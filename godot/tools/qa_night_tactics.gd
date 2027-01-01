@@ -27,7 +27,7 @@ func _ready() -> void:
 	var spot := _spot()
 	await stand(spot)
 	ok("a core stands", bases.plant_core(spot), bases.last_error)
-	p.trading.add_cash(9000, "QA")
+	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:
 		ok("up goes %s" % each[0], bases.place_or_upgrade(each[0], each[1]), bases.last_error)
@@ -181,7 +181,7 @@ func _check_brace() -> void:
 	ok("only for walls", not answer["ok"] and Rules.ASKS.has("brace"), answer)
 	scrap = int(p.trading.scrap)
 	for good: bool in [true, false]:
-		bases._asked[50] = {"peer": 7, "what": "brace", "cash": 0, "scrap": 5, "spent": "", "put": 0, "do": ""}
+		bases._asked[50] = {"peer": 7, "what": "brace", "hardware": 0, "scrap": 5, "spent": "", "put": 0, "do": ""}
 		bases._hear_answer(7, {"n": 50, "ok": good, "why": ""})
 	ok("scrap comes back only when it was refused", int(p.trading.scrap) == scrap + 5, [scrap, p.trading.scrap])
 	bases.shared = was[0]

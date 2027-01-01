@@ -18,7 +18,7 @@ const FLOOR := -Sites.DEPTH
 ## Weights of RARE, EPIC and LEGENDARY for the crate that is left to luck.
 const THIRD := [30, 45, 25]
 const SCRAP := Vector2i(60, 120)
-const CASH := Vector2i(50, 100)
+const WORTH := Vector2i(50, 100)
 ## Where they stand in a bunker's own space, and which way they face.
 const WEAPONS: Array[Vector3] = [Vector3(-2.2, FLOOR, 43.2), Vector3(0.0, FLOOR, 43.2), Vector3(2.2, FLOOR, 43.2)]
 const AMMO := Vector3(-4.3, FLOOR, 38.4)
@@ -245,5 +245,5 @@ func take_scrap(row: Dictionary) -> void:
 	_host.loot._play("open", row["node"].position)
 	if _host.trading:
 		var scrap := dice.randi_range(SCRAP.x, SCRAP.y)
-		var cash := Weekly.scaled_int(dice.randi_range(CASH.x, CASH.y), Weekly.cash_scale("bunker"))
-		Spill.burst(_host, row["node"].global_position + Vector3.UP * 0.7, [["cash", cash], ["scrap", scrap]], "Vault")
+		var worth := Weekly.scaled_int(dice.randi_range(WORTH.x, WORTH.y), Weekly.goods_scale("bunker"))
+		Spill.burst(_host, row["node"].global_position + Vector3.UP * 0.7, [["swap", worth, "army"], ["scrap", scrap]], "Vault")

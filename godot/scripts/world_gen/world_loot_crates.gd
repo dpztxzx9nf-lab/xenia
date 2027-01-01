@@ -34,7 +34,7 @@ const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 const GUNS: Array[String] = [
 	"m4", "ak", "scar", "rattler", "mpx", "mp5", "uzi", "glock", "deagle", "revolver", "mossberg",
 	"mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan", "crossbow", "rpg", "aug", "m79",
-	"tavor", "mp7", "m18", "spas12", "ruger22", "mini14", "m1911", "lever3030",
+	"tavor", "mp7", "m18", "spas12", "ruger22", "mini14", "m1911", "lever3030", "bow",
 ]
 
 var unseen := UNSEEN
@@ -300,7 +300,7 @@ func open(crate: Crate) -> void:
 	var stock: Node = world.stock
 	rows.append_array(stock.crate_extras(crate.kind))
 	for thing: Node3D in stock.open(crate, to_global(crate.mouth()), rows, "Crate"):
-		if thing is Pickup and thing.kind < Pickup.Kind.CASH:
+		if thing is Pickup and thing.kind < Pickup.Kind.HARDWARE:
 			world.loot.loose.erase(thing)
 			crate.pickups.append(thing)
 
@@ -444,12 +444,14 @@ func take(pickup: Pickup, granted := false) -> bool:
 					world.survival.on_medkit()
 				if _player.has_method("act"):
 					_player.act("wrap")
-		Pickup.Kind.CASH, Pickup.Kind.SCRAP:
+		Pickup.Kind.HARDWARE, Pickup.Kind.SCRAP, Pickup.Kind.GOODS:
 			var purse: Variant = world.get("trading")
 			if is_instance_valid(purse):
 				quiet = true  # The wallet says how much.
-				if pickup.kind == Pickup.Kind.CASH:
-					purse.add_cash(pickup.count, pickup.why)
+				if pickup.kind == Pickup.Kind.HARDWARE:
+					purse.add_hardware(pickup.count, pickup.why)
+				elif pickup.kind == Pickup.Kind.GOODS:
+					purse.add_goods(pickup.which, pickup.count, pickup.why)
 				else:
 					purse.add_scrap(pickup.count, pickup.why)
 		Pickup.Kind.BANDAGE, Pickup.Kind.ANTIBIOTICS, Pickup.Kind.FOOD:
@@ -587,7 +589,7 @@ func spares() -> Array[Pickup]:
 
 ## Somebody else has it now, such as the player's field pack.
 func put_away(pickup: Pickup) -> void:
-	if pickup.kind < Pickup.Kind.CASH:
+	if pickup.kind < Pickup.Kind.HARDWARE:
 		_play(["weapon", "ammo", "armor", "med"][pickup.kind], pickup.position)
 	else:
 		WorldSfx.play_pickup(pickup.global_position)
@@ -603,6 +605,7 @@ static func ammo_name(kind: String) -> String:
 		return Pickup.OWN_KIND[caliber][2]
 	match kind:
 		"rpg": return "Rockets"
+		"bow": return "Arrows"
 		"crossbow": return "Crossbow Bolts"
 		"chainsaw": return "Chainsaw Fuel"
 		"ruger22": return ".22 Ammo"

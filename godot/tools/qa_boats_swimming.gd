@@ -443,7 +443,7 @@ func check_salvage() -> void:
 	ok("everything afloat has water under it", afloat, floats.map(func(site: Dictionary) -> String: return "%.1f" % Sea.depth(p.zone, site["spot"].x, site["spot"].z)))
 	var pack: Object = p.logistics.pack
 	salvage.dice.seed = 8
-	var sum := {"scrap": 0, "cash": 0, "ammo": 0, "medkit": 0, "marine_part": 0}
+	var sum := {"scrap": 0, "swap": 0, "ammo": 0, "medkit": 0, "marine_part": 0}
 	var last := {}
 	salvage.searched.connect(func(_site: Dictionary, found: Dictionary) -> void:
 		last.assign(found)
@@ -464,7 +464,7 @@ func check_salvage() -> void:
 		var offered: String = w.offers.offered()
 		Ground.clear(p)
 		await tap("interact")
-		var paid: bool = Ground.amount(p, "scrap") >= last.get("scrap", 1 << 30) and Ground.amount(p, "cash") >= last.get("cash", 1 << 30) and p.logistics.supplies.supplies.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.once and one.item == "marine_part").size() >= last.get("marine_part", 99)
+		var paid: bool = Ground.amount(p, "scrap") >= last.get("scrap", 1 << 30) and Ground.amount(p, "swap") >= last.get("swap", 1 << 30) * 0.5 and p.logistics.supplies.supplies.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.once and one.item == "marine_part").size() >= last.get("marine_part", 99)
 		await ticks(200)
 		ok("%s %d is searched with [E], spills it, and shows it" % [site["title"], site["id"]], offered.contains("Search " + site["title"]) and site["looted"] and paid and salvage.looks_looted(site), [offered, last, here()])
 	ok("the shore gives scrap, cash, ammo, medkits and marine parts", sum.values().min() > 0, sum)

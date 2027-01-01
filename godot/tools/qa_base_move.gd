@@ -81,7 +81,7 @@ func here() -> Vector3:
 func holds() -> Dictionary:
 	bases.save_state()
 	var told := Save.read()
-	for part: String in ["at", "yaw", "rig_cash", "rig_scrap", "rig_minutes", "stir"]:
+	for part: String in ["at", "yaw", "rig_hardware", "rig_scrap", "rig_minutes", "stir"]:
 		told.erase(part)
 	return told
 
@@ -103,9 +103,9 @@ func _build() -> void:
 		bases._bays[key] = {"kind": BAYS[key][0], "tier": BAYS[key][1]}
 	bases.walls_tier = 2
 	bases.wear = {"w3": 100.0, "b4": 40.0}
-	bases.stash_cash = 321
+	bases.stash_hardware = 321
 	bases.stash_scrap = 45
-	bases.rig_cash = 12.5
+	bases.rig_hardware = 12.5
 	bases.rig_scrap = 3.25
 	bases.clan_tag = "WOLF"
 	bases.shared = true
@@ -186,10 +186,10 @@ func _attacked() -> void:
 func _move() -> void:
 	await stand(new)
 	var held := holds()
-	var rig := bases.rig_cash
+	var rig := bases.rig_hardware
 	var rows: Attacks = bases.watch.attacks
 	rows.draw.groups.append({"whose": 0, "pack": 1, "cause": 0, "n": 3, "took": 3, "gap": 200.0, "side": 0.0, "lost": 0.0})
-	var cash := int(p.trading.cash)
+	var cash := int(p.trading.hardware)
 	var roaming: Node3D = p.raise_held(new + Vector3(4, 0.1, 5), Zombie.Kind.WALKER, 0)
 	bases.start_placing()
 	bases.tick(true, "E", true)
@@ -202,8 +202,8 @@ func _move() -> void:
 	Input.action_release("interact")
 	ok("holding the key moves it", not bases.placing and bases.core_at().distance_to(new) < 1.0, [bases.core_at(), new, bases.last_error])
 	ok("with everything it holds", holds() == held)
-	ok("and what the rig has made", bases.rig_cash >= rig and rig > 0.0)
-	ok("for nothing", int(p.trading.cash) == cash)
+	ok("and what the rig has made", bases.rig_hardware >= rig and rig > 0.0)
+	ok("for nothing", int(p.trading.hardware) == cash)
 	await ticks(20)
 	ok("nothing solid is left at the old place", bases.find_children("Compound*", "", false, false).size() == 1 and bases._root.position.distance_to(bases.core_at()) < 0.01)
 	ok("it faces where its owner looked", absf(angle_difference(bases._yaw, p.player.look_yaw)) < 0.1)
@@ -239,7 +239,7 @@ func _disk() -> void:
 	var yaw := bases._yaw
 	var held := holds()
 	bases._bays = {}
-	bases.stash_cash = 0
+	bases.stash_hardware = 0
 	bases.crew = {}
 	bases.load_state()
 	ok("the game finds it at the new place next time", bases.core_at().distance_to(at) < 0.05 and absf(bases._yaw - yaw) < 0.001 and holds() == held)

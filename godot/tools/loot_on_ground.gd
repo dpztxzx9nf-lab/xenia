@@ -2,17 +2,39 @@ extends RefCounted
 ## For the tests: what lies on the ground after something was opened.
 
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+const Goods := preload("res://scripts/trade/goods.gd")
 const KINDS := {"gun": Pickup.Kind.WEAPON, "ammo": Pickup.Kind.AMMO, "armor": Pickup.Kind.ARMOR, "medkit": Pickup.Kind.MEDKIT,
-	"cash": Pickup.Kind.CASH, "scrap": Pickup.Kind.SCRAP, "bandage": Pickup.Kind.BANDAGE, "food": Pickup.Kind.FOOD, "skin": Pickup.Kind.SKIN}
+	"hardware": Pickup.Kind.HARDWARE, "scrap": Pickup.Kind.SCRAP, "bandage": Pickup.Kind.BANDAGE, "food": Pickup.Kind.FOOD, "skin": Pickup.Kind.SKIN}
 
 
 static func all(world: Node, what: String) -> Array:
+	if what == "swap":
+		return world.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion() and one.kind in [Pickup.Kind.HARDWARE, Pickup.Kind.GOODS])
 	return world.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.kind == KINDS[what] and not one.is_queued_for_deletion())
 
 
-## Dollars or scrap, or how many there are of anything else.
+## How many there are. "swap" is everything people trade in, by what it is worth.
 static func amount(world: Node, what: String) -> int:
+	if what == "swap":
+		var sum := 0
+		for one: Variant in world.loot.loose:
+			if is_instance_valid(one) and not one.is_queued_for_deletion():
+				sum += worth_of(one)
+		return sum
 	return all(world, what).reduce(func(sum: int, one: Node) -> int: return sum + maxi(one.count, 1), 0)
+
+
+static func worth_of(one: Node) -> int:
+	match one.kind:
+		Pickup.Kind.HARDWARE:
+			return one.count * Goods.HARDWARE
+		Pickup.Kind.GOODS:
+			return maxi(one.count, 1) * Goods.worth(one.which)
+		Pickup.Kind.ANTIBIOTICS:
+			return maxi(one.count, 1) * Goods.worth("antibiotics")
+		Pickup.Kind.BANDAGE:
+			return maxi(one.count, 1) * Goods.worth("bandage")
+	return 0
 
 
 ## Nothing of it hangs in the air, except for guns, which do, and nothing lies out of reach.

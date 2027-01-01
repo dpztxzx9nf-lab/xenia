@@ -1,6 +1,6 @@
 extends RefCounted
 ## The dog that goes with the player, and the meat in their pack, kept on this computer by the
-## signed-in name, as Cash and Scrap are.
+## signed-in name, as Hardware and Scrap are.
 ##
 ## A run without a screen is a test or a server, never a player, so it neither reads nor writes
 ## the real file. A test that wants to see something saved names a file of its own.

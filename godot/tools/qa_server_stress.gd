@@ -408,7 +408,7 @@ func _worth(who: CharacterBody3D) -> Array:
 
 
 func _shared() -> Array:
-	return [p.trading.scrap, p.trading.cash, p.loot._all_pickups().size(), p.logistics.pack.slots.duplicate(true), p.survival.satchel.food.duplicate(), p.survival.satchel.bandages]
+	return [p.trading.scrap, p.trading.hardware, p.loot._all_pickups().size(), p.logistics.pack.slots.duplicate(true), p.survival.satchel.food.duplicate(), p.survival.satchel.bandages]
 
 
 func _needy(who: CharacterBody3D, holds := "m4") -> void:

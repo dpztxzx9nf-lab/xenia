@@ -98,7 +98,7 @@ const MISSIONS: Array[Dictionary] = [
 				"title": "Take the medicine", "line": "Their cases are still stacked in the stope", "prompt": "Take a medicine case", "voice": "relief_tape"},
 			{"do": Do.DELIVER, "spot": [&"room", &"kc_hospital", Vector2(1.5, 3.55), 180.0], "prop": &"cabinet", "item": "medicine",
 				"title": "Bring the medicine to Dr. Reyes", "line": "Kelp Bay City, in the hospital basement", "prompt": "Put the medicine in the cabinet", "voice": "relief_reyes",
-				"pays": [["cash", 900], ["scrap", 90], ["medkit", 2], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 900, "pay"], ["scrap", 90], ["medkit", 2], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -128,7 +128,7 @@ const MISSIONS: Array[Dictionary] = [
 				"greets": ["air_ada", Vector3(0, 2.2, -0.6)],
 				"guards": [[Zombie.Kind.WALKER, [&"land", 2369.0, -693.0, 40.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", 2382.0, -691.0, 300.0], Variants.PLAIN, ""],
 					[Zombie.Kind.WALKER, [&"land", 2384.0, -704.0, 200.0], Variants.PLAIN, ""], [Zombie.Kind.BRUTE, [&"land", 2364.0, -706.0, 90.0], Variants.PLAIN, ""]],
-				"pays": [["cash", 750], ["scrap", 70], ["medkit", 2], ["armor", 1], ["blueprint", 1]]},
+				"pays": [["swap", 750, "pay"], ["scrap", 70], ["medkit", 2], ["armor", 1], ["blueprint", 1]]},
 		],
 	},
 	{
@@ -143,7 +143,7 @@ const MISSIONS: Array[Dictionary] = [
 			{"do": Do.FIND, "spot": [&"pad", &"gull_cove", Vector3(19.4, 0.05, 212.0), 180.0], "prop": &"crate", "lost": true, "later": true,
 				"title": "Go where they asked you to", "line": "Read their answer from the bluff, with the keeper's card", "prompt": "Open the crate", "note": ["Under the lid", LAMP_BOAT],
 				"greets": ["water_boat", Vector3(-3, 3, -16)],
-				"pays": [["cash", 900], ["scrap", 60], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 900, "pay"], ["scrap", 60], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -159,7 +159,7 @@ const MISSIONS: Array[Dictionary] = [
 			{"do": Do.BEACON, "spot": [&"pad", &"fire_lookout", Vector3(-9.0, 0.0, 18.5), 30.0], "prop": &"pyre", "prompt": "Light the fire",
 				"title": "Light the fire on the summit", "line": "By the helipad at the Fire Lookout. Then hold on", "order": [0], "runs": 70.0, "running": "Hold on while they get away", "voice": "tape_fire",
 				"ways": [[&"fire_lookout", -34.0, 8.0], [&"fire_lookout", 20.0, 36.0], [&"fire_lookout", -24.0, 38.0], [&"fire_lookout", 32.0, 12.0], [&"fire_lookout", -38.0, 24.0]],
-				"pays": [["cash", 850], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
+				"pays": [["swap", 850, "pay"], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
 		],
 	},
 	{
@@ -174,7 +174,7 @@ const MISSIONS: Array[Dictionary] = [
 					[Zombie.Kind.RUNNER, [&"pad", &"maple_heights", Vector3(-20.0, 0.1, 161.0), 90.0], Variants.PLAIN, ""]]},
 			{"do": Do.DELIVER, "spot": [&"pad", &"gull_cove", Vector3(19.35, 0.05, 215.6), 90.0], "prop": &"basket", "later": true, "item": "keepsake", "prompt": "Put the tin in the basket", "voice": "night_ada",
 				"title": "Bring Ada the tin", "line": "The Marguerite is off the pier in Gull Cove", "greets": ["night_pier", Vector3(-14, 3, 3)],
-				"pays": [["cash", 950], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 950, "pay"], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -195,7 +195,7 @@ const MISSIONS: Array[Dictionary] = [
 				"title": "Take the box", "line": "It lies open in the grave on the hill", "prompt": "Lift the box out"},
 			{"do": Do.DELIVER, "spot": [&"pad", &"main_street", Vector3(-18.5, 0.1, 13.4), 180.0], "prop": &"board", "stands": true, "item": "envelopes",
 				"title": "Bring the box to the board", "line": "Main Town, across from the fountain", "prompt": "Put the box on the shelf", "voice": "names_end",
-				"pays": [["cash", 900], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
+				"pays": [["swap", 900, "pay"], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
 		],
 	},
 	{
@@ -209,7 +209,7 @@ const MISSIONS: Array[Dictionary] = [
 				"runs": 75.0, "running": "Hold on while the mains flush", "ways": [[&"room", &"kc_n", Vector2(0.0, 2.0), 0.0], [&"room", &"kc_mid", Vector2(0.0, -4.0), 0.0], [&"room", &"kc_n", Vector2(-1.6, 1.0), 0.0], [&"room", &"kc_hospital", Vector2(1.5, 0.0), 0.0], [&"room", &"kc_mid", Vector2(1.6, -3.0), 0.0]]},
 			{"do": Do.USE, "spot": [&"pad", &"kelp_bay_city", Vector3(21.0, 0.16, -10.7), 0.0], "prop": &"hydrant", "prompt": "Open the hydrant", "voice": "clean_end",
 				"title": "Open the hydrant", "line": "On the square, beside Center Street. See what color it runs",
-				"pays": [["cash", 1000], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 1000, "pay"], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{

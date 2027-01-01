@@ -4,7 +4,8 @@ extends Node3D
 ##
 ## A tap on X throws the drone up or calls it back. Holding X brings up the
 ## wheel with every gadget, see hud/gadget_wheel.gd. On a controller it is D-pad left while aiming.
-## Both belong to this player's own game: other players do not see them.
+## Each is an item in the field pack, see field_gear/field_gear.gd. A drone that is shot down comes
+## back to the pack as a broken one.
 
 const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
 const Parachute := preload("res://scripts/aerial_gear/parachute_controller.gd")
@@ -15,6 +16,7 @@ const GearHud := preload("res://scripts/aerial_gear/aerial_gear_hud.gd")
 const Sounds := preload("res://scripts/aerial_gear/aerial_gear_audio.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Wheel := preload("res://scripts/hud/gadget_wheel.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 
 const DRONE_KEY := KEY_X
@@ -39,12 +41,23 @@ var drone: Drone
 var friends: FriendsAir
 var battery := 1.0
 var chassis := Drone.HEALTH
-var broken := false
+## It was shot down and nobody has mended it. The pack remembers, so a spare one is as good as new.
+var broken: bool:
+	get:
+		return Gear.has(world, Gear.WRECK) and not Gear.has(world, Gear.DRONE) if _has_pack() else _broken
+	set(value):
+		_broken = value
+		if _has_pack():
+			if value:
+				Gear.turn_into(world, Gear.DRONE, Gear.WRECK)
+			else:
+				Gear.turn_into(world, Gear.WRECK, Gear.DRONE)
 ## {"node", "at", "kind", "title", "left", "whole"} for each thing with a mark on it.
 var tags: Array[Dictionary] = []
 var hud: GearHud
 var recon: ReconHud
 
+var _broken := false
 var _held := -1.0
 var _bail := 0.0
 var _holstered := ""
@@ -134,6 +147,15 @@ func least_height(at: Vector3) -> float:
 
 
 # Keys
+
+func _has_pack() -> bool:
+	return is_instance_valid(world) and is_instance_valid(world.get("logistics"))
+
+
+## There is one in the pack, or it is in the air.
+func has_drone() -> bool:
+	return is_instance_valid(drone) or Gear.has(world, Gear.DRONE)
+
 
 func _chatting() -> bool:
 	var chat: Variant = world.get("_world_chat")
@@ -233,12 +255,14 @@ func press_drone() -> void:
 			_take_controls()
 	elif broken:
 		rebuild()
+	elif not has_drone():
+		hud.say(Gear.where(Gear.DRONE))
 	else:
 		deploy()
 
 
 func deploy() -> bool:
-	if is_instance_valid(drone) or broken or not _can_use() or player.traversal != null or not player.is_on_floor():
+	if is_instance_valid(drone) or broken or not has_drone() or not _can_use() or player.traversal != null or not player.is_on_floor():
 		return false
 	if battery < LEAST_CHARGE:
 		hud.say("Drone charging  %d%%" % roundi(battery * 100.0))
@@ -288,12 +312,12 @@ func _pack() -> void:
 func _wreck() -> void:
 	_give_controls_back()
 	battery = drone.battery
-	chassis = 0.0
 	broken = true
+	chassis = 0.0 if broken else Drone.HEALTH  # Whoever has a second one sends that up next.
 	Sounds.play("wreck", drone.global_position, -3.0, 80.0)
 	for i in 3:
 		FX.burst(world, drone.global_position, Vector3.UP.rotated(Vector3.RIGHT, i - 1.0), "metal")
-	hud.say("DRONE DESTROYED  -  [X] Rebuild for %d Scrap" % REBUILD_COST)
+	hud.say("DRONE DESTROYED  -  [X] Rebuild for %d Scrap" % REBUILD_COST if broken else "DRONE DESTROYED")
 	_clear_drone()
 
 
@@ -379,6 +403,10 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(drone):
 		_give_controls_back()  # Freed by something else in the middle of a flight.
 		battery = minf(1.0, battery + delta / RECHARGE)
+	elif not Gear.has(world, Gear.DRONE):
+		if drone.piloted:
+			recall()
+		_clear_drone()  # Put away or lost while it was up: it is where its item is.
 	elif drone.piloted:
 		_fly(delta)
 	_tick_tags(delta)
@@ -562,7 +590,7 @@ func _process(_delta: float) -> void:
 	if words == "" and parachute.is_open:
 		words = parachute.hint()
 	if words == "" and _bail_from():
-		words = "Hold [%s] Bail Out" % world._key_name()
+		words = ("Hold [%s] Bail Out" if Gear.has(world, Gear.CHUTE) else "Hold [%s] Bail Out Without a Parachute") % world._key_name()
 	hud.prompt = words
 	hud.pill = _pill_text()
 	hud.pill_stays = is_instance_valid(drone)
@@ -575,6 +603,8 @@ func _process(_delta: float) -> void:
 
 func _pill_text() -> String:
 	if piloting() or not player.is_physics_processing() or player.dying or player.in_match or player.match_controls_locked:
+		return ""
+	if not has_drone() and not broken:
 		return ""
 	if is_instance_valid(drone):
 		return "[X] Drone returning"

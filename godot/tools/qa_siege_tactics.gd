@@ -26,6 +26,8 @@ func _ready() -> void:
 	seed(29)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
+	for id: String in ["siege_kit"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(p, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	for pack in p._packs:
 		pack["rest"] = 99999.0
 	clear_all()

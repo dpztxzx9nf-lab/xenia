@@ -2,7 +2,7 @@ extends Node3D
 ## Indoor tactics for the open world: leaning while aiming, planks over doorways and windows, steel
 ## over inside walls, breaching charges, ropes down the town buildings and cameras to watch it all.
 ##
-## L takes out the siege kit and goes on to the next piece; so does the build key, after the
+## The siege kit is an item, see field_gear/field_gear.gd. L takes it out and goes on to the next piece; so does the build key, after the
 ## campfire. Fire puts the piece where its outline is and aim puts the kit away. The interact key
 ## plants a charge as well. J sets off every planted charge and C holds up the CCTV pad. On a
 ## controller, the reload button does what goes with the piece in hand: the remote or the pad.
@@ -29,6 +29,7 @@ const Desk := preload("res://scripts/coop/siege_desk.gd")
 const Limits := preload("res://scripts/coop/shared_throws.gd")
 const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
 const Blast := preload("res://scripts/throwables/gadget_blast.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -188,7 +189,9 @@ func _input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KIT_KEY:
 				took = can_use() and not _bound(event, [])
-				if took:
+				if took and not Gear.has(_world, Gear.SIEGE):
+					hud.toast(Gear.where(Gear.SIEGE), Parts.HAZARD)
+				elif took:
 					next_piece()
 			BLOW_KEY:
 				took = armed() > 0 and not _player.dying and not _player.in_match and not _bound(event, [])
@@ -252,7 +255,7 @@ func _process(delta: float) -> void:
 	_power_wait -= delta
 	if _power_wait <= 0.0:
 		_power_wait = 0.25
-	if kit != "" and not can_use():
+	if kit != "" and not (can_use() and Gear.has(_world, Gear.SIEGE)):
 		take_out("")
 	if kit != "":
 		_player.fortify_lock = true
@@ -272,7 +275,7 @@ func _share_build_key() -> void:
 		return
 	if kit != "" and forts.building():
 		next_piece()
-	elif kit == "" and _fort_was == forts.Mode.FIRE and forts.mode == forts.Mode.NONE and forts._held_x and can_use():
+	elif kit == "" and _fort_was == forts.Mode.FIRE and forts.mode == forts.Mode.NONE and forts._held_x and can_use() and Gear.has(_world, Gear.SIEGE):
 		take_out(ORDER[0])
 	_fort_was = forts.mode
 

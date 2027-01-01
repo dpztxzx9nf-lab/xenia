@@ -1,6 +1,7 @@
 extends Node3D
 ## A hand winch: a steel hook on a cable, fired with 5 at something solid, which then reels the
-## player in to it. Add it to the player and set `enabled`.
+## player in to it. Add it to the player and set `enabled`. In the open world it is an item, and
+## works only for whoever carries one, see field_gear/field_gear.gd.
 ##
 ## The cable holds on to the thing it hit, so it goes along when the world's origin moves. While
 ## it pulls, it is the player's `traversal`, as a ladder or a zipline is: the weapon is away, and
@@ -55,6 +56,10 @@ const PILL := Vector2(168.0, 30.0)
 const NO_HOLD: Array[StringName] = [&"zombies", &"vehicles", &"aircraft", &"barrels", &"loot", &"breakable", &"region_bounds", &"water"]
 
 var enabled := false
+## Optional. True while the player has one on them. Without it, whoever it is enabled for has.
+var owned: Callable
+## Optional. Told when the key is pressed by somebody who has none.
+var missing: Callable
 var phase := Phase.IDLE
 var wait := 0.0
 ## How the last pull ended: "mantle", "drop", "cancel", "lost" or "".
@@ -127,7 +132,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	elif event is not InputEventJoypadButton or event.button_index not in WINCH_PADS:
 		return
-	if _is_bound(event) or not can_use():
+	if _is_bound(event):
+		return
+	if not is_owned():
+		if missing.is_valid() and event is InputEventKey:
+			missing.call()
+		return
+	if not can_use():
 		return
 	press()
 	get_viewport().set_input_as_handled()
@@ -148,10 +159,14 @@ func press() -> void:
 		fire()
 
 
+func is_owned() -> bool:
+	return enabled and (not owned.is_valid() or bool(owned.call()))
+
+
 ## On their own feet, not down and not in a vehicle. Its driver does no physics, and its
 ## passengers have it as their `ride_vehicle`.
 func is_carried() -> bool:
-	return enabled and player != null and not player.in_match and player.is_physics_processing() and not player.dying and player.health > 0.0 \
+	return is_owned() and player != null and not player.in_match and player.is_physics_processing() and not player.dying and player.health > 0.0 \
 			and not is_instance_valid(player.ride_vehicle)
 
 

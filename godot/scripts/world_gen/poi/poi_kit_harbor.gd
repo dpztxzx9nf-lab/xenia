@@ -734,7 +734,7 @@ static func headland(b: PoiBuilder) -> void:
 	b.group(&"Picnic")
 	PoiParts.ramada(b, 0, 50, 10, 10.0, 6.5, P.TEAL, P.TIMBER_DARK)
 	b.group(&"Flag")
-	_flag(b, SIGNALS.x, SIGNALS.y)
+	_flag(b, SIGNALS.x, SIGNALS.y, false)  # What the keeper flies comes from light_hideout.gd.
 
 
 ## A dry stone wall round the edge of the bluff.
@@ -784,13 +784,13 @@ static func _fog_signal(b: PoiBuilder) -> void:
 	b.pop()
 
 
-static func _flag(b: PoiBuilder, x: float, z: float) -> void:
+static func _flag(b: PoiBuilder, x: float, z: float, cloth := true) -> void:
 	b.push(x, b.ground(x, z), z)
 	b.leg(0, 0, 0.3, 0.9, P.STONE)
 	b.turned([Vector2(0.1, 0), Vector2(0.05, 9.0), Vector2(0, 9.0)], 8, [P.WHITE])
 	b.solid_box(Vector3(0, 4.5, 0), Vector3(0.2, 9.0, 0.2))
 	b.turned([Vector2(0, 0), Vector2(0.14, 0.1), Vector2(0, 0.24)], 8, [P.MUSTARD], Vector3(0, 9.0, 0))
-	for k in 3:
+	for k in 3 if cloth else 0:
 		for part in 5:
 			b.box(Vector3(0.35 + part * 0.5, 8.7 - k * 0.45 - part * 0.03, sin(part * 1.3) * 0.12), Vector3(0.52, 0.45, 0.05), [P.RED, P.WHITE, P.NAVY][k], Basis(Vector3.UP, cos(part * 1.3) * -0.3))
 	b.pop()

@@ -76,6 +76,8 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			var side := way.normalized() if way.length() > 0.1 else Vector3.UP
 			_gadgets.show_shatter(at, side)
 			_burn(_gadgets.floor_under(at, side))
+		What.KINDLED:
+			_burn(at)
 		What.STUCK:
 			var brick: Charge = had if had is Charge else _charge()
 			if brick != had:

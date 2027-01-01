@@ -297,6 +297,7 @@ func _build_world() -> void:
 	hordes.join_attack = shared.attacks.join
 	hordes.homes = func() -> Array: return shared.walls.standing.values().map(func(base: Node3D) -> Vector3: return base.core_at())
 	hordes.besieged = shared.attacks.besieged
+	hordes.moved_in = func(house: RefCounted) -> void: shared.stock.fill(shared.stock.key_of(house.bag))
 	shared.attacks.siege.hordes = hordes
 
 

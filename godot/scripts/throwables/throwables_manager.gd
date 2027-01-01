@@ -69,6 +69,9 @@ const WIRE_STEP := 0.9  # The most that one stake may stand over the other.
 const ALERT_RANGE := 160.0
 const BREACH_AGAIN := 1000  # Milliseconds between two breaches heard from one friend.
 
+## A bottle, or what caught from it, has begun to burn there.
+signal lit(fire: Fire)
+
 var counts: Dictionary[String, int] = {}
 var selected: String = Gadgets.ORDER[0]
 var fires: Array[Fire] = []
@@ -652,7 +655,13 @@ func _on_bottle_shattered(at: Vector3, normal: Vector3, on: Object) -> void:
 		_burning[on.get_instance_id()] = BURN_AFTER
 	elif on is Node3D and (on as Node3D).is_in_group("breakable"):
 		on.strike(at, -normal, 1.0, &"shot")
-	ignite(floor_under(at, normal))
+	lit.emit(ignite(floor_under(at, normal)))
+
+
+## Something in a room has caught from the fire beside it. Friends see that as well.
+func kindle(at: Vector3) -> void:
+	_play("ignite", at, -6.0)
+	_tell(What.KINDLED, ignite(at), at, Vector3.UP)
 
 
 ## The glass and the first flames of a bottle.

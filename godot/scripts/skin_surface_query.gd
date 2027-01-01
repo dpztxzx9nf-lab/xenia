@@ -5,8 +5,8 @@ extends RefCounted
 ## Posing a whole body takes several milliseconds, so each mesh is cut once into
 ## small patches of neighbouring triangles. A posed vertex is a blend of what each
 ## of its bones does to it, so boxes carried by those bones always contain the patch,
-## and only patches the shot can touch are posed. tools/qa_shot_match.gd checks that
-## every answer equals posing the whole body (tools/skin_surface_reference.gd).
+## and only patches the shot can touch are posed. tools/qa_player_skin_shots.gd
+## checks that every answer equals posing the whole body.
 
 const PATCH_TRIANGLES := 48
 const SLACK := 0.004

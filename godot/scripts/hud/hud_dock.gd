@@ -63,10 +63,20 @@ func _fit() -> void:
 	var room := get_viewport().get_visible_rect().size.x * 0.5 - FieldHud.WIDE * 0.5 * factor - AT.x - GAP
 	_column.scale = Vector2.ONE * factor
 	_column.custom_minimum_size.x = clampf(room / factor, NARROWEST, WIDEST)
-	_column.size = Vector2.ZERO
 	# One widget scales itself with the HUD. Here the column already does.
 	for item: Control in _column.get_children():
 		item.scale = Vector2.ONE
+		if item.size_flags_horizontal == Control.SIZE_SHRINK_BEGIN:
+			item.custom_minimum_size.x = minf(_words_of(item) + 38.0, _column.custom_minimum_size.x)
+	_column.size = Vector2.ZERO
+
+
+## How wide the longest line of this widget is, when it need not go on below.
+func _words_of(item: Control) -> float:
+	var widest := 0.0
+	for label: Label in item.find_children("*", "Label", true, false):
+		widest = maxf(widest, label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x)
+	return widest
 
 
 ## A long line goes on below instead of out under the compass.

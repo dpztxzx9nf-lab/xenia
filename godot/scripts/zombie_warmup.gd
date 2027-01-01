@@ -181,6 +181,8 @@ func _gather() -> void:
 		_add(coat, false, seen)
 	for coat in FISHING.school_coats():
 		_add(coat, true, seen)
+	for coat in _all_words():
+		_add(coat, false, seen)
 	for piece in find_children("*", "MeshInstance3D", true, false):
 		for coat in WATCH.paints(piece):
 			_add(coat, false, seen)
@@ -193,7 +195,24 @@ func _gather() -> void:
 				_add(coat, piece is MultiMeshInstance3D, seen)
 
 
-func _add(coat: Material, crowd: bool, seen: Dictionary[Array, bool]) -> void:
+## Every way that words are set up in the world. One that was missing here held the picture for more
+## than half a second when it was first read, as on the crates of a crash.
+static func _all_words() -> Array[Array]:
+	const FACING := BaseMaterial3D.BILLBOARD_ENABLED
+	const FLAT := BaseMaterial3D.BILLBOARD_DISABLED
+	return [
+		WATCH.words(FACING),  # Names over people and things.
+		WATCH.words(FACING, true),  # Friends and pings.
+		WATCH.words(FACING, false, false, true, Label3D.ALPHA_CUT_DISABLED, true),  # What raiders call.
+		WATCH.words(FLAT),  # Signs of two sides.
+		WATCH.words(FLAT, false, false, false),  # Signs on a wall, and those that are lit.
+		WATCH.words(FLAT, false, true, false),  # Chalk and print, which are as dark as the room is.
+		WATCH.words(FLAT, false, true, false, Label3D.ALPHA_CUT_DISCARD),  # Stencils on a crate.
+		WATCH.words(FLAT, false, false, true, Label3D.ALPHA_CUT_DISABLED, false, BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC),  # Numbers in the drains.
+	]
+
+
+func _add(coat: Variant, crowd: bool, seen: Dictionary[Array, bool]) -> void:
 	var key := [crowd] + WATCH.kind(coat)
 	if key.size() == 1 or seen.has(key):
 		return

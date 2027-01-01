@@ -5,6 +5,9 @@ extends Node
 ## piece, and builds it when it is first drawn. When the street lamps of a town came on, that was some
 ## thirty of them within one frame. Here each new kind of paint is drawn in every light as soon as it
 ## is in the world, one light to a frame, on a speck in front of the player that is too small to see.
+##
+## Words in the world have paints that only the engine gets to see, another for each way to set them up.
+## So here they stand for themselves, as a list of what makes the difference: see words().
 
 const SPECK := 0.002  # Metres. Much less than a pixel, that far away.
 const AHEAD := 60.0  # Metres in front of the eyes, out of reach of the lamps round about.
@@ -32,18 +35,19 @@ func _exit_tree() -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is MeshInstance3D or node is MultiMeshInstance3D:
+	if node is MeshInstance3D or node is MultiMeshInstance3D or node is Label3D:
 		_new.append(node.get_instance_id())
 
 
 ## Notes a paint. True if no other of its kind was seen before.
-func note(coat: Material, crowd: bool) -> bool:
+func note(coat: Variant, crowd: bool) -> bool:
 	if coat == null:
 		return false
-	var id := coat.get_instance_id() * (-1 if crowd else 1)
-	if _looked.has(id):
-		return false
-	_looked[id] = true
+	if coat is Material:
+		var id: int = coat.get_instance_id() * (-1 if crowd else 1)
+		if _looked.has(id):
+			return false
+		_looked[id] = true
 	var key := [crowd] + kind(coat)
 	if key.size() == 1 or _known.has(key):
 		return false
@@ -52,7 +56,9 @@ func note(coat: Material, crowd: bool) -> bool:
 
 
 ## What decides which shader a paint needs. Two of the same colours are two kinds only if that differs.
-static func kind(coat: Material) -> Array:
+static func kind(coat: Variant) -> Array:
+	if coat is Array:
+		return coat
 	if coat is ShaderMaterial:
 		return [(coat as ShaderMaterial).shader]
 	var plain := coat as BaseMaterial3D
@@ -64,9 +70,12 @@ static func kind(coat: Material) -> Array:
 
 
 ## The paints of a piece, and whether it stands for a crowd, whose shaders are others again.
-static func paints(piece: Node) -> Array[Material]:
-	var found: Array[Material] = []
-	if piece is MeshInstance3D and piece.mesh:
+static func paints(piece: Node) -> Array:
+	var found := []
+	if piece is Label3D:
+		if piece.material_override == null:
+			found.append(words(piece.billboard, piece.no_depth_test, piece.shaded, piece.double_sided, piece.alpha_cut, piece.fixed_size, piece.texture_filter))
+	elif piece is MeshInstance3D and piece.mesh:
 		for i: int in piece.mesh.get_surface_count():
 			found.append(piece.get_active_material(i))
 	elif piece is MultiMeshInstance3D and piece.multimesh and piece.multimesh.mesh:
@@ -76,8 +85,27 @@ static func paints(piece: Node) -> Array[Material]:
 	return found
 
 
+## The paint of words that are set up like this.
+static func words(billboard := BaseMaterial3D.BILLBOARD_DISABLED, through_walls := false, shaded := false, both_sides := true,
+		cut := Label3D.ALPHA_CUT_DISABLED, fixed_size := false, filter := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS) -> Array:
+	return [&"words", billboard, through_walls, shaded, both_sides, cut, fixed_size, filter]
+
+
 ## A speck in this paint.
-static func speck(coat: Material, crowd: bool) -> GeometryInstance3D:
+static func speck(coat: Variant, crowd: bool) -> GeometryInstance3D:
+	if coat is Array:
+		var letter := Label3D.new()
+		letter.text = "."
+		letter.font_size = 8
+		letter.pixel_size = SPECK / 8.0 / (AHEAD if coat[6] else 1.0)
+		letter.billboard = coat[1]
+		letter.no_depth_test = coat[2]
+		letter.shaded = coat[3]
+		letter.double_sided = coat[4]
+		letter.alpha_cut = coat[5]
+		letter.fixed_size = coat[6]
+		letter.texture_filter = coat[7]
+		return letter
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE * SPECK
 	var twin: GeometryInstance3D

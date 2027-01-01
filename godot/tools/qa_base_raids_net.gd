@@ -72,7 +72,7 @@ func _leave(guest: Guest) -> void:
 
 func row(more := {}) -> Dictionary:
 	return {"uid": _owner.uid(), "owner": "Ann", "clan": "WOLF", "shared": true, "walls": 1, "gate_locked": true, "at": WorldNet.pack_vec3(_site), "yaw": 0.0, "bays": BAYS,
-		"crew": {_friend.uid(): "Bo"}, "stash_cash": 300, "stash_scrap": 40, "shut_down": true}.merged(more, true)
+		"crew": {_friend.uid(): "Bo"}, "stash_hardware": 300, "stash_scrap": 40, "shut_down": true}.merged(more, true)
 
 
 func book() -> Object:
@@ -158,9 +158,9 @@ func _raid_away() -> void:
 	_stranger.say("ow_base", {"do": "ask", "what": "loot", "n": 1, "to": number})
 	await ticks(12)
 	ok("a sound vault gives nothing", _stranger.heard("ow_base", "answer").size() == 1 and _stranger.heard("ow_base", "answer")[0]["ok"] == false)
-	_stranger.say("ow_base", {"do": "ask", "what": "take", "n": 2, "to": number, "cash": 50, "scrap": 5})
+	_stranger.say("ow_base", {"do": "ask", "what": "take", "n": 2, "to": number, "hardware": 50, "scrap": 5})
 	await ticks(12)
-	ok("nor may a stranger use it", _stranger.heard("ow_base", "answer")[-1]["ok"] == false and int(book().row_of(number)["stash_cash"]) == 300)
+	ok("nor may a stranger use it", _stranger.heard("ow_base", "answer")[-1]["ok"] == false and int(book().row_of(number)["stash_hardware"]) == 300)
 	put(_stranger, _site + Vector3(0, 0, 30))
 	var took := await batter(_stranger, number, "w3")
 	ok("the gate can be broken down", _server.shared.walls.standing[number].stage_of("w3") == 2, "%.1f s" % (took / 60.0))
@@ -178,8 +178,8 @@ func _raid_away() -> void:
 		_stranger.say("ow_base", {"do": "ask", "what": "loot", "n": n, "to": number})
 		await ticks(12)
 	var answers := _stranger.heard("ow_base", "answer")
-	ok("whoever stands there does", answers[-2]["ok"] == true and int(answers[-2]["cash"]) == 150 and int(answers[-2]["scrap"]) == 20, answers[-2])
-	ok("once", answers[-1]["ok"] == false and int(book().row_of(number)["stash_cash"]) == 150)
+	ok("whoever stands there does", answers[-2]["ok"] == true and int(answers[-2]["hardware"]) == 150 and int(answers[-2]["scrap"]) == 20, answers[-2])
+	ok("once", answers[-1]["ok"] == false and int(book().row_of(number)["stash_hardware"]) == 150)
 	put(_friend, _site + Vector3(3, 0, 3))
 	put(_stranger, _site + Vector3(0, 0, 30))
 	await batter(_stranger, number, "w1", 90)
@@ -205,19 +205,19 @@ func _restart() -> void:
 	await ticks(12)
 	var number: int = book().number_of(_owner.uid())
 	ok("it stands after a restart", number < 0 and _server.shared.walls.standing.has(number))
-	ok("just as it was left", int(book().row_of(number).get("stash_cash", 0)) == 150 and book().row_of(number)["wear"].get("b0", 0) == 100, book().row_of(number))
+	ok("just as it was left", int(book().row_of(number).get("stash_hardware", 0)) == 150 and book().row_of(number)["wear"].get("b0", 0) == 100, book().row_of(number))
 
 
 func _back() -> void:
 	await _join(_stranger)
 	await _join(_owner)
 	var told := _owner.heard("ow_base", "away")
-	ok("the owner hears what happened", told.size() == 1 and int(told[0]["cash"]) == 150 and int(told[0]["scrap"]) == 20, told)
+	ok("the owner hears what happened", told.size() == 1 and int(told[0]["hardware"]) == 150 and int(told[0]["scrap"]) == 20, told)
 	if told.is_empty():
 		return
 	_owner.say("ow_base", {"do": "row", "row": row()})
 	await ticks(12)
-	ok("what their game says before it knows does not count", int(book().rows[_owner.uid()]["row"]["stash_cash"]) == 150)
+	ok("what their game says before it knows does not count", int(book().rows[_owner.uid()]["row"]["stash_hardware"]) == 150)
 	var number: int = book().number_of(_owner.uid())
 	var before: Dictionary = book().row_of(number)["wear"].duplicate()
 	put(_stranger, _site + Vector3(0, 0, 30))
@@ -229,7 +229,7 @@ func _back() -> void:
 	ok("an answer to older news settles nothing, and it is told again", not book().news_for(_owner.uid()).is_empty() and _owner.heard("ow_base", "away").size() == 2)
 	_owner.say("ow_base", {"do": "heard", "n": told[0]["n"], "rev": told[0]["rev"]})
 	await ticks(6)
-	_owner.say("ow_base", {"do": "row", "row": row({"stash_cash": 150, "stash_scrap": 20, "wear": told[0]["wear"]})})
+	_owner.say("ow_base", {"do": "row", "row": row({"stash_hardware": 150, "stash_scrap": 20, "wear": told[0]["wear"]})})
 	await ticks(12)
 	ok("then their game has the say again", rec(_owner).has("base") and _server.shared.walls.standing.has(_owner.id) and _server.shared.walls.standing.size() == 1, _server.shared.walls.standing.keys())
 	ok("and the others are told that it has", _stranger.heard("ow_base", "gone").size() == 1)
@@ -261,4 +261,4 @@ func _ravaged() -> void:
 	var wear: Dictionary = book().row_of(number)["wear"]
 	ok("infected wear down a base that hums while nobody is there", not wear.is_empty(), wear)
 	ok("without a body anywhere", attacks.rows.is_empty())
-	ok("and take nothing", int(book().row_of(number)["stash_cash"]) == 300)
+	ok("and take nothing", int(book().row_of(number)["stash_hardware"]) == 300)

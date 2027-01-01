@@ -497,7 +497,7 @@ func search(box: Room.Box) -> bool:
 	for row in found:
 		if row[0] == "gun":
 			row.assign(["gun", 1] + Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position)))
-		elif row[0] == "cash" and purse:
+		elif row[0] == "swap" and purse:
 			row[1] = purse.worth_here(row[1])
 	if box.lock:
 		found.append_array(Room.Box.Padlock.extra(_player, dice, to_local(box.global_position), atmosphere != null and atmosphere.is_night()))

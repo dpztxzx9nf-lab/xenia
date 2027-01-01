@@ -147,11 +147,16 @@ func _draw_words() -> void:
 	var y := ROUND + 26.0
 	if words != "":
 		var left := "%s  ·  %d %s" % [words, picks, "pick" if picks == 1 else "picks"] if picks >= 0 else words
+		var across := Glass.wide(left, 17) + 28.0
+		Glass.fill(_page, Rect2(-across * 0.5, -ROUND - 45.0, across, 31.0), Glass.PANE)
 		Glass.write(_page, Vector2(0, -ROUND - 24.0), left, 17, Glass.RED if _broke > 0.0 else Glass.INK, 0.5)
 	var wide := 0.0
 	for row in keys:
 		wide += Glass.key_wide(row[0]) + 7.0 + Glass.wide(row[1], 15) + 20.0
+	if keys.is_empty():
+		return
 	var x := -(wide - 20.0) * 0.5
+	Glass.fill(_page, Rect2(x - 16.0, y - 18.0, wide + 12.0, 36.0), Glass.PANE)  # A floor in the sun is as light as the words.
 	for row: Array in keys:
 		x += Glass.key(_page, Vector2(x, y), row[0]) + 7.0
 		x += Glass.write(_page, Vector2(x, y + 5.0), row[1], 15, Glass.SOFT) + 20.0

@@ -27,7 +27,6 @@ const OLIVE := Color("66753F")
 const BRASS := Color("DDAE4C")
 const LEATHER := Color("8A5230")
 const STRAW := Color("DDBB6A")
-const NOTES := Color("7FAE79")
 const PAPER := Color("F0E6CC")
 const FLAME := Color("FFB45A")
 const NEON := Color("FF3D6E")
@@ -374,7 +373,7 @@ static func _draw_goods(kit: Kit) -> void:
 	kit.box(post + Vector3(0.155, 0.125, 0), Vector3(0.035, 0.028, 0.035), STEEL_DARK)
 	# A map held down by a pair of field glasses.
 	kit.box(Vector3(0.24, 0.936, 0.63), Vector3(0.34, 0.005, 0.26), PAPER, Basis(Vector3.UP, -0.18))
-	kit.box(Vector3(0.27, 0.940, 0.60), Vector3(0.16, 0.003, 0.10), NOTES, Basis(Vector3.UP, -0.18))
+	kit.box(Vector3(0.27, 0.940, 0.60), Vector3(0.16, 0.003, 0.10), PAPER, Basis(Vector3.UP, -0.18))
 	kit.box(Vector3(0.17, 0.940, 0.69), Vector3(0.10, 0.003, 0.07), Color("7FB9C4"), Basis(Vector3.UP, -0.18))
 	for way: float in [-1.0, 1.0]:
 		var glass := Vector3(0.32 + 0.042 * way, 0.975, 0.66)
@@ -388,16 +387,20 @@ static func _draw_goods(kit: Kit) -> void:
 		kit.tube(foot, foot + Vector3.UP * 0.12, 0.05, [Color("C65A3E"), Color("E1B24B"), Color("6FA36A")][i], 12)
 		kit.tube(foot + Vector3.UP * 0.12, foot + Vector3.UP * 0.15, 0.053, STEEL, 12)
 		kit.box(foot + Vector3(0, 0.06, 0.046), Vector3(0.05, 0.045, 0.012), PAPER)
-	# The cash box, open, with notes in bundles.
+	# The box that they are paid into, open: packs of cigarettes, tins and rounds.
 	var box := Vector3(1.10, 0.925, 0.42)
 	kit.box(box + Vector3(0, 0.01, 0), Vector3(0.36, 0.02, 0.24), STEEL)
 	for way: float in [-1.0, 1.0]:
 		kit.box(box + Vector3(0.175 * way, 0.05, 0), Vector3(0.012, 0.09, 0.24), STEEL)
 		kit.box(box + Vector3(0, 0.05, 0.115 * way), Vector3(0.36, 0.09, 0.012), STEEL)
 	kit.box(box + Vector3(0, 0.17, -0.155), Vector3(0.36, 0.20, 0.014), STEEL.lightened(0.08), Basis(Vector3.RIGHT, -0.32))
-	for i in 3:
-		kit.box(box + Vector3(-0.11 + 0.11 * i, 0.055 + 0.012 * (i % 2), 0), Vector3(0.085, 0.06, 0.18), NOTES.lightened(0.06 * i))
-		kit.box(box + Vector3(-0.11 + 0.11 * i, 0.056 + 0.012 * (i % 2), 0), Vector3(0.088, 0.062, 0.035), PAPER)
+	for i in 2:
+		kit.box(box + Vector3(-0.12 + 0.075 * i, 0.06 + 0.012 * i, 0), Vector3(0.065, 0.075, 0.1), PAPER, Basis(Vector3.UP, 0.15 * i))
+		kit.box(box + Vector3(-0.12 + 0.075 * i, 0.085 + 0.012 * i, 0), Vector3(0.067, 0.03, 0.102), Color("9C3B45"), Basis(Vector3.UP, 0.15 * i))
+	kit.tube(box + Vector3(0.05, 0.02, -0.02), box + Vector3(0.05, 0.13, -0.02), 0.042, Color("A8552F"), 14)
+	kit.tube(box + Vector3(0.05, 0.13, -0.02), box + Vector3(0.05, 0.142, -0.02), 0.044, STEEL, 14)
+	for i in 5:
+		kit.tube(box + Vector3(0.115 + 0.022 * (i % 2), 0.02, -0.07 + 0.033 * i), box + Vector3(0.115 + 0.022 * (i % 2), 0.085, -0.07 + 0.033 * i), 0.009, BRASS, 8)
 	for i in 4:
 		kit.tube(Vector3(0.93, 0.934 + 0.008 * i, 0.70), Vector3(0.93, 0.941 + 0.008 * i, 0.70), 0.020, BRASS, 10)
 	kit.box(Vector3(1.14, 0.938, 0.70), Vector3(0.26, 0.010, 0.16), Color("9C3B45"), Basis(Vector3.UP, 0.2))

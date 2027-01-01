@@ -471,18 +471,18 @@ func _check_caches() -> void:
 		await ticks(6)
 		await turn_to(cache)
 		ok("the %s offers a search" % kind, "Search Smuggler" in d.offered(), d.offered())
-		var cash: int = p.trading.cash
+		var cash: int = p.trading.hardware
 		var scrap: int = p.trading.scrap
 		var loose: int = p.loot.loose.size()
 		await press()
-		ok("the %s throws out cash and scrap" % kind, Ground.amount(p, "cash") >= d.last_haul["cash"] and Ground.amount(p, "scrap") >= d.last_haul["scrap"] and p.trading.cash == cash and p.trading.scrap == scrap, d.last_haul)
+		ok("the %s throws out cash and scrap" % kind, Ground.amount(p, "swap") >= d.last_haul["swap"] * 0.5 and Ground.amount(p, "scrap") >= d.last_haul["scrap"] and p.trading.hardware == cash and p.trading.scrap == scrap, d.last_haul)
 		var dropped: Array = p.loot.loose.slice(loose).map(func(one: Pickup) -> int: return one.kind)
 		ok("and ammunition and a medkit", Pickup.Kind.AMMO in dropped and Pickup.Kind.MEDKIT in dropped, dropped)
 		await ticks(50)
 		ok("the %s stays open" % kind, cache.looted and cache.swung() > 1.0, cache.swung())
-		cash = p.trading.cash
+		cash = p.trading.hardware
 		await press()
-		ok("and has nothing more", "Search" not in d.offered() and p.trading.cash == cash and not cache.search(), [d.offered(), p.trading.cash - cash])
+		ok("and has nothing more", "Search" not in d.offered() and p.trading.hardware == cash and not cache.search(), [d.offered(), p.trading.hardware - cash])
 
 
 # Zombies

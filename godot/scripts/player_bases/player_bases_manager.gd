@@ -21,12 +21,13 @@ const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
+const Goods := preload("res://scripts/trade/goods.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 
-const CORE_COST_CASH := 0
+const CORE_COST_HARDWARE := 0
 const CORE_COST_SCRAP := 0
 const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
@@ -73,7 +74,9 @@ var wishes: Dictionary = {}
 
 var _world: Node
 ## What the rig has made and nobody has fetched yet.
-var rig_cash := 0.0
+var rig_hardware := 0.0
+var stash_goods: Dictionary[String, int] = {}  # What its owner trades with. Nobody else sees or takes it.
+var old_cash: Array = []
 var rig_scrap := 0.0
 ## Minutes it has run that have not earned XP yet.
 var rig_minutes := 0.0
@@ -97,7 +100,7 @@ var _next_ask := 1
 var _crowded := false
 var _way_asked := []
 var _way_told := ""
-var _heard_away: Array[int] = [0, 0, 0, 0]  # The last absence this base was told of: its number, how far on it was, and the cash and scrap lost by then.
+var _heard_away: Array[int] = [0, 0, 0, 0]  # The last absence this base was told of: its number, how far on it was, and the hardware and scrap lost by then.
 var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
@@ -412,7 +415,7 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	if not bool(check["ok"]):
 		last_error = String(check["why"])
 		return false
-	if not _pay(CORE_COST_CASH, CORE_COST_SCRAP):
+	if not _pay(CORE_COST_HARDWARE, CORE_COST_SCRAP):
 		return false
 	wear = {}
 	shut_down = false
@@ -551,7 +554,7 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 		last_error = "No build permission"
 		return false
 	var next := next_tier(kind, bay)
-	if next == 0 or not _pay(priced_cash(kind, next), priced_scrap(kind, next)):
+	if next == 0 or not _pay(priced_hardware(kind, next), priced_scrap(kind, next)):
 		return false
 	_set_station(kind, bay, next)
 	_award_build()
@@ -652,9 +655,9 @@ func _shut_vault() -> void:
 
 ## Money leaves the vault and nobody here is given it: it was spent, or somebody took it. Says how
 ## much that really was.
-func lose_vault(cash: int, scrap: int) -> Vector2i:
-	var lost := Vector2i(clampi(cash, 0, stash_cash), clampi(scrap, 0, stash_scrap))
-	stash_cash -= lost.x
+func lose_vault(hardware: int, scrap: int) -> Vector2i:
+	var lost := Vector2i(clampi(hardware, 0, stash_hardware), clampi(scrap, 0, stash_scrap))
+	stash_hardware -= lost.x
 	stash_scrap -= lost.y
 	save_state()
 	return lost
@@ -679,7 +682,7 @@ func suffer(rows: Array, by := "") -> void:
 		if stage_of(part) == 2:
 			_tell_broken(part, by)
 			if part.begins_with("b") and bay_of(int(part)).get("kind") == "vault":
-				loose = Vector2i(floori(stash_cash * Rules.SPILLS), floori(stash_scrap * Rules.SPILLS))
+				loose = Vector2i(floori(stash_hardware * Rules.SPILLS), floori(stash_scrap * Rules.SPILLS))
 				save_state()
 	if wear == was:
 		return
@@ -843,10 +846,12 @@ func save_state() -> void:
 		"bays": bays,
 		"farm": _farm,
 		"tended": _tended,
-		"stash_cash": stash_cash,
+		"stash_hardware": stash_hardware,
+		"stash_goods": stash_goods,
+		"old_cash": old_cash,
 		"stash_scrap": stash_scrap,
 		"larder": larder,
-		"rig_cash": snappedf(rig_cash, 0.01),
+		"rig_hardware": snappedf(rig_hardware, 0.01),
 		"rig_scrap": snappedf(rig_scrap, 0.01),
 		"rig_minutes": snappedf(rig_minutes, 0.01),
 		"crew": crew,
@@ -880,10 +885,16 @@ func load_state() -> void:
 	_at = Save.unpack_vec(data.get("at", []))
 	_yaw = float(data.get("yaw", 0.0))
 	_map_known = int(data.get("ground", 0))
-	stash_cash = maxi(0, int(data.get("stash_cash", 0)))
+	stash_hardware = maxi(0, int(data.get("stash_hardware", 0)))
+	stash_goods = Goods.clean(data.get("stash_goods"))
+	# A vault and a rig from when there was cash. The old numbers are kept, so it can be undone.
+	old_cash = data["old_cash"] if data.get("old_cash") is Array else []
+	if data.has("stash_cash") and not data.has("stash_hardware"):
+		old_cash = [data["stash_cash"], data.get("rig_cash", 0.0)]
+		stash_hardware = Rules.old_cash(data["stash_cash"])
 	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
 	larder = Larder.clean(data.get("larder"))
-	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))
+	rig_hardware = maxf(0.0, float(data.get("rig_hardware", float(data.get("rig_cash", 0.0)) / Goods.HARDWARE)))
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	shut_down = data.get("shut_down") == true
@@ -894,9 +905,12 @@ func load_state() -> void:
 	_heard_away = [0, 0, 0, 0]
 	if data.get("away") is Array and (data["away"] as Array).size() == 4 and (data["away"] as Array).all(ClanPass.number):
 		_heard_away.assign((data["away"] as Array).map(func(each: Variant) -> int: return int(each)))
+		if data.has("stash_cash") and not data.has("stash_hardware"):
+			_heard_away[2] = Rules.cash_lost(_heard_away[2])
 	loose = Vector2i.ZERO
 	if data.get("loose") is Array and (data["loose"] as Array).size() == 2 and (data["loose"] as Array).all(ClanPass.number):
-		loose = Vector2i(clampi(int(data["loose"][0]), 0, stash_cash), clampi(int(data["loose"][1]), 0, stash_scrap))
+		var out: int = Rules.cash_lost(data["loose"][0]) if data.has("stash_cash") and not data.has("stash_hardware") else int(data["loose"][0])
+		loose = Vector2i(clampi(out, 0, stash_hardware), clampi(int(data["loose"][1]), 0, stash_scrap))
 	wear = {}
 	if data.get("wear") is Dictionary:
 		for part: Variant in data["wear"]:
@@ -938,10 +952,11 @@ func wipe() -> void:
 	walls_tier = 0
 	nights_held = 0
 	fitted = {}
-	stash_cash = 0
+	stash_hardware = 0
+	stash_goods = {}
 	stash_scrap = 0
 	larder = {}
-	rig_cash = 0.0
+	rig_hardware = 0.0
 	rig_scrap = 0.0
 	rig_minutes = 0.0
 	clan_tag = ""
@@ -1084,7 +1099,7 @@ func _offer_loot(base: Node3D, key: String, pressed: bool) -> void:
 	if base.works("vault") or base.loose == Vector2i.ZERO:
 		prompt.say("%s's Vault" % base.owner_id, LootHud.GOLD, "Break it open to get at what is inside" if base.works("vault") else "Nothing left here")
 		return
-	prompt.offer(key, "Hold to Take $%d and %d Scrap" % [base.loose.x, base.loose.y], LootHud.GOLD, "From %s's vault" % base.owner_id)
+	prompt.offer(key, "Hold to Take %d Hardware and %d Scrap" % [base.loose.x, base.loose.y], LootHud.GOLD, "From %s's vault" % base.owner_id)
 	if _hold(pressed) == &"held":
 		base.loot()
 
@@ -1107,7 +1122,7 @@ func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> vo
 		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
 		return
 	var price: Vector2i = base.mend_price(part)
-	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "$%d and %d scrap" % [price.x, price.y])
+	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "%d hardware and %d scrap" % [price.x, price.y])
 	if _hold(pressed) == &"held":
 		if base.mend(part):
 			prompt.toast("%s repaired" % title, GOOD)
@@ -1735,7 +1750,7 @@ func _offer_talent(base: Node3D, path: String, key: String, pressed: bool) -> vo
 				prompt.say(title, LootHud.GOLD, Talents.words(path, rank))
 				return
 			var price: Vector2i = base.mend_price()
-			prompt.offer(key, "Hold to Repair the Whole Base", LootHud.GOLD, "$%d and %d scrap. %s" % [price.x, price.y, title])
+			prompt.offer(key, "Hold to Repair the Whole Base", LootHud.GOLD, "%d hardware and %d scrap. %s" % [price.x, price.y, title])
 			if _hold(pressed) == &"held":
 				if base.mend():
 					prompt.toast("Everything is repaired", GOOD)
@@ -1869,14 +1884,14 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 						_fit(craft, next)
 		"generator":
 			var name_of := "Tycoon Rig  T%d" % base.tier_of("generator")
-			var ready := Vector2i(int(rig_cash), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))
+			var ready := Vector2i(int(rig_hardware), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))
 			var loot: bool = base == self and ready != Vector2i.ZERO
 			if not base.works("generator"):
 				prompt.say(name_of, BAD, "Broken")
 			elif base.shut_down:
 				prompt.offer(key, "Hold to Start the Generator", LootHud.GOLD, "No power. Infected cannot hear it")
 			elif loot:
-				prompt.offer(key, "Empty the Rig: $%d and %d Scrap" % [ready.x, ready.y], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
+				prompt.offer(key, "Empty the Rig: %d Hardware and %d Scrap" % [ready.x, ready.y], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
 			else:
 				prompt.offer(key, "Hold to Shut Down the Generator", LootHud.GOLD, "Infected hear it running" if base == self else "%s empties it. Infected hear it running" % base.owner_id)
 			var done := _hold(pressed)
@@ -1913,21 +1928,29 @@ func _scrap_coming() -> int:
 
 
 func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
-	var room: int = base.vault_room()
-	var fits := Vector2i(mini(trade.cash, maxi(0, room - base.stash_cash)), mini(trade.scrap, maxi(0, room - base.stash_scrap)))
-	var stored := Vector2i(base.stash_cash, base.stash_scrap)
-	var line := "Hold to Take Money With You" if stored != Vector2i.ZERO else "Nothing on you to store"
-	if fits != Vector2i.ZERO:
-		line = "Store %s" % MoneyKey.words(fits)
-	elif trade.cash + trade.scrap > 0:
+	var most := Vector2i(base.vault_shelf(), base.vault_room())
+	var fits := Vector2i(mini(trade.hardware, maxi(0, most.x - base.stash_hardware)), mini(trade.scrap, maxi(0, most.y - base.stash_scrap)))
+	var stored := Vector2i(base.stash_hardware, base.stash_scrap)
+	# What is traded in goes into the player's own vault only.
+	var goods := MoneyKey.count(trade.goods) if base == self else 0
+	var stored_goods := MoneyKey.count(stash_goods) if base == self else 0
+	var some_stored := stored != Vector2i.ZERO or stored_goods > 0
+	var line := "Hold to Take Some With You" if some_stored else "Nothing on you to store"
+	if fits != Vector2i.ZERO or goods > 0:
+		line = "Store %s" % MoneyKey.words(fits, goods)
+	elif trade.hardware + trade.scrap > 0:
 		line = "The Vault is Full"
-	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and trade.cash + trade.scrap > 0 else "What you carry drops if you die"])
+	prompt.offer(key, line, LootHud.GOLD, "Holds %s of %s and %s of %s scrap%s. %s" % [MoneyKey.grouped(stored.x), MoneyKey.grouped(most.x), MoneyKey.grouped(stored.y), MoneyKey.grouped(most.y), ", and %d trade goods" % stored_goods if stored_goods > 0 else "", "Hold to take some with you" if some_stored and trade.hardware + trade.scrap > 0 else "What you carry drops if you die"])
 	match _money_key.tick(pressed, get_process_delta_time()):
 		&"tap":
-			if fits != Vector2i.ZERO:
+			if fits != Vector2i.ZERO or goods > 0:
 				base.use_vault()
 		&"out":
 			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
+			if base == self:
+				if trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion()) > 0:
+					trade.save()
+					save_state()
 			if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
 				prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
 				_money_key.let_go()
@@ -1942,17 +1965,18 @@ func use_vault() -> void:
 	if not bool(permissions_for(_who, _clan_of_player())["storage"]):
 		prompt.toast("Vault locked", UiKit.BAD)
 		return
-	var room := vault_room()
 	if trade == null:
 		return
-	var put_cash := clampi(room - stash_cash, 0, int(trade.cash))
-	var put_scrap := clampi(room - stash_scrap, 0, int(trade.scrap))
-	if not trade.hand_over(put_cash, put_scrap):
+	var put_hardware := clampi(vault_shelf() - stash_hardware, 0, int(trade.hardware))
+	var put_scrap := clampi(vault_room() - stash_scrap, 0, int(trade.scrap))
+	if not trade.hand_over(put_hardware, put_scrap):
 		return
-	stash_cash += put_cash
+	stash_hardware += put_hardware
 	stash_scrap += put_scrap
+	var goods: int = trade.move_goods(trade.goods, stash_goods)
+	trade.save()
 	save_state()
-	prompt.toast("Stored %s" % MoneyKey.words(Vector2i(put_cash, put_scrap)), UiKit.AMBER)
+	prompt.toast("Stored %s" % MoneyKey.words(Vector2i(put_hardware, put_scrap), goods), UiKit.AMBER)
 
 
 ## Whether a place is a base of the player's own, or of their clan.
@@ -1960,15 +1984,15 @@ func home_near(spot: Vector3) -> bool:
 	return at_home(spot) or guests.values().any(func(guest: Guest) -> bool: return guest.lets_me_in() and guest.at_home(spot))
 
 
-func withdraw_vault(cash: int, scrap: int) -> bool:
+func withdraw_vault(hardware: int, scrap: int) -> bool:
 	if not bool(permissions_for(_who, _clan_of_player())["storage"]):
 		return false
-	cash = clampi(cash, 0, stash_cash)
+	hardware = clampi(hardware, 0, stash_hardware)
 	scrap = clampi(scrap, 0, stash_scrap)
-	stash_cash -= cash
+	stash_hardware -= hardware
 	stash_scrap -= scrap
 	if trade:
-		trade.add_cash(cash, "Stored", true)
+		trade.add_hardware(hardware, "Stored", true)
 		trade.add_scrap(scrap, "Stored", true)
 	save_state()
 	return true
@@ -2024,10 +2048,10 @@ func _vehicle_on_pad(pad: Vector3) -> Node3D:
 	return best
 
 
-## Cash and Scrap that the rig makes in a minute.
+## Hardware and Scrap that the rig makes in a minute.
 func rig_rate() -> Vector2:
 	var tier := tier_of("generator")
-	return Vector2(Catalog.tier_stat("generator", "cash_min", tier), Catalog.tier_stat("generator", "scrap_min", tier)) * SkillTrees.modifier("rig_payout_mult")
+	return Vector2(Catalog.tier_stat("generator", "hardware_min", tier), Catalog.tier_stat("generator", "scrap_min", tier)) * SkillTrees.modifier("rig_payout_mult")
 
 
 ## The most that it holds.
@@ -2037,7 +2061,7 @@ func rig_room() -> Vector2i:
 
 func rig_full() -> bool:
 	var most := rig_room()
-	return most.x > 0 and rig_cash >= most.x and rig_scrap >= most.y
+	return most.x > 0 and rig_hardware >= most.x and rig_scrap >= most.y
 
 
 ## It runs wherever its owner is, but only until it is full.
@@ -2046,9 +2070,9 @@ func _run_rig(delta: float) -> void:
 	if rate == Vector2.ZERO or not powered():
 		return
 	var most := rig_room()
-	rig_minutes += clampf((most.x - rig_cash) / rate.x, 0.0, 1.0) * delta / 60.0
+	rig_minutes += clampf((most.x - rig_hardware) / rate.x, 0.0, 1.0) * delta / 60.0
 	# Whatever is in it stays, even if it would hold less by now.
-	rig_cash = maxf(rig_cash, minf(rig_cash + rate.x, most.x))
+	rig_hardware = maxf(rig_hardware, minf(rig_hardware + rate.x, most.x))
 	rig_scrap = maxf(rig_scrap, minf(rig_scrap + rate.y, most.y))
 	_rig_save -= delta
 	if _rig_save <= 0.0:
@@ -2058,19 +2082,19 @@ func _run_rig(delta: float) -> void:
 		_rig_told = false
 	elif not _rig_told:
 		_rig_told = true
-		prompt.toast("Your rig is full: $%d and %d scrap. Empty it at your base" % [int(rig_cash), int(rig_scrap)], AMBER)
+		prompt.toast("Your rig is full: %d hardware and %d scrap. Empty it at your base" % [int(rig_hardware), int(rig_scrap)], AMBER)
 
 
 ## Scrap that does not fit on the player stays in it.
 func empty_rig() -> void:
 	if trade == null:
 		return
-	var cash := int(rig_cash)
+	var hardware := int(rig_hardware)
 	var scrap := mini(int(rig_scrap), trade.scrap_fits())
-	rig_cash -= cash
+	rig_hardware -= hardware
 	rig_scrap -= scrap
-	if cash > 0:
-		trade.add_cash(cash, "Tycoon rig")
+	if hardware > 0:
+		trade.add_hardware(hardware, "Tycoon rig")
 	if scrap > 0:
 		trade.add_scrap(scrap, "Tycoon rig")
 	save_state()
@@ -2189,7 +2213,7 @@ func pack() -> Dictionary:
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
+		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
 
@@ -2237,10 +2261,10 @@ func is_mate(id: int) -> bool:
 
 
 ## Ask the owner of a base for something. What was paid for it comes back if they say no.
-func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0, spent := "") -> void:
+func ask(peer: int, what: String, about: Dictionary, hardware := 0, scrap := 0, spent := "") -> void:
 	var number := _next_ask
 	_next_ask += 1
-	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "coming": int(about.get("scrap", 0)) if what == "take" else 0, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
+	_asked[number] = {"peer": peer, "what": what, "hardware": hardware, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "coming": int(about.get("scrap", 0)) if what == "take" else 0, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
 	var words := about.duplicate()
 	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
 	_send_to(peer, words)
@@ -2333,15 +2357,15 @@ func _hear_away(data: Dictionary) -> void:
 	var again := number == _heard_away[0]
 	if _planted and (not again or rev > _heard_away[1]):
 		var told := Rules.clean(pack().merged({"wear": data.get("wear"), "loose": data.get("loose"), "gate_locked": data.get("gate") == true}, true))
-		var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
+		var hardware := maxi(0, int(data["hardware"])) if ClanPass.number(data.get("hardware")) else 0
 		var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 		wear = told["wear"]
 		gate_locked = told["gate_locked"]
 		# The server counts on until it hears that this was written down, so only what is new is lost.
 		var paid := Vector2i(_heard_away[2], _heard_away[3]) if again else Vector2i.ZERO
-		_heard_away = [number, rev, cash, scrap]
-		var lost := lose_vault(cash - paid.x, scrap - paid.y)
-		loose = Vector2i(clampi(told["loose"][0], 0, stash_cash), clampi(told["loose"][1], 0, stash_scrap))
+		_heard_away = [number, rev, hardware, scrap]
+		var lost := lose_vault(hardware - paid.x, scrap - paid.y)
+		loose = Vector2i(clampi(told["loose"][0], 0, stash_hardware), clampi(told["loose"][1], 0, stash_scrap))
 		_shut_vault()
 		_raise()
 		save_state()
@@ -2364,7 +2388,7 @@ func _tell_away(news: Variant, lost: Vector2i) -> void:
 			"mended":
 				lines.append("%s made repairs" % who)
 	if lost != Vector2i.ZERO:
-		lines.append("$%d and %d scrap gone" % [lost.x, lost.y])
+		lines.append("%d hardware and %d scrap gone" % [lost.x, lost.y])
 	if not lines.is_empty():
 		watch.hud.announce("WHILE YOU WERE AWAY", "   ·   ".join(lines), "wave" if lost != Vector2i.ZERO else "reset")
 
@@ -2403,7 +2427,7 @@ func _tick_shared(delta: float) -> void:
 			guests[peer]._aim(delta, _world.get("_zombies") if _world else null)
 	for number: int in _asked.keys():
 		if not _is_here(_asked[number]["peer"]):
-			_refund(_asked[number]["cash"], _asked[number]["scrap"])
+			_refund(_asked[number]["hardware"], _asked[number]["scrap"])
 			if _asked[number]["spent"] != "" and _kit():
 				_kit().give_back(_asked[number]["spent"])
 			if _asked[number].has("food"):
@@ -2492,7 +2516,7 @@ func _settle_guests() -> void:
 ## Somebody asks something of this base. Everything is checked here, whatever their game believes.
 func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 	var what: String = data["what"]
-	var reply := {"do": "answer", "n": int(data["n"]), "ok": false, "why": "", "cash": 0, "scrap": 0}
+	var reply := {"do": "answer", "n": int(data["n"]), "ok": false, "why": "", "hardware": 0, "scrap": 0}
 	if not _planted:
 		return reply
 	var title: String = _world._survivor_name(from) if _world and _world.has_method("_survivor_name") else "Survivor"
@@ -2510,13 +2534,13 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		var taken := lose_vault(loose.x, loose.y)
 		loose = Vector2i.ZERO
 		save_state()
-		reply.merge({"ok": true, "cash": taken.x, "scrap": taken.y}, true)
-		prompt.toast("%s took $%d and %d scrap from your vault" % [title, taken.x, taken.y], BAD)
+		reply.merge({"ok": true, "hardware": taken.x, "scrap": taken.y}, true)
+		prompt.toast("%s took %d hardware and %d scrap from your vault" % [title, taken.x, taken.y], BAD)
 		return reply
 	if not shared or not crew.has(uid):
 		reply["why"] = "You are not in this clan"
 		return reply
-	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
+	var hardware := maxi(0, int(data["hardware"])) if ClanPass.number(data.get("hardware")) else 0
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match what:
 		"leave":
@@ -2596,17 +2620,17 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["why"] = "It burns already" if ditch >= 0 else "The fuel has to soak in again"
 		"put":
 			if tier_of("vault") > 0:
-				reply["cash"] = mini(cash, maxi(0, vault_room() - stash_cash))
+				reply["hardware"] = mini(hardware, maxi(0, vault_shelf() - stash_hardware))
 				reply["scrap"] = mini(scrap, maxi(0, vault_room() - stash_scrap))
-				stash_cash += reply["cash"]
+				stash_hardware += reply["hardware"]
 				stash_scrap += reply["scrap"]
 				save_state()
 				reply["ok"] = true
 		"take":
 			if tier_of("vault") > 0:
-				reply["cash"] = mini(cash, stash_cash)
+				reply["hardware"] = mini(hardware, stash_hardware)
 				reply["scrap"] = mini(scrap, stash_scrap)
-				stash_cash -= reply["cash"]
+				stash_hardware -= reply["hardware"]
 				stash_scrap -= reply["scrap"]
 				save_state()
 				reply["ok"] = true
@@ -2627,7 +2651,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 		return
 	_asked.erase(number)
 	var ok: bool = data.get("ok") == true
-	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
+	var hardware := maxi(0, int(data["hardware"])) if ClanPass.number(data.get("hardware")) else 0
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
 		"larder":
@@ -2640,12 +2664,12 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 		"take", "loot":
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
 			if asked["what"] == "loot" and trade:
-				_refund(cash, 0, "Raided")
+				_refund(hardware, 0, "Raided")
 				trade.pay_scrap(scrap, "Raided")
 			else:
-				_refund(cash, scrap, "Stored")
+				_refund(hardware, scrap, "Stored")
 			if asked["what"] == "loot" and ok:
-				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
+				prompt.toast("Took %d hardware and %d scrap" % [hardware, scrap], GOOD)
 		"shelf":
 			var moved := clampi(int(data["put"]), -1, Talents.SHELF[-1]) if ClanPass.number(data.get("put")) else 0
 			if asked["put"] > 0:
@@ -2653,24 +2677,24 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			elif ok and moved < 0:
 				_open_bundle()
 		"put":
-			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
+			_refund(asked["hardware"] - mini(hardware, asked["hardware"]), asked["scrap"] - mini(scrap, asked["scrap"]))
 		"mend", "brace", "ditch":
 			if not ok:
-				_refund(asked["cash"], asked["scrap"])
+				_refund(asked["hardware"], asked["scrap"])
 		"build":
 			if ok:
 				_award_build()
 			else:
-				_refund(asked["cash"], asked["scrap"])
+				_refund(asked["hardware"], asked["scrap"])
 	if not ok and data.get("why") is String and data["why"] != "":
 		prompt.toast(String(data["why"]).left(60), BAD)
 
 
-func _refund(cash: int, scrap: int, why := "Refund") -> void:
+func _refund(hardware: int, scrap: int, why := "Refund") -> void:
 	if trade == null:
 		return
-	if cash > 0:
-		trade.add_cash(cash, why)
+	if hardware > 0:
+		trade.add_hardware(hardware, why)
 	if scrap > 0:
 		trade.add_scrap(scrap, why)
 

@@ -1,5 +1,5 @@
 extends Node3D
-## Something that came out of whatever was opened: a weapon, ammo, armor, a medkit, money, food and
+## Something that came out of whatever was opened: a weapon, ammo, armor, a medkit, hardware, food and
 ## so on. It jumps out in an arc. A weapon then hovers and turns in the light of its condition, and
 ## everything else drops to the ground and lies there until someone takes it.
 
@@ -11,11 +11,12 @@ const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const Wear := preload("res://scripts/gun_wear.gd")
 const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
+const Goods := preload("res://scripts/trade/goods.gd")
 const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
 const PropaneMeshes := preload("res://scripts/flamethrower/propane_meshes.gd")
 
-enum Kind { WEAPON, AMMO, ARMOR, MEDKIT, CASH, SCRAP, BANDAGE, FOOD, SKIN, ANTIBIOTICS }
-const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Cash", "Scrap", "Field Bandage", "Food", "Weapon Skin", "Antibiotics"]
+enum Kind { WEAPON, AMMO, ARMOR, MEDKIT, HARDWARE, SCRAP, BANDAGE, FOOD, SKIN, ANTIBIOTICS, GOODS }
+const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Hardware", "Scrap", "Field Bandage", "Food", "Weapon Skin", "Antibiotics", "Goods"]
 
 const POP_TIME := 0.62
 ## Nobody can take it until it has been seen.
@@ -36,7 +37,7 @@ const BOUNCE := 0.13  # Metres that it comes up again,
 const BOUNCE_TIME := 0.26  # and seconds that it takes.
 const CLEAR := 0.32  # From the middle of it to the foot of its light.
 const SHOWN_AT := 1.3  # When it has turned to face whoever opened the crate.
-const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("3DDC97"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF"), Color("FF9A4A")]
+const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("9DB7C9"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF"), Color("FF9A4A"), Color("E9C98F")]
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
 const TIERS: Array[Color] = [Color("5FD36B"), Color("A96BFF"), Color("FF7A2E")]
 const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "aug", "tavor", "mac1014", "spas12", "deagle", "honeybadger", "galil", "staccato", "mini14", "lever3030", "svch", "crossbow", "bow"]
@@ -59,10 +60,10 @@ var refused := false
 ## The rounds in a weapon that a player put down, and the spare ones with it. -1 is a fresh one.
 var rounds := Vector2i(-1, -1)
 var dirt := 0.0  # How dirty that one is, see gun_wear.gd.
-## How much of it there is: dollars, scrap, points of armor, rounds. 0 is the usual amount.
+## How much of it there is: hardware, scrap, points of armor, rounds. 0 is the usual amount.
 var count := 0
-var which := ""  # Of food.
-var why := "Loot"  # What the wallet writes down for money.
+var which := ""  # Of food and goods.
+var why := "Loot"  # What the wallet writes down.
 var passing := false  # Out of something that was opened. It is tidied away after a while.
 ## In a shared world a thing goes to one player only, so whoever wants it has to ask first. This asks.
 var ask: Callable
@@ -107,7 +108,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	else:
 		var shown := MeshInstance3D.new()
 		var caliber := String(Weapons.spec(which).get("caliber", "")) if kind == Kind.AMMO else ""
-		shown.mesh = _grenades() if caliber == "40mm" else _bottles(count > 1) if caliber == "propane" else mesh_of(kind) if kind < Kind.CASH else Small.mesh_of(Kind.keys()[kind].to_lower(), which, count)
+		shown.mesh = _grenades() if caliber == "40mm" else _bottles(count > 1) if caliber == "propane" else mesh_of(kind) if kind < Kind.HARDWARE else Small.mesh_of(which if kind == Kind.GOODS else Kind.keys()[kind].to_lower(), which, count)
 		shown.material_override = paint_of(kind)
 		shown.scale = LIFE.get(kind, Vector3.ONE)
 		shown.rotation.x = FLAT.get(kind, 0.0)
@@ -116,7 +117,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 		_to += Vector3.UP * (float(LIES.get(kind, 0.0)) - drop)
 		drop = LIES.get(kind, 0.0)
 	add_child(_model)
-	if kind >= Kind.CASH:
+	if kind >= Kind.HARDWARE:
 		_ring = MeshInstance3D.new()
 		var pool := PlaneMesh.new()
 		pool.size = Vector2.ONE * POOL
@@ -146,7 +147,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 
 
 func tint() -> Color:
-	return TINTS[kind] if kind >= Kind.CASH else Beam.colour_of(rarity, kind != Kind.WEAPON)
+	return TINTS[kind] if kind >= Kind.HARDWARE else Beam.colour_of(rarity, kind != Kind.WEAPON)
 
 
 func rarity_name() -> String:
@@ -161,7 +162,8 @@ func pickup_card() -> String:
 
 func label() -> String:
 	match kind:
-		Kind.CASH: return "$%d" % count
+		Kind.HARDWARE: return "%d Hardware" % count
+		Kind.GOODS: return Goods.label(which) + ("  ×%d" % count if count > 1 else "")
 		Kind.SCRAP: return "%d Scrap" % count
 		Kind.FOOD: return Small.Food.label(which) + ("  ×%d" % count if count > 1 else "")
 		Kind.BANDAGE, Kind.ANTIBIOTICS: return NAMES[kind] + ("  ×%d" % count if count > 1 else "")
@@ -173,7 +175,7 @@ static func _tier_for(what: Kind, gun: String, tier: int) -> int:
 		return Rarity.clamp_tier(tier)
 	if what == Kind.WEAPON:
 		return Rarity.Tier.RARE if gun in HEAVY else (Rarity.Tier.UNCOMMON if gun in RARE else Rarity.Tier.COMMON)
-	if what == Kind.AMMO or what >= Kind.CASH:
+	if what == Kind.AMMO or what >= Kind.HARDWARE:
 		return Rarity.Tier.COMMON
 	return Rarity.Tier.UNCOMMON
 

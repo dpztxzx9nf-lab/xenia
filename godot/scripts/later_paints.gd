@@ -7,6 +7,7 @@ extends RefCounted
 ## plain paint. To find what is missing, play or run any test in a debug build with `-- --late-paints`.
 
 const PAINTS := [
+	[true, "res://scripts/world_gen/surfaces/style_prop.gdshader"],  # supply_shelf
 	[true, "res://scripts/world_gen/lamp_glow.gdshader"],  # poi_streamer
 	[false, "res://scripts/world_gen/storm_drains/drain_water.gdshader"],  # drain_area
 	[false, "res://shaders/flare_star.gdshader"],  # horizon_flare
@@ -37,4 +38,5 @@ const PAINTS := [
 	[true, [1, 1, 0, 2, 2, 0, 3, false, false, true, false, false, false, false, false, true, false, false, 0, false]],  # fire_patch
 	[false, [1, 0, 0, 0, 0, 0, 3, true, false, true, false, false, false, false, false, false, false, false, 0, false]],  # story_trail
 	[false, [1, 1, 0, 0, 0, 0, 3, true, false, false, false, false, false, false, false, false, false, false, 0, false]],  # story_hydrant
+	[false, [0, 0, 0, 2, 0, 0, 3, false, false, false, false, false, false, false, false, false, false, false, 0, false]],  # transit_ride
 ]

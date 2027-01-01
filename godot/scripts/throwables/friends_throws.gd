@@ -40,9 +40,7 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 		What.BOTTLE:
 			_fly(from, id, Molotov.new(), body, at, way)
 		What.CHARGE:
-			var charge := Charge.new()
-			charge.beeped.connect(func(spot: Vector3) -> void: _gadgets._play("beep", spot))
-			_fly(from, id, charge, body, at, way)
+			_fly(from, id, _charge(), body, at, way)
 		What.WIRE:
 			if _string(from, id, at, way):
 				_gadgets._play("plant", at)
@@ -58,8 +56,12 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			_gadgets.show_shatter(at, side)
 			_burn(_gadgets.floor_under(at, side))
 		What.STUCK:
-			if had is Charge:
-				_stick(had, at, way.normalized() if way.length() > 0.1 else Vector3.UP)
+			var brick: Charge = had if had is Charge else _charge()
+			if brick != had:
+				# It was thrown out of sight of here.
+				_keep(from, id, brick)
+				brick.launch(at, Vector3.ZERO, _gadgets._ground_at)
+			_stick(brick, at, way.normalized() if way.length() > 0.1 else Vector3.UP)
 		What.TRIPPED:
 			# Whoever came after it was strung sees it now for the first time.
 			var trap: Tripwire = had if had is Tripwire else _string(from, id, at - way * 0.5, way)
@@ -67,6 +69,12 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 				trap.trip()
 				_gadgets._play("snap", at)
 				_gadgets._play("pop", at)
+
+
+func _charge() -> Charge:
+	var charge := Charge.new()
+	charge.beeped.connect(func(spot: Vector3) -> void: _gadgets._play("beep", spot))
+	return charge
 
 
 func _string(from: int, id: int, at: Vector3, way: Vector3) -> Tripwire:

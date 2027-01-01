@@ -72,7 +72,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -662,6 +662,82 @@ func _fences() -> void:
 
 
 ## The buildings outside the towns, which the server builds for itself.
+func _said(guest: Guest, op: String) -> Array:
+	return guest.log.filter(func(data: Dictionary) -> bool: return data["op"] == op)
+
+
+## Planks in a doorway: the infected have to beat them down, and everybody hears of each board.
+func _siege() -> void:
+	const Desk := preload("res://scripts/coop/siege_desk.gd")
+	const Soft := preload("res://scripts/siege_tactics/soft_walls.gd")
+	var siege: Node3D = _server.siege
+	var house: Node3D = _server.solids.houses[0]
+	var zone: Node3D = _server.zone
+	# The doorway in the wall between its two rooms.
+	var spot: Vector3 = zone.to_local(house.to_global(Vector3(1.15, house.FLOOR, 0.15)))
+	for guest: Guest in [_owner, _friend]:
+		put(guest, zone.to_local(house.to_global(Vector3(1.15, 0.3, -2.0))))
+		guest.log.clear()
+	await ticks(20)
+	var words := {"w": Desk.What.PUT, "n": 1, "k": Desk.Piece.PLANKS, "p": [spot.x, spot.y, spot.z], "y": house.global_rotation.y, "s": [1.1, 2.1]}
+	_owner.say(Desk.OP, words)
+	await ticks(12)
+	ok("planks that a player nails up stand on the server", siege.standing.size() == 1 and siege.desk.rows.size() == 1)
+	ok("and the friend is told", _said(_friend, Desk.OP).size() == 1 and int(_said(_friend, Desk.OP)[0]["o"]) == _owner.id, _said(_friend, Desk.OP))
+	if siege.standing.is_empty():
+		return
+	var wall: Node3D = siege.standing.values()[0]
+	_friend.say(Desk.OP, {"w": Desk.What.GONE, "n": 1, "o": _owner.id, "i": Desk.Why.TAKEN})
+	_owner.say(Desk.OP, words.merged({"n": 2, "p": [spot.x + 200.0, spot.y, spot.z]}, true))
+	_owner.say(Desk.OP, words.merged({"n": 3, "p": "here"}, true))
+	await ticks(12)
+	ok("nobody takes down another's by hand, builds far off or talks nonsense", siege.standing.size() == 1)
+	var one: CharacterBody3D = _server.raise_held(zone.to_local(house.to_global(Vector3(1.15, 0.3, 2.2))), _server.Zombie.Kind.WALKER, 0)
+	one.wits = null
+	one.nav_map = RID()
+	var held := true
+	for i in 220:
+		await ticks(6)
+		for guest: Guest in [_owner, _friend]:
+			_server._by_id[guest.id]["health"] = 100.0
+		if not is_instance_valid(wall) or wall.gone:
+			break
+		held = held and house.to_local(one.global_position).z > 0.0
+	ok("an infected stays behind them until they give way", held and (not is_instance_valid(wall) or wall.gone), house.to_local(one.global_position))
+	await ticks(12)
+	var heard: Array = _said(_friend, Desk.OP).map(func(data: Dictionary) -> int: return int(data["w"]))
+	ok("everybody hears of every board", heard.count(Desk.What.BOARD) == 3 and heard[-1] == Desk.What.GONE and siege.desk.rows.is_empty(), heard)
+	_server._zombies.erase(one.arena_id)
+	one.queue_free()
+	# A charge on the wall beside it.
+	var on: Vector3 = zone.to_local(house.to_global(Vector3(3.6, 1.2, 0.15)))
+	var soft := Soft.find(siege, zone.to_global(on))
+	var there := soft != null
+	_owner.say(Desk.OP, {"w": Desk.What.PUT, "n": 4, "k": Desk.Piece.CHARGE, "p": [on.x, on.y, on.z], "y": 0.0, "s": [1, 1]})
+	_owner.say(Desk.OP, {"w": Desk.What.BLAST, "n": 4, "p": [on.x, on.y, on.z], "v": [0, 0, 1], "r": 1, "h": true})
+	_owner.say(Desk.OP, {"w": Desk.What.PUT, "n": 5, "k": Desk.Piece.STEEL, "p": [spot.x, spot.y, spot.z], "y": 0.0, "s": [2, 3]})
+	await ticks(12)
+	ok("a charge opens the same wall on the server", there and not is_instance_valid(soft) and siege.desk.holes.size() == 1)
+	var late := Guest.new("late")
+	late.open(_server.port)
+	for i in 240:
+		await ticks(1)
+		late.link.poll()
+		if late.id > 0:
+			break
+	late.at = zone.to_global(spot)
+	for i in 30:
+		await ticks(3)
+		late.link.poll()
+		late.pose()
+	var all: Array = _said(late, Desk.ALL)
+	ok("whoever comes later is told of both", all.size() == 2 and all[0]["rows"].size() == 1 and all[1]["holes"].size() == 1, all)
+	_server._forget_player(rec(_owner))
+	await ticks(12)
+	ok("what a player put up goes when they leave", siege.desk.rows.is_empty() and siege.standing.is_empty())
+	late.close()
+
+
 func _solids() -> void:
 	const Desk := preload("res://scripts/coop/prop_desk.gd")
 	var made: Node3D = _server.solids

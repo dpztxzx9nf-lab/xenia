@@ -20,6 +20,7 @@ const SIDE := 0.62
 var target: Node3D
 var countdown := -1.0
 var gone := false
+var only_shown := false  # A friend's. Their own game says what becomes of it.
 var led: MeshInstance3D
 
 var _coats: Array[StandardMaterial3D] = []
@@ -55,6 +56,11 @@ func detonate(after := 0.0) -> void:
 		countdown = maxf(after, 0.0)
 
 
+func take_down() -> void:
+	gone = true
+	queue_free()
+
+
 func _process(delta: float) -> void:
 	_clock += delta
 	var pace := BLINK if countdown < 0.0 else 0.06
@@ -62,7 +68,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if gone:
+	if gone or only_shown:
 		return
 	if countdown >= 0.0:
 		countdown -= delta

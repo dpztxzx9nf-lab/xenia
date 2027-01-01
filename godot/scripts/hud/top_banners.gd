@@ -223,8 +223,10 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 	var fighting := up.any(func(one: Node) -> bool: return one.row == Row.MATCH)
 	for one in up:
 		pressing = pressing or one.row in PRESSING
+	# Nor is somebody whose base is under attack.
+	var home := up.any(func(one: Node) -> bool: return one.row == Row.BASE_NEWS)
 	for one in up:
-		if one.row < Row.RUN or new_here and not pressing and one.row in ELSEWHERE or pressing and one.row in DROPS:
+		if one.row < Row.RUN or (home or new_here and not pressing) and one.row in ELSEWHERE or pressing and one.row in DROPS:
 			continue
 		var words: String = one._heading()
 		if one._turn == 0 or words != one._words:

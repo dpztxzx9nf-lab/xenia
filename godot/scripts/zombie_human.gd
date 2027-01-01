@@ -84,6 +84,7 @@ const HAIR_TINTS: Array[Color] = [
 # How long each attack plays, and when in it the blow lands.
 const ATTACK_TIME := {Gait.SHAMBLER: 0.72, Gait.RUNNER: 0.78, Gait.BRUTE: 1.55, Gait.BOSS: 1.55}
 const ATTACK_LANDS := {Gait.SHAMBLER: 0.34, Gait.RUNNER: 0.34, Gait.BRUTE: 0.85, Gait.BOSS: 0.85}
+const BITE_TIME := 0.38
 # How fast the ground passes under the planted foot of each clip at its normal rate.
 const WALK_PACE := {Gait.SHAMBLER: 0.95, Gait.RUNNER: 1.0, Gait.BRUTE: 1.0, Gait.BOSS: 1.0}
 const SPRINT_PACE := 4.6
@@ -176,6 +177,12 @@ var _head_rest := Quaternion.IDENTITY
 var _back_rest := Quaternion.IDENTITY
 var _clip := ""
 var _attack_left := 0.0
+## Where somebody stands whom it has hold of, or INF, and whether they are down on their knees.
+var hold_at := Vector3.INF
+var hold_low := false
+var _hold := 0.0
+var _hold_last := Vector3.ZERO
+var _bite := 0.0
 var _slam_due := false
 var _jolt := Vector2.ZERO  # Where the last hit is still throwing the body: sideways and forwards.
 var _jolt_speed := Vector2.ZERO
@@ -637,6 +644,8 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 	_speed = speed
 	eyes.tick(delta, lying and not felled)
 	_attack_left = maxf(_attack_left - delta, 0.0)
+	_hold = move_toward(_hold, 1.0 if hold_at.is_finite() and not lying else 0.0, delta / 0.16)
+	_bite = maxf(_bite - delta / BITE_TIME, 0.0)
 	if _slam_due and ATTACK_TIME[gait] - _attack_left >= ATTACK_LANDS[gait]:
 		_slam_due = false
 		slammed.emit()
@@ -1219,6 +1228,8 @@ func _apply_pose(delta: float) -> void:
 				_:
 					_lumber(w)
 			_act_out(w)
+			if _hold > 0.0 and not dead:
+				_lean_in(w * _hold)
 			if wounds.hurt > 0.0 and not dead:
 				_suffer(w)
 			if limbs:
@@ -1292,6 +1303,7 @@ func _apply_pose(delta: float) -> void:
 	_dst.set_bone_pose_position(_to[0], hips)
 	_plant(delta)
 	_come_back(delta)
+	_clutch()
 	if not dead and _crawl <= 0.0 and _fed <= 0.0 and pose_every == 1:
 		wounds.hold(_dst, delta)
 	if _hair >= 0:
@@ -1375,6 +1387,44 @@ func _pull_along(weight: float, delta: float) -> void:
 		var above := _dst.get_bone_global_pose(_dst.get_bone_parent(_to[_slot["upperarm" + tag]])).basis.get_rotation_quaternion()
 		FootPlant.bend(_dst, _to[_slot["upperarm" + tag]], _to[_slot["lowerarm" + tag]], _to[_slot["hand" + tag]], wrist.lerp(inverse * goal, hold), above,
 				inverse.basis * (aside * side + up * 0.7 - ahead * 0.4), hold)
+
+
+## Its teeth go in.
+func bite() -> void:
+	_bite = 1.0
+
+
+# It hangs on somebody with its weight, and its mouth goes for the neck.
+func _lean_in(w: float) -> void:
+	var snap := sin(_bite * PI)
+	var tug := 0.05 * sin(_clock * 7.0) + 0.03 * sin(_clock * 11.3)
+	_bend("spine_02", Vector3(0.10 + 0.16 * snap, tug, 0.0), w)
+	_bend("spine_03", Vector3(0.12 + 0.20 * snap, tug * 1.5, -_tilt * 0.1), w)
+	_bend("neck_01", Vector3(0.10 + 0.30 * snap, 0.0, _tilt * 0.3), w)
+	_bend("Head", Vector3(-0.50 - 0.25 * snap, tug, _tilt * 0.5 + 0.22 * snap), w)
+
+
+# Both hands on whoever it has: on the shoulders, or round an ankle for one on the ground.
+func _clutch() -> void:
+	if _hold <= 0.0 or dead:
+		return
+	if hold_at.is_finite():
+		_hold_last = hold_at
+	var inverse := _dst.global_transform.affine_inverse()
+	var up := global_basis.y.normalized()
+	var gap := _hold_last - global_position
+	var to := gap.slide(up).normalized()
+	var aside := to.cross(up)
+	var high := 0.16 if crawling else 0.92 if hold_low else 1.36
+	for i in 2:
+		var tag := "_r" if i == 0 else "_l"
+		var side := 1.0 if i == 0 else -1.0
+		if arm_gone(-side) > 0:
+			continue
+		var goal := _hold_last - to * 0.10 + up * (high + side * 0.03) + aside * side * (0.06 if crawling else 0.19)
+		var above := _dst.get_bone_global_pose(_dst.get_bone_parent(_to[_slot["upperarm" + tag]])).basis.get_rotation_quaternion()
+		FootPlant.bend(_dst, _to[_slot["upperarm" + tag]], _to[_slot["lowerarm" + tag]], _to[_slot["hand" + tag]], inverse * goal, above,
+				inverse.basis * (aside * side * 0.8 - up * 0.6), smoothstep(0.0, 1.0, _hold))
 
 
 # Raise or lower the hips so the lowest part of the body rests on the ground. Bent

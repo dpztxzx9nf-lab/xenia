@@ -10,6 +10,8 @@ render_mode cull_disabled;
 uniform sampler2D paint_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_map : filter_linear_mipmap_anisotropic;
 uniform bool camera_fade = false;
+// Less than 1 while one has this player in its hands and has to be seen.
+global uniform float near_fade;
 // Set once for each zombie from its shared number.
 instance uniform vec3 coat_tint = vec3(1.0);
 instance uniform vec3 pants_tint = vec3(1.0);
@@ -91,7 +93,7 @@ void fragment() {
 	if (camera_fade) {
 		vec2 px = floor(FRAGCOORD.xy);
 		float grain = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
-		if (grain > smoothstep(0.26, 0.96, length(VERTEX))) {
+		if (grain > smoothstep(0.26 * near_fade, 0.96 * near_fade, length(VERTEX))) {
 			discard;
 		}
 	}

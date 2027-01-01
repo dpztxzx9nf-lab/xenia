@@ -9,6 +9,7 @@ const TALL := 300
 var out := "/tmp/shots"
 var only := PackedStringArray()
 var eye := Camera3D.new()
+var seat: Node3D  # Whose eyes it is seen with, if anybody's.
 var _next := 40
 
 
@@ -83,6 +84,9 @@ func strip(title: String, of: CharacterBody3D, count: int, every: int, each := C
 			await get_tree().process_frame
 		var mid: Vector3 = of.humanoid.hips_position() if is_instance_valid(of) else Vector3.ZERO
 		eye.look_at_from_position(Vector3(mid.x + 3.6, 1.5, mid.z + 1.6), Vector3(mid.x, 0.75, mid.z))
+		if seat:
+			eye.look_at_from_position(seat.position + Vector3(0, 1.62, 0), of.position + Vector3(0, 1.25 if not of.crawling else 0.2, 0))
+		eye.fov = 75.0 if seat else 40.0
 		RenderingServer.render_loop_enabled = true
 		await RenderingServer.frame_post_draw
 		var shot := get_viewport().get_texture().get_image()
@@ -143,6 +147,41 @@ func _run() -> void:
 			if i == 20:
 				one.health = 1.0
 				hit(one, "mossberg", 4.2, "spine_03", 0))
+	for eyes: bool in [false, true]:
+		for low: bool in [false, true]:
+			var title := ("grabs_ankle" if low else "grab") + ("_seen" if eyes else "")
+			if not _wants(title):
+				continue
+			var was := Zombie.GRABS
+			Zombie.GRABS = 100.0
+			var one := await _fresh(0, 2)
+			var prey := Node3D.new()
+			var body := MeshInstance3D.new()
+			body.mesh = CapsuleMesh.new()
+			(body.mesh as CapsuleMesh).radius = 0.2
+			(body.mesh as CapsuleMesh).height = 1.75
+			body.position.y = 0.875
+			body.visible = not eyes
+			prey.add_child(body)
+			add_child(prey)
+			prey.position = Vector3(0, 0, 1.4)
+			if low:
+				one.set_crawling()
+				for i in 80:
+					await get_tree().physics_frame
+					await get_tree().process_frame
+			one.player = prey
+			one.arena_speed = 2.0
+			if eyes:
+				seat = prey
+				RenderingServer.global_shader_parameter_set(&"near_fade", 0.35)
+			await strip(title, one, 24, 8, func(i: int) -> void:
+				if i > 100:
+					prey.position.z += 1.6 / 60.0)
+			seat = null
+			RenderingServer.global_shader_parameter_set(&"near_fade", 1.0)
+			Zombie.GRABS = was
+			prey.queue_free()
 	if _wants("pile"):
 		# Six come through a gap one after the other, and are shot on the same spot.
 		var prey := Node3D.new()

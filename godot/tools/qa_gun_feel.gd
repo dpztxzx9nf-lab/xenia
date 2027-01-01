@@ -34,7 +34,7 @@ func _ready() -> void:
 	await _same_path()
 	await _weight()
 	for kind in Weapons.ORDER:
-		if Weapons.spec(kind).has("recoil"):
+		if Weapons.spec(kind).has("recoil") and kind != "flamethrower":  # A jet of fire has no kick.
 			await _equip(kind)
 			player._apply_kick(Weapons.spec(kind))
 			await ticks(3)

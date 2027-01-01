@@ -39,7 +39,7 @@ const SHOWN_AT := 1.3  # When it has turned to face whoever opened the crate.
 const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("9DB7C9"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF"), Color("FF9A4A"), Color("E9C98F")]
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
 const TIERS: Array[Color] = [Color("5FD36B"), Color("A96BFF"), Color("FF7A2E")]
-const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "aug", "mac1014", "deagle", "svch", "crossbow"]
+const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "aug", "tavor", "mac1014", "spas12", "deagle", "svch", "crossbow"]
 const HEAVY: Array[String] = ["bolt", "cal50", "lmg_tan", "rpg", "m79", "mgl", "flamethrower"]
 
 const BRASS := Color("F0A92E")

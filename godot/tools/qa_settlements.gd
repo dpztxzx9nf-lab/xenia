@@ -124,6 +124,16 @@ func _people() -> void:
 	ok("she says who she is first", Town.LINES[WHO]["talk"][Town.JUNE][0] in heard)
 	ok("and has more to say", heard.size() >= 5, heard.keys())
 	ok("they have met", Standing.flag(WHO, "met"))
+	# Raiders who come by see the player as ever, and leave these people alone.
+	var band: Node = get_tree().get_first_node_in_group(&"raider_manager")
+	var raider: Node3D = band.enlist(band.squads[0], 0, 0, p.zone.to_global(at(Vector3(-1.2, 0, 30.0))), 0.0)
+	band._threats_at = -1.0
+	var seen: Variant = band.threats()
+	ok("raiders near them still see the player", seen is Array and p.player in seen, seen)
+	ok("and do not go for the family", seen is Array and not life.people.any(func(each: Life.Person) -> bool: return each.folk in seen))
+	ok("whoever raiders look for can say if they are down", get_tree().get_nodes_in_group(&"settlers").all(func(each: Node) -> bool: return each.has_method("is_down")))
+	band._put_away(band.squads[0])
+	ok("the raider is gone again", not is_instance_valid(raider) or raider.is_queued_for_deletion())
 	# By night.
 	p.zone.atmosphere.set_time_of_day(1.0)
 	homes.rules.rows[0]["rest"] = 1e9

@@ -102,7 +102,19 @@ func tick() -> void:
 		_paint()
 	if global_transform != craft.global_transform:
 		global_transform = craft.global_transform
+	_follow_switch()
 	_report()
+
+
+## The switch is the vehicle's own: another driver, a controller or the dusk can have turned it.
+func _follow_switch() -> void:
+	var lit: Variant = craft.get("lights_on")
+	if not lit is bool:
+		return
+	var told := Mode.OFF if not lit else (Mode.FLOOD if is_same(craft.get("high_beam"), true) else Mode.LOW)
+	if told != mode:
+		mode = told
+		_paint()
 
 
 func has_bar() -> bool:

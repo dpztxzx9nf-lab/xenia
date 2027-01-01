@@ -53,6 +53,7 @@ func _ready() -> void:
 		await _check_cctv()
 		await _check_shift()
 	await _check_friends()
+	await _check_friends_rope()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
@@ -666,3 +667,27 @@ func _check_friends() -> void:
 	p.remotes.erase(77)
 	friend.queue_free()
 	siege.tell = siege._tell_friends
+
+
+func _check_friends_rope() -> void:
+	var ropes: Node3D = siege.rappel
+	var anchor: Dictionary = ropes.anchors[1]
+	var friend: Node3D = load("res://scripts/remote_player.gd").new()
+	p.add_child(friend)
+	friend.apply_look({"skin": "drift", "female": true})
+	var at: Vector3 = anchor["building"].to_global(Rappel._on_rope(anchor, 4.0))
+	var said := func(kind: String) -> void:
+		for i in 12:
+			var turn: Quaternion = anchor["building"].global_basis.get_rotation_quaternion()
+			friend.push_state({"p": [at.x, at.y, at.z], "q": [turn.x, turn.y, turn.z, turn.w], "fl": false, "mt": kind, "mw": 1.0, "mp": 0.3})
+			await get_tree().create_timer(0.05, true, false, true).timeout
+	await said.call("rope")
+	var strands: Array = friend.get_children().filter(func(one: Node) -> bool: return one is MeshInstance3D and one.top_level)
+	ok("a friend on the wall has a rope", strands.size() == 2 and strands[0].visible and strands[1].visible, strands.size())
+	var top: Vector3 = anchor["building"].to_global(Rappel.tip_of(anchor))
+	ok("from the bracket", strands.size() == 2 and minf((strands[0].global_transform * Vector3(0, 0.5, 0)).distance_to(top), (strands[0].global_transform * Vector3(0, -0.5, 0)).distance_to(top)) < 0.05)
+	await said.call("")
+	ok("which goes when they let go", friend.get_children().filter(func(one: Node) -> bool: return one is MeshInstance3D and one.top_level).is_empty())
+	await said.call("rope")
+	friend.free()
+	ok("or leave", ropes.get_children().filter(func(one: Node) -> bool: return one is MeshInstance3D).size() == 2)

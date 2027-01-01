@@ -69,6 +69,7 @@ const StuckArrows := preload("res://scripts/stuck_arrows.gd")
 const Casing := preload("res://scripts/casing.gd")
 const FlyingRounds := preload("res://scripts/ballistics/flying_rounds.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
+const SAW_STATES: Array[String] = ["", "idle", "rev", "cut"]  # What the others hear of a chainsaw.
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 const StanceHud := preload("res://scripts/stance_hud.gd")
@@ -3421,8 +3422,23 @@ func net_state() -> Dictionary:
 		"dn": dying,
 		"bl": is_blocking(),
 		"fs": _flamer.on,
+		"lz": humanoid != null and humanoid.laser_on(),
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
-	}.merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
+	}.merged(_held_back_net()).merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
+
+
+## What only some are doing at the moment: the cable of a grapple, a blow held back and the chainsaw.
+func _held_back_net() -> Dictionary:
+	var made := {}
+	if grapple and grapple.active():
+		made["gh"] = grapple.told()
+	if brawl and brawl.winding:
+		made["wu"] = snappedf(brawl.charge, 0.01)
+	if weapon == "chainsaw" and humanoid and humanoid.visible and _audio:
+		var runs: int = SAW_STATES.find(_audio.saw_state())
+		if runs > 0:
+			made["sw"] = runs
+	return made
 
 
 ## The tactical move being shown (slide, dive, prone, vault, mantle, or holding a ladder, rope or zipline) and how far into it,

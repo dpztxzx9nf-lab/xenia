@@ -5,6 +5,8 @@ extends Node
 
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
+const RailSwitch := preload("res://scripts/weapon_mods/rail_switch.gd")
+
 var fails := 0
 var player: CharacterBody3D
 var friend: Node3D
@@ -29,6 +31,8 @@ func _ready() -> void:
 	friend.apply_look({"skin": "drift", "female": true})
 	await _check_models()
 	await _check_sound()
+	await _check_blows()
+	await _check_lights()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
@@ -126,3 +130,137 @@ func _check_sound() -> void:
 		await get_tree().process_frame
 		heard[row[0]] = friend._audio._last_take.keys()
 	ok("a silenced shot of theirs sounds silenced", heard["loud"].any(func(take: String) -> bool: return take.begins_with("shot_")) and heard["quiet"].any(func(take: String) -> bool: return take.begins_with("quiet_")), heard)
+
+
+func _hold(seconds: float) -> void:
+	for i in roundi(seconds * 60.0):
+		if i % 4 == 0:
+			_tell()
+		await get_tree().physics_frame
+
+
+func _check_lights() -> void:
+	var ground := StaticBody3D.new()
+	var flat := CollisionShape3D.new()
+	flat.shape = WorldBoundaryShape3D.new()
+	ground.add_child(flat)
+	add_child(ground)
+	player.global_position = Vector3(0, 0.05, 0)
+	player.velocity = Vector3.ZERO
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	WeaponBuild.set_field("m4", ["iron", "laser"])
+	RailSwitch.on = true
+	await _hold(0.8)
+	var beam := func() -> Node3D: return friend.humanoid._rifle.find_child("Laser", true, false)
+	ok("the laser of a friend shows", beam.call() != null and beam.call().is_visible_in_tree())
+	RailSwitch.on = false
+	await _hold(0.8)
+	RailSwitch.on = true  # As this player's own would be.
+	friend.humanoid.refresh_weapon()
+	ok("and goes out by their switch, not by this player's", beam.call() != null and not beam.call().visible)
+	ok("no light was on so far", friend._lamp == null)
+	var kit := TacticalFlashlight.new()
+	player.add_child(kit)
+	kit.on = true
+	await _hold(0.8)
+	var lamp: Node3D = friend._lamp
+	ok("the flashlight of a friend shines", lamp != null and lamp.is_visible_in_tree() and lamp.spot.visible)
+	ok("where they look", (-lamp.global_basis.z).dot(-friend.global_basis.z) > 0.9, -lamp.global_basis.z)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(8, 8, 0.3)
+	wall.add_child(shape)
+	add_child(wall)
+	wall.global_transform = Transform3D(friend.global_basis, friend.global_position - friend.global_basis.z * 5.0)
+	await _hold(1.0)
+	ok("and not through a wall", lamp.spot.spot_range < 7.0, lamp.spot.spot_range)
+	wall.free()
+	await _hold(1.0)
+	ok("far again in the open", lamp.spot.spot_range > 35.0, lamp.spot.spot_range)
+	camera.global_position = friend.global_position + Vector3(0, 0, 120)
+	await _hold(0.3)
+	ok("from far off the lens is seen, but it throws no light", lamp.visible and not lamp.spot.is_visible_in_tree() or lamp.spot.distance_fade_begin + lamp.spot.distance_fade_length < 100.0)
+	kit.on = false
+	await _hold(0.6)
+	ok("it goes out with theirs", not lamp.visible)
+	WeaponBuild.set_field("m4", ["light"])
+	await _hold(0.8)
+	friend.set_process(false)  # As a vehicle does with whoever takes a seat.
+	await _hold(0.1)
+	ok("it does not stay behind when they get into a car", not lamp.visible)
+	friend.set_process(true)
+	await _hold(0.3)
+	ok("a light on their gun is one light", lamp.visible and friend.find_children("*", "SpotLight3D", true, false).filter(func(one: Node3D) -> bool: return one.is_visible_in_tree()) == [lamp.spot])
+	await _check_hook()
+	player.go_down()
+	await _hold(0.6)
+	ok("and it is out while they are down", not lamp.visible)
+
+
+func _check_hook() -> void:
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(30, 8, 2)
+	wall.add_child(shape)
+	add_child(wall)
+	wall.global_position = player.global_position + Vector3(0, 4, -17)
+	await _hold(0.1)
+	player.grapple.enabled = true
+	var found: Dictionary = player.grapple.target_along(player.global_position + Vector3.UP * 1.5, Vector3(0, 0.3, -1).normalized())
+	ok("the hook finds the wall", not found.is_empty(), player.grapple.refused)
+	player.grapple._on = found["on"]
+	player.grapple._on_at = found["on"].to_local(found["at"])
+	player.grapple._goal = found["goal"]
+	player.grapple._into = found["into"]
+	player.grapple._held = 0.0
+	player.grapple._flown = 0.0
+	player.grapple.phase = player.grapple.Phase.FLYING
+	await _hold(0.75)
+	var hook: Node3D = friend._hook
+	ok("the cable of a friend is seen", hook != null and hook.visible and hook._pulls)
+	ok("and ends where theirs does", hook.gear[1].global_position.distance_to(found["at"]) < 0.1, [hook.gear[1].global_position, found["at"]])
+	ok("and starts in their hand", hook.gear[2].global_position.distance_to(friend.global_position) < 2.2)
+	player.grapple.cancel()
+	await _hold(0.5)
+	ok("it goes when they let go", not hook.visible)
+	wall.free()
+	for junk: Variant in [null, 3, [], [1, 2, 3], [1, 2, NAN, 1], ["a", 1, 1, 1], {"a": 1}]:
+		ok("nonsense is no cable %s" % str(junk), not friend.FriendHook.is_told(junk))
+
+
+func _check_blows() -> void:
+	WorldSfx.silent = true  # It was so when the world's voices were made, and a blow asks for one.
+	friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1]})
+	var say := func(more: Dictionary, beats := 10) -> void:
+		for i in beats:
+			friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true}.merged(more))
+			await get_tree().create_timer(0.05).timeout
+	await say.call({"w": "chainsaw", "sw": 2})
+	ok("the chainsaw of a friend runs and is heard", friend.humanoid._saw_running and friend._audio.saw_state() == "rev")
+	await say.call({"w": "chainsaw", "sw": 1})
+	friend.set_process(false)
+	await get_tree().create_timer(0.1).timeout
+	ok("nobody saws on from a seat", friend._audio.saw_state() == "" and not friend.humanoid._saw_running)
+	friend.set_process(true)
+	await say.call({"w": "chainsaw", "sw": 1})
+	ok("then ticks over", not friend.humanoid._saw_running and friend._audio.saw_state() == "idle")
+	await say.call({"w": "chainsaw"})
+	ok("and is off", friend._audio.saw_state() == "")
+	await say.call({"w": "sledgehammer", "wu": 0.8})
+	ok("a heavy blow is seen held back", friend.humanoid._winding)
+	friend.show_shot({"swing": true, "hv": 1})
+	await say.call({"w": "sledgehammer", "wu": 0.9}, 2)
+	await say.call({"w": "sledgehammer"}, 3)
+	ok("and comes down as one", friend.humanoid.swing_side() == preload("res://scripts/melee.gd").HEAVY and not friend.humanoid._winding and friend.humanoid.swing_phase() > 0.0, [friend.humanoid.swing_side(), friend.humanoid.swing_phase()])
+	await say.call({"w": "sledgehammer"}, 24)
+	await say.call({"w": "sledgehammer", "wu": 0.5})
+	await say.call({"w": "sledgehammer"})
+	ok("or is thought better of", not friend.humanoid._winding)
+	for junk: Variant in ["x", null, [], NAN, -4, 99]:
+		await say.call({"w": "chainsaw", "sw": junk, "wu": junk}, 4)
+	ok("nonsense breaks nothing", friend.humanoid._weapon == "chainsaw")
+	await say.call({})

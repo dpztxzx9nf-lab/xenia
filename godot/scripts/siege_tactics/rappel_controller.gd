@@ -15,6 +15,7 @@ const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Parts := preload("res://scripts/siege_tactics/siege_parts.gd")
 
 const Climb := preload("res://scripts/anim_climb.gd")
+const GROUP := &"rappels"
 const RINGS: Array[float] = [-3.2, 3.2]  # Where multi_story_building.gd bolts them on.
 const HALF := Building.DEEP * 0.5
 const STAND_OFF := 0.56
@@ -44,6 +45,7 @@ var climbed := 0.0
 var swing := 0.0
 var rope: MeshInstance3D
 var tail: MeshInstance3D
+var _friends := {}  # The ropes of others: [anchor, rope, tail, lowest point] by who it is.
 
 var _world: Node
 var _player: CharacterBody3D
@@ -60,6 +62,7 @@ var _heard_at := 0.0
 
 func setup(world: Node, buildings: Array) -> void:
 	name = "RappelController"
+	add_to_group(GROUP)
 	_world = world
 	process_priority = 20  # Before the climber's body is posed.
 	var weave := _nylon()
@@ -421,6 +424,49 @@ func _show_rope() -> void:
 	foot.y = minf(_low + 0.02, foot.y - 0.05)
 	_stretch(rope, building.to_global(tip_of(_anchor)), hands)
 	_stretch(tail, hands, building.to_global(foot))
+
+
+## The rope of somebody who plays elsewhere. Their game says only that they are on one, and every
+## game has the same brackets. `friend` is drawn there already.
+func show_friend(friend: Node3D) -> void:
+	var held: Array = _friends.get(friend.get_instance_id(), [])
+	if held.is_empty() or not is_instance_valid(held[0]["building"]):
+		drop_friend(friend)
+		var anchor := _anchor_over(friend.global_position)
+		if anchor.is_empty():
+			return
+		var weave := _nylon()
+		held = [anchor, _strand(weave), _strand(weave.duplicate()), 0.0]
+		for strand: Node3D in [held[1], held[2]]:
+			strand.reparent(friend)  # It goes when they do.
+			strand.top_level = true
+		var under: Vector3 = anchor["building"].to_global(_on_rope(anchor, 1.5))
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(under, under + Vector3.DOWN * 4.0, 1))
+		if not hit.is_empty():
+			held[3] = anchor["building"].to_local(hit["position"]).y
+		_friends[friend.get_instance_id()] = held
+	var building: Node3D = held[0]["building"]
+	var hands := building.to_local(friend.global_position) + Vector3(0, HANDS, -float(held[0]["side"]) * 0.26)
+	_stretch(held[1], building.to_global(tip_of(held[0])), building.to_global(hands))
+	_stretch(held[2], building.to_global(hands), building.to_global(Vector3(hands.x, minf(held[3] + 0.02, hands.y - 0.05), hands.z)))
+
+
+func drop_friend(friend: Node3D) -> void:
+	var held: Array = _friends.get(friend.get_instance_id(), [])
+	_friends.erase(friend.get_instance_id())
+	for strand: Variant in held.slice(1, 3):
+		if is_instance_valid(strand):
+			strand.queue_free()
+
+
+func _anchor_over(at: Vector3) -> Dictionary:
+	for anchor in anchors:
+		if not is_instance_valid(anchor["building"]):
+			continue
+		var spot: Vector3 = anchor["building"].to_local(at)
+		if absf(spot.x - anchor["x"]) < SWING + 0.3 and absf(spot.z - anchor["side"] * (HALF + STAND_OFF)) < 0.6 and spot.y > -2.0 and spot.y < roof_y() + 1.0:
+			return anchor
+	return {}
 
 
 static func _stretch(strand: MeshInstance3D, from: Vector3, to: Vector3) -> void:

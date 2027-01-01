@@ -42,6 +42,11 @@ const Wits := preload("res://scripts/zombie_wits.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
+const Melee := preload("res://scripts/melee.gd")
+const SAW_STATES: Array[String] = ["", "idle", "rev", "cut"]  # As in player.gd.
+const SMASH_LATE := 0.3  # Seconds in which a blow held back before a smash may still be told of.
+const FriendHook := preload("res://scripts/friend_hook.gd")
+const FriendLamp := preload("res://scripts/friend_lamp.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
@@ -50,6 +55,11 @@ var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
 var _flames: Node3D
+var _lamp: FriendLamp
+var _hook: FriendHook
+var _roped := false
+var _wound_up := false
+var _smash_left := 0.0
 var _tank: Node3D  # A tank of propane that they carry, and what kind.
 var _tank_held := 0
 var _smooth_stride := Vector3.ZERO
@@ -402,6 +412,79 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+## Whoever takes a seat is moved by the vehicle and no longer by _process(). What they had going
+## would stay behind where they got in.
+func _physics_process(_delta: float) -> void:
+	if is_processing():
+		return
+	if _lamp and _lamp.visible:
+		_lamp.put_out()
+	if _hook and _hook.visible:
+		_hook.put_away()
+	if _roped:
+		_tick_rope(false)
+	if _audio.saw_state() != "" or _wound_up:
+		_tick_held_back(0.0, {})
+
+
+## A heavy blow held back, and the chainsaw.
+func _tick_held_back(delta: float, pose: Dictionary) -> void:
+	_smash_left = maxf(0.0, _smash_left - delta)
+	var back: Variant = pose.get("wu")
+	if (back is float or back is int) and is_finite(back) and Melee.has(_weapon) and not is_down():
+		if _smash_left <= 0.0:
+			_wound_up = true
+			humanoid.wind_up(clampf(back, 0.0, 1.0))
+	elif _wound_up:
+		_wound_up = false
+		humanoid.unwind()
+	var runs: Variant = pose.get("sw")
+	var saw := SAW_STATES[clampi(int(runs), 0, 3)] if (runs is float or runs is int) and is_finite(runs) and _weapon == "chainsaw" and not is_down() else ""
+	_audio.set_saw(saw)
+	humanoid.set_saw_running(saw in ["rev", "cut"])
+	if saw in ["rev", "cut"]:
+		humanoid.kick(0.035)
+
+
+func _tick_rope(on: bool) -> void:
+	if on or _roped:
+		for ropes in get_tree().get_nodes_in_group(&"rappels"):
+			if on:
+				ropes.show_friend(self)
+			else:
+				ropes.drop_friend(self)
+	_roped = on
+
+
+func _tick_hook(delta: float, told: Array) -> void:
+	var end := _here(told.slice(0, 3)) if not told.is_empty() else Vector3.INF
+	# Nobody has that much cable.
+	var on := end.is_finite() and is_visible_in_tree() and not is_down() and end.distance_to(global_position) < 60.0
+	if _hook == null:
+		if not on:
+			return
+		_hook = FriendHook.new()
+		add_child(_hook)
+	if on:
+		_hook.reel(delta, self, humanoid, end, int(told[3]) == 1)
+	elif _hook.visible:
+		_hook.put_away()
+
+
+func _tick_lamp(delta: float, pitch: float) -> void:
+	var on: bool = get_meta("lamp") and is_visible_in_tree() and not is_down()
+	if _lamp == null:
+		if not on:
+			return
+		_lamp = FriendLamp.new()
+		add_child(_lamp)
+	if not on:
+		_lamp.put_out()
+		return
+	var anchor := _visual_anchor() if humanoid.told_side().ends_with("light") else {}
+	_lamp.shine(delta, self, pitch, anchor.get("position"))
+
+
 func _tick_flame(delta: float) -> void:
 	var on := spraying() and _weapon == "flamethrower" and visible
 	if _flames == null:
@@ -458,6 +541,7 @@ func _process(delta: float) -> void:
 		_audio.ready_weapon(kind)
 	elif kind != "":
 		humanoid.set_told_build(kind, _build_told(b))
+	_tick_held_back(delta, b)
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
@@ -481,7 +565,8 @@ func _process(delta: float) -> void:
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
-	set_meta("lamp", b.get("lamp", false) == true)
+	set_meta("lamp", is_same(b.get("lamp"), true))
+	humanoid.set_told_laser(is_same(b.get("lz"), true))
 	set_meta(&"unseen", Wits.heard_unseen(b.get("un")))
 	net_crouching = crouching
 	net_speed = speed
@@ -496,15 +581,19 @@ func _process(delta: float) -> void:
 		humanoid.actions.follow(b)
 	_hold_on(a, b, w)
 	# What is laid over a pose afterwards needs a fresh one under it in every frame.
-	var whole: bool = emote != "" or not _ledge.is_empty() or is_down()
+	var hooked := FriendHook.is_told(b.get("gh"))
+	var whole: bool = hooked or emote != "" or not _ledge.is_empty() or is_down()
 	humanoid.pose_every = 1 if whole else int(pose_pace.x)
 	humanoid.pose_rate = 0.0 if whole else pose_pace.y
 	humanoid._process(delta)
 	if not _ledge.is_empty():
 		humanoid.warp_climb(_ledge, _ledge_phase)
+	_tick_rope(b.get("mt") is String and b["mt"] == "rope" and not is_down())
+	_tick_hook(delta, b.get("gh") if hooked else [])
 	_tick_steps(delta, b, grounded, crouching, sprinting, w < 1.0)
 	_tick_emote(delta, sprinting, raising)
 	_tick_flame(delta)
+	_tick_lamp(delta, lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
 	_tick_tank()
 	_render_queued_shots(now)
 	refresh_tag()
@@ -593,6 +682,10 @@ func _render_shot(data: Dictionary) -> void:
 	if bool(data.get("swing", false)):
 		if humanoid and data.get("kick", false) == true:
 			humanoid.kick_out()
+		elif humanoid and Melee.has(_weapon) and str(data.get("hv")) in ["1", "1.0"]:
+			humanoid.smash()
+			_wound_up = false
+			_smash_left = SMASH_LATE
 		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
 		return
@@ -659,6 +752,7 @@ func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool
 		var fell := _air_from - global_position.y
 		_air_from = NAN
 		if fell > 0.35:
+			humanoid.land(smoothstep(2.4, 11.5, sqrt(2.0 * 9.8 * fell)), crouching)
 			WorldSfx.other_land(global_position, sqrt(2.0 * 9.8 * fell), WorldSfx.ground_at(global_position))
 	if not moving:  # Drawn at their last known place until the next message.
 		return

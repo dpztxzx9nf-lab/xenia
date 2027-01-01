@@ -154,6 +154,7 @@ var preview_active := ""
 ## What another player's game says is on their gun, and which gun that is. See heard() in weapon_build.gd.
 var told: Dictionary = {}
 var told_of := ""
+var told_laser := false
 
 ## How worn it looks, from 0 as it left the factory to 1. See gun_wear.gd.
 var worn := 0.0:
@@ -248,6 +249,7 @@ func show_kind(kind: String) -> void:
 		_copy_magazine(model)
 		return
 	Attachments.fit(self, model, kind, build, _parts)
+	follow_told_laser()
 	if build.has("mods"):
 		Mods.fit_gun(self, model, kind, build, _parts)
 	if preview_active != "":
@@ -257,6 +259,18 @@ func show_kind(kind: String) -> void:
 	_magnifier = model.get_node_or_null("Attachments/MagnifierMount/Magnifier")
 	_dress_skin(model, kind, build)
 	_copy_magazine(model)
+
+
+func has_laser() -> bool:
+	return has_node(^"Model/Attachments/LaserModule/Laser")
+
+
+## On somebody else's gun the laser goes by their switch. Their light is drawn by friend_lamp.gd.
+func follow_told_laser() -> void:
+	if told_of == "" or told_of != _kind:
+		return
+	for device: Node3D in find_children("Laser", "Node3D", true, false) + find_children("Flashlight", "SpotLight3D", true, false):
+		device.visible = told_laser and device is not SpotLight3D
 
 
 ## A second magazine, so the empty one can fall while the hand brings the next.

@@ -2625,7 +2625,7 @@ func _strike_range() -> float:
 
 
 const WALL_EVERY := 0.05
-var _wall_wait := randf() * WALL_EVERY  # Not everybody in the same step.
+var _wall_wait := float(get_instance_id() % 97) / 97.0 * WALL_EVERY  # Not everybody in the same step.
 
 
 func _try_hit_player(delta: float) -> void:

@@ -373,6 +373,10 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 		if kind_of(id) == "pack":
 			for i in given[id]:
 				box.spend(what_of(id))
+	# Special rounds come out of a gun that goes, or is replaced, and into the pack before the rest.
+	var guns := (given.keys() + got.keys()).filter(func(id: String) -> bool: return kind_of(id) in ["gun", "rare"]).map(what_of)
+	for row: Dictionary in player.special_rows(guns) if player.has_method("special_rows") else []:
+		box.put(row)
 	var heavy := 0.0
 	var light := 0.0
 	var lift := _lift(got, given) - _lift(given)

@@ -454,6 +454,15 @@ func _check_places() -> void:
 	table.give("pack:" + item("m4", "hp"), 30)
 	ok("what is traded for is in the pack", pack.count(item("m4", "hp")) == 30 and table.rows().any(func(row: Dictionary) -> bool: return row["id"] == "pack:" + item("m4", "hp") and row["n"] == 30))
 	ok("there is room for more", table.lacks_room({}, {"pack:" + item("m4", "hp"): 20}) == "")
+	# The rounds in a gun that goes stay here, and need the place that looked free.
+	var before: Array = pack.pack_rows()
+	pack.slots.clear()
+	me._ammo["ak"] = {"mag": 30, "reserve": 0, "round": "ap"}
+	while pack.slots.size() < pack.capacity - 1:
+		pack.put({"id": "repair_kit", "n": Trunk.ITEMS["repair_kit"]["stack"]})
+	ok("rounds left behind by a gun that goes count as well", table.lacks_room({"gun:ak": 1}, {"pack:" + item("m4", "hp"): 20}) != "" and table.lacks_room({}, {"pack:" + item("m4", "hp"): 20}) == "", pack.slots.size())
+	me._ammo.erase("ak")
+	pack.slots.assign(before)
 	ok("and it can be given away", table.take("pack:" + item("m4", "hp"), 30) and pack.count(item("m4", "hp")) == 0)
 	ok("a drop may hold them", not load("res://scripts/world_gen/supply_drops/drop_loot.gd").clean([item("m4", "hp"), 20]).is_empty())
 

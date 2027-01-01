@@ -1443,10 +1443,10 @@ func unload_special(kind: String) -> void:
 	AmmoTypes.pocket(AmmoTypes.item_of(kind, round), n)
 
 
-## The special rounds in all the guns, as rows for a pack.
-func special_rows() -> Array:
+## The special rounds in all the guns, or in these, as rows for a pack.
+func special_rows(guns: Array = _ammo.keys()) -> Array:
 	var rows := []
-	for kind: String in _ammo:
+	for kind: String in guns:
 		if loaded_round(kind) != "" and int(_ammo[kind]["mag"]) > 0:
 			var item := AmmoTypes.item_of(kind, loaded_round(kind))
 			var left := int(_ammo[kind]["mag"])

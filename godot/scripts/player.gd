@@ -1448,7 +1448,11 @@ func special_rows() -> Array:
 	var rows := []
 	for kind: String in _ammo:
 		if loaded_round(kind) != "" and int(_ammo[kind]["mag"]) > 0:
-			rows.append({"id": AmmoTypes.item_of(kind, loaded_round(kind)), "n": int(_ammo[kind]["mag"])})
+			var item := AmmoTypes.item_of(kind, loaded_round(kind))
+			var left := int(_ammo[kind]["mag"])
+			while left > 0:  # A belt is more than goes on one place.
+				rows.append({"id": item, "n": mini(left, int(AmmoTypes.CARTRIDGES[AmmoTypes.cartridge(kind)]["stack"]))})
+				left -= int(rows[-1]["n"])
 	return rows
 
 

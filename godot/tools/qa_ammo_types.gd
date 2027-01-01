@@ -408,6 +408,15 @@ func _check_put_away() -> void:
 	kits._grant_kit(kit)
 	await ticks(3)
 	ok("back they come", pack.count(item("ak", "ap")) == 50, pack.slots)
+	# A belt holds more than one place of the pack.
+	var belt: String = Weapons.ORDER.filter(func(k: String) -> bool: return "ap" in AmmoTypes.kinds(k) and int(Weapons.spec(k)["mag"]) > int(Trunk.ITEMS[item(k, "ap")]["stack"]))[0]
+	await load_up(belt, "ap", 300)
+	var all: int = int(bag_of(belt)["mag"]) + pack.count(item(belt, "ap"))
+	kit = kits.snapshot_kit()
+	kits._strip_kit(kit)
+	kits._grant_kit(JSON.parse_string(JSON.stringify(kit)))
+	await ticks(3)
+	ok("nor is any of a full belt lost", pack.count(item(belt, "ap")) == all, [belt, all, pack.count(item(belt, "ap"))])
 
 
 func _check_places() -> void:

@@ -76,9 +76,6 @@ func _check_padlocks() -> void:
 				print("     not offered here: ", Facing.said(p), " ", box.get_path())
 				continue
 			tried += 1
-			var with_picks := tried % 2 == 0
-			learn(["lock_picks"] if with_picks else [])
-			await ticks(3)
 			await eyes(true)
 			await turn_to(box)
 			var lies := _lying("bundle")
@@ -88,10 +85,10 @@ func _check_padlocks() -> void:
 			await _press(0.6)
 			ok("%s: letting go too soon leaves it locked" % each[0], box.locked() and not box.looted)
 			WorldStimuli.reset()
-			await _press(1.3 if with_picks else 3.8)
+			await _press(3.8)  # Picking one is in qa_locks.gd.
 			var loud := WorldStimuli._sounds.any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.CRASH)
-			ok("%s: %s opens it" % [each[0], "a second with the picks" if with_picks else "force"], box.looted and not box.locked() and not box.lock.visible, host.offered())
-			ok("%s: it is %s" % [each[0], "quiet" if with_picks else "loud"], loud != with_picks)
+			ok("%s: force opens it" % each[0], box.looted and not box.locked() and not box.lock.visible, host.offered())
+			ok("%s: it is loud" % each[0], loud)
 			await ticks(40)
 			ok("%s: a bundle and a gun fall out" % each[0], _lying("bundle") == lies + 1 and p.loot.loose.size() > guns, [_lying("bundle") - lies, p.loot.loose.size() - guns])
 			if shots != "":

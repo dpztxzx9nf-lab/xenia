@@ -46,6 +46,11 @@ static func is_melee(kind: String) -> bool:
 	return String(spec(kind).get("mode", "")) == "melee"
 
 
+## Shot from a string, which wakes nobody farther off than a silenced gun does.
+static func is_strung(kind: String) -> bool:
+	return String(spec(kind).get("mode", "")) in ["bow", "crossbow"]
+
+
 static func cycle_time(kind: String) -> float:
 	var gun: Dictionary = spec(kind)
 	if gun.is_empty():

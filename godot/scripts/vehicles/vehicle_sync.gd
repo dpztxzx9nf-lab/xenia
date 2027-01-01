@@ -154,7 +154,7 @@ func ask(action: String) -> void:
 ## Somebody beside a vehicle says what they bolted on: "parts" and the number of the build.
 static func build_in(wish: String) -> int:
 	var number := wish.trim_prefix("parts")
-	return clampi(int(number), 0, Parts.MOST) if number.is_valid_int() and number.length() < 9 else -1
+	return int(number) if number.is_valid_int() and number.length() < 9 and int(number) >= 0 and int(number) <= Parts.MOST else -1
 
 
 static func can_refit(wish: String, driver: int) -> bool:

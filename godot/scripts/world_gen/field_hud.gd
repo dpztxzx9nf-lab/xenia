@@ -95,6 +95,7 @@ var _heading := 0.0
 var _here := Vector3.ZERO
 var _look_wait := 0.0
 var _found_left := 0.0
+var _behind: StyleBoxFlat  # Glass behind the name of a new place, or it is lost on a bright cloud.
 var _line_shown := 1.0
 var _names: Array[Array] = []  # [text, size, width] every 15 degrees, from north.
 var _spots: Array[Array] = []  # [x and z, icon, tint] of every landmark.
@@ -144,6 +145,11 @@ func _ready() -> void:
 	_air = _words(line, 18, Glass.SOFT)
 	for label: Label in [_place, _time, _air]:
 		Glass.soften(label)
+	_behind = Glass.pane(Glass.PANE, 13, Vector2.ZERO)
+	_behind.expand_margin_left = 14.0  # Around the words, without moving them.
+	_behind.expand_margin_right = 14.0
+	_behind.expand_margin_top = 2.0
+	_behind.expand_margin_bottom = 3.0
 	var saved := ConfigFile.new()
 	if saved.load(SAVE) == OK:
 		for id: String in saved.get_value("places", "found", PackedStringArray()):
@@ -213,7 +219,13 @@ func _process(delta: float) -> void:
 		_gather()
 	if _found_left > 0.0:
 		_found_left = maxf(0.0, _found_left - delta)
-		_place.modulate = INK.lerp(GOLD, minf(_found_left, 1.0))
+		var fresh := minf(_found_left, 1.0)
+		_place.modulate = INK.lerp(GOLD, fresh)
+		_behind.bg_color.a = Glass.PANE.a * fresh
+		if fresh <= 0.0:
+			_place.remove_theme_stylebox_override("normal")
+		elif not _place.has_theme_stylebox_override("normal"):
+			_place.add_theme_stylebox_override("normal", _behind)
 	# One line of words up there at a time: the place makes way for a message.
 	var quiet := not TopBanners.speaking() or _found_left > 0.0 and not TopBanners.pressing()
 	_line_shown = move_toward(_line_shown, 1.0 if quiet else 0.0, delta * 6.0)

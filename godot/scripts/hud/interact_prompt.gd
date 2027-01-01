@@ -21,6 +21,7 @@ const NOTES_AT := -92.0  # Their foot, from the bottom of the screen.
 const NOTE_GAP := 6
 const ROOM := 8.0  # Between the prompts and the notes.
 const HURRY := 2.0  # How much sooner a note goes while others wait for its place.
+const READS_AT := 0.80  # How bright small words are at least.
 const FADE_IN := 0.12
 const HOLD := 2.6
 const FADE_OUT := 0.35
@@ -240,7 +241,7 @@ func _fill(row: Dictionary, voice: Node) -> void:
 	cap.visible = key != ""
 	_say(row["key"], key, Glass.DARK)
 	_say(row["words"], _plain(words), INK)
-	_say(row["detail"], _plain(voice.detail), tint if voice.detail != "" else INK)
+	_say(row["detail"], _plain(voice.detail), _pale(tint) if voice.detail != "" else INK)
 	(row["bar"] as Control).visible = voice.share >= 0.0
 	(row["fill"] as Control).size = Vector2(BAR.x * clampf(voice.share, 0.0, 1.0), BAR.y)
 
@@ -250,6 +251,12 @@ func _plain(words: String) -> String:
 	for hit in _tiers.search_all(words):
 		words = words.replace(hit.get_string(), hit.get_string(1).capitalize())
 	return Glass.calm(words)
+
+
+## The colour it was given, but light enough for small words on glass with grass or snow behind it.
+static func _pale(tint: Color) -> Color:
+	var lit := tint.get_luminance()
+	return tint if lit >= READS_AT else Color(tint.lerp(Color.WHITE, (READS_AT - lit) / (1.0 - lit)), tint.a)
 
 
 ## Setting a theme colour lays the label out again, even when it is the one it has.

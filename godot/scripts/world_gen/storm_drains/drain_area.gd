@@ -190,8 +190,12 @@ func _paint_signs() -> void:
 			if goals.is_empty():
 				continue
 			var wide: float = half - float(run["half"]) - 0.3
-			var beside: float = -(float(run["half"]) + 0.1 + half) * 0.5
 			var wall := Transform3D(Basis(Vector3.UP, atan2(-way.x, -way.y)), Sites.middle_of(room) + Vector3(way.x, 0, way.y) * half)
+			# Left of the mouth, or right of it where something tall stands in the left corner.
+			var along := Vector2(wall.basis.x.x, wall.basis.x.z)
+			var side := 1.0 if _tall_in(room, way - along) and not _tall_in(room, way + along) else -1.0
+			var beside: float = side * (float(run["half"]) + 0.1 + half) * 0.5
+			wall.origin.y += 0.25 if side > 0.0 else 0.0  # Over what a mission chalks there, see story_plan.gd.
 			var far: float = Sites.reach_from(room)[Sites.ways()[goals[0]]["room"]][0]
 			var words: String = String(Sites.ways()[goals[0]]["name"]).to_upper()
 			if far > 5.0:
@@ -205,13 +209,21 @@ func _paint_signs() -> void:
 			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			signs.append({"label": label, "room": room, "way": way, "ways": goals})
 			# An arrow towards the mouth that is beside it.
-			_arrow(wall * Transform3D(Basis.IDENTITY, Vector3(beside, 1.48, out)), Build.tint_of(run))
+			_arrow(wall * Transform3D(Basis(Vector3.BACK, PI if side > 0.0 else 0.0), Vector3(beside, 1.48, out)), Build.tint_of(run))
 	for i: int in Sites.areas()[id]["ways"]:
 		var way := Sites.ways()[i]
 		if way["kind"] == &"lid":
 			var up: float = Plan.CHAMBERS[Sites.made_of(way["room"])]["tall"] - Sites.SHAFT.y
 			if up > 0.7:
 				_stencil("UP TO\n" + String(way["name"]).to_upper(), way["frame"] * Transform3D(Basis.IDENTITY, Vector3(0, Sites.SHAFT.y + 0.24 + minf(up - 0.24, 0.9) * 0.5, 0.03)), 0.17)
+
+
+# Whether shelves or a boiler hide the walls of a corner.
+static func _tall_in(room: StringName, corner: Vector2) -> bool:
+	for row in Plan.DRESSING:
+		if row[0] == room and row[3] in [Plan.Thing.SHELVES, Plan.Thing.BOILER] and Vector2(row[1], row[2]).is_equal_approx(corner):
+			return true
+	return false
 
 
 # What a sign is painted on: enamel in the drains, planks in a mine.

@@ -89,7 +89,7 @@ func _piece(piece: MeshInstance3D) -> String:
 
 func _check_models() -> void:
 	var longest := 0
-	for row: Array in [["m4", ["holo", "suppressor", "drum"]], ["ak", ["scope", "brake", "tactical"]], ["glock", ["micro", "extended"]], ["mossberg", []], ["bow", []], ["", []], ["m4", ["iron"]]]:
+	for row: Array in [["m4", ["holo", "suppressor", "drum"]], ["ak", ["scope", "brake", "tactical"]], ["glock", ["micro", "extended"]], ["mossberg", []], ["bow", []], ["pipe_shotgun", []], ["nail_bat", []], ["glock", ["bottle"]], ["", []], ["m4", ["iron"]]]:
 		if row[0] != "":
 			player.give_weapon(row[0])
 			WeaponBuild.set_field(row[0], row[1])

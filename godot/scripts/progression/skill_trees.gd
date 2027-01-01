@@ -21,9 +21,12 @@ signal learned_skill(id: String)
 signal fork_reached(branch: String)
 ## Something in the world has taught what the last step of a branch needs.
 signal lesson_learned(id: String)
+## Somebody who teaches has asked for work, or all of it is done. See teachers.gd.
+signal homework_told(id: String)
 
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const Branches := preload("res://scripts/progression/skill_branches.gd")
+const Teachers := preload("res://scripts/progression/teachers.gd")
 
 const LOCAL_ACCOUNT := "local"
 const SAVE_WAIT := 1.2
@@ -250,6 +253,8 @@ var _loading := false
 var _mods: Dictionary = {}
 var _world: Node
 var _player: Node
+var homework: Dictionary[String, Array] = {}  # Skill -> [who asked for it, how much is done], see teachers.gd.
+var teachers: Teachers
 var practice_watch: Node  # Sees what nobody reports, see practice.gd.
 var _floors: Dictionary[String, int] = {}  # The rank a path had before skills moved between them.
 var _before := {}  # The points and levels from before, as they were. Only kept.
@@ -273,6 +278,8 @@ func _ready() -> void:
 	if _player is CharacterBody3D:
 		practice_watch = preload("res://scripts/progression/practice.gd").new(_world, _player)
 		add_child(practice_watch)
+		teachers = Teachers.new(self, _world, _player)
+		add_child(teachers)
 	if Account:
 		Account.changed.connect(_on_account_changed)
 	reload()
@@ -439,9 +446,31 @@ func award(deed: String, times := 1.0, at := Vector3.INF) -> float:
 		if turning[branch][1] <= 0.0:
 			_turn(branch)
 	_grow(branch)
+	_work(deed, times)
 	_touch()
 	changed.emit()
 	return much
+
+
+## Somebody asks for work before they teach this.
+func take_homework(id: String, who: int) -> void:
+	if homework.has(id) or id in lessons:
+		return
+	homework[id] = [who, 0.0]
+	homework_told.emit(id)
+	_touch()
+	changed.emit()
+
+
+# Work that somebody asked for counts whole, wherever it is done.
+func _work(deed: String, times: float) -> void:
+	for id: String in homework:
+		var asked: Dictionary = Teachers.LESSONS[id]
+		if asked["deed"] != deed or homework[id][1] >= asked["times"]:
+			continue
+		homework[id][1] = minf(float(homework[id][1]) + (times if asked.get("whole", false) else 1.0), asked["times"])
+		if homework[id][1] >= asked["times"]:
+			homework_told.emit(id)
 
 
 # What is left of a lesson in this place.
@@ -606,6 +635,7 @@ func teach(id: String) -> bool:
 		return false
 	lessons.append(id)
 	tries.erase(id)
+	homework.erase(id)
 	lesson_learned.emit(id)
 	_grow(Branches.place(id)[0])
 	save()
@@ -728,6 +758,7 @@ func save() -> bool:
 		"practice": practice,
 		"lessons": lessons,
 		"tries": tries,
+		"homework": homework,
 		"turning": turning,
 		"floors": _floors,
 		"path": chosen,
@@ -817,6 +848,9 @@ func _blank() -> void:
 	practice.clear()
 	lessons.clear()
 	tries.clear()
+	homework.clear()
+	if teachers:
+		teachers.stop(false)
 	turning.clear()
 	_floors.clear()
 	_before = {}
@@ -856,6 +890,11 @@ func _read(data: Dictionary) -> void:
 			lessons.append(id)
 		elif ClanPass.number(tried.get(id)):
 			tries[id] = maxi(0, int(tried[id]))
+	var asked: Dictionary = of.call("homework")
+	for id: String in Teachers.LESSONS:
+		var row: Variant = asked.get(id)
+		if id not in lessons and row is Array and row.size() == 2 and ClanPass.number(row[0]) and ClanPass.number(row[1]) and Teachers.taught_by(int(row[0])) == id:
+			homework[id] = [int(row[0]), clampf(float(row[1]), 0.0, Teachers.LESSONS[id]["times"])]
 	for branch in Branches.branches():
 		_grow(branch["id"], false)
 

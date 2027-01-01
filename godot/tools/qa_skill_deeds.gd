@@ -111,6 +111,12 @@ func _check_kills() -> void:
 	p.player._breath = 0.0
 	var plain: float = p.player._hurt_combat_target(mark, 0.2, Zombies.Zone.BODY)
 	Input.action_release("weapon_aim")
+	p.player._breath_shot = true
+	p.player._fire_bolt(Weapons.spec("crossbow"))
+	p.player._breath_shot = false
+	p.player._fire_bolt(Weapons.spec("crossbow"))
+	var bolts: Array = p.player.get_parent().get_children().filter(func(node: Node) -> bool: return is_instance_of(node, preload("res://scripts/crossbow_bolt.gd")))
+	ok("a bolt remembers the breath until it lands", bolts.size() == 2 and bolts[0].breath and not bolts[1].breath, bolts)
 	ok("and that shot hits half as hard again", is_equal_approx(felt, plain * 1.5) and not p.player.breath_held(), [felt, plain])
 
 

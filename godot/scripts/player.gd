@@ -2001,11 +2001,12 @@ func _fire_bolt(gun: Dictionary) -> void:
 	var tip: Vector3 = _visual_anchor().get("position", _muzzle())
 	var bolt := Bolt.new()
 	get_parent().add_child(bolt)
+	bolt.breath = _breath_shot
 	bolt.launch(self, from, dir, tip, float(gun["range"]))
 
 
 ## A crossbow bolt covers this much of its path. Says what it met, or nothing.
-func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+func bolt_path(from: Vector3, dir: Vector3, reach: float, breath := false) -> Dictionary:
 	var gun := Weapons.spec("crossbow")
 	_impact_count = 0
 	_shot_dir = dir
@@ -2016,7 +2017,9 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	if best == null:
 		return {"position": end, "sticks": true}
 	_went_in(best)
+	_breath_shot = breath
 	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
+	_breath_shot = false
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)
 		_mark_hit(_picked_zone, dealt)

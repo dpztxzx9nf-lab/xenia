@@ -120,10 +120,29 @@ func tick(delta: float) -> void:
 			detach()
 			return
 		var pull := dir * tension
-		_apply(tug, pull, delta)
-		_apply(target, -pull, delta)
+		if _ours(tug):
+			_apply(tug, pull, delta)
+		if _ours(target):
+			_apply(target, -pull, delta)
 	_draw()
 	reeling = false
+
+
+## Online, an empty vehicle can be pulled. One that somebody drives is pulled in their own game,
+## see pull_from(), and here it holds like a post.
+func _ours(body: Node3D) -> bool:
+	var sync: Variant = body.get("sync")
+	return sync == null or not sync.has_method("haul") or sync.haul()
+
+
+## Somebody else has hooked `craft`, which is driven here. `from` is their end of the cable.
+func pull_from(craft: Node3D, hook: Vector3, from: Vector3, rest: float, delta: float) -> void:
+	var gap := hook.distance_to(from)
+	var stretch := gap - rest
+	if gap < 0.001 or stretch <= SLACK or stretch > SNAP_STRETCH:
+		return
+	var dir := (from - hook) / gap
+	_apply(craft, dir * clampf(SPRING * stretch + DAMPER * maxf(-_velocity_of(craft).dot(dir), 0.0), 0.0, MAX_FORCE), delta)
 
 
 func _apply(body: Node3D, force: Vector3, delta: float) -> void:

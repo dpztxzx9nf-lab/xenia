@@ -18,6 +18,7 @@ var tow: Buggy
 var crate: RigidBody3D
 var anchor: StaticBody3D
 var fence: Fence
+var remotes := {}
 
 
 func ok(what: String, good: bool, note: Variant = "") -> void:
@@ -37,6 +38,7 @@ func _ready() -> void:
 	_build_stage()
 	await ticks(12)
 	await _check_winch()
+	await _check_tow_online()
 	await _check_ram()
 	await _check_flood()
 	print("%s  qa_vehicle_gear fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
@@ -81,6 +83,115 @@ func _vehicle(at: Vector3, kind: String) -> Buggy:
 	return craft
 
 
+## A parked vehicle that the server keeps, pulled from here, and one driven here that a friend pulls.
+func _check_tow_online() -> void:
+	var said: Array[Dictionary] = []
+	var far := _vehicle(Vector3(20, 0.4, 0), "pickup_truck")
+	var car := _vehicle(Vector3(20, 0.4, 9.5), "dune_buggy")
+	await ticks(30)
+	car.sync.local_id = 1
+	car.sync.post = func(_to: int, data: Dictionary) -> void: said.append(data.duplicate(true))
+	car.sync.go_online("qa", func(_id: int) -> Node3D: return null)
+	var tell := func(count: int, driver: int, bits := 0, words := {}) -> void:
+		var state: Dictionary = car.get_network_state()
+		state["o"] = [driver, 0]
+		state["b"] = bits
+		state["k"] = 9 if bits else 0
+		car.sync.receive(0, {"t": "vehicle", "id": "qa", "claim": 0, "n": count, "at": Time.get_ticks_msec(), "state": state, "fix": true}.merged(words))
+	tell.call(1, 0)
+	await ticks(10)
+	ok("parked online, it follows the server", car.following)
+	var start := car.global_position
+	var cable := gear.attach_winch(far, car, false)
+	# The nose looks the other way, so the cable runs past the truck. Only the pull matters here.
+	far.global_position += Vector3(0, 0, -2.5)
+	far.settle()
+	await ticks(60)
+	ok("the winch moves it all the same", car.global_position.distance_to(start) > 0.5, car.global_position.distance_to(start))
+	var tows := said.filter(func(one: Dictionary) -> bool: return one["t"] == "vehicle_tow")
+	ok("and the server hears where it goes, 15 times a second", tows.size() > 8 and tows.size() < 24 and not tows[0]["sure"], tows.size())
+	gear.detach_winch(far)
+	await ticks(330)
+	var last: Dictionary = said[-1]
+	var rest := car.global_position
+	ok("at rest it says so for sure", last["sure"] and not car.sync.is_hauling() and car.following and Vector3(last["p"][0], last["p"][1], last["p"][2]).distance_to(rest) < 0.05, last)
+	await ticks(60)
+	ok("and it stays there", car.global_position.distance_to(rest) < 0.05 and rest.distance_to(start) > 0.5, car.global_position.distance_to(rest))
+	said.clear()
+	tell.call(2, 0, 2)
+	cable = gear.attach_winch(far, car, false)
+	far.global_position += Vector3(0, 0, -2.0)
+	await ticks(20)
+	ok("one that somebody else has locked stays", said.is_empty() and car.global_position.distance_to(rest) < 0.05, said.size())
+	gear.detach_winch(far)
+	tell.call(3, 0)
+	cable = gear.attach_winch(far, car, false)
+	far.global_position += Vector3(0, 0, -2.0)
+	await ticks(20)
+	ok("open again, it comes along", car.sync.is_hauling())
+	tell.call(4, 7)
+	said.clear()
+	await ticks(20)
+	ok("until somebody takes its wheel", not car.sync.is_hauling() and car.following and said.is_empty(), said.size())
+	gear.detach_winch(far)
+	# Two cables out: the others are told of the one that this player is at.
+	var me := CharacterBody3D.new()
+	add_child(me)
+	gear.player = me
+	for put: Array in [[tug, Vector3(0, 0.4, 0)], [tow, Vector3(0, 0.4, 9.5)], [far, Vector3(20, 0.4, 0)]]:
+		put[0].global_transform = Transform3D(Basis.IDENTITY, put[1])
+		put[0].settle()
+	gear.attach_winch(tug, tow, false)
+	gear.attach_winch(far, car, false)
+	for craft: Node3D in [tug, far]:
+		me.global_position = craft.global_position
+		var ends: Array = gear.told()
+		ok("told of the cable that one is at", ends.size() == 7 and Vector3(ends[0], ends[1], ends[2]).distance_to(gear.cable_of(craft).point_a()) < 0.02, ends)
+	gear.detach_winch(tug)
+	gear.detach_winch(far)
+	await ticks(3)
+	# The other way round: this player at the wheel, and the truck is a friend's.
+	var friend := Friend.new()
+	add_child(friend)
+	friend.add_child(friend.cable)
+	remotes = {5: friend}
+	tow.enter_seat(me, 0)
+	await ticks(60)
+	var from := tow.global_position
+	var hook := tow.global_transform * gear.hook_local(tow)
+	friend.told = [hook + Vector3(0, 0, 9), hook, 6.0]
+	for i in 60:
+		friend.told[1] = tow.global_transform * gear.hook_local(tow)
+		await ticks(1)
+	ok("a friend's winch pulls the one that is driven here", tow.global_position.z - from.z > 0.4, tow.global_position - from)
+	from = tow.global_position
+	friend.told = [from + Vector3(6, 0.5, 9), from + Vector3(6, 0.5, 0), 2.0]
+	tow.velocity = Vector3.ZERO
+	await ticks(3)
+	from = tow.global_position
+	await ticks(20)
+	ok("a cable on something else does not", tow.global_position.distance_to(from) < 0.2, tow.global_position.distance_to(from))
+	remotes = {}
+	tow.exit_vehicle(me)
+	gear.player = null
+	me.queue_free()
+	friend.queue_free()
+	far.queue_free()
+	car.queue_free()
+	await ticks(5)
+
+
+class Friend extends Node3D:
+	var told: Array = []
+	var cable := preload("res://scripts/vehicle_gear/winch_cable.gd").new()
+
+	func winch_told() -> Array:
+		return told
+
+	func winch_shown() -> Node3D:
+		return cable
+
+
 func _check_winch() -> void:
 	var cable := gear.attach_winch(tug, tow, false)
 	ok("winch attaches between two vehicles", cable != null and cable.attached, cable.length() if cable else -1)
@@ -114,7 +225,7 @@ func _check_winch() -> void:
 	var post := gear.attach_winch(tug, anchor, true)
 	ok("winch attaches to a roadside anchor", post != null and post.attached)
 	var ends: Array = gear.told()
-	ok("the others are told of both its ends", ends.size() == 6 and Vector3(ends[3], ends[4], ends[5]).distance_to(post.point_b()) < 0.02, ends)
+	ok("the others are told of both its ends", ends.size() == 7 and absf(ends[6] - post.rest_length) < 0.01 and Vector3(ends[3], ends[4], ends[5]).distance_to(post.point_b()) < 0.02, ends)
 	var rest := post.rest_length
 	post.reel(0.4)
 	ok("reel shortens the cable", post.rest_length < rest, [rest, post.rest_length])

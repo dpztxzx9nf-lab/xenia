@@ -60,6 +60,8 @@ var _lamp: FriendLamp
 var _hook: FriendHook
 var _winch: WinchCable
 var _winch_ends: Array[Vector3] = []
+var _winch_rest := 0.0
+var _winch_frame := Vector3.ZERO
 var _roped := false
 var _wound_up := false
 var _smash_left := 0.0
@@ -418,11 +420,12 @@ func _tick_tank() -> void:
 ## The cable of the winch that they let out, which goes on while they sit at the wheel.
 func _tick_winch(delta: float) -> void:
 	var told: Variant = _buf[-1].get("wc") if not _buf.is_empty() else null
-	var on: bool = told is Array and told.size() == 6 and told.all(func(part: Variant) -> bool: return (part is float or part is int) and is_finite(part))
+	var on: bool = told is Array and told.size() in [6, 7] and told.all(func(part: Variant) -> bool: return (part is float or part is int) and is_finite(part))
 	var from := _here(told.slice(0, 3)) if on else Vector3.ZERO
 	var to := _here(told.slice(3, 6)) if on else Vector3.ZERO
 	# As far as a winch reaches, and from a bumper that they are near.
 	if not on or from.distance_to(to) > WinchCable.MAX_REACH + 5.0 or from.distance_to(global_position) > 12.0:
+		_winch_ends.clear()
 		if _winch and _winch.visible:
 			_winch.visible = false
 		return
@@ -432,10 +435,25 @@ func _tick_winch(delta: float) -> void:
 		_winch.visible = false
 	if not _winch.visible:
 		_winch_ends = [from, to]
+		_winch_frame = frame
 		_winch.visible = true
+	if _winch_frame != frame:  # The world was moved under them.
+		for i in _winch_ends.size():
+			_winch_ends[i] += Vector3(_winch_frame - frame)
+		_winch_frame = frame
 	var ease := 1.0 - exp(-12.0 * delta)
 	_winch_ends = [_winch_ends[0].lerp(from, ease), _winch_ends[1].lerp(to, ease)]
+	_winch_rest = float(told[6]) if told.size() == 7 else 0.0
 	_winch.show_between(_winch_ends[0], _winch_ends[1])
+
+
+## [their end, the hook, the length at rest or 0] of the cable that they have out, or [].
+func winch_told() -> Array:
+	return [] if _winch_ends.is_empty() else [_winch_ends[0], _winch_ends[1], _winch_rest]
+
+
+func winch_shown() -> WinchCable:
+	return _winch
 
 
 ## Whoever takes a seat is moved by the vehicle and no longer by _process(). What they had going

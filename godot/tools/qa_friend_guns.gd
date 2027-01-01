@@ -236,6 +236,16 @@ func _check_hook() -> void:
 	friend.set_process(false)  # At the wheel.
 	await far.call([2, 0.5, 0, 2, 0.5, -12])
 	ok("the winch cable of a friend at the wheel is seen", friend._winch != null and friend._winch.visible and friend._winch._hook.global_position.distance_to(Vector3(2, 0.5, -12)) < 0.1)
+	ok("and how long it is at rest is not known from an older game", friend.winch_told()[2] == 0.0)
+	await far.call([2, 0.5, 0, 2, 0.5, -12, 11.5])
+	ok("but from this one it is", friend.winch_told()[2] == 11.5)
+	# A new origin, as on a long drive.
+	friend.frame = Vector3(1000, 0, 0)
+	friend.global_position -= friend.frame
+	await get_tree().physics_frame
+	ok("a new origin does not throw it about", absf(friend.winch_told()[1].x + 998.0) < 0.1, friend.winch_told())
+	friend.frame = Vector3.ZERO
+	friend.global_position = Vector3.ZERO
 	for junk: Variant in [[1, 2], "x", [1, 2, NAN, 1, 1, 1], [2, 0, 0, 900, 0, 0], null]:
 		await far.call(junk)
 		ok("no cable for %s" % str(junk), not friend._winch.visible)

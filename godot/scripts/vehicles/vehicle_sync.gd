@@ -19,6 +19,11 @@ const JUMP := 40.0
 const SEAT_GRACE := 1.2
 const GEARS: Array[String] = ["P", "R", "D", "1", "2", "3", "4"]
 const CARE_REACH := 6.0  # How near someone has to stand to fill or mend it.
+## Towing an empty one with a winch, see haul().
+const HAUL_KEEP := 0.3  # Seconds that it goes on without a pull.
+const HAUL_ROLL := 4.0  # How long it may roll to a stop after that.
+const HAUL_REACH := 32.0  # From whoever pulls, a whole cable and a truck.
+const HAUL_FAST := 20.0  # m/s.
 const MAX_ID := 9007199254740992.0
 ## The looks a buggy can have. States carry the place in this list, so only add to the end.
 const VARIANTS: Array[String] = ["town_patrol", "mountain_trail", "desert_baja", "harbor_utility"]
@@ -52,6 +57,10 @@ var _wait := 0.0
 var _lag := INF
 var _buffer: Array[Dictionary] = []
 var _asked := 0.0
+var _driver := 0  # Whoever the last state from elsewhere put at the wheel.
+var _hauling := false
+var _haul_left := 0.0
+var _haul_shut := 0.0  # Refused, so this game leaves it alone for a moment.
 var _sent_seats: Array = [0, 0]
 
 
@@ -161,7 +170,58 @@ static func can_refit(wish: String, driver: int) -> bool:
 	return driver == 0 and build_in(wish) >= 0
 
 
+## Something pulls at this vehicle. With nobody at its wheel, this game moves it for as long as
+## that goes on and tells the others where it is. False when it is not this game's to move.
+func haul() -> bool:
+	if not is_live() or not (buggy.following or _hauling):
+		return true
+	if _driver != 0 or _haul_shut > 0.0 or (buggy.locked and buggy.key_holder != my_id()):
+		return false
+	if not Net.using_dedicated and not post.is_valid():
+		_take_over()
+		return true
+	_haul_left = HAUL_KEEP
+	if not _hauling:
+		_hauling = true
+		_wait = 0.0
+		buggy.following = false
+		buggy.velocity = Vector3.ZERO
+		buggy.settle()
+	return true
+
+
+func is_hauling() -> bool:
+	return _hauling
+
+
+func _tick_haul(delta: float) -> void:
+	_haul_left -= delta
+	var done: bool = _haul_left < 0.0 and buggy.velocity.length() < 0.05 or _haul_left < -HAUL_ROLL
+	_wait -= delta
+	if _wait > 0.0 and not done:
+		return
+	_wait = 1.0 / SEND_RATE
+	var pace: Vector3 = Vector3.ZERO if done else buggy.velocity
+	_send(0, {"t": "vehicle_tow", "id": vehicle_id, "p": pack(buggy.global_position + buggy.frame, 0.001), "q": pack_turn(buggy.global_basis), "l": pack(pace, 0.01), "sure": done})
+	if done:
+		_end_haul()
+		# It rests here until the server says something else.
+		var state: Dictionary = checked(buggy.get_network_state())
+		if not state.is_empty():
+			state["l"] = Vector3.ZERO
+			place(state)
+
+
+func _end_haul() -> void:
+	_hauling = false
+	_buffer.clear()
+	_lag = INF
+	buggy.following = true
+
+
 func _take_over() -> void:
+	_hauling = false
+	_driver = 0
 	_claim += 1
 	_runner = my_id()
 	_buffer.clear()
@@ -194,6 +254,13 @@ func _greet() -> void:
 
 func _physics_process(delta: float) -> void:
 	_asked = maxf(0.0, _asked - delta)
+	_haul_shut = maxf(0.0, _haul_shut - delta)
+	if _hauling:
+		if is_live():
+			_tick_haul(delta)
+		else:
+			_hauling = false
+		return
 	if _runner != my_id() or not is_live():
 		return
 	_wait -= delta
@@ -257,6 +324,10 @@ func _hear_state(from: int, data: Dictionary) -> void:
 		var driver := int(clean["o"][0])
 		_runner = my_id() if driver == my_id() else driver
 		_heard = count
+		_driver = driver
+		if _hauling and (driver != 0 or data.get("halt") == true):
+			_end_haul()
+			_haul_shut = 2.0
 		buggy.apply_network_state(state)
 		_check_own_seat(clean["o"])
 		return
@@ -270,6 +341,7 @@ func _hear_state(from: int, data: Dictionary) -> void:
 		_lag = INF
 		_buffer.clear()
 	_heard = count
+	_driver = int(clean["o"][0])
 	buggy.apply_network_state(state)
 	_check_own_seat(clean["o"])
 

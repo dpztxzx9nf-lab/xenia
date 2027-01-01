@@ -1129,7 +1129,7 @@ func apply_network_state(state: Dictionary) -> bool:
 	if not class_fixed and clean.has("c"):
 		set_class(Profiles.CLASSES[clean["c"]])
 	# The driver keeps the wheel when the server repeats a state that still seats them.
-	following = not (local_seat() == DRIVER and int(clean["o"][0]) == sync.my_id())
+	following = not (local_seat() == DRIVER and int(clean["o"][0]) == sync.my_id()) and not sync.is_hauling()
 	_rest = 0.0
 	if clean["e"] != engine and clean["e"] == Engine_.STARTING:
 		_sound.crank()

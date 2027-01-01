@@ -18,6 +18,7 @@ const WINCH_KEY := KEY_V
 const REEL_KEY := KEY_R
 const LIGHT_KEY := KEY_L
 const BUMPER_REACH := 2.6
+const TOWED_NEAR := 1.5  # A friend's cable that ends this near to the hook is on it.
 const HOOK_REACH := 22.0
 const ANCHOR_COUNT := 6
 
@@ -72,6 +73,7 @@ func _physics_process(delta: float) -> void:
 		_scan_wait = 0.4
 		_scan_vehicles()
 	_tick_cables(delta)
+	_tick_towed(delta)
 	ram.tick(delta)
 	for id: int in floods.keys():
 		var flood: Flood = floods[id]
@@ -113,15 +115,24 @@ func cable_of(craft: Node3D) -> Winch:
 	return null
 
 
-## Both ends of a cable that is out, for the games of the others, or [].
+## Both ends of a cable that is out and its length at rest, for the games of the others, or [].
 func told() -> Array:
+	var mine: Winch = null
+	var near := INF
 	for cable in cables:
 		if cable.attached and is_instance_valid(cable.tug) and is_instance_valid(cable.target):
-			var ends: Array = []
-			for end: Vector3 in [cable.point_a(), cable.point_b()]:
-				ends.append_array([snappedf(end.x, 0.01), snappedf(end.y, 0.01), snappedf(end.z, 0.01)])
-			return ends
-	return []
+			# With several out, the one they are at.
+			var far := cable.point_a().distance_squared_to(player.global_position) if player else 0.0
+			if mine == null or far < near:
+				mine = cable
+				near = far
+	if mine == null:
+		return []
+	var ends: Array = []
+	for end: Vector3 in [mine.point_a(), mine.point_b()]:
+		ends.append_array([snappedf(end.x, 0.01), snappedf(end.y, 0.01), snappedf(end.z, 0.01)])
+	ends.append(snappedf(mine.rest_length, 0.01))
+	return ends
 
 
 func flood_of(craft: Node3D) -> Flood:
@@ -240,6 +251,22 @@ func _tick_cables(delta: float) -> void:
 		else:
 			cable.queue_free()
 	cables = keep
+
+
+## A friend's cable on the vehicle that is driven here pulls at it here.
+func _tick_towed(delta: float) -> void:
+	var friends: Variant = world.get("remotes") if world else null
+	if not friends is Dictionary or friends.is_empty():
+		return
+	var craft := _driven()
+	if craft == null or craft.get("following") == true:
+		return
+	var hook: Vector3 = craft.global_transform * hook_local(craft)
+	for friend: Node3D in friends.values():
+		var told: Array = friend.winch_told() if friend.has_method("winch_told") else []
+		if not told.is_empty() and told[2] > 0.0 and hook.distance_to(told[1]) < TOWED_NEAR + (craft.velocity as Vector3).length() * 0.3:
+			friend.winch_shown().pull_from(craft, hook, told[0], told[2], delta)
+			return
 
 
 func _use_winch() -> bool:

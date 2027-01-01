@@ -1134,6 +1134,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_vehicle(rec, data)
 		"vehicle_ask":
 			_accept_vehicle_ask(rec, data)
+		"vehicle_tow":
+			_accept_tow(rec, data)
 		"vehicle_hello":
 			_send_buggies(from)
 		"ow_road":
@@ -1872,6 +1874,39 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 	if wish == "sit" or wish == "leave":
 		_mark_riders(id)
 	_link.broadcast(_buggy_packet(id, true), true)
+
+
+## Somebody pulls an empty vehicle with a winch. Only where it stands changes.
+func _accept_tow(rec: Dictionary, data: Dictionary) -> void:
+	var id: String = data["id"] if data.get("id") is String else ""
+	if not Highway.known(id) or rec.get("downed", false):
+		return
+	var row: Dictionary = _buggies[id]
+	var state: Dictionary = (row["state"] as Dictionary).duplicate()
+	for key: String in ["p", "q", "l"]:
+		state[key] = data.get(key)
+	var clean := Sync.checked(state)
+	if clean.is_empty():
+		return
+	var me := int(rec["id"])
+	var now := Time.get_ticks_msec()
+	var there := Sync._vector(row["state"]["p"])
+	var since := clampf((now - int(row["heard"])) / 1000.0, 0.0, 0.5)
+	var others: bool = int(row.get("hauler", 0)) != me and now - int(row.get("hauled", -100000)) < 1000
+	var shut: bool = clean["b"][1] and int(clean["k"]) != me
+	if int(clean["o"][0]) != 0 or others or shut or clean["l"].length() > Sync.HAUL_FAST \
+			or rec["body"].global_position.distance_to(clean["p"]) > Sync.HAUL_REACH or there.distance_to(clean["p"]) > 2.0 + Sync.HAUL_FAST * since:
+		_link.send_to(rec["peer"], _buggy_packet(id, true).merged({"halt": true}), true)
+		return
+	for key: String in ["p", "q", "l"]:
+		row["state"][key] = data[key]
+	var sure: bool = data.get("sure") == true
+	row["hauler"] = 0 if sure else me
+	row["hauled"] = -100000 if sure else now
+	row["n"] = int(row["n"]) + 1
+	row["heard"] = now
+	_mark_riders(id)
+	_link.broadcast(_buggy_packet(id, sure), sure, rec["peer"])
 
 
 func _accept_roadkill(rec: Dictionary, data: Dictionary) -> void:

@@ -266,7 +266,7 @@ func send(data: Dictionary) -> void:
 		if not payload.has("op"):
 			payload["op"] = String(payload.get("t", "msg"))
 		var op := String(payload.get("op", ""))
-		var reliable: bool = op not in ["pose", "state", "ow_dogs", "ow_wild", "ow_walk"] and (op not in ["vehicle", "ow_fly"] or payload.get("sure") == true)
+		var reliable: bool = op not in ["pose", "state", "ow_dogs", "ow_wild", "ow_walk"] and (op not in ["vehicle", "vehicle_tow", "ow_fly"] or payload.get("sure") == true)
 		_link.send(payload, reliable)
 		return
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and connected:

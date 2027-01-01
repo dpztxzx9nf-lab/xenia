@@ -278,10 +278,16 @@ func play_blast() -> void:
 
 
 ## "" is off. idle ticks over, rev is the trigger held in the air, cut is the chain biting.
+func saw_state() -> String:
+	return _saw_state
+
+
 func set_saw(state: String) -> void:
-	if silent or state == _saw_state:
+	if state == _saw_state:
 		return
 	_saw_state = state
+	if silent:
+		return
 	if state == "":
 		_saw.stop()
 		return

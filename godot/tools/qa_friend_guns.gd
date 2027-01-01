@@ -31,6 +31,7 @@ func _ready() -> void:
 	friend.apply_look({"skin": "drift", "female": true})
 	await _check_models()
 	await _check_sound()
+	await _check_blows()
 	await _check_lights()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
@@ -224,3 +225,32 @@ func _check_hook() -> void:
 	wall.free()
 	for junk: Variant in [null, 3, [], [1, 2, 3], [1, 2, NAN, 1], ["a", 1, 1, 1], {"a": 1}]:
 		ok("nonsense is no cable %s" % str(junk), not friend.FriendHook.is_told(junk))
+
+
+func _check_blows() -> void:
+	WorldSfx.silent = true  # It was so when the world's voices were made, and a blow asks for one.
+	friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1]})
+	var say := func(more: Dictionary, beats := 10) -> void:
+		for i in beats:
+			friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true}.merged(more))
+			await get_tree().create_timer(0.05).timeout
+	await say.call({"w": "chainsaw", "sw": 2})
+	ok("the chainsaw of a friend runs and is heard", friend.humanoid._saw_running and friend._audio.saw_state() == "rev")
+	await say.call({"w": "chainsaw", "sw": 1})
+	ok("then ticks over", not friend.humanoid._saw_running and friend._audio.saw_state() == "idle")
+	await say.call({"w": "chainsaw"})
+	ok("and is off", friend._audio.saw_state() == "")
+	await say.call({"w": "sledgehammer", "wu": 0.8})
+	ok("a heavy blow is seen held back", friend.humanoid._winding)
+	friend.show_shot({"swing": true, "hv": 1})
+	await say.call({"w": "sledgehammer", "wu": 0.9}, 2)
+	await say.call({"w": "sledgehammer"}, 3)
+	ok("and comes down as one", friend.humanoid.swing_side() == preload("res://scripts/melee.gd").HEAVY and not friend.humanoid._winding and friend.humanoid.swing_phase() > 0.0, [friend.humanoid.swing_side(), friend.humanoid.swing_phase()])
+	await say.call({"w": "sledgehammer"}, 24)
+	await say.call({"w": "sledgehammer", "wu": 0.5})
+	await say.call({"w": "sledgehammer"})
+	ok("or is thought better of", not friend.humanoid._winding)
+	for junk: Variant in ["x", null, [], NAN, -4, 99]:
+		await say.call({"w": "chainsaw", "sw": junk, "wu": junk}, 4)
+	ok("nonsense breaks nothing", friend.humanoid._weapon == "chainsaw")
+	await say.call({})

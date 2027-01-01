@@ -42,6 +42,9 @@ const Wits := preload("res://scripts/zombie_wits.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
+const Melee := preload("res://scripts/melee.gd")
+const SAW_STATES: Array[String] = ["", "idle", "rev", "cut"]  # As in player.gd.
+const SMASH_LATE := 0.3  # Seconds in which a blow held back before a smash may still be told of.
 const FriendHook := preload("res://scripts/friend_hook.gd")
 const FriendLamp := preload("res://scripts/friend_lamp.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
@@ -55,6 +58,8 @@ var _flames: Node3D
 var _lamp: FriendLamp
 var _hook: FriendHook
 var _roped := false
+var _wound_up := false
+var _smash_left := 0.0
 var _tank: Node3D  # A tank of propane that they carry, and what kind.
 var _tank_held := 0
 var _smooth_stride := Vector3.ZERO
@@ -407,6 +412,25 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+## A heavy blow held back, and the chainsaw.
+func _tick_held_back(delta: float, pose: Dictionary) -> void:
+	_smash_left = maxf(0.0, _smash_left - delta)
+	var back: Variant = pose.get("wu")
+	if (back is float or back is int) and is_finite(back) and Melee.has(_weapon) and not is_down():
+		if _smash_left <= 0.0:
+			_wound_up = true
+			humanoid.wind_up(clampf(back, 0.0, 1.0))
+	elif _wound_up:
+		_wound_up = false
+		humanoid.unwind()
+	var runs: Variant = pose.get("sw")
+	var saw := SAW_STATES[clampi(int(runs), 0, 3)] if (runs is float or runs is int) and is_finite(runs) and _weapon == "chainsaw" and not is_down() else ""
+	_audio.set_saw(saw)
+	humanoid.set_saw_running(saw in ["rev", "cut"])
+	if saw in ["rev", "cut"]:
+		humanoid.kick(0.035)
+
+
 func _tick_rope(on: bool) -> void:
 	if on or _roped:
 		for ropes in get_tree().get_nodes_in_group(&"rappels"):
@@ -502,6 +526,7 @@ func _process(delta: float) -> void:
 		_audio.ready_weapon(kind)
 	elif kind != "":
 		humanoid.set_told_build(kind, _build_told(b))
+	_tick_held_back(delta, b)
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
@@ -642,6 +667,10 @@ func _render_shot(data: Dictionary) -> void:
 	if bool(data.get("swing", false)):
 		if humanoid and data.get("kick", false) == true:
 			humanoid.kick_out()
+		elif humanoid and Melee.has(_weapon) and str(data.get("hv")) in ["1", "1.0"]:
+			humanoid.smash()
+			_wound_up = false
+			_smash_left = SMASH_LATE
 		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
 		return
@@ -708,6 +737,7 @@ func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool
 		var fell := _air_from - global_position.y
 		_air_from = NAN
 		if fell > 0.35:
+			humanoid.land(smoothstep(2.4, 11.5, sqrt(2.0 * 9.8 * fell)), crouching)
 			WorldSfx.other_land(global_position, sqrt(2.0 * 9.8 * fell), WorldSfx.ground_at(global_position))
 	if not moving:  # Drawn at their last known place until the next message.
 		return

@@ -243,7 +243,7 @@ func _on_local_shot(from: Vector3, ends: Array) -> void:
 
 func _on_local_swing() -> void:
 	if Net.is_online():
-		Net.send({"t": "shot", "swing": true})
+		Net.send({"t": "shot", "swing": true, "hv": 1} if player.brawl.smashing else {"t": "shot", "swing": true})
 
 
 ## A game from before the kick shows it as a swing.

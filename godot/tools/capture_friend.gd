@@ -28,6 +28,9 @@ const SCENES: Array[Array] = [
 	["rpg", "rpg", [], 0.9, []],
 	["katana", "katana", [], 0.55, [[0.35, "attack"]]],
 	["bat", "baseball_bat", ["move_forward", "sprint"], 1.1, []],
+	["windup", "sledgehammer", ["attack"], 1.0, []],
+	["smash", "sledgehammer", ["attack"], 1.05, [[0.9, "let go"]]],
+	["saw", "chainsaw", ["attack"], 0.9, []],
 	["hands", "", ["move_forward", "sprint"], 1.1, []],
 	["throw", "m4", [], 0.75, [[0.4, "act:throw"]]],
 	["eat", "m4", [], 1.2, [[0.3, "act:consume"]]],
@@ -91,7 +94,7 @@ func _ready() -> void:
 	add_child(_friend)
 	_friend.apply_look({"skin": _skin, "tint": Boot.player_tint, "female": true})
 	_player.net_shot.connect(func(from: Vector3, ends: Array) -> void: _friend.show_shot({"from": _list(from), "ends": ends.map(_list)}))
-	_player.net_swing.connect(func() -> void: _friend.show_shot({"swing": true}))
+	_player.net_swing.connect(func() -> void: _friend.show_shot({"swing": true, "hv": int(_player.brawl.smashing)}))
 	_player.net_kick.connect(func() -> void: _friend.show_shot({"swing": true, "kick": true}))
 	get_viewport().canvas_cull_mask = 0  # No words in the way.
 	await _wait(30)
@@ -228,6 +231,9 @@ func _do(what: String) -> void:
 	if what == "hook":
 		_player.grapple.enabled = true
 		print("     hook ", _player.grapple.fire(), " ", _player.grapple.refused)
+		return
+	if what == "let go":
+		Input.action_release("attack")
 		return
 	if what == "far":
 		_far = true

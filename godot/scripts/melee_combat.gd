@@ -55,6 +55,7 @@ const BARREL_BLOW := 5.0
 var stamina := MAX_STAMINA
 ## Open-world food and chill change how quickly stamina comes back.
 var regen_scale := 1.0
+var smashing := false  # While net_swing tells of a smash.
 var winding := false
 var charge := 0.0
 ## Seconds since there was last too little for something, for the bar.
@@ -215,7 +216,9 @@ func _release() -> void:
 	_player._fire_cd = Melee.cycle(_player.weapon, Melee.HEAVY) * (1.0 - Melee.COCKED)
 	_player._strike_in = Melee.smash_contact(_player.weapon)
 	WorldStimuli.gunshot(_player.weapon, _player.global_position, true, _player)
+	smashing = true
 	_player.net_swing.emit()
+	smashing = false
 	_player.humanoid.smash()
 
 

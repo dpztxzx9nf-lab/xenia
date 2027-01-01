@@ -1053,7 +1053,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"pose", "state":
 			_apply_pose(rec, data)
 		"shot":
-			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "kick": data.get("kick", false) == true, "q": int(data.get("q", 0) == 1), "sb": int(data.get("sb", 0) == 1)}, true, from)
+			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "kick": data.get("kick", false) == true, "q": int(data.get("q", 0) == 1), "sb": int(data.get("sb", 0) == 1), "hv": int(data.get("hv", 0) == 1)}, true, from)
 			if data.get("swing", false) != true:
 				_hear_shot(rec, data.get("q", 0) == 1, AmmoTypes.hush_said(data))
 		"swing":
@@ -1513,7 +1513,7 @@ func _broadcast_snapshots() -> void:
 				if pose.get(key) is bool and pose[key]:
 					players[-1][key] = true
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod or a lock pick does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp", "gh"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp", "gh", "wu", "sw"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

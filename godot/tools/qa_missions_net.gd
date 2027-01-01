@@ -10,6 +10,8 @@ const TAPE := 4 * Story.STEPS
 const NIGHT := 5 * Story.STEPS
 const NAMES := 6 * Story.STEPS
 const CLEAN := 7 * Story.STEPS
+const HORN := 8 * Story.STEPS
+const MARBLE := 9 * Story.STEPS
 const Shared := preload("res://scripts/missions/story_rules.gd")
 
 var _heard: Dictionary[int, Array] = {}  # Guest -> what the server last said of it all.
@@ -47,6 +49,8 @@ func _ready() -> void:
 	await _night()
 	await _names()
 	await _clean()
+	await _horn()
+	await _marble()
 	await _gone()
 	for guest in all():
 		guest.close()
@@ -390,6 +394,58 @@ func _night() -> void:
 	tell(_one, {"do": "leg", "leg": NIGHT + 2, "part": 0})
 	await ticks(30)
 	ok("and the boat pays for the tin", did(_one).has(NIGHT + 2) and _one.lying.size() > 3, [did(_one), _one.lying.size()])
+
+
+## The Horn and One Marble: the reed of one is in the case for both, one throws the levers, and what
+## is in the drains is gone for both.
+func _horn() -> void:
+	tell(_one, {"do": "legs", "held": [HORN + 3]})
+	tell(_two, {"do": "legs", "held": [HORN + 3]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, HORN + 3, Vector3(0, 0.1, 1.3))
+	at_leg(_two, HORN + 3, Vector3(1.5, 0.1, 2.0))
+	at_leg(_other, HORN + 3, Vector3(0.4, 0.1, 1.4))
+	await ticks(20)
+	tell(_other, {"do": "leg", "leg": HORN + 3, "part": 0})
+	await ticks(12)
+	ok("a stranger puts nothing in", not did(_one).has(HORN + 3), _steps)
+	tell(_one, {"do": "leg", "leg": HORN + 3, "part": 0})
+	await ticks(14)
+	ok("the reed is in for both", did(_one).has(HORN + 3) and did(_two).has(HORN + 3), _steps)
+	tell(_one, {"do": "legs", "held": [HORN + 4]})
+	tell(_two, {"do": "legs", "held": [HORN + 4]})
+	at_leg(_one, HORN + 4, Vector3(0, 0.1, 1.4))
+	at_leg(_two, HORN + 4, Vector3(0.9, 0.1, 1.6))
+	await ticks(20)
+	for row: Array in [[_one, 2], [_two, 3], [_one, 1], [_two, 0]]:
+		tell(row[0], {"do": "leg", "leg": HORN + 4, "part": row[1]})
+		await ticks(6)
+	await ticks(14)
+	ok("both hear it sound", [_one, _two].all(func(guest: Guest) -> bool: return _heard[guest.id][0].any(func(row: Array) -> bool: return row[0] == HORN + 4 and row[2] > 70.0)), _heard[_two.id][0])
+	for guest in all():
+		guest.lying.clear()
+	_server.shared.stories.boards[HORN + 4]["left"] = 1.0
+	await ticks(90)
+	ok("and the boat is past the rocks for both", did(_one).has(HORN + 4) and did(_two).has(HORN + 4) and _one.lying.size() > 3, [_steps, _one.lying.size()])
+
+
+func _marble() -> void:
+	tell(_one, {"do": "legs", "held": [MARBLE + 4]})
+	tell(_two, {"do": "legs", "held": [MARBLE + 4]})
+	at_leg(_one, MARBLE + 4, Vector3(0, 0.1, -3))
+	at_leg(_two, MARBLE + 4, Vector3(1, 0.1, -3))
+	at_leg(_other, MARBLE + 4, Vector3(400, 0.1, 0))
+	var rules: Shared = _server.shared.stories
+	for i in 400:
+		await ticks(1)
+		if rules.guards.has(MARBLE + 4) and rules.guards[MARBLE + 4].all(func(row: Dictionary) -> bool: return row["id"] != 0):
+			break
+	ok("four wait in the drain", rules.guards.has(MARBLE + 4) and rules.guards[MARBLE + 4].size() == 4, rules.guards)
+	for row: Dictionary in rules.guards.get(MARBLE + 4, []):
+		if row["id"] != 0:
+			rules.Held.put_away(rules.host, [row["id"]])
+	await ticks(40)
+	ok("and when they are gone it is safe for both", did(_one).has(MARBLE + 4) and did(_two).has(MARBLE + 4), _steps)
 
 
 func _gone() -> void:

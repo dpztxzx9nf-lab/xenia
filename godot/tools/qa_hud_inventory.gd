@@ -154,7 +154,7 @@ func _check_hotbar() -> void:
 		ok("hud bag is ready", false)
 		return
 	ok("six hotbar slots", Bag.SLOTS == 6 and bag.hotbar_view().size() == 6)
-	ok("pack grew to sixteen tiles", pack.capacity >= 16 and Bag.PACK == 16)
+	ok("pack grew to twenty-four tiles", pack.capacity >= 24 and Bag.PACK == 24)
 	ok("starts on primary", bag.active == 0 and bag.primary == "m4", [bag.active, bag.primary, bag.secondary, bag.melee])
 	ok("secondary is the pistol", bag.secondary == "glock", bag.secondary)
 	ok("melee is the knife", bag.melee == "combat_knife", bag.melee)
@@ -253,7 +253,7 @@ func _check_swap_stack_drop_equip() -> void:
 	ok("drop clears the tile and records the item", not gone.is_empty() and bag.tile(drop_at).is_empty() and bag.dropped.size() == before + 1, gone)
 	ok("cash readout is live", bag.cash() == 340, bag.cash())
 	var tip := bag.tooltip({"id": "weapon", "n": 1, "weapon": "ak", "rarity": 3})
-	ok("tooltip names the gun and rarity", String(tip["title"]) != "" and String(tip["line"]).contains("EPIC"), tip)
+	ok("tooltip names the gun and rarity", String(tip["title"]) != "" and String(tip["line"]).contains("WELL KEPT"), tip)
 
 
 func _check_orphans() -> void:

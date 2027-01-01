@@ -58,6 +58,10 @@ static func mesh_of(item: String) -> Mesh:
 			Gadgets.draw(kit, item)
 		elif item == "envelopes":
 			preload("res://scripts/missions/town_props.gd").draw_box(kit)
+		elif item == "horn_reed":
+			preload("res://scripts/missions/coast_props.gd").draw_reed(kit)
+		elif item == "marble":
+			preload("res://scripts/missions/den_props.gd").draw_envelope(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()

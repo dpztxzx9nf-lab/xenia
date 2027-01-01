@@ -151,6 +151,8 @@ func _lock_player(locked: bool) -> void:
 func _on_level(level: int, points: int) -> void:
 	_toast_title.text = "Level %d" % level
 	_toast_detail.text = "%d skill point%s to spend  ·  O" % [points, "" if points == 1 else "s"]
+	if level - 1 <= Carry.MOST_LEVELS:
+		_toast_detail.text += "\nYou can carry %s lb now" % Carry.said(Carry.limit())
 	_toast.visible = true
 	_toast.modulate.a = 1.0
 	_toast_left = TOAST_LIFE
@@ -162,7 +164,7 @@ func _refresh() -> void:
 	if trees == null or not open:
 		return
 	var need := trees.xp_to_next()
-	_xp_label.text = "Level %d   ·   %d / %d XP" % [trees.level, trees.xp, need]
+	_xp_label.text = "Level %d   ·   %d / %d XP   ·   You can carry %s lb%s" % [trees.level, trees.xp, need, Carry.said(Carry.limit()), ", 2 more with each level" if trees.level <= Carry.MOST_LEVELS else ""]
 	_points_label.text = "%d point%s to spend" % [trees.points, "" if trees.points == 1 else "s"]
 	_points_label.add_theme_color_override("font_color", AMBER if trees.points > 0 else MUTED)
 	var cash := _cash()
@@ -285,7 +287,7 @@ func _build() -> void:
 	progress.add_theme_constant_override("separation", 16)
 	body.add_child(progress)
 	_xp_label = _label("", 16, CREAM)
-	_xp_label.custom_minimum_size.x = 210.0
+	_xp_label.custom_minimum_size.x = 560.0
 	progress.add_child(_xp_label)
 	_xp_bar = ProgressBar.new()
 	_xp_bar.show_percentage = false

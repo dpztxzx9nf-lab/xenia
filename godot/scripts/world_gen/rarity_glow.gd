@@ -1,5 +1,5 @@
 extends RefCounted
-## A gun that lies in the world glows in the colour of its rarity: along its own outline, and in a
+## A gun that lies in the world glows in the colour of its condition: along its own outline, and in a
 ## soft light behind it. The outline is drawn by the gun's own shader and costs nothing more; the
 ## light is one flat sheet, shared by every gun of a tier.
 

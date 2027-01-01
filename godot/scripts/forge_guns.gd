@@ -1,14 +1,14 @@
 extends RefCounted
 
-## The revolver, the crossbow and the flamethrower, life size, in weapon space: X along the barrel, Y up, +Z the
+## The crossbow and the flamethrower, life size, in weapon space: X along the barrel, Y up, +Z the
 ## right side, and the origin in the grip. Their moving pieces are separate meshes.
 
 const Kit := preload("res://scripts/forge_kit.gd")
 
-# The revolver's bore, its cylinder's axis, and the pin the cylinder swings out on.
+# The revolver is modelled elsewhere, about these: its bore, its cylinder's axis, and the pin the
+# cylinder swings out on.
 const BORE := 0.0800
 const DRUM := 0.0675
-const CHAMBER := 0.0125
 const CRANE := Vector2(0.0470, -0.0085)
 const HAMMER_PIN := Vector2(-0.0030, 0.0600)
 const TRIGGER_PIN := Vector2(0.0400, 0.0400)
@@ -19,7 +19,6 @@ const LIMB_ROOT := Vector3(0.4520, 0.0850, 0.0330)
 const LIMB_TIP := Vector3(-0.0800, 0.0060, 0.2350)
 const NOCK := 0.0620
 
-const BLUED := Color(0.150, 0.158, 0.180, 1.5 / 16.0)
 const BRIGHT := Color(0.290, 0.300, 0.325, 1.5 / 16.0)
 const FOREST := Color(0.165, 0.315, 0.070, 0.5 / 16.0)
 # The flamethrower's bottle hangs from this valve, and leans forward.
@@ -31,161 +30,6 @@ const BRASS := Color(0.470, 0.330, 0.100, 1.5 / 16.0)
 const SWITCH := Color(0.475, 0.120, 0.010, 0.5 / 16.0)
 
 const CARBON := Color(0.140, 0.144, 0.155, 1.5 / 16.0)
-
-
-# --- Revolver ---------------------------------------------------------------
-
-static func revolver(m: Kit) -> void:
-	m.paint = BLUED
-	# The frame round the cylinder window.
-	m.plate(PackedVector2Array([Vector2(0.0000, 0.0895), Vector2(0.0860, 0.0895), Vector2(0.0880, 0.0950), Vector2(0.0820, 0.0982), Vector2(0.0040, 0.0982), Vector2(0.0000, 0.0960)]), 0.0085, 0.0026)
-	# The front of the frame swells round the barrel and sweeps down into the guard.
-	m.plate(PackedVector2Array([Vector2(0.0690, 0.0415), Vector2(0.0800, 0.0415), Vector2(0.0900, 0.0480), Vector2(0.0960, 0.0560), Vector2(0.0960, 0.0880), Vector2(0.0900, 0.0975), Vector2(0.0690, 0.0975)]), 0.0100, 0.0030)
-	m.plate(PackedVector2Array([Vector2(0.0000, 0.0455), Vector2(0.0000, 0.0370), Vector2(0.0120, 0.0350), Vector2(0.0560, 0.0362), Vector2(0.0780, 0.0385), Vector2(0.0860, 0.0455)]), 0.0088, 0.0024)
-	# A raised side plate behind the cylinder.
-	m.plate(PackedVector2Array([Vector2(0.0150, 0.0410), Vector2(0.0165, 0.0600), Vector2(0.0110, 0.0760), Vector2(0.0040, 0.0800), Vector2(0.0000, 0.0700), Vector2(-0.0060, 0.0580), Vector2(-0.0080, 0.0470), Vector2(0.0000, 0.0390)]), 0.0094, 0.0010)
-	m.plate(PackedVector2Array([Vector2(0.0190, 0.0975), Vector2(0.0010, 0.0975), Vector2(-0.0020, 0.0930), Vector2(-0.0030, 0.0760), Vector2(-0.0080, 0.0640), Vector2(-0.0150, 0.0520), Vector2(-0.0140, 0.0400), Vector2(0.0000, 0.0300), Vector2(0.0190, 0.0365)]), 0.0085, 0.0016)
-	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM, 0.0))
-	m.lathe([Vector2(0.0060, 0.0), Vector2(0.0060, 0.0130), Vector2(0.0110, 0.0190), Vector2(0.0140, 0.0200), Vector2(0.0195, 0.0200), Vector2(0.0195, 0.0)], 40)
-	m.place = Transform3D.IDENTITY
-	for at: Vector2 in [Vector2(0.0100, 0.0420), Vector2(0.0560, 0.0405)]:
-		m.screw(Vector3(at.x, at.y, 0.0083), Vector3.BACK, 0.0028)
-	m.ink("steel")
-	m.box(Vector3(0.0030, 0.0640, -0.0095), Vector3(0.0140, 0.0090, 0.0050), 0.0014)  # the latch
-	# Barrel, full underlug, and a vented rib.
-	m.paint = BLUED
-	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, BORE, 0.0))
-	m.lathe([Vector2(0.0850, 0.0095), Vector2(0.2205, 0.0095), Vector2(0.2220, 0.0080), Vector2(0.2220, 0.0062), Vector2(0.2205, 0.0056)], 32)
-	m.ink("black")
-	m.lathe([Vector2(0.2205, 0.0056), Vector2(0.2000, 0.0056), Vector2(0.2000, 0.0)], 20)
-	m.place = Transform3D.IDENTITY
-	m.paint = BLUED
-	m.plate(PackedVector2Array([Vector2(0.0880, 0.0520), Vector2(0.1980, 0.0520), Vector2(0.2045, 0.0560), Vector2(0.2065, 0.0640), Vector2(0.2060, 0.0670), Vector2(0.0880, 0.0670)]), 0.0092, 0.0034)
-	m.box(Vector3(0.1450, 0.0700, 0.0), Vector3(0.1220, 0.0160, 0.0150), 0.0010)
-	m.box(Vector3(0.1450, 0.0960, 0.0), Vector3(0.1220, 0.0034, 0.0094), 0.0008)
-	for i in 6:
-		m.box(Vector3(0.0890 + 0.0225 * i, 0.0915, 0.0), Vector3(0.0100, 0.0080, 0.0076), 0.0006)
-	m.ink("black")
-	m.box(Vector3(0.1350, 0.0605, 0.0), Vector3(0.0620, 0.0040, 0.0187), 0.0012)
-	# Sights: a notch at the back and a ramped blade with a bright face.
-	m.ink("steel")
-	m.box(Vector3(0.0070, 0.0990, 0.0), Vector3(0.0130, 0.0032, 0.0160), 0.0006)
-	m.ink("black")
-	for side: float in [-1.0, 1.0]:
-		m.box(Vector3(0.0032, 0.1022, 0.0050 * side), Vector3(0.0046, 0.0052, 0.0062), 0.0004)
-	m.ink("steel")
-	m.plate(PackedVector2Array([Vector2(0.1680, 0.0970), Vector2(0.2040, 0.0970), Vector2(0.2040, 0.1030), Vector2(0.2025, 0.1046), Vector2(0.1950, 0.1046)]), 0.0015, 0.0003)
-	m.paint = Kit.RED
-	m.box(Vector3(0.1946, 0.1026, 0.0), Vector3(0.0012, 0.0036, 0.0026), 0.0002)
-	# Trigger guard.
-	m.paint = BLUED
-	m.bar(Kit.eased([[0.0680, 0.0390, 0.0026, 0.0048], [0.0690, 0.0260, 0.0023, 0.0050], [0.0600, 0.0130, 0.0022, 0.0052], [0.0430, 0.0085, 0.0022, 0.0054], [0.0260, 0.0110, 0.0022, 0.0052], [0.0175, 0.0230, 0.0026, 0.0050], [0.0160, 0.0370, 0.0030, 0.0048]], 4), 10, 3.0)
-	# The grip: a horn at the top, three finger swells, a palm swell and a flared butt.
-	m.ink("walnut")
-	var line := []
-	for i in 25:
-		var t := i / 24.0
-		var y := lerpf(0.0520, -0.0660, t)
-		var middle := lerpf(-0.0020, -0.0010, smoothstep(0.0, 0.4, t)) - 0.0230 * smoothstep(0.35, 1.0, t)
-		var long := 0.0175 + 0.0035 * smoothstep(0.75, 1.0, t) - 0.0020 * sin(PI * clampf(t * 2.2, 0.0, 1.0))
-		var finger := 0.0010 * cos(TAU * (t - 0.28) / 0.215) * smoothstep(0.22, 0.32, t) * (1.0 - smoothstep(0.80, 0.90, t))
-		var wide := 0.0118 + 0.0032 * sin(PI * clampf((t - 0.05) / 0.9, 0.0, 1.0)) + 0.0016 * smoothstep(0.8, 1.0, t)
-		if i == 24:
-			long *= 0.92
-			wide *= 0.86
-		line.append([middle + finger, y, long + finger, wide])
-	m.bar(line, 24, 2.5)
-	m.ink("edge")
-	m.rivet(-0.0010, 0.0220, 0.0148, 0.0048)
-	m.paint = BLUED
-	var foot := Vector2(line[-1][0], line[-1][1])
-	var way := (foot - Vector2(line[-3][0], line[-3][1])).normalized()
-	var butt := []
-	for s: Array in [[-0.0006, 1.02], [0.0024, 1.02], [0.0036, 0.90]]:
-		var at := foot + way * float(s[0])
-		butt.append([at.x, at.y, float(line[-1][2]) * float(s[1]), float(line[-1][3]) * float(s[1])])
-	m.bar(butt, 24, 2.5)
-
-
-static func cylinder(m: Kit) -> void:
-	m.paint = BRIGHT
-	var stops := [[0.0212, 0.0190, 0.0], [0.0224, 0.0204, 0.0], [0.0330, 0.0204, 0.0], [0.0370, 0.0204, 0.55], [0.0420, 0.0204, 0.9], [0.0480, 0.0204, 1.0], [0.0620, 0.0202, 1.0], [0.0640, 0.0186, 0.9]]
-	var rings: Array[PackedVector3Array] = []
-	for s: Array in stops:
-		var made := PackedVector3Array()
-		for i in 108:
-			var turn := TAU * i / 108.0
-			var off := absf(fposmod(turn, TAU / 6.0) - TAU / 12.0) / 0.27
-			var wide := float(s[1]) - 0.0046 * float(s[2]) * sqrt(maxf(0.0, 1.0 - off * off))
-			made.append(Vector3(s[0], DRUM + cos(turn) * wide, sin(turn) * wide))
-		rings.append(made)
-	m.skin(rings, true)
-	for i in 6:
-		var turn := TAU * i / 6.0
-		m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM + cos(turn) * CHAMBER, sin(turn) * CHAMBER))
-		m.ink("black")
-		m.lathe([Vector2(0.0641, 0.0050), Vector2(0.0641, 0.0)], 16)
-		m.lathe([Vector2(0.0211, 0.0), Vector2(0.0211, 0.0052)], 16)
-		# The notch the bolt drops into.
-		var between := turn + 0.12
-		m.place = Transform3D(Basis(Vector3.RIGHT, between), Vector3(0.0, DRUM, 0.0))
-		m.box(Vector3(0.0290, 0.0203, 0.0), Vector3(0.0050, 0.0008, 0.0030), 0.0002)
-	m.place = Transform3D.IDENTITY
-
-
-## The crane carries the cylinder and does not turn with it.
-static func crane(m: Kit) -> void:
-	m.paint = BLUED
-	var arm := Vector3(0.0, DRUM - CRANE.x, -CRANE.y)
-	m.place = Transform3D(Basis(Vector3.RIGHT, atan2(arm.z, arm.y)), Vector3(0.0666, CRANE.x, CRANE.y))
-	m.box(Vector3(0.0, arm.length() * 0.5, 0.0), Vector3(0.0040, arm.length() + 0.0100, 0.0120), 0.0012)
-	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM, 0.0))
-	m.ink("steel")
-	m.lathe([Vector2(0.0640, 0.0040), Vector2(0.0980, 0.0040), Vector2(0.0980, 0.0052), Vector2(0.1040, 0.0052), Vector2(0.1050, 0.0040), Vector2(0.1050, 0.0)], 14)
-	m.place = Transform3D.IDENTITY
-
-
-static func cases(m: Kit) -> void:
-	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM, 0.0))
-	m.ink("steel")
-	m.lathe([Vector2(0.0202, 0.0), Vector2(0.0202, 0.0085), Vector2(0.0212, 0.0085), Vector2(0.0212, 0.0030), Vector2(0.0560, 0.0030)], 12)
-	for i in 6:
-		_cartridge(m, TAU * i / 6.0, false)
-	m.place = Transform3D.IDENTITY
-
-
-static func _cartridge(m: Kit, turn: float, bullet: bool) -> void:
-	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM + cos(turn) * CHAMBER, sin(turn) * CHAMBER))
-	m.paint = Color(0.780, 0.500, 0.120, 2.5 / 16.0)
-	m.lathe([Vector2(0.0198, 0.0024), Vector2(0.0198, 0.0054), Vector2(0.0210, 0.0056), Vector2(0.0214, 0.0047), Vector2(0.0530, 0.0047), Vector2(0.0530, 0.0040)], 14)
-	m.paint = Kit.COPPER
-	m.lathe([Vector2(0.0200, 0.0), Vector2(0.0200, 0.0024)], 10)
-	if bullet:
-		m.lathe([Vector2(0.0530, 0.0045), Vector2(0.0580, 0.0042), Vector2(0.0620, 0.0030), Vector2(0.0636, 0.0014), Vector2(0.0640, 0.0)], 14)
-
-
-static func loader(m: Kit) -> void:
-	for i in 6:
-		_cartridge(m, TAU * i / 6.0, true)
-	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM, 0.0))
-	m.ink("black")
-	m.lathe([Vector2(-0.0020, 0.0), Vector2(-0.0020, 0.0070), Vector2(-0.0005, 0.0085), Vector2(0.0050, 0.0085), Vector2(0.0060, 0.0076), Vector2(0.0080, 0.0076), Vector2(0.0080, 0.0170), Vector2(0.0095, 0.0184), Vector2(0.0180, 0.0184), Vector2(0.0196, 0.0170), Vector2(0.0196, 0.0)], 24)
-	m.ink("red")
-	m.lathe([Vector2(0.0112, 0.0184), Vector2(0.0118, 0.0192), Vector2(0.0158, 0.0192), Vector2(0.0164, 0.0184)], 24)
-	m.place = Transform3D.IDENTITY
-
-
-static func hammer(m: Kit) -> void:
-	m.ink("steel")
-	m.plate(PackedVector2Array([Vector2(0.0010, 0.0560), Vector2(0.0030, 0.0700), Vector2(0.0020, 0.0880), Vector2(-0.0030, 0.0930), Vector2(-0.0110, 0.0925), Vector2(-0.0200, 0.0960), Vector2(-0.0250, 0.0950), Vector2(-0.0240, 0.0905), Vector2(-0.0160, 0.0860), Vector2(-0.0110, 0.0800), Vector2(-0.0100, 0.0680), Vector2(-0.0090, 0.0560)]), 0.0036, 0.0008)
-	m.ink("dark_steel")
-	for i in 3:
-		m.box(Vector3(-0.0190 - 0.0022 * i, 0.0962 - 0.0002 * i, 0.0), Vector3(0.0010, 0.0014, 0.0076), 0.0002)
-
-
-static func trigger(m: Kit) -> void:
-	m.ink("steel")
-	m.bar(Kit.eased([[0.0400, 0.0420, 0.0046, 0.0034], [0.0375, 0.0330, 0.0036, 0.0036], [0.0370, 0.0240, 0.0026, 0.0040], [0.0410, 0.0160, 0.0016, 0.0036]], 4), 10, 3.0)
 
 
 # --- Crossbow ---------------------------------------------------------------

@@ -10,6 +10,7 @@ const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
 const DogCard := preload("res://scripts/hud/dog_card.gd")
 const POINTER := &"pointer_panels"
 const LOOK_EVERY := 0.1
+const Wheel := preload("res://scripts/hud/gadget_wheel.gd")
 
 var _beat := Beat.new(1.0 / 60.0)
 var bag: Bag
@@ -24,6 +25,9 @@ var _paint := ""
 var _hands := ""  # What is held and what is left in it.
 var _look_wait := 0.0
 var _open_nodes := 0
+## A key of a weapon slot, or Y, that is down: [slot or -1, its key, its button, its device, whether a tap still has to act].
+var _press: Array = []
+var _pressed_for := 0.0
 
 
 func setup(host: Node) -> void:
@@ -84,9 +88,11 @@ func _process(delta: float) -> void:
 			or bool(player.get("chat_controls_locked")) and not dogs.typing() or bool(player.get("match_controls_locked"))
 	visible = not hide
 	if hide:
+		_press = []
 		if bag.open:
 			_close_pack()
 		return
+	_tick_press(delta)
 	delta = _beat.due(delta)
 	if delta <= 0.0:
 		return
@@ -149,7 +155,7 @@ func _input(event: InputEvent) -> void:
 			return  # A passenger's numbers are the seats.
 		for i in Bag.SLOTS:
 			if event.is_action_pressed("hotbar_%d" % (i + 1)) or event.physical_keycode == KEY_1 + i:
-				choose(i)
+				_weapon_key(i, event.physical_keycode)
 				get_viewport().set_input_as_handled()
 				return
 	if bag.open:
@@ -157,7 +163,11 @@ func _input(event: InputEvent) -> void:
 			sheet.take_key(event)
 			get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("weapon_next"):
+	if event.is_action_pressed("weapon_next") and event is InputEventJoypadButton and not bag.spares().is_empty():
+		_press = [-1, KEY_NONE, event.button_index, event.device, true]
+		_pressed_for = 0.0
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("weapon_next"):
 		bag.cycle(1)
 		corner.wake()
 		_refresh(true)
@@ -167,6 +177,43 @@ func _input(event: InputEvent) -> void:
 		corner.wake()
 		_refresh(true)
 		get_viewport().set_input_as_handled()
+
+
+## 1, 2 and 3 bring up their weapon at once. Pressed again they bring up the next of its kind, and
+## held they show every weapon there is.
+func _weapon_key(slot: int, key: Key) -> void:
+	if slot > 2 or bag.spares().is_empty():
+		choose(slot)
+		return
+	var there: bool = bag.active == slot and String(player.get("weapon")) == [bag.primary, bag.secondary, bag.melee][slot]
+	if not there:
+		choose(slot)
+	_press = [slot, key, -1, 0, there]
+	_pressed_for = 0.0
+
+
+func _tick_press(delta: float) -> void:
+	if _press.is_empty():
+		return
+	var down: bool = Input.is_physical_key_pressed(_press[1]) if _press[2] < 0 else Input.is_joy_button_pressed(_press[3], _press[2])
+	_pressed_for += delta
+	if down and _pressed_for < Wheel.HOLD:
+		return
+	var was := _press
+	_press = []
+	if bag.open or player.overlay_locked or _keys_elsewhere():
+		return
+	if down:
+		var wheel := Wheel.of(world)
+		if wheel:
+			wheel.open(was[1], was[2], was[3], true)
+	elif was[4]:
+		if was[0] < 0:
+			bag.cycle(1)
+		else:
+			bag.turn(was[0])
+		corner.wake()
+		_refresh(true)
 
 
 ## A number key. While the corner offers to heal, its key does so at once.

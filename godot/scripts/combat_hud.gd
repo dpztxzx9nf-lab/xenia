@@ -18,6 +18,8 @@ const NUMBER_MOST := 8
 const NUMBER_ASIDE := Vector2(20, -14)  # Pixels off the spot, so the wound stays in view.
 const NUMBER_RISE := 26.0
 const LOW_ROUNDS := 0.2
+const DIRTY_FROM := 2.5
+const DIRTY_TO := 9.0
 const EMPTY_AT := 58.0  # Pixels below the reticle, where the reload bar comes next.
 
 ## Incoming damage: an arc on a ring around the reticle, turned toward whoever dealt it.
@@ -116,7 +118,7 @@ func _process(delta: float) -> void:
 		if _arcs[i].age >= ARC_TIME or _player.dying:
 			_arcs.remove_at(i)
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low())
+			and (not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low() or _trouble() != "")
 	if visible:
 		queue_redraw()
 
@@ -128,10 +130,14 @@ func _draw() -> void:
 	var phase: float = _player.reload_phase()
 	if phase >= 0.0:
 		Glass.bar(self, Rect2(-34, 41, 68, 4), phase, Prefs.reticle_color())
+	elif _trouble() == "jam":
+		_draw_key("Clear the jam")
 	elif _player.empty_gun() != "":
 		_draw_empty(_player.empty_gun() == "reload")
 	elif _low():
 		_draw_empty(true)
+	elif _trouble() == "dirty":
+		_draw_key("Hold to clean")
 	_draw_numbers(quiet)
 
 
@@ -167,10 +173,22 @@ func _draw_empty(spare: bool) -> void:
 	if not spare:
 		Glass.write(self, Vector2(0, EMPTY_AT), "No ammo", 19, Glass.RED, 0.5)
 		return
+	_draw_key("Reload")
+
+
+func _draw_key(words: String) -> void:
 	var key := _reload_key()
-	var wide := Glass.key_wide(key) + 8.0 + Glass.wide("Reload", 19)
+	var wide := Glass.key_wide(key) + 8.0 + Glass.wide(words, 19)
 	Glass.key(self, Vector2(-wide * 0.5, EMPTY_AT - 6.0), key)
-	Glass.write(self, Vector2(wide * 0.5, EMPTY_AT), "Reload", 19, Glass.INK, 1.0)
+	Glass.write(self, Vector2(wide * 0.5, EMPTY_AT), words, 19, Glass.INK, 1.0)
+
+
+## A jam at once. That it is dirty is said in the quiet after a fight, and not for long.
+func _trouble() -> String:
+	var what: String = _player.gun_trouble() if _player.has_method("gun_trouble") else ""
+	if what == "dirty" and (_player._since_shot < DIRTY_FROM or _player._since_shot > DIRTY_TO):
+		return ""
+	return what
 
 
 ## Few rounds left, with more to put in.

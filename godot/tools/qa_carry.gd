@@ -99,11 +99,17 @@ func _check_limit() -> void:
 func _check_ground() -> void:
 	me._ammo["ak"]["mag"] = 7
 	me._ammo["ak"]["reserve"] = 11
+	me.wear.dirt["ak"] = 0.7
 	var lying: int = p.loot.loose.size()
 	ok("an AK is put down", kit.bag.drop_gun("ak") and "ak" not in me.owned_weapons and p.loot.loose.size() == lying + 1)
 	ok("and is not remembered as carried", "ak" not in DevMode.carried())
 	kit.bag.drop_gun("lmg_tan")
 	ok("it comes back with the rounds it had", p.loot.take(p.loot.loose[lying]) and me._ammo["ak"]["mag"] == 7 and me._ammo["ak"]["reserve"] == 11, me._ammo["ak"])
+	ok("and as dirty as it was", _near(me.wear.of("ak"), 0.7), me.wear.dirt)
+	var box := Bag.Trunk.new(2)
+	p.logistics.stow_weapon(box, "ak")
+	box.load_rows(JSON.parse_string(JSON.stringify(box.pack_rows())))
+	ok("a trunk does not clean it either", me.wear.of("ak") == 0.0 and p.logistics.withdraw(box, 0) and _near(me.wear.of("ak"), 0.7), me.wear.dirt)
 	ok("the starting pistol stays", not kit.bag.drop_gun(DevMode.STARTER))
 	kit.bag.sync()
 	kit.bag.drop(kit.bag._find_id(["armor"] as Array[String]))

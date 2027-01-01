@@ -93,5 +93,28 @@ func refusal(kind: String) -> String:
 	return "Too heavy. It weighs %s lb, and you can lift %s more" % [said(weight_of(kind)), said(maxf(0.0, left()))]
 
 
+## How dirty a gun is goes with it, or putting it down and taking it up again would clean it.
+static func dirt_on(who: Object, kind: String) -> float:
+	var wear: Variant = who.get("wear")
+	return wear.of(kind) if wear else 0.0
+
+
+static func put_dirt(who: Object, kind: String, dirt: float) -> void:
+	var wear: Variant = who.get("wear")
+	if wear and wear.fouls(kind):
+		wear.clean(kind)
+		if dirt > 0.0:
+			wear.dirt[kind] = minf(dirt, 1.0)
+		who._save_wear(kind)
+
+
+## Takes a gun that has been used. The one in hand stays as it is if it is no worse.
+static func take_used(who: Object, kind: String, tier: int, dirt: float) -> void:
+	var swapped: bool = kind not in who.owned_weapons or tier > who.loot_rarity_of(kind)
+	who.take_weapon(kind, tier)
+	if swapped:
+		put_dirt(who, kind, dirt)
+
+
 func words() -> String:
 	return "%s of %s lb" % [said(pounds()), said(limit())]

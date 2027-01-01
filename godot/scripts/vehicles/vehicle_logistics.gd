@@ -455,7 +455,7 @@ func stow_weapon(trunk: Trunk, kind := "") -> bool:
 	if kind == "" or Weapons.is_melee(kind):
 		return _refuse("No firearm in hand")
 	var bag: Dictionary = _player._ammo.get(kind, {})
-	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": _player.spare_with(kind)}
+	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": _player.spare_with(kind), "dirt": Carry.dirt_on(_player, kind)}
 	if trunk.put(slot) < 1:
 		return _refuse("The trunk is full")
 	_player.drop_weapon(kind)
@@ -472,7 +472,7 @@ func _take_weapon(trunk: Trunk, index: int) -> bool:
 	var slot := trunk.take(index)
 	# Spare rounds picked up since then are kept.
 	var spare := int(_player._ammo[kind]["reserve"]) if _player._ammo.has(kind) else 0
-	_player.take_weapon(kind, int(slot["rarity"]))
+	Carry.take_used(_player, kind, int(slot["rarity"]), float(slot.get("dirt", 0.0)))
 	_player._ammo[kind]["mag"] = mini(int(slot["mag"]), _player.mag_capacity(kind))
 	_player._ammo[kind]["reserve"] = maxi(spare, int(slot["reserve"]))
 	_changed()

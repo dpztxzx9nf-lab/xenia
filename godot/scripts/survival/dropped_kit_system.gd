@@ -538,6 +538,7 @@ func snapshot_kit() -> Dictionary:
 			"rarity": player.loot_rarity_of(kind),
 			"mag": int(bag.get("mag", 0)),
 			"reserve": int(bag.get("reserve", 0)),
+			"dirt": Carry.dirt_on(player, kind),
 		})
 	if world and world.get("logistics") and world.logistics:
 		kit["pack"] = world.logistics.pack.pack_rows()
@@ -631,6 +632,7 @@ func _grant_kit(kit: Variant) -> void:
 				"mag": clampi(int(item.get("mag", 0)), 0, player.mag_capacity(kind)),
 				"reserve": clampi(int(item.get("reserve", 0)), 0, 9999),
 			}
+			Carry.put_dirt(player, kind, clampf(float(item.get("dirt", 0.0)), 0.0, 1.0))
 	if world and world.get("logistics") and world.logistics and kit.get("pack") is Array:
 		# What was theirs comes back whole, however heavy.
 		var lifts: Callable = world.logistics.pack.plates_fit

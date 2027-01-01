@@ -478,10 +478,6 @@ func take(pickup: Pickup, granted := false) -> bool:
 	return true
 
 
-func _on_gun_worn(kind: String, tier: int) -> void:
-	hud.toast("Your %s is only %s now. Hold Reload to clean it" % [Weapons.spec(kind)["label"], Rarity.tier_name(tier).capitalize()], Rarity.color_of(tier))
-
-
 func _too_heavy(pickup: Pickup) -> bool:
 	return pickup.kind == Pickup.Kind.WEAPON and _player.carry != null and not _player.carry.can_take(pickup.weapon)
 
@@ -493,9 +489,13 @@ func _take_used(pickup: Pickup) -> void:
 	var mag := int(bag.get("mag", 0)) if had else pickup.rounds.x
 	var spare := int(bag.get("reserve", 0))
 	var more := pickup.rounds.y + (pickup.rounds.x if had else 0)
-	_player.take_weapon(pickup.weapon, pickup.rarity)
+	Carry.take_used(_player, pickup.weapon, pickup.rarity, pickup.dirt)
 	_player._ammo[pickup.weapon]["mag"] = mini(mag, _player.mag_capacity(pickup.weapon))
 	_player._ammo[pickup.weapon]["reserve"] = maxi(spare, mini(spare + more, SkillTrees.most_reserve(pickup.weapon))) if had else pickup.rounds.y
+
+
+func _on_gun_worn(kind: String, tier: int) -> void:
+	hud.toast("Your %s is only %s now. Hold Reload to clean it" % [Weapons.spec(kind)["label"], Rarity.tier_name(tier).capitalize()], Rarity.color_of(tier))
 
 
 func _refuse(pickup: Pickup) -> void:

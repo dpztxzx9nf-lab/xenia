@@ -176,6 +176,8 @@ static func checked(row: Variant) -> Dictionary:
 		clean["rarity"] = Rarity.clamp_tier(int(row["rarity"]) if _is_number(row.get("rarity")) else 0)
 		for part: String in ["mag", "reserve"]:
 			clean[part] = clampi(int(row[part]) if _is_number(row.get(part)) else 0, 0, 9999)
+		if _is_number(row.get("dirt")):
+			clean["dirt"] = clampf(row["dirt"], 0.0, 1.0)
 	if clean["n"] < 1:
 		return {}
 	clean["n"] = mini(clean["n"], stack_of(clean))

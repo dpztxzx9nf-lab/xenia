@@ -21,6 +21,7 @@ const HANDS := 94.0
 const QUICK := 74.0
 const CELL := 66.0
 const SPARE := 50.0  # A weapon that is carried but in none of the slots.
+const LEAST_SPARE := 36.0  # With a great many of them the whole sheet gets smaller instead.
 const MONEY := 78.0
 const PART := 18.0  # Between the parts of the sheet.
 const HEAD := 25.0
@@ -168,7 +169,7 @@ func _lay_cells() -> void:
 		var per := ACROSS if _spares.size() <= ACROSS * 3 else 9
 		var lines := ceili(_spares.size() / float(per))
 		var wide := (inner - GAP * (per - 1)) / per
-		var high := minf(SPARE, (3.0 * SPARE + 2.0 * GAP + GAP) / lines - GAP)
+		var high := clampf((3.0 * SPARE + 2.0 * GAP + GAP) / lines - GAP, LEAST_SPARE, SPARE)
 		for i in _spares.size():
 			others.append({"kind": Kind.SPARE, "index": i, "box": Rect2(PAD + i % per * (wide + GAP), y + i / per * (high + GAP), wide, high)})
 		y += lines * (high + GAP) - GAP

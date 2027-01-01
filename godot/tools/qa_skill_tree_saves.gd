@@ -123,6 +123,7 @@ func _check_everything() -> void:
 		trees.free()
 		trees = _made()
 		ok("all of it is there the next day", trees.unlocked.size() == all and trees.rank(path) == 3, trees.unlocked.size())
+		ok("and the levels still carry what they did", trees.hauls() == maxi(30, all), trees.hauls())
 		var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		ok("with the old save inside the new one", kept["before"]["points"] == 3 and kept["before"]["level"] == 31)
 		trees.free()

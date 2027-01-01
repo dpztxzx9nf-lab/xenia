@@ -62,6 +62,8 @@ func _small() -> void:
 	p.set_process(false)
 	p.hud.kit.choose(1)
 	await _shot("s1-large-controller", 20)
+	p.player.take_weapon("ksg", 4)
+	await _shot("s0-shotgun", 20)
 	p.set_process(true)
 	var spent := 0
 	for i in 2000:

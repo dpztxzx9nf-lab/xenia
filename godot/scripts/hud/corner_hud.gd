@@ -154,7 +154,7 @@ func tick(delta: float, shut := false) -> void:
 	var health := clampf(float(player.get("health")) / most, 0.0, 1.0)
 	var armor := clampf(float(player.get("armor")) / 100.0, 0.0, 1.0)
 	var gun := String(player.get("weapon"))
-	var hands := "%s %s %d" % [gun, player.ammo_text() if player.has_method("ammo_text") else "", bag.active]
+	var hands := "%s %s %d" % [gun, (player.ammo_text() + str(player.get("slugs"))) if player.has_method("ammo_text") else "", bag.active]
 	if hands != _seen or absf(health - _health) > 0.004 or absf(armor - _armor) > 0.004:
 		if _seen != "":
 			wake()
@@ -390,6 +390,8 @@ func _draw_gun() -> void:
 	if rounds[1] != "":
 		spare = Glass.write(_body, Vector2(0, foot), rounds[1], 23, Color(Glass.SOFT, Glass.SOFT.a * alpha), 1.0) + 8.0
 	Glass.write(_body, Vector2(-spare, foot), rounds[0], 50, Color(Glass.INK.lerp(Glass.RED, _few), alpha), 1.0)
+	if Weapons.has_slugs(gun):
+		Glass.write(_body, Vector2(0, foot - 41.0), "Slugs" if player.get("slugs") else "Buckshot", 14, Color(Glass.SOFT, Glass.SOFT.a * alpha), 1.0)
 
 
 func _draw_keys(alpha: float) -> void:

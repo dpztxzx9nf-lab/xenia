@@ -18,7 +18,7 @@ const ALL := {
 	"Black Market Station": {
 		"line": "Iron and brass, no questions. Bring me smokes, whiskey or something that shoots.",
 		"wants": {"guns": 1.2, "ammo": 1.1, "good:smokes": 1.3, "good:whiskey": 1.3, "food": 0.6, "fish": 0.6},
-		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "gadget:smoke": 3, "pack:armor": 2, "pack:siege_kit": 1, "pack:drone": 1},
+		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "gadget:smoke": 3, "pack:armor": 2, "pack:lockpick": 6, "pack:siege_kit": 1, "pack:drone": 1},
 	},
 	"Desert Rose Motel": {
 		"line": "I was a nurse. I can patch anybody up, if somebody brings me antibiotics.",

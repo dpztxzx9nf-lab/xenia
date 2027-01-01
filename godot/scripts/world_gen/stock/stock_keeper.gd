@@ -180,6 +180,9 @@ func things() -> Array:
 	var laid := world.get_node_or_null(^"MeleeFinds")
 	if laid:
 		all.append_array(laid.finds)
+	var propane := world.get_node_or_null(^"PropaneTanks")
+	if propane:
+		all.append_array(propane.stands)
 	var buried := world.get_node_or_null(^"BuriedStashes")
 	if buried:
 		all.append_array(buried.stashes)

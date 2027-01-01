@@ -72,6 +72,8 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 				_launcher()
 			"chainsaw":
 				_chainsaw()
+			"flamethrower":
+				_gas_bottle()
 	if _left.is_empty():
 		_rest(0.0)
 	if _right.is_empty():
@@ -1062,6 +1064,44 @@ func _drum(rounds: int) -> void:
 
 
 ## Two hard pulls on the starter cord: the first one catches nothing.
+## The empty bottle is screwed off its valve and goes to the belt, and a full one is screwed on.
+func _gas_bottle() -> void:
+	var down := Vector3(0.2588, -0.9659, 0.0)  # Along the bottle, away from the valve.
+	var loose := Vector3(0.0, 0.85, 0.0)
+	_made["pin"] = Vector3(0.262, -0.055, 0.0)
+	_made["middle"] = _made["pin"]
+	_rest(0.0)
+	_on(0.090, "mag", {"open": 0.8, "clear": Vector3(-0.010, -0.020, -0.035)})
+	_on(0.130, "mag", {"stop": true})
+	_hold(0.130, 0.400, "mag")
+	_load(0.215, "mag", Vector3.ZERO, loose, {"stop": true})
+	_load(0.275, "mag", down * 0.055, loose, {"go": "line"})
+	_belt(0.400, "mag")
+	_gone(0.400, 0.425)
+	_belt(0.440, "mag")
+	_hold(0.425, 0.800, "mag")
+	_load(0.560, "mag", down * 0.065 + Vector3(0.045, -0.030, -0.045), Vector3(0.25, 0.10, -0.30))
+	_load(0.630, "mag", down * 0.050, -loose)
+	_load(0.675, "mag", Vector3.ZERO, -loose, {"stop": true})
+	_load(0.790, "mag", Vector3.ZERO, Vector3.ZERO, {"stop": true})
+	_on(0.840, "mag", {"open": 0.8, "clear": Vector3(-0.010, -0.025, -0.040)})
+	_rest(0.950)
+	_cue(0.150, "bottle_off")
+	_cue(0.425, "grab")
+	_cue(0.672, "bottle_seat")
+	_cue(0.695, "bottle_on")
+	_cue(0.870, "pilot")
+	var at := Vector3(0.0, 0.020, 0.0)
+	_view(0.00, at + Vector3(0.160, -0.230, -0.480), Vector3(0.05, 0.10, 0.04))
+	_view(0.13, at + Vector3(0.115, -0.140, -0.400), Vector3(0.24, 0.62, 0.34))
+	_view(0.24, at + Vector3(0.110, -0.120, -0.385), Vector3(0.30, 0.66, 0.42))
+	_view(0.42, at + Vector3(0.110, -0.145, -0.395), Vector3(0.24, 0.62, 0.30))
+	_view(0.62, at + Vector3(0.105, -0.120, -0.380), Vector3(0.27, 0.68, 0.38))
+	_view(0.69, at + Vector3(0.106, -0.100, -0.380), Vector3(0.26, 0.66, 0.44))
+	_view(0.80, at + Vector3(0.110, -0.130, -0.392), Vector3(0.20, 0.58, 0.34))
+	_view(1.00, at + Vector3(0.190, -0.250, -0.520), Vector3(-0.02, 0.05, 0.0))
+
+
 func _chainsaw() -> void:
 	var knob := Vector3(0.200, 0.010, -0.068)
 	var out := knob + Vector3(-0.130, 0.170, -0.150)

@@ -48,7 +48,7 @@ func _ready() -> void:
 	fires.fuel_at = _fuel_at
 	fires.ground_at = func(at: Vector3) -> float: return _zone.floor_at(at)
 	fires.hurt = func(zombie: Node, amount: float, zone: int) -> bool: return _player.match_hit.is_valid() and bool(_player.match_hit.call(zombie, amount, zone))
-	fires.alight = func(zombie: Node3D) -> bool: return _world.throwables != null and _world.throwables.is_alight(zombie)
+	fires.alight = func(zombie: Node3D) -> bool: return BurningInfected.is_alight(zombie) or _world.throwables != null and _world.throwables.is_alight(zombie)
 	# A barricade takes a shot sixteen times as hard as the shot is strong; see placeable_barricade.gd.
 	fires.burn_wall = func(wall: Node, amount: float) -> void: _world.forts.note_shot(wall, amount / 16.0)
 	add_child(fires)

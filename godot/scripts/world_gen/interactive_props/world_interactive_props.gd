@@ -102,6 +102,7 @@ const GLUG_EVERY := 0.36
 const VOLUMES := {"clank": [-6.0, 60.0, 8.0], "hiss": [-9.0, 30.0, 6.0], "boom": [2.0, 260.0, 22.0], "pump": [-4.0, 40.0, 8.0], "glug": [-7.0, 28.0, 6.0], "glass": [-3.0, 70.0, 9.0]}
 
 var barrels: Array[Barrel] = []
+var others: Array[Barrel] = []  # Whatever else goes up in a chain with them, kept by somebody else.
 var stations: Array[Station] = []
 var lamps: Array[Lamp] = []
 var hud: LootHud
@@ -368,7 +369,7 @@ func _blast_damage() -> float:
 
 func _on_barrel_burst(barrel: Barrel) -> void:
 	if told.is_valid():
-		told.call(barrel, Desk.Kind.DRUM, Desk.State.BROKEN)
+		told.call(barrel, Desk.Kind.TANK if barrel.gas else Desk.Kind.DRUM, Desk.State.BROKEN)
 	var at := barrel.aim_center()
 	show_blast(at)
 	WorldStimuli.crash(at, BLAST_NOISE, barrel)
@@ -396,7 +397,7 @@ func show_blast(at: Vector3) -> void:
 ## Barrels close by go too, the nearest first.
 func _light_others(from: Barrel, at: Vector3) -> void:
 	var near: Array[Barrel] = []
-	for barrel in barrels:
+	for barrel: Barrel in barrels + others:
 		if barrel != from and barrel.grounded and not barrel.dead and barrel.fuse < 0.0 and barrel.aim_center().distance_to(at) <= _blast_radius():
 			near.append(barrel)
 	near.sort_custom(func(a: Barrel, b: Barrel) -> bool: return a.aim_center().distance_squared_to(at) < b.aim_center().distance_squared_to(at))

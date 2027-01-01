@@ -160,6 +160,7 @@ var _tracers: Array[Node3D] = []
 var _shot_left := 0.0
 var _audio: Node
 var _ammo: Dictionary = {}
+var _flamer := preload("res://scripts/flamethrower/flamer.gd").new()
 var _shared := {}  # Spare rounds by caliber, for guns that fire the same one,
 var _shared_by := {}  # and which guns were set to that already.
 var _fire_cd := 0.0
@@ -279,6 +280,8 @@ func _ready() -> void:
 	_visual_shots.provider = _visual_anchor
 	_visual_shots.sheds = false  # This player times their own cases, by the gun in view.
 	add_child(_visual_shots)
+	_flamer.setup(self)
+	add_child(_flamer)
 	for i in MAX_CASINGS:
 		var shell := MeshInstance3D.new()
 		shell.set_script(Casing)
@@ -671,6 +674,11 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 			# What a fall costs goes by its height, as it did before falling got quicker.
 			survival.on_land(approach / sqrt(maxf(FALL_PULL, 0.01)))
 	_landing_air = 0.0
+
+
+## Whether a flamethrower is at work in their hands.
+func spraying() -> bool:
+	return _flamer.on
 
 
 func ammo_text() -> String:
@@ -1175,6 +1183,7 @@ func gun_for(caliber: String) -> String:
 func _tick_combat(delta: float) -> void:
 	_share_rounds()
 	if fortify_lock or match_hold:
+		_flamer.stop()
 		return
 	# What a tick runs over is taken off the next wait, or every gun is slowed to whole ticks.
 	_fire_cd = _fire_cd - delta if _fire_cd > 0.0 else 0.0
@@ -1224,6 +1233,9 @@ func _tick_combat(delta: float) -> void:
 	var mode := String(gun["mode"])
 	if mode == "saw":
 		_tick_saw(delta, gun)
+		return
+	if mode == "flame":
+		_flamer.tick(delta, gun, _ammo[weapon], Input.is_action_pressed("attack") and not _reloading and _raise_left <= 0.0 and health > 0.0)
 		return
 	_stop_saw()
 	if mode == "melee":
@@ -1402,7 +1414,7 @@ func _has_gaps(hit: Dictionary) -> bool:
 		return true
 	if thing is BasePart:
 		return String(thing.key).begins_with("w")
-	if thing.is_in_group(&"glass_panes"):
+	if thing.is_in_group(&"glass_panes") or thing.is_in_group(&"hinged_doors"):  # Thin, but solid.
 		return false
 	# Wire mesh is a thin sheet that stands by itself.
 	var owned := thing.shape_owner_get_owner(thing.shape_find_owner(int(hit["shape"]))) as CollisionShape3D
@@ -1487,6 +1499,7 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 
 func _stop_saw(ticking_over: bool = false) -> void:
 	_saw_cut = false
+	_flamer.stop()
 	if humanoid and humanoid.has_method("set_saw_running"):
 		humanoid.set_saw_running(false)
 	if _audio and _audio.has_method("set_saw"):
@@ -1603,6 +1616,11 @@ func _load_rounds(most: int) -> void:
 	if weapon == "" or not _ammo.has(weapon):
 		return
 	var bag: Dictionary = _ammo[weapon]
+	if weapon == "flamethrower":  # The old bottle goes, with whatever is left in it.
+		if int(bag["reserve"]) > 0:
+			bag["mag"] = mag_capacity(weapon)
+			bag["reserve"] = int(bag["reserve"]) - 1
+		return
 	var take := mini(mini(most, mag_capacity(weapon) - int(bag["mag"])), int(bag["reserve"]))
 	bag["mag"] = int(bag["mag"]) + take
 	bag["reserve"] = int(bag["reserve"]) - take
@@ -1669,7 +1687,7 @@ func reticle_spread() -> float:
 	if is_instance_valid(gun_post):
 		return float(gun_post.gun["spread"])
 	var gun := Weapons.spec(weapon)
-	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee"]:
+	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee", "flame"]:
 		return 0.0
 	if int(gun.get("pellets", 1)) > 1:
 		return float(gun["spread"]) * loot_spread_scale()
@@ -2253,7 +2271,7 @@ func is_blocking() -> bool:
 	if weapon != Shield.KIND or _arm_spent or hands_full or net_sprinting or traversal or health <= 0.0 or Boot.map_open \
 			or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock:
 		return false
-	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
+	return _wants_aim()
 
 
 ## The infected whose blow lands right now has met the shield.
@@ -2285,11 +2303,16 @@ func feel_block(harm: float) -> void:
 	WorldSfx.play_melee_hit(Shield.KIND, global_position + _movement_up() * 1.2)
 
 
+## The aim button is held, or was pressed with Toggle Aim on.
+func _wants_aim() -> bool:
+	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
+
+
 func is_aiming() -> bool:
 	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
-	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
+	return _wants_aim()
 
 
 func _update_stance_inputs() -> bool:
@@ -2605,7 +2628,7 @@ func _physics_process(delta: float) -> void:
 			proning = false
 			_crouch_latched = false
 			_stand_hold = true
-	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose or weapon == Shield.KIND and not _arm_spent and Input.is_action_pressed("weapon_aim"))
+	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose or weapon == Shield.KIND and not _arm_spent and _wants_aim())
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
 		tactical = false
@@ -2830,6 +2853,7 @@ func net_state() -> Dictionary:
 		"w": weapon,
 		"dn": dying,
 		"bl": is_blocking(),
+		"fs": _flamer.on,
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
 	}.merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
 

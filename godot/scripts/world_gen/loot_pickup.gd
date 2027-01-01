@@ -11,6 +11,7 @@ const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
 const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
+const PropaneMeshes := preload("res://scripts/flamethrower/propane_meshes.gd")
 
 enum Kind { WEAPON, AMMO, ARMOR, MEDKIT, CASH, SCRAP, BANDAGE, FOOD, SKIN, ANTIBIOTICS }
 const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Cash", "Scrap", "Field Bandage", "Food", "Weapon Skin", "Antibiotics"]
@@ -23,6 +24,8 @@ const HOVER := 0.98
 ## The plate and the medkit are drawn large. This makes them life size: a plate that fits a
 ## chest and a first aid case that fits a hand.
 const LIFE := {Kind.ARMOR: Vector3(0.54, 0.54, 0.36), Kind.MEDKIT: Vector3(0.62, 0.62, 0.62)}
+## Ammunition that only its own guns take: the gun it goes by, what one is called that takes it, and the name.
+const OWN_KIND := {"40mm": ["m79", "a launcher", "40mm Grenades"], "propane": ["flamethrower", "a flamethrower", "Propane Bottles"]}
 const RING := 0.9
 const POOL := 0.75
 ## How high the middle of each lies when it is on the ground, and how it is turned there.
@@ -36,7 +39,7 @@ const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), 
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
 const TIERS: Array[Color] = [Color("5FD36B"), Color("A96BFF"), Color("FF7A2E")]
 const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "aug", "mac1014", "deagle", "svch", "crossbow"]
-const HEAVY: Array[String] = ["bolt", "cal50", "lmg_tan", "rpg", "m79", "mgl"]
+const HEAVY: Array[String] = ["bolt", "cal50", "lmg_tan", "rpg", "m79", "mgl", "flamethrower"]
 
 const BRASS := Color("F0A92E")
 const COPPER := Color("D0662C")
@@ -97,7 +100,8 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 		add_child(_light)
 	else:
 		var shown := MeshInstance3D.new()
-		shown.mesh = _grenades() if kind == Kind.AMMO and Weapons.spec(which).get("caliber", "") == "40mm" else mesh_of(kind) if kind < Kind.CASH else Small.mesh_of(Kind.keys()[kind].to_lower(), which, count)
+		var caliber := String(Weapons.spec(which).get("caliber", "")) if kind == Kind.AMMO else ""
+		shown.mesh = _grenades() if caliber == "40mm" else _bottles(count > 1) if caliber == "propane" else mesh_of(kind) if kind < Kind.CASH else Small.mesh_of(Kind.keys()[kind].to_lower(), which, count)
 		shown.material_override = paint_of(kind)
 		shown.scale = LIFE.get(kind, Vector3.ONE)
 		shown.rotation.x = FLAT.get(kind, 0.0)
@@ -274,6 +278,20 @@ static func _grenades() -> Mesh:
 		_meshes[-1] = kit.commit(holder, null)["main"].mesh
 		holder.free()
 	return _meshes[-1]
+
+
+## Green camping gas, one or two of them.
+static func _bottles(two: bool) -> Mesh:
+	var key := -3 if two else -2
+	if not _meshes.has(key):
+		var kit := Kit.new()
+		kit.ground_shade = false
+		for x: float in [-0.056, 0.056] if two else [0.0]:
+			PropaneMeshes.small_bottle(kit, Vector3(x, -0.1, 0.0))
+		var holder := Node3D.new()
+		_meshes[key] = kit.commit(holder, null)["main"].mesh
+		holder.free()
+	return _meshes[key]
 
 
 ## Lit a little from within, so it reads in the shade of a hangar.

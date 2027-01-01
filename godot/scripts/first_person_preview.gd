@@ -281,6 +281,8 @@ func _hip_place() -> Vector3:
 	var size := _model.scale.x
 	var tip: Vector3 = _model.get_meta("muzzle_local", Vector3.RIGHT)
 	var butt: Vector2 = Avatar.LONG_GUNS[_kind][0]
+	if _kind == "flamethrower":  # Its thick stock would fill the corner.
+		return Vector3(HIP.x + 0.030, HIP.y - 0.032 - tip.y * size, -0.49)
 	return Vector3(HIP.x, HIP.y - tip.y * size, clampf(HIP.z + butt.x * size, -0.56, -0.40))
 
 

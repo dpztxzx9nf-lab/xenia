@@ -88,6 +88,8 @@ const FEEDS := 1 << 23
 const CLIMBS := 1 << 24
 ## A heavy blow has knocked it flat. It gets up again.
 const FLOORED := 1 << 25
+## On fire.
+const BURNS := 1 << 26
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

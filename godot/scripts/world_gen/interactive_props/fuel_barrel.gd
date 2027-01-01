@@ -41,6 +41,8 @@ var leak_at := Vector3.UP * 0.5
 var tall := Meshes.DRUM_HEIGHT
 var wide := Meshes.DRUM_RADIUS
 
+var gas := false  # A tank of propane: flamethrower/propane_tank.gd.
+
 var _shape: CollisionShape3D
 var _whole: Node3D
 var _husk: MeshInstance3D

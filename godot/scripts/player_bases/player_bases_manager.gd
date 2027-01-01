@@ -5,6 +5,7 @@ extends "res://scripts/player_bases/player_base_compound.gd"
 ## This is the player's own base, and the way to everybody else's: `guests` has the ones that
 ## stand in the same shared world. shared_base_rules.gd says who may do what in them.
 
+const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const BESIDE_PAD := 11.0  # Metres from the garage pad to a helicopter that it still serves.
 const News := preload("res://scripts/world_gen/world_news.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
@@ -53,6 +54,11 @@ const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 const AMBER := UiKit.AMBER
 
+const STIRS := 2.0  # Seconds.
+const TELLS_STIR := 20.0  # Metres. Smaller steps are not worth a message to everybody.
+
+var _stirs := 0.0
+var _cooked := 0.0  # Seconds that it still smells.
 var household := Household.new(self)
 var _map_known := 0  # How much of the map there was when this base was saved: see new_ground.gd.
 var builder: Builder
@@ -185,6 +191,7 @@ func _process(delta: float) -> void:
 	_mind_ditch(delta)
 	_show_preview()
 	_mind_farm(delta)
+	_mind_stir(delta)
 	_mind_paths(delta)
 	_tick_shared(delta)
 	watch.tick(delta)
@@ -409,6 +416,9 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 		return false
 	wear = {}
 	shut_down = false
+	unlit = false
+	if not _planted:
+		stir = 0.0
 	flood = -1
 	ditch = Works.READY
 	_at = check["at"]
@@ -489,6 +499,9 @@ func move_core(spot: Vector3 = Vector3.INF) -> bool:
 		last_error = String(check["why"])
 		return false
 	let_down_parked(_garage_pad())
+	var gone: float = watch.Attacks._flat(_at, check["at"])
+	if gone > stir:
+		stir = 0.0  # Nobody has heard of it over there.
 	_at = check["at"]
 	_yaw = _facing()
 	_crowded = false
@@ -762,6 +775,45 @@ func toggle_power() -> void:
 	save_state()
 
 
+## The generator goes on running for the turrets and the rig, and only the lamps are out.
+func toggle_lamps() -> void:
+	if not can_build():
+		last_error = "No build permission"
+		return
+	unlit = not unlit
+	_glow()
+	save_state()
+
+
+## Somebody cooks here. It smells for a while.
+func smell() -> void:
+	_cooked = Pull.COOKED_FOR
+	stove_on = true
+
+
+## How far word of this base has spread. Only the game it belongs to reckons that.
+func _mind_stir(delta: float) -> void:
+	_cooked = maxf(0.0, _cooked - delta)
+	stove_on = _cooked > 0.0
+	_stirs -= delta
+	if _stirs > 0.0 or not _planted:
+		return
+	var step := STIRS - _stirs
+	_stirs = STIRS
+	if stir < 0.0:
+		stir = Pull.tonight(self, 0.0)  # From before anybody kept count.
+		return
+	var out := Pull.given(self, WorldStimuli.darkness)
+	var calm := Pull.reach(out)
+	var loud := 0.0
+	var time := WorldStimuli.now()
+	for what: WorldStimuli.Stimulus in WorldStimuli.listed_sounds():
+		if what.until > time and watch.Draw.HEARD.has(what.kind) and watch.Attacks._flat(_zone.to_local(what.position), _at) < watch.Attacks.HOME:
+			loud = maxf(loud, what.radius * watch.Draw.FAR)
+	var all := Pull.reach({0: calm, 1: loud})
+	stir = Pull.stirred(stir, all, step, loud > calm)
+
+
 func has_bunk() -> bool:
 	if not _planted:
 		return false
@@ -800,6 +852,8 @@ func save_state() -> void:
 		"crew": crew,
 		"wear": _packed_wear(),
 		"shut_down": shut_down,
+		"unlit": unlit,
+		"stir": snappedf(stir, 0.1),
 		"loose": [loose.x, loose.y],
 		"away": _heard_away,
 		"paths": paths,
@@ -833,6 +887,8 @@ func load_state() -> void:
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	shut_down = data.get("shut_down") == true
+	unlit = data.get("unlit") == true
+	stir = clampf(float(data["stir"]), 0.0, Pull.MOST_STIR) if ClanPass.number(data.get("stir")) and float(data["stir"]) >= 0.0 else -1.0
 	flood = Rules._side(data.get("flood"), -1)
 	ditch = Works.READY
 	_heard_away = [0, 0, 0, 0]
@@ -945,6 +1001,15 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	prompt.offer("", "")
 
 
+## What living here would mean: how many infected are near enough to hear a large base.
+func _ground_words(here: Vector3) -> String:
+	var packs: Array = _world.get("_packs") if _world and _world.get("_packs") is Array else []
+	var many := roundi(Pull.near(here, packs, Pull.KNOWN).reduce(func(sum: float, row: Array) -> float: return sum + row[1], 0.0))
+	if many < 4:
+		return "Remote. Hardly any infected live near"
+	return "About %d infected live near. %s" % [many, "They will hear a large base" if many < 16 else "Expect large hordes here"]
+
+
 func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 	var check := _can_place(here)
 	var cancel := "%s  Cancel" % ("Esc" if not Controller.in_hand() else Settings.pad_binding_label("pad_back", Settings.values))
@@ -952,7 +1017,7 @@ func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 		_held = -1.0
 		prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
 		return
-	prompt.offer(key, "Hold to Move Your Base Here" if _planted else "Hold to Plant Base Core", LootHud.GOLD, cancel)
+	prompt.offer(key, "Hold to Move Your Base Here" if _planted else "Hold to Plant Base Core", LootHud.GOLD, "%s    %s" % [_ground_words(here), cancel])
 	if _hold(pressed) == &"held":
 		if move_core(here) if _planted else plant_core(here):
 			stop_placing()
@@ -1066,6 +1131,9 @@ func _offer_gun(base: Node3D, gun: Node3D, key: String, pressed: bool) -> void:
 func _offer_flood(base: Node3D, side: int, key: String, pressed: bool) -> void:
 	if not base.powered():
 		prompt.say("Floodlight", BAD, "No power. The generator has to run")
+		return
+	if base.unlit:
+		prompt.say("Floodlight", LootHud.GOLD, "The lights are off. Switch them on at the core")
 		return
 	var shines: bool = base.flood == side
 	prompt.offer(key, "Switch Off Floodlight" if shines else "Switch On Floodlight", LootHud.GOLD, "The next infected of a horde come to this side" if shines else "Draws the next infected of a horde to this side")
@@ -1208,9 +1276,11 @@ func move_food(base: Node3D, wants: Dictionary, dish := "", carried := {}) -> vo
 			told[id] = n
 	kit.save()
 	if base != self:
-		ask(base.peer, "larder", {"food": told})
+		ask(base.peer, "larder", {"food": told, "cook": dish != ""})
 		_asked[_next_ask - 1].merge({"food": told, "dish": dish, "carried": carried})
 		return
+	if dish != "":
+		smell()
 	_food_moved(self, told, _move_stock(told), dish, carried)
 
 
@@ -1318,6 +1388,8 @@ func _cook(base: Node3D) -> void:
 		move_food(base, wants, dish, carried)
 	elif kit.satchel.count(kit.Catalog.RAW) > 0:
 		kit.satchel.larder.use_fire()
+		if base == self:
+			smell()
 	else:
 		prompt.toast("Nothing to cook on you", AMBER)
 
@@ -2122,6 +2194,7 @@ func pack() -> Dictionary:
 		return {}
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
+		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
 		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
@@ -2475,9 +2548,14 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
 				last_error = kept
 		"power":
-			shut_down = data.get("off") == true
+			if data.has("unlit"):
+				unlit = data["unlit"] == true
+				_glow()
+				prompt.toast("%s switched the lights %s" % [title, "off" if unlit else "on"], AMBER)
+			else:
+				shut_down = data.get("off") == true
+				prompt.toast("%s %s the generator" % [title, "shut down" if shut_down else "started"], AMBER)
 			save_state()
-			prompt.toast("%s %s the generator" % [title, "shut down" if shut_down else "started"], AMBER)
 			reply["ok"] = true
 		"farm":
 			if data.get("farm") is Dictionary:
@@ -2485,6 +2563,8 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				if reply["ok"]:
 					save_state()
 		"larder":
+			if data.get("cook") == true:
+				smell()
 			reply["food"] = _move_stock(Larder.clean(data.get("food"), -Larder.MOST))
 			reply["ok"] = true
 		"path":

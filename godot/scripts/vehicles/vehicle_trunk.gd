@@ -80,6 +80,8 @@ const ITEMS := {
 	"part_marksman_stock": {"label": "Marksman Stock", "stack": 3},
 	"part_wire_stock": {"label": "Wire Stock", "stack": 3},
 	"part_end_cap": {"label": "No Stock", "stack": 3},
+	"horn_reed": {"label": "Horn Reed", "stack": 1},
+	"marble": {"label": "Envelope 41", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

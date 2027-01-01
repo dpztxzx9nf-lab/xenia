@@ -1053,8 +1053,8 @@ func _draw_line(from: Vector2, to: Vector2, tint: Color) -> void:
 		var spot := from.lerp(to, float(i) / PIECES)
 		var way := way_of(spot)
 		var here := _on_view(way * _radius(_land(spot))) if way.dot(_cam.position) > 1.0 else Vector2.INF
-		if i % 2 and last.is_finite() and here.is_finite():
-			_signs.draw_line(last, here, tint, 3.2, true)
+		if last.is_finite() and here.is_finite():
+			_signs.draw_line(last, here, tint if i % 2 else Color(0.03, 0.08, 0.08, 0.62), 3.2, true)
 		last = here
 	if way_of(from).dot(_cam.position) > 1.0:
 		_signs.draw_circle(_on_view(way_of(from) * _radius(_land(from))), 4.0, tint, true, -1.0, true)

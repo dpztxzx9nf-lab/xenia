@@ -60,8 +60,10 @@ func _ready() -> void:
 			for leg: int in [33, 36]:
 				_come_to(leg)
 			await _stand(35, Vector3(1.0, 0, 2.0))
-			preload("res://scripts/full_map.gd")._likes_flat = what == "map"
 			p._set_map_open(true)
+			for map: Node in p.find_children("*", "Control", true, false):
+				if map.has_method("show_flat"):
+					map.show_flat(what == "map")
 			for i in 4:
 				await _wait(40, 60)  # The ball is painted on another thread,
 				RenderingServer.render_loop_enabled = true

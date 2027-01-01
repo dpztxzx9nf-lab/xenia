@@ -605,8 +605,9 @@ func event_rows() -> Array[Dictionary]:
 func _draw_events() -> void:
 	for id in News.lines:
 		for row: Array in News.lines[id]:
-			_sheet.draw_circle(place_on(row[0]), 4.0, row[2], true, -1.0, true)
-			_sheet.draw_dashed_line(place_on(row[0]), place_on(row[1]), row[2], 2.4, 10.0, true, true)
+			_sheet.draw_line(place_on(row[0]), place_on(row[1]), Color(0.03, 0.08, 0.08, 0.62), 5.0, true)
+			_sheet.draw_dashed_line(place_on(row[0]), place_on(row[1]), row[2], 2.6, 10.0, true, true)
+			_sheet.draw_circle(place_on(row[0]), 4.5, row[2], true, -1.0, true)
 	var groups: Dictionary[StringName, Array] = {}
 	for row in event_rows():
 		var at := place_on(row["at"])

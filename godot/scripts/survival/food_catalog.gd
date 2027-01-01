@@ -140,6 +140,15 @@ static func fills(id: String) -> Vector2:
 	return Vector2(FOOD[id]["food"], FOOD[id]["water"]) if FOOD.has(id) else Vector2.ZERO
 
 
+## Whether it is food, or a drink, for somebody who needs just that. A little water in a can of beans does not count.
+static func feeds(id: String) -> bool:
+	return fills(id).x > 0.0 and fills(id).x * 3.0 >= fills(id).y
+
+
+static func quenches(id: String) -> bool:
+	return fills(id).y > 0.0 and fills(id).y * 3.0 >= fills(id).x
+
+
 static func is_drink(id: String) -> bool:
 	return fills(id).y > fills(id).x
 

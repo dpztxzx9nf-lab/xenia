@@ -6,8 +6,9 @@ class_name Weapons
 const ORDER: Array[String] = [
 	"", "m4", "ak", "scar", "aug", "rattler", "mpx", "mp5", "uzi", "glock", "deagle",
 	"revolver", "mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
-	"crossbow", "rpg", "m79", "mgl", "chainsaw",
+	"crossbow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
+	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
 ]
 
 ## Weapons that left the roster, and the closest one that stayed. Saved loadouts and
@@ -182,6 +183,14 @@ static var DEFS := {
 		"recover": 12.0, "kick": 0.04, "sound": "saw", "pellets": 1, "spread": 0.0,
 		"casing": false, "flash": 0.0,
 	},
+	# Its magazine is one green bottle of propane, in percent, and the spare ones are counted whole.
+	# How it burns is in flamethrower/flamer.gd.
+	"flamethrower": {
+		"label": "FLAMETHROWER", "mode": "flame", "caliber": "propane", "pack": 1, "cycle": 0.20, "damage": 0.18, "range": 7.5,
+		"aim": 0.80, "mag": 100, "reserve": 3, "reload": 2.90, "recoil": 0.0,
+		"recover": 12.0, "kick": 0.02, "sound": "flame", "pellets": 1, "spread": 0.0,
+		"casing": false, "flash": 0.0,
+	},
 	"revolver": {
 		"label": "REVOLVER", "mode": "semi", "cycle": 0.42, "damage": 2.40, "range": 48.0,
 		"aim": 0.66, "mag": 6, "reserve": 30, "reload": 3.20, "recoil": 0.072,
@@ -222,6 +231,26 @@ static var DEFS := {
 	},
 	"fire_axe": {
 		"label": "FIRE AXE", "mode": "melee", "cycle": 1.15, "damage": 4.20, "range": 2.80,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"sledgehammer": {
+		"label": "SLEDGEHAMMER", "mode": "melee", "cycle": 1.38, "damage": 2.70, "range": 2.80,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"katana": {
+		"label": "KATANA", "mode": "melee", "cycle": 0.50, "damage": 2.60, "range": 2.75,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"spear": {
+		"label": "SPEAR", "mode": "melee", "cycle": 0.72, "damage": 2.20, "range": 3.90,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"shovel": {
+		"label": "SHOVEL", "mode": "melee", "cycle": 0.80, "damage": 1.90, "range": 2.55,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"riot_shield": {
+		"label": "RIOT SHIELD", "mode": "melee", "cycle": 0.84, "damage": 0.45, "range": 1.95,
 		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
 	},
 }

@@ -42,6 +42,10 @@ var _then: Array = []  # [seconds until the voice starts, line]
 var _stops := 0.0
 
 
+## Lines over the map that somebody has drawn: whose they are -> [from, to, colour], in world metres.
+static var lines: Dictionary[StringName, Array] = {}
+
+
 static func tell(id: StringName, what: Dictionary) -> void:
 	var fresh := not _known.has(id)
 	var row: Dictionary = _known.get(id, {"tint": UiKit.AMBER, "urgent": false, "title": "", "line": "", "at": Vector3.ZERO, "until": -1.0})

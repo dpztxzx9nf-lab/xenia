@@ -5,6 +5,8 @@ extends RefCounted
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
+const Mesa := preload("res://scripts/world_gen/poi/poi_kit_mesa.gd")
+const Harbor := preload("res://scripts/world_gen/poi/poi_kit_harbor.gd")
 
 const SITES: Array[Dictionary] = [
 	{
@@ -21,6 +23,20 @@ const SITES: Array[Dictionary] = [
 		"room": AABB(Vector3(-5.8, -0.4, -12.8), Vector3(11.6, 4.2, 6.0)),
 		"door": Vector3(0, 0, -6.8), "wake": Vector3(-2.9, 0.05, -9.4),
 		"reach": 17.0,
+	},
+	{
+		"id": "control_tower", "name": "Control Tower", "place": "Red Mesa Airfield", "kind": &"tower",
+		"pad": &"airfield", "at": Vector3(Mesa.ATC.x, Mesa.ATC_DECK, Mesa.ATC.y), "yaw": 0.0,
+		"room": AABB(Vector3(-3.2, -0.4, -3.2), Vector3(6.4, 3.6, 6.35)),
+		"door": Vector3(0, 0, 3.17), "wake": Vector3(-0.7, 0.05, 0.9),
+		"reach": 130.0,  # The tins are in the hangars.
+	},
+	{
+		"id": "lighthouse", "name": "Lighthouse", "place": "Kelp Bay Lighthouse", "kind": &"light",
+		"pad": &"lighthouse", "at": Vector3(Harbor.HEADLIGHT.x, Harbor.HEADLIGHT_TOP, Harbor.HEADLIGHT.y), "yaw": Harbor.HEADLIGHT_YAW,
+		"room": AABB(Vector3(-3.5, -0.4, -3.5), Vector3(7.0, 4.6, 8.3)),
+		"door": Vector3(0, 0.06, 4.9), "wake": Vector3(-0.9, 0.1, 1.5),
+		"reach": 90.0,  # The card of the flags is in the keeper's cottage.
 	},
 ]
 

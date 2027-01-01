@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The missions with a story, in a world of the player's own: the call, every step of Relief Two
 ## with real keys, what is lost and fetched again, and what is still there after a new start.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1|2]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..6]
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
@@ -11,6 +11,10 @@ const Rules := Stories.Rules
 const Lies := preload("res://tools/loot_on_ground.gd")
 const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
+const AIR := 2 * Plan.STEPS  # The first legs of Dead Air and of Low Water.
+const LOW := 3 * Plan.STEPS
+const TAPE := 4 * Plan.STEPS
+const NIGHT := 5 * Plan.STEPS
 const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json"]
 
 var s: Stories
@@ -34,15 +38,27 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--part="):
 			part = arg.trim_prefix("--part=")
-	if part != "2":
+	if part in ["all", "3"]:
+		_skip_to(6)
+		s.steps.clear()
+		await _check_dead_air()
+		_forget()
+	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night]]:
+		if part in ["all", each[0]]:
+			if is_instance_valid(p.first_steps):
+				p.first_steps.queue_free()
+				p.first_steps = null
+			await (each[1] as Callable).call()
+			_forget()
+	if part in ["all", "1"]:
 		await _check_call()
 		await _check_soldier()
 		await _check_log()
 		await _check_air()
 		await _check_fan()
-	else:
+	elif part == "2":
 		_skip_to(3)
-	if part != "1":
+	if part in ["all", "2"]:
 		await _check_vega()
 		await _check_medicine()
 		await _check_hospital()
@@ -52,6 +68,23 @@ func _ready() -> void:
 	_clean_up()
 	print("%s  qa_missions  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
+
+
+## As if nothing of it had been. What was paid out is taken away too: once the player is far off,
+## there is no ground under it any more.
+func _forget() -> void:
+	clear_all()
+	Lies.clear(p)
+	s.steps.clear()
+	s._say.clear()
+	s._say_held()
+	s.voice.stop()
+	s.voice._wait = []
+	s.boat._where = Vector3.INF
+	s.boat._way = 0.0
+	s.voice.spoken.clear()
+	s._quiet = 0.0
+	s._next_call = s.CALL_AFTER
 
 
 func _clean_up() -> void:
@@ -72,16 +105,22 @@ func _check_plan() -> void:
 	var wrong: Array = []
 	for mission in Plan.MISSIONS.size():
 		ok("a mission has at most %d steps" % Plan.STEPS, Plan.count_of(mission) <= Plan.STEPS)
+		if not Stories.Voice.Lines.CLIPS.has(Plan.MISSIONS[mission]["call"]):
+			wrong.append(Plan.MISSIONS[mission]["call"])
 		for step in Plan.count_of(mission):
 			var leg := Plan.leg_of(mission, step)
 			var at := Plan.at_of(leg)
 			if not Plan.is_leg(leg) or at == Transform3D.IDENTITY or Plan.Places.field().poi(&"main_street").is_empty():
 				wrong.append(leg)
 			var row := Plan.step_of(leg)
+			if row.has("toward") and Plan.frame_of(row["toward"]).origin == Vector3.ZERO:
+				wrong.append(leg)
+			if row.has("greets") and not Stories.Voice.Lines.CLIPS.has(row["greets"][0]):
+				wrong.append(row["greets"])
 			if row.has("voice") and not Stories.Voice.Lines.CLIPS.has(row["voice"]):
 				wrong.append(row["voice"])
 	ok("every step has its place and its voice", wrong.is_empty(), wrong)
-	ok("made up numbers mean no step", not Plan.is_leg(-1) and not Plan.is_leg(6) and not Plan.is_leg(999))
+	ok("made up numbers mean no step", not Plan.is_leg(-1) and not Plan.is_leg(6) and not Plan.is_leg(Plan.MISSIONS.size() * Plan.STEPS) and not Plan.is_leg(999))
 	ok("nonsense from another game is left out", Rules.checked([[[0, ["x", 1], 5.0, 1], [77, [], 1, 1], "a"], [[3, [[4, 1], [5]]]], [[2, [1, "b"]], [-1, [2]]]]) == [[[0, [1], 5.0, 1]], [[3, [[4, 1]]]], [[2, [1]]]])
 
 
@@ -308,3 +347,320 @@ func _check_disk() -> void:
 	again._load()
 	ok("all of it is on disk", again.is_done(0), again.steps)
 	again.free()
+
+
+# Dead Air
+
+func note_at(leg: int, off: Vector3, words: String) -> void:
+	var said: String = await stand_at(leg, off)
+	ok("leg %d says '%s'" % [leg, words], words in said, [said, here(), Plan.at_of(leg).origin])
+	await press()
+	ok("and it is read", s.ui.showing == "note", s.ui.showing)
+	s.ui.close()
+	await ticks(AIR + 4)
+
+
+## Until the crosshair looks that way, which over the shoulder is not quite the way of the body.
+func swing(yaw: float) -> void:
+	for i in 4:
+		var turn := angle_difference(s.hands.look_yaw(), yaw)
+		p.player.look_yaw += turn
+		p.player.camera_rig.yaw += turn
+		p.player.camera_rig.pitch = -0.1
+		await ticks(10)
+
+
+func bearing(leg: int) -> void:
+	var words: String = await stand_at(leg, Vector3(0.6, 0, 1.4))
+	ok("the loop at leg %d can be turned" % leg, "Turn the loop" in words, [words, here(), Plan.at_of(leg).origin])
+	await press()
+	ok("it is in the player's hands", s.hands.turning == leg, s.hands.turning)
+	var to := Stories.Hands.yaw_to(leg)
+	await ticks(30)
+	await swing(to + 2.0)
+	ok("the wrong way there is nothing but noise", s.voice._clear < 0.02 and not s.voice._plate.visible, s.voice._clear)
+	await press()
+	ok("and no line to draw", s.step_at(AIR / Plan.STEPS) == leg % Plan.STEPS and s.hands.turning == leg, s.steps)
+	var before := s.voice._clear
+	for gap: float in [1.0, 0.6, 0.35, 0.2]:
+		await swing(to - gap)
+		ok("it gets clearer at %.2f" % gap, s.voice._clear > before, s.voice._clear)
+		before = s.voice._clear
+	await press()
+	ok("close is not close enough", s.step_at(AIR / Plan.STEPS) == leg % Plan.STEPS, s.steps)
+	await swing(to + 0.03)
+	ok("then it is loud, and its words are there to read", s.voice._clear > 0.9 and "Draw the line" in s.offered(), [s.voice._clear, s.offered()])
+	await press()
+	ok("the line is drawn", s.step_at(AIR / Plan.STEPS) == leg % Plan.STEPS + 1 and s.hands.turning == -1 and s.voice._on_air == "", s.steps)
+
+
+func _check_dead_air() -> void:
+	ok("the call for it is there", s.Voice.Lines.CLIPS.has(Plan.MISSIONS[AIR / Plan.STEPS]["call"]) and Plan.MISSIONS[AIR / Plan.STEPS]["id"] == &"dead_air")
+	s.call_out(AIR / Plan.STEPS)
+	await ticks(60)
+	ok("the radio calls about the voice", s.voice.line == "air_call", s.voice.line)
+	await note_at(AIR, Vector3(0, 0, 1.6), "Read the field book")
+	await stand_at(AIR + 1, Vector3(0.6, 0, 1.4))
+	await press()
+	put(Plan.at_of(AIR + 1).origin + Vector3(0, 0.1, 6.0))
+	await ticks(10)
+	ok("walking away lets go of the loop", s.hands.turning == -1 and s.step_at(AIR / Plan.STEPS) == 1)
+	await bearing(AIR + 1)
+	ok("one line on the map", Stories.News.lines.get(Stories._news_id(AIR / Plan.STEPS), []).size() == 1, Stories.News.lines)
+	put(Plan.at_of(AIR + 2) * Vector3(0, 0.1, 14.0))
+	for i in 300:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.rules.guards.has(AIR + 2) and s.rules.guards[AIR + 2].all(func(row: Dictionary) -> bool: return row["id"] != 0):
+			break
+	ok("three wait at Route Gas", s.rules.guards.has(AIR + 2) and s.rules.guards[AIR + 2].size() == 3, s.rules.guards)
+	clear_all()
+	await ticks(30)
+	await note_at(AIR + 2, Vector3(1.4, 0, 0.9), "Search the radio man")
+	await bearing(AIR + 3)
+	var rows: Array = Stories.News.lines.get(Stories._news_id(AIR / Plan.STEPS), [])
+	ok("two lines on the map", rows.size() == 2, rows)
+	var meet: Variant = Geometry2D.segment_intersects_segment(rows[0][0], rows[0][1], rows[1][0], rows[1][1])
+	var goal := Plan.at_of(AIR + 4).origin
+	ok("they cross where she is", meet != null and (meet as Vector2).distance_to(Vector2(goal.x, goal.z)) < 1.0, meet)
+	await ticks(60)
+	ok("and no pin says so", not Stories.News.knows(Stories._news_id(AIR / Plan.STEPS)))
+	s.voice.stop()
+	var spoken := s.voice.spoken.size()
+	put(goal + Vector3(0, 0.3, 16.0))
+	for i in 400:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.rules.guards.has(AIR + 4) and s.rules.guards[AIR + 4].all(func(row: Dictionary) -> bool: return row["id"] != 0):
+			break
+	ok("four wait round the trailer", s.rules.guards.has(AIR + 4) and s.rules.guards[AIR + 4].size() == 4 and s.rules.guards[AIR + 4].all(func(row: Dictionary) -> bool: return row["id"] != 0), s.rules.guards)
+	ok("her voice comes out of it", s.voice.spoken.size() > spoken and s.voice.spoken.back() == "air_ada", s.voice.spoken)
+	clear_all()
+	await ticks(30)
+	await note_at(AIR + 4, Vector3(0.0, 0, 1.2), "Read what she left")
+	ok("which ends it", s.is_done(AIR / Plan.STEPS), s.steps)
+	ok("the map is clear", not Stories.News.lines.has(Stories._news_id(AIR / Plan.STEPS)))
+	ok("what she left lies on the ground", Lies.amount(p, "cash") >= 500, Lies.amount(p, "cash"))
+	var bad: Variant = Lies.badly_placed(p)
+	ok("where it can be reached", bad.is_empty(), bad)
+	var cash: int = Lies.amount(p, "cash")
+	await stand_at(AIR + 4, Vector3(0.0, 0, 1.2))
+	await press()
+	ok("it pays once", s.ui.showing == "note" and Lies.amount(p, "cash") <= cash, [cash, Lies.amount(p, "cash")])
+	s.ui.close()
+	var log: Array = s.journal_rows().filter(func(row: Dictionary) -> bool: return row["id"] == AIR / Plan.STEPS)[0]["notes"]
+	ok("all of it is in the journal", log.size() == 4, log.size())
+
+
+# Low Water
+
+func flash(long: bool) -> void:
+	Input.action_press("interact")
+	await ticks(36 if long else 5)
+	Input.action_release("interact")
+	await ticks(14)
+
+
+func _check_low_water() -> void:
+	ok("it comes after Dead Air", Plan.MISSIONS[LOW / Plan.STEPS]["id"] == &"low_water" and Plan.MISSIONS[Plan.MISSIONS[LOW / Plan.STEPS]["after"]]["id"] == &"dead_air")
+	ok("a mark is told from the pause after it", Stories.Boat.is_lit([1, 0, 1], 0.5) and not Stories.Boat.is_lit([1, 0, 1], 1.3) and Stories.Boat.is_lit([1, 0, 1], 1.8) and not Stories.Boat.is_lit([1, 0, 1], 2.2) and not Stories.Boat.is_lit([1, 0, 1], 5.0))
+	s.start(LOW / Plan.STEPS)
+	put(Plan.at_of(LOW + 2) * Vector3(0, 0.1, 3))
+	await ticks(90)
+	ok("there is no crate on the pier yet", not s.props.has(LOW + 2))
+	await note_at(LOW, Vector3(0, 0, 0.9), "Read the signal card")
+	var words: String = await stand_at(LOW + 1, Vector3(0.1, 0, 1.2))
+	ok("the lamp can be worked", "Tap for short" in words, [words, here(), Plan.at_of(LOW + 1).origin])
+	await ticks(40)
+	ok("a boat lies off the light", s.boat.visible and s.boat.global_position.distance_to(p.player.global_position) > 300.0)
+	await flash(true)
+	ok("a long one", s.boards.has(LOW + 1) and s.boards[LOW + 1][0] == [1], s.boards)
+	await flash(true)
+	ok("a wrong one, and it starts again", s.boards[LOW + 1][0].is_empty() and s.boards[LOW + 1][2] == 1, s.boards)
+	for long: bool in [true, false, false]:
+		await flash(long)
+	ok("three of them are right", s.boards[LOW + 1][0] == [1, 0, 0], s.boards)
+	ok("and the prompt says so", s.prompt.offered_detail() == "Sent: long, short, short", s.prompt.offered_detail())
+	await flash(true)
+	ok("then the lamp stays lit", s.boards[LOW + 1][1] > 40.0 and s.props[LOW + 1].running and s.props[LOW + 1]._beam.visible, s.boards)
+	var most := 0
+	var near := INF
+	for i in 4200:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.rules.boards.has(LOW + 1):
+			most = maxi(most, s.rules.boards[LOW + 1]["sent"].size())
+			for id: int in s.rules.boards[LOW + 1]["sent"]:
+				if p._zombies.has(id):
+					near = minf(near, Rules.Held.flat(p.zone.to_local(p._zombies[id].global_position), here()))
+		if s.step_at(LOW / Plan.STEPS) == 2:
+			break
+	ok("infected come for the light", most >= 2 and near < 4.0, [most, near])
+	ok("and then they answer", s.step_at(LOW / Plan.STEPS) == 2, s.steps)
+	clear_all()
+	await ticks(60)
+	ok("no pin says where", not Stories.News.knows(Stories._news_id(LOW / Plan.STEPS)))
+	var lit := 0
+	for i in 420:
+		await ticks(1)
+		lit += int(s.boat.lit)
+	ok("the boat goes on saying it", s.boat.visible and lit > 60 and lit < 300, lit)
+	put(Plan.at_of(LOW + 2) * Vector3(0, 0.1, 6))
+	await ticks(150)
+	ok("the crate stands on the pier", s.props.has(LOW + 2))
+	ok("the boat lies off it and hails", s.voice.spoken.back() == "water_boat" and s.boat.visible, s.voice.spoken)
+	await note_at(LOW + 2, Vector3(0, 0, 1.3), "Open the crate")
+	ok("which ends it", s.is_done(LOW / Plan.STEPS), s.steps)
+	ok("what they could spare lies on the pier", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	var bad: Variant = Lies.badly_placed(p)
+	ok("where it can be reached", bad.is_empty(), bad)
+	var from: Vector3 = s.boat.position
+	await ticks(400)
+	ok("and the boat leaves", s.boat.position.distance_to(from) > 8.0, s.boat.position.distance_to(from))
+
+
+# Orange Tape
+
+func guarded(leg: int, off: Vector3, many: int) -> void:
+	put(Plan.at_of(leg) * off)
+	for i in 400:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.rules.guards.has(leg) and s.rules.guards[leg].all(func(row: Dictionary) -> bool: return row["id"] != 0):
+			break
+	ok("%d wait at leg %d" % [many, leg], s.rules.guards.has(leg) and s.rules.guards[leg].size() == many and s.rules.guards[leg].all(func(row: Dictionary) -> bool: return row["id"] != 0), s.rules.guards)
+	clear_all()
+	await ticks(30)
+
+
+func _check_tape() -> void:
+	ok("it comes after Relief Two", Plan.MISSIONS[TAPE / Plan.STEPS]["id"] == &"orange_tape" and Plan.MISSIONS[TAPE / Plan.STEPS]["after"] == 0)
+	s.call_out(TAPE / Plan.STEPS)
+	await ticks(60)
+	ok("the radio calls about the lookout", s.voice.line == "tape_call", s.voice.line)
+	await note_at(TAPE, Vector3(0, 0, 1.3), "Read the note")
+	ok("no pin leads on", s.step_at(4) == 1 and not Stories.News.knows(Stories._news_id(4)), s.steps)
+	var marks: Array[Vector2] = Plan.TAPE
+	var wide := 0.0
+	for i in marks.size() - 1:
+		wide = maxf(wide, marks[i].distance_to(marks[i + 1]))
+	ok("each mark is near the last, and the camp near the end", wide < 34.0 and marks[-1].distance_to(Vector2(Plan.at_of(TAPE + 1).origin.x, Plan.at_of(TAPE + 1).origin.z)) < 34.0, wide)
+	ok("the first ones hang there", s.trail.marks.has(0) and s.trail.marks.has(1), s.trail.marks.keys())
+	# The whole way on foot, from one to the next.
+	put(Vector3(marks[0].x, Plan.Places.height_at(marks[0].x, marks[0].y) + 0.2, marks[0].y))
+	await ticks(60)
+	Input.action_press("move_forward")
+	var stuck: Array = []
+	for i in range(1, marks.size()):
+		var near := INF
+		for k in 1200:
+			p.player.health = 100.0
+			var gap := marks[i] - Vector2(here().x, here().z)
+			near = gap.length()
+			if near < 2.5:
+				break
+			p.player.look_yaw = atan2(-gap.x, -gap.y)
+			p.player.camera_rig.yaw = p.player.look_yaw
+			await ticks(1)
+		if near >= 2.5:
+			stuck.append([i, near, here()])
+			put(Vector3(marks[i].x, Plan.Places.height_at(marks[i].x, marks[i].y) + 0.2, marks[i].y))
+	Input.action_release("move_forward")
+	ok("somebody can walk from each to the next", stuck.is_empty(), stuck)
+	clear_all()
+	await guarded(TAPE + 1, Vector3(4, 1.5, 14), 4)
+	await note_at(TAPE + 1, Vector3(0.9, 0.5, 2.7), "Read what she left")
+	ok("the summit is on the map", s.step_at(4) == 2 and Stories.News.knows(Stories._news_id(4)), s.steps)
+	var words: String = await stand_at(TAPE + 2, Vector3(0.2, 0, 2.6))
+	ok("the fire can be lit", "Light the fire" in words, [words, here(), Plan.at_of(TAPE + 2).origin])
+	await press()
+	ok("it burns", s.boards.has(TAPE + 2) and s.boards[TAPE + 2][1] > 60.0 and s.props[TAPE + 2].running, s.boards)
+	await hold_on(TAPE + 2, 5400)
+	ok("which ends it", s.is_done(4), s.steps)
+	await ticks(90)
+	ok("Ruth Calder is heard", s.voice.spoken.back() == "tape_fire", s.voice.spoken)
+	ok("what she kept lies there", Lies.amount(p, "cash") >= 550, Lies.amount(p, "cash"))
+	var bad: Variant = Lies.badly_placed(p)
+	ok("where it can be reached", bad.is_empty(), bad)
+	ok("the fire is out of their hands, and burns down", "Light" not in s.offered() and not s.props[TAPE + 2].running, s.offered())
+
+
+func hold_on(leg: int, most_ticks: int) -> void:
+	var most := 0
+	var near := INF
+	var at := s.step_at(leg / Plan.STEPS)
+	for i in most_ticks:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.rules.boards.has(leg):
+			most = maxi(most, s.rules.boards[leg]["sent"].size())
+			for id: int in s.rules.boards[leg]["sent"]:
+				if p._zombies.has(id):
+					near = minf(near, Rules.Held.flat(p.zone.to_local(p._zombies[id].global_position), here()))
+		if s.step_at(leg / Plan.STEPS) != at:
+			break
+	ok("infected come, and get to the player", most >= 3 and near < 4.0, [most, near])
+	clear_all()
+
+
+# Night Watch
+
+func _check_night() -> void:
+	ok("it comes after Low Water", Plan.MISSIONS[NIGHT / Plan.STEPS]["id"] == &"night_watch" and Plan.MISSIONS[NIGHT / Plan.STEPS]["after"] == LOW / Plan.STEPS)
+	s.steps[3] = Plan.count_of(3)
+	s.start(5)
+	var tower := Plan.at_of(NIGHT).origin
+	ok("the tower is the hideout's own room", tower.distance_to(Stories.Plan.Hideouts.frame_of(2).origin) < 0.01)
+	put(Plan.at_of(NIGHT + 2) * Vector3(3, 0.1, 0.5))
+	await ticks(60)
+	ok("no basket yet, and no boat", not s.props.has(NIGHT + 2) and not s.boat.visible)
+	put(tower + Vector3(-0.7, 0.2, 0.9))
+	await ticks(120)
+	p.hideouts.slept.emit(0)
+	await ticks(10)
+	ok("a night somewhere else does not count", s.step_at(5) == 0, s.steps)
+	p.hideouts.sleep(2)
+	await ticks(300)
+	ok("after a night there his voice is heard", s.step_at(5) == 1 and s.voice.spoken.back() == "night_tape", [s.steps, s.voice.spoken])
+	var pack: RefCounted = p.logistics.pack
+	await guarded(NIGHT + 1, Vector3(0.0, 0.0, 9.0), 3)
+	var words: String = await stand_at(NIGHT + 1, Vector3(0.0, -0.75, 1.0))
+	ok("the padlock can be tried", "Try the padlock" in words, [words, here(), Plan.at_of(NIGHT + 1).origin])
+	await press()
+	ok("it is held up close", p.hideouts.panel.is_open())
+	p.hideouts.panel.digits.assign([1, 2, 3])
+	await ticks(20)
+	await press()
+	ok("a wrong number opens nothing", p.hideouts.panel.is_open() and s.step_at(5) == 1)
+	p.hideouts.panel.digits.assign([4, 6, 8])
+	await press()
+	ok("the county's frequency does", s.step_at(5) == 2 and pack.count("keepsake") == 1 and not p.hideouts.panel.is_open(), [s.steps, pack.count("keepsake")])
+	ok("and his letter is read", s.ui.showing == "note", s.ui.showing)
+	for i in 30:
+		p.player.lose_health(0.05)
+		await ticks(1)
+	ok("thirst does not take it out of the player's hands", s.ui.showing == "note", s.ui.showing)
+	p.player.take_damage(9.0)
+	await ticks(2)
+	ok("but a blow does", not s.ui.is_open(), s.ui.showing)
+	s.ui.close()
+	await ticks(60)
+	ok("nobody takes two", s.offered() == "", s.offered())
+	pack.take(pack.find("keepsake"))
+	await ticks(40)
+	ok("lost, there is another one", "Take the tin" in s.offered() and s._aim_step(5) == 1, s.offered())
+	await press()
+	ok("without the lock", pack.count("keepsake") == 1 and not p.hideouts.panel.is_open() and s._aim_step(5) == 2)
+	s.voice.spoken.clear()
+	words = await stand_at(NIGHT + 2, Vector3(1.5, 0, 0.2))
+	ok("the basket waits for it", "Put the tin in the basket" in words, [words, here(), Plan.at_of(NIGHT + 2).origin])
+	ok("and the boat off the pier, with Ada on it", s.boat.visible and s.voice.spoken == ["night_pier"], [s.boat.visible, s.voice.spoken])
+	await press()
+	await ticks(90)
+	ok("which ends it", s.is_done(5) and pack.count("keepsake") == 0 and s.voice.spoken.back() == "night_ada", [s.steps, s.voice.spoken])
+	ok("what they could spare lies on the pier", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	var bad: Variant = Lies.badly_placed(p)
+	ok("where it can be reached", bad.is_empty(), bad)
+	var from: Vector3 = s.boat.position
+	await ticks(400)
+	ok("and the boat leaves", s.boat.position.distance_to(from) > 8.0, s.boat.position.distance_to(from))

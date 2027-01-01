@@ -34,6 +34,12 @@ static func _maker(file: String) -> Callable:
 		"iron_club": return Hand.iron_club
 		"machete": return Hand.machete
 		"fire_axe": return Hand.fire_axe
+		"sledgehammer": return Hand.sledgehammer
+		"katana": return Hand.katana
+		"spear": return Hand.spear
+		"shovel": return Hand.shovel
+		"riot_shield": return Hand.riot_shield
+		"riot_shield_pane": return Hand.riot_shield_pane
 		"revolver": return Guns.revolver
 		"revolver_cylinder": return Guns.cylinder
 		"revolver_crane": return Guns.crane
@@ -46,4 +52,6 @@ static func _maker(file: String) -> Callable:
 		"crossbow_limb_l": return Guns.limb.bind(-1.0)
 		"crossbow_cord_r", "crossbow_cord_l": return Guns.cord
 		"crossbow_round": return Guns.bolt
+		"flamethrower": return Guns.flamethrower
+		"flamethrower_mag", "propane_bottle": return Guns.bottle
 	return Callable()

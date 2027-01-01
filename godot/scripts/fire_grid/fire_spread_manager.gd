@@ -15,6 +15,8 @@ extends Node3D
 
 signal ignited(at: Vector3, source_kind: String)
 signal cell_burned_out(at: Vector3)
+## A square caught fire: [across, along, height, seconds, how strongly], in here.
+signal kindled(row: Array)
 
 const Cell := preload("res://scripts/fire_grid/fire_cell.gd")
 const Audio := preload("res://scripts/fire_grid/fire_grid_audio.gd")
@@ -26,6 +28,7 @@ const STEP := 0.25  # Seconds between two looks at what catches.
 const BITE := 0.5
 
 const BURN := 15.0  # Seconds that a full square of dry brush burns.
+const FED := 1.5  # Seconds more that a burning square gets before friends are told again.
 const CATCH_RATE := 0.085  # Warmth a second to each side in still air. About 1 sets a square alight.
 const DOWNWIND := 5.0  # How much more a gale adds downwind...
 const UPWIND := 1.7  # ...and takes away upwind.
@@ -58,7 +61,7 @@ const GLOW_RADIUS := 48.0
 const CRACKLE_RADIUS := 24.0
 
 ## What a fire brings with it, as a share of a full square, whatever it is put on.
-const OWN_FUEL := {"molotov": 0.7, "barrel": 0.9, "fuel": 1.0, "lightning": 0.6, "campfire": 0.3, "flare": 0.3, "generic": 0.6}
+const OWN_FUEL := {"molotov": 0.7, "flamethrower": 0.35, "barrel": 0.9, "fuel": 1.0, "lightning": 0.6, "campfire": 0.3, "flare": 0.3, "generic": 0.6}
 
 ## How well the ground burns at a place in here: 0 is rock or paving, 1 dry brush, and less than
 ## 0 water, which nothing burns on. Without one everything is dry brush.
@@ -72,6 +75,10 @@ var alight: Callable
 ## Burns a placed barricade in a way that friends hear about: burn_wall.call(wall, amount).
 var burn_wall: Callable
 var player: Node3D
+## The fires of friends. They burn whoever stands in them, but spread only as they are told, and
+## all else that they do is reckoned in the game of whoever lit them.
+var only_shown := false
+var mine: Node3D  # This player's own fires: whoever stands in both is burned by those alone.
 var audio: Audio
 
 var _weather: Node  # A RegionalWeather, or a WorldWeather.
@@ -306,6 +313,10 @@ func active_count() -> int:
 	return active_cells().size()
 
 
+func burns_at(key: Vector2i) -> bool:
+	return _cells.has(key) and _cells[key].is_burning()
+
+
 ## The fire that reaches a place in the scene, or null.
 func fire_on(pos: Vector3) -> Cell:
 	var at := to_local(pos)
@@ -377,7 +388,29 @@ static func wind_share(way: Vector3, blow: Vector3) -> float:
 	return 1.0 + DOWNWIND * hard * along * along if along > 0.0 else maxf(0.0, 1.0 + UPWIND * hard * along)
 
 
+## Show what a friend's fire has spread to.
+func follow(rows: Array) -> void:
+	var one: Cell = null
+	for row: Array in rows:
+		var key := Vector2i(row[0], row[1])
+		var under := _burns_at(key, row[2])
+		if under >= 0.0 and _kindle(key, place_of(key, row[2]), row[3], 0.0, row[4], "friend", true):
+			one = _cells[key]
+	if one:
+		audio.play("whoosh", one.global_position)
+
+
+## The same square burns in the other ones now.
+func give_up(key: Vector2i) -> void:
+	if burns_at(key):
+		var cell := _cells[key]
+		_cells.erase(key)
+		_put_away(cell)
+
+
 func _spread(step: float) -> void:
+	if only_shown:
+		return
 	var blow := wind()
 	var rate := CATCH_RATE * spread_rate() * step
 	var caught: Dictionary[Vector2i, Cell] = {}
@@ -427,6 +460,8 @@ func _kindle(key: Vector2i, spot: Vector3, seconds: float, keen: float, strong: 
 	if cell and cell.is_burning():
 		if not forced:
 			return false
+		if seconds > cell.fuel + FED or strong > cell.intensity + 0.1:
+			kindled.emit([key.x, key.y, spot.y, maxf(seconds, cell.fuel), maxf(strong, cell.intensity)])
 		cell.fuel = maxf(cell.fuel, seconds)
 		cell.fuel_full = maxf(cell.fuel_full, cell.fuel)
 		cell.vigor = maxf(cell.vigor, keen)
@@ -452,6 +487,7 @@ func _kindle(key: Vector2i, spot: Vector3, seconds: float, keen: float, strong: 
 	cell.visible = true
 	cell.light(key, seconds, keen, strong, source, under["normal"])
 	_calm = HUD_PREFS.reduced_flashes()
+	kindled.emit([key.x, key.y, spot.y, seconds, strong])
 	return true
 
 
@@ -535,6 +571,11 @@ func _bite() -> void:
 	if active_count() == 0:
 		return
 	var done: Dictionary[Object, bool] = {}
+	if only_shown:
+		var near := _fire_reaching(player) if is_instance_valid(player) else null
+		if near and not (mine and mine._fire_reaching(player)):
+			apply_burn(player, BODY_BITE * _share(near))
+		return
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if zombie is Node3D and zombie.get("dead") != true:
 			done[zombie] = true
@@ -623,6 +664,8 @@ static func apply_burn(body: Object, amount: float) -> bool:
 
 ## Zombies see the glow and hear the crackle. A wide fire is told of in a few places, not in all.
 func _call_out() -> void:
+	if only_shown:
+		return
 	var told: Array[Cell] = []
 	var burning := active_cells()
 	burning.sort_custom(func(a: Cell, b: Cell) -> bool: return a.fuel > b.fuel)

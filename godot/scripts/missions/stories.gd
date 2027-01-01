@@ -12,6 +12,9 @@ const Rules := preload("res://scripts/missions/story_rules.gd")
 const Props := preload("res://scripts/missions/story_props.gd")
 const Voice := preload("res://scripts/missions/story_voice.gd")
 const Ui := preload("res://scripts/missions/story_ui.gd")
+const Hands := preload("res://scripts/missions/story_hands.gd")
+const Boat := preload("res://scripts/missions/story_boat.gd")
+const Trail := preload("res://scripts/missions/story_trail.gd")
 const Save := preload("res://scripts/missions/story_save.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
@@ -27,6 +30,8 @@ const FAR := 170.0  # and at which it is let go.
 const DEEP := 60.0  # The same for what lies under the ground.
 const TONE := 0.7
 const TAG_FROM := 26.0
+const GREETS := 24.0  # Metres.
+const LINE_LONG := 3200.0  # Of a bearing on the map.
 const TINT := Color("8FE3C8")
 const WARN := Color("FF9A6B")
 
@@ -39,6 +44,9 @@ var rules := Rules.new()
 var prompt := LootHud.new()
 var voice := Voice.new()
 var ui := Ui.new()
+var hands := Hands.new()
+var boat := Boat.new()
+var trail := Trail.new()
 
 var steps: Dictionary[int, int] = {}  # Mission -> the step this player is at. Past the last one it is done.
 var hidden: Dictionary[int, bool] = {}  # Missions that are not to be on the map.
@@ -57,6 +65,9 @@ var _next_call := CALL_AFTER
 var _say: Array[int] = []  # Missions whose next step is to be announced.
 var _health := 0.0
 var _choked := false
+var _my_lamp := -1  # The next flash that comes back is this player's own.
+var _lock := -1  # The leg whose padlock is in the player's hands.
+var _greeted: Dictionary[int, bool] = {}
 var _aimed: Dictionary[int, int] = {}  # Mission -> the step that the map leads to.
 
 
@@ -76,6 +87,10 @@ func _ready() -> void:
 	add_child(voice)
 	ui.setup(self)
 	add_child(ui)
+	hands.stories = self
+	boat.setup(self)
+	add_child(boat)
+	add_child(trail)
 	_load()
 	for mission: int in steps:
 		_mark(mission, false)
@@ -85,6 +100,7 @@ func _exit_tree() -> void:
 	ui.close()
 	for mission: int in steps:
 		News.forget(_news_id(mission))
+		News.lines.erase(_news_id(mission))
 	Props.clear()
 
 
@@ -108,10 +124,16 @@ func _process(delta: float) -> void:
 		_mind_boards()
 		_mind_marks()
 		_think_of_calling(0.4)
+		_mind_greetings()
+		boat.mind(zone.to_local(player.global_position))
+		trail.mind(zone.to_local(player.global_position))
+		_mind_hideouts()
+	hands.tick(delta)
 	if not _say.is_empty() and not ui.is_open():
 		_mark(_say.pop_front(), true)
 	if ui.is_open():
-		if player.health < _health or player.dying or player.in_match or Boot.map_open:
+		# A blow, and not what thirst or a fever takes bit by bit.
+		if player.health < _health - 0.5 or player.dying or player.in_match or Boot.map_open:
 			ui.close()
 		_health = player.health
 
@@ -178,7 +200,7 @@ func _aim_step(mission: int) -> int:
 	if row["do"] == Do.DELIVER and not _carries(row["item"]):
 		for back in range(step - 1, -1, -1):
 			var before := Plan.step_of(Plan.leg_of(mission, back))
-			if before["do"] == Do.FETCH and before["item"] == row["item"]:
+			if before["do"] in [Do.FETCH, Do.LOCK] and before["item"] == row["item"]:
 				return back
 	return step
 
@@ -194,9 +216,10 @@ static func _news_id(mission: int) -> StringName:
 ## The next place on the map, and with `say` in words as well.
 func _mark(mission: int, say: bool) -> void:
 	var id := _news_id(mission)
+	_draw_bearings(mission)
 	if is_done(mission):
 		if say:
-			News.over(id, Plan.MISSIONS[mission]["title"], "You found out what became of them")
+			News.over(id, Plan.MISSIONS[mission]["title"], Plan.MISSIONS[mission].get("ends", "You found out what became of them"))
 		else:
 			News.forget(id)
 		return
@@ -206,7 +229,53 @@ func _mark(mission: int, say: bool) -> void:
 	var step := _aim_step(mission)
 	_aimed[mission] = step
 	var row := Plan.step_of(Plan.leg_of(mission, step))
+	if row.has("lost"):
+		# It is said, but no pin leads there.
+		if say:
+			News.over(id, row["title"], row["line"])
+		else:
+			News.forget(id)
+		return
 	News.tell(id, {"title": row["title"], "line": row["line"], "at": Plan.at_of(Plan.leg_of(mission, step)).origin, "tint": TINT, "say": say, "waits": false})
+
+
+## The bearings that were taken, as lines on both maps, until what they lead to is found.
+func _draw_bearings(mission: int) -> void:
+	var id := _news_id(mission)
+	News.lines.erase(id)
+	if is_done(mission) or hidden.has(mission):
+		return
+	var rows: Array = []
+	for step in step_at(mission):
+		var row := Plan.step_of(Plan.leg_of(mission, step))
+		if row["do"] == Do.BEARING:
+			var from := Plan.at_of(Plan.leg_of(mission, step)).origin
+			var way := from.direction_to(Plan.frame_of(row["toward"]).origin)
+			rows.append([Vector2(from.x, from.z), Vector2(from.x, from.z) + Vector2(way.x, way.z).normalized() * LINE_LONG, TINT])
+	if not rows.is_empty():
+		News.lines[id] = rows
+
+
+## Somebody at the place speaks to whoever comes near and is after it.
+func _mind_greetings() -> void:
+	for leg in legs():
+		var row := Plan.step_of(leg)
+		if row.has("greets") and not _greeted.has(leg) and Rules._near(zone.to_local(player.global_position), Plan.at_of(leg).origin, GREETS):
+			_greeted[leg] = true
+			voice.say(row["greets"][0], 0.2, zone.to_global(Plan.at_of(leg) * (row["greets"][1] as Vector3)))
+
+
+## A night in a hideout is over once the player is awake again.
+func _mind_hideouts() -> void:
+	var rooms: Variant = world.get("hideouts")
+	if rooms and not rooms.slept.is_connected(_on_slept):
+		rooms.slept.connect(_on_slept)
+
+
+func _on_slept(i: int) -> void:
+	for leg in legs():
+		if Plan.step_of(leg)["do"] == Do.STAY and Plan.step_of(leg)["hideout"] == i:
+			_report(leg, 0)
 
 
 ## What has to be brought was dropped or put away, or is back in the pack.
@@ -248,7 +317,9 @@ func _shown(leg: int) -> bool:
 	var row := Plan.step_of(leg)
 	if not row.has("prop"):
 		return false
-	return row["do"] in [Do.FIND, Do.BOARD] or is_started(leg / Plan.STEPS)
+	if row.has("later"):
+		return step_at(leg / Plan.STEPS) >= leg % Plan.STEPS
+	return row["do"] in [Do.FIND, Do.BOARD, Do.BEARING, Do.SIGNAL, Do.BEACON] or is_started(leg / Plan.STEPS)
 
 
 ## One at a time is made, so that nobody sees a slow frame.
@@ -274,6 +345,8 @@ func _mind_props() -> void:
 				piece.setup(Plan.step_of(leg)["prop"], Plan.step_of(leg), at)
 				props[leg] = piece
 				_show_board(leg, false)
+				if step_at(mission) > step:
+					piece.open_door()
 
 
 ## The named ones wear their name, for everybody.
@@ -309,7 +382,17 @@ func _mind_boards() -> void:
 
 
 func _show_board(leg: int, heard: bool, tripped := false) -> void:
-	if not props.has(leg) or props[leg].panel == null:
+	if not props.has(leg):
+		return
+	if Plan.step_of(leg)["do"] == Do.SIGNAL:
+		_show_lamp(leg, tripped)
+		return
+	if Plan.step_of(leg)["do"] == Do.BEACON:
+		if not boards.has(leg) and step_at(leg / Plan.STEPS) > leg % Plan.STEPS:
+			props[leg].burn_out()
+		props[leg].set_running(boards.has(leg) and boards[leg][1] > 0.0)
+		return
+	if props[leg].panel == null:
 		return
 	var piece := props[leg]
 	var at := piece.to_global(Vector3(0, 1.2, 0.2))
@@ -330,6 +413,22 @@ func _show_board(leg: int, heard: bool, tripped := false) -> void:
 	piece.set_running(goes)
 
 
+func _show_lamp(leg: int, tripped: bool) -> void:
+	var row: Array = boards.get(leg, [])
+	props[leg].set_running(not row.is_empty() and row[1] > 0.0)
+	if tripped and Rules._near(zone.to_local(player.global_position), Plan.at_of(leg).origin, Rules.REACH):
+		prompt.toast("That is not what the card says. Start again", WARN)
+
+
+## Somebody else works the shutter, and it is seen.
+func _show_flashes(was: Dictionary) -> void:
+	for leg: int in boards:
+		if Plan.step_of(leg)["do"] == Do.SIGNAL and props.has(leg) and leg != _my_lamp:
+			for i in range((was.get(leg, [[]])[0] as Array).size(), boards[leg][0].size()):
+				props[leg].show_flash(boards[leg][0][i])
+	_my_lamp = -1
+
+
 # The key
 
 func ui_open() -> bool:
@@ -342,6 +441,15 @@ func offered() -> String:
 
 func tick_key(free: bool, key: String, pressed: bool) -> void:
 	var look := Aim.new(player)
+	if hands.turning >= 0:
+		if free:
+			# Wherever the player turns with it, the loop has the key.
+			look.area([hands.turning, 0], Transform3D(Basis.IDENTITY, look._from + look._ahead * (look._start + 0.4)), AABB(Vector3.ONE * -0.2, Vector3.ONE * 0.4))
+			look.take()
+			hands.offer(key, pressed)
+		else:
+			prompt.offer("", "")
+		return
 	if free and not ui.is_open():
 		for leg: int in props:
 			if _use_of(leg) == "":
@@ -356,13 +464,20 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 	var leg: int = found[0]
 	var words := _use_of(leg)
 	if words == "full":
-		prompt.say("Your pack is full", WARN, "Make room for the case")
+		prompt.say("Your pack is full", WARN, "Make room first")
 		return
 	if props[leg].panel:
 		words = "%s: %s" % [words, Plan.step_of(leg)["levers"][found[1]]]
-	prompt.offer(key, words, TINT)
+	prompt.offer(key, words, TINT, _sent(leg))
 	if pressed and _ask_wait <= 0.0:
 		_use(leg, found[1])
+
+
+## What the lamp has sent so far.
+func _sent(leg: int) -> String:
+	if Plan.step_of(leg)["do"] != Do.SIGNAL or not boards.has(leg) or boards[leg][0].is_empty():
+		return ""
+	return "Sent: " + ", ".join((boards[leg][0] as Array).map(func(mark: int) -> String: return "long" if mark else "short"))
 
 
 func _is_down(leg: int, part: int) -> bool:
@@ -377,7 +492,15 @@ func _use_of(leg: int) -> String:
 	match row["do"]:
 		Do.FIND:
 			return row["prompt"]
-		Do.BOARD:
+		Do.BEARING:
+			return row["prompt"] if mine == step else ""
+		Do.LOCK:
+			if is_done(leg / Plan.STEPS) or mine < step or _carries(row["item"]):
+				return ""
+			if world.logistics.pack.room_for({"id": row["item"], "n": 1}) < 1:
+				return "full"
+			return row["prompt"] if mine == step else row["again"]
+		Do.BOARD, Do.SIGNAL, Do.BEACON:
 			return row["prompt"] if mine <= step and (not boards.has(leg) or boards[leg][1] <= 0.0) else ""
 		Do.FETCH:
 			if is_done(leg / Plan.STEPS) or mine < step or mine > step and _carries(row["item"]):
@@ -394,7 +517,16 @@ func _use(leg: int, part: int) -> void:
 	_ask_wait = ASK_AGAIN if props[leg].panel == null else 0.35
 	prompt.offer("", "")
 	match row["do"]:
+		Do.BEARING, Do.SIGNAL:
+			hands.begin(leg)
+			return
 		Do.FIND:
+			if row.has("pays") and not again:
+				# Whoever comes across it by themselves has found it all the same.
+				if step_at(leg / Plan.STEPS) < leg % Plan.STEPS or not is_started(leg / Plan.STEPS):
+					steps[leg / Plan.STEPS] = leg % Plan.STEPS
+					_say_held()
+			props[leg].open_door()
 			player.act("loot")
 			WorldSfx.play_made(Props.Box.take("rummage"), props[leg].global_position, -8.0, 14.0, 4.0)
 			_health = player.health
@@ -407,10 +539,45 @@ func _use(leg: int, part: int) -> void:
 			if again:
 				_mark(leg / Plan.STEPS, true)
 				return
-		Do.DELIVER:
+		Do.LOCK:
+			if not again:
+				_open_lock(leg)
+				return
+			player.act("loot")
+			if world.logistics.pack.add(row["item"]) > 0:
+				WorldSfx.play_pickup(props[leg].global_position)
+				_mark(leg / Plan.STEPS, true)
+			return
+		Do.DELIVER, Do.BEACON:
 			player.act("loot")
 	if not again:
 		_report(leg, part)
+
+
+## The same padlock as in the hideouts, held up close.
+func _open_lock(leg: int) -> void:
+	var panel: CanvasLayer = world.hideouts.panel
+	if panel.is_open():
+		return
+	_lock = leg
+	panel.tried.connect(_on_tried)
+	panel.closed.connect(func() -> void: panel.tried.disconnect(_on_tried), CONNECT_ONE_SHOT)
+	panel.show_dial()
+
+
+func _on_tried(said: int) -> void:
+	var leg := _lock
+	var row := Plan.step_of(leg)
+	if said != row["code"] or not props.has(leg):
+		return
+	world.hideouts.panel.close()
+	if step_at(leg / Plan.STEPS) != leg % Plan.STEPS or world.logistics.pack.add(row["item"]) < 1:
+		return
+	props[leg].open_door()
+	WorldSfx.play_made(Props.Box.take("open_light"), props[leg].global_position, -4.0, 30.0, 6.0)
+	_health = player.health
+	ui.read(row["note"])
+	_report(leg, said)
 
 
 # With everybody else in the world
@@ -479,6 +646,8 @@ func _say_held() -> void:
 
 
 func _report(leg: int, part: int) -> void:
+	if Plan.step_of(leg)["do"] == Do.SIGNAL:
+		_my_lamp = leg
 	if _me == 0 or _runs_world():
 		if rules.report(_me, leg, part, zone.to_local(player.global_position), 1.4):
 			_flush(true)
@@ -522,6 +691,7 @@ func _hear(told: Array) -> void:
 	for leg: int in was.keys() + boards.keys():
 		var before: Array = was.get(leg, [[], 0.0, 0])
 		_show_board(leg, true, boards.has(leg) and boards[leg][2] > before[2])
+	_show_flashes(was)
 	_foes = told[1]
 	on.clear()
 	for row: Array in told[2]:
@@ -547,6 +717,7 @@ func _hear_done(rows: Array) -> void:
 			var pack: RefCounted = world.logistics.pack
 			if pack.find(step["item"]) >= 0:
 				pack.take(pack.find(step["item"]))
+		if leg % Plan.STEPS == Plan.count_of(mission) - 1:
 			_quiet = 0.0
 			_next_call = CALL_NEXT
 		if step.has("voice"):
@@ -571,8 +742,10 @@ func journal_rows() -> Array[Dictionary]:
 			var row := Plan.step_of(Plan.leg_of(mission, step))
 			if row.has("note"):
 				notes.append(row["note"])
-			if row.has("voice"):
-				var clip: Array = Voice.Lines.CLIPS[row["voice"]]
+			for said: String in [row.get("voice", ""), row.get("greets", [""])[0]]:
+				if said == "":
+					continue
+				var clip: Array = Voice.Lines.CLIPS[said]
 				notes.append([clip[2], " ".join((clip[3] as Array).map(func(part: Array) -> String: return part[1]))])
 		notes.reverse()
 		var done := is_done(mission)

@@ -55,7 +55,7 @@ const GUN_RADIUS := {
 	"glock": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
 	"uzi": CARBINE_RADIUS, "mpx": CARBINE_RADIUS, "mp5": CARBINE_RADIUS, "aug": CARBINE_RADIUS, "rattler": CARBINE_RADIUS, "m4": CARBINE_RADIUS,
 	"mossberg": 78.0, "mac1014": 78.0, "sawed_off": 80.0, "svch": 80.0, "bolt": 80.0, "lmg_tan": 80.0,
-	"cal50": 85.0, "rpg": 85.0, "m79": 60.0, "mgl": 60.0, "crossbow": 12.0, "chainsaw": 45.0,
+	"cal50": 85.0, "rpg": 85.0, "m79": 60.0, "mgl": 60.0, "crossbow": 12.0, "chainsaw": 45.0, "flamethrower": 60.0,
 }
 
 

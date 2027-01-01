@@ -1,6 +1,6 @@
 extends RefCounted
 
-## The revolver and the crossbow, life size, in weapon space: X along the barrel, Y up, +Z the
+## The revolver, the crossbow and the flamethrower, life size, in weapon space: X along the barrel, Y up, +Z the
 ## right side, and the origin in the grip. Their moving pieces are separate meshes.
 
 const Kit := preload("res://scripts/forge_kit.gd")
@@ -22,6 +22,14 @@ const NOCK := 0.0620
 const BLUED := Color(0.150, 0.158, 0.180, 1.5 / 16.0)
 const BRIGHT := Color(0.290, 0.300, 0.325, 1.5 / 16.0)
 const FOREST := Color(0.165, 0.315, 0.070, 0.5 / 16.0)
+# The flamethrower's bottle hangs from this valve, and leans forward.
+const VALVE := Vector3(0.2350, 0.0480, 0.0)
+const HANGS := Vector3(0.2588, -0.9659, 0.0)
+const BOTTLE_GREEN := Color(0.020, 0.190, 0.060, 1.5 / 16.0)
+const SHELL_WHITE := Color(0.515, 0.512, 0.500, 0.5 / 16.0)  # The shader takes anything paler for bare metal.
+const BRASS := Color(0.470, 0.330, 0.100, 1.5 / 16.0)
+const SWITCH := Color(0.475, 0.120, 0.010, 0.5 / 16.0)
+
 const CARBON := Color(0.140, 0.144, 0.155, 1.5 / 16.0)
 
 
@@ -309,3 +317,102 @@ static func bolt(m: Kit) -> void:
 		m.place = turned * Transform3D(Basis(Vector3.RIGHT, TAU * i / 3.0 + PI), Vector3.ZERO)
 		m.plate(PackedVector2Array([Vector2(0.3860, 0.0020), Vector2(0.3860, 0.0120), Vector2(0.3910, 0.0120), Vector2(0.4180, 0.0006), Vector2(0.4180, 0.0)]), 0.0009, 0.0005)
 	m.place = Transform3D.IDENTITY
+
+
+# --- Flamethrower -----------------------------------------------------------
+
+## A roofer's gas torch in a white carbine shell.
+static func flamethrower(m: Kit) -> void:
+	# The shell: slab sided, cut on the slant, with a black core showing through.
+	m.ink("black")
+	m.plate(PackedVector2Array([Vector2(-0.0560, 0.0420), Vector2(-0.0560, 0.1220), Vector2(0.4040, 0.1220), Vector2(0.4040, 0.0560), Vector2(0.2900, 0.0420)]), 0.0190, 0.0030)
+	m.paint = SHELL_WHITE
+	m.plate(PackedVector2Array([Vector2(-0.0620, 0.0480), Vector2(-0.0620, 0.1180), Vector2(-0.0480, 0.1300), Vector2(0.1340, 0.1300), Vector2(0.1660, 0.0920), Vector2(0.1500, 0.0480), Vector2(0.1180, 0.0360), Vector2(-0.0300, 0.0360)]), 0.0265, 0.0050)
+	m.plate(PackedVector2Array([Vector2(0.1480, 0.1300), Vector2(0.1800, 0.0920), Vector2(0.1900, 0.0920), Vector2(0.2100, 0.1080), Vector2(0.3960, 0.1080), Vector2(0.4120, 0.1160), Vector2(0.4120, 0.1240), Vector2(0.4040, 0.1300)]), 0.0250, 0.0040)
+	m.plate(PackedVector2Array([Vector2(0.1660, 0.0500), Vector2(0.1820, 0.0800), Vector2(0.1960, 0.0800), Vector2(0.2120, 0.0720), Vector2(0.3940, 0.0720), Vector2(0.4120, 0.0640), Vector2(0.3980, 0.0500), Vector2(0.2900, 0.0380), Vector2(0.1780, 0.0380)]), 0.0250, 0.0040)
+	# Ribs between the two halves of the fore-end, and the heat of the pipe behind them.
+	m.ink("dark_steel")
+	m.box(Vector3(0.3040, 0.0900, 0.0), Vector3(0.1900, 0.0200, 0.0410), 0.0020)
+	m.paint = SHELL_WHITE
+	for i in 5:
+		m.plate(PackedVector2Array([Vector2(0.2280 + 0.0360 * i, 0.0700), Vector2(0.2360 + 0.0360 * i, 0.0700), Vector2(0.2460 + 0.0360 * i, 0.1100), Vector2(0.2380 + 0.0360 * i, 0.1100)]), 0.0240, 0.0012)
+	# A dark panel with its screws, and the gas switch.
+	m.ink("rubber")
+	m.plate(PackedVector2Array([Vector2(-0.0420, 0.0620), Vector2(-0.0300, 0.0520), Vector2(0.0860, 0.0520), Vector2(0.1020, 0.0680), Vector2(0.0920, 0.0760), Vector2(-0.0420, 0.0760)]), 0.0275, 0.0010)
+	for at: Vector2 in [Vector2(-0.0440, 0.1160), Vector2(0.1220, 0.1160), Vector2(0.1300, 0.0600), Vector2(0.3860, 0.1200), Vector2(0.3860, 0.0580)]:
+		for side: float in [-1.0, 1.0]:
+			m.screw(Vector3(at.x, at.y, (0.0265 if at.x < 0.2 else 0.0250) * side), Vector3(0, 0, side), 0.0034)
+	m.paint = SWITCH
+	for side: float in [-1.0, 1.0]:
+		m.box(Vector3(0.0560, 0.0960, 0.0278 * side), Vector3(0.0220, 0.0080, 0.0050), 0.0012)
+	# The rail on top, with a plain notch and post.
+	m.ink("black")
+	m.rail(-0.0400, 0.3900, 0.1390)
+	for side: float in [-1.0, 1.0]:
+		m.box(Vector3(-0.0180, 0.1500, 0.0068 * side), Vector3(0.0120, 0.0190, 0.0070), 0.0010)
+	m.box(Vector3(-0.0180, 0.1430, 0.0), Vector3(0.0160, 0.0080, 0.0220), 0.0010)
+	m.box(Vector3(0.3700, 0.1430, 0.0), Vector3(0.0160, 0.0080, 0.0160), 0.0010)
+	m.box(Vector3(0.3700, 0.1520, 0.0), Vector3(0.0050, 0.0160, 0.0030), 0.0006)
+	# Grip, guard and trigger.
+	m.ink("rubber")
+	m.bar(Kit.eased([[0.0060, 0.0420, 0.0230, 0.0150], [-0.0020, 0.0100, 0.0200, 0.0160], [-0.0130, -0.0300, 0.0205, 0.0165], [-0.0250, -0.0680, 0.0215, 0.0165], [-0.0290, -0.0800, 0.0200, 0.0150]], 4), 20, 3.0)
+	m.ink("black")
+	m.bar(Kit.eased([[0.0880, 0.0390, 0.0030, 0.0070], [0.0860, 0.0100, 0.0028, 0.0070], [0.0700, -0.0040, 0.0026, 0.0070], [0.0420, -0.0060, 0.0026, 0.0070], [0.0140, -0.0030, 0.0030, 0.0070]], 4), 10, 3.0)
+	m.paint = SWITCH
+	m.bar(Kit.eased([[0.0520, 0.0400, 0.0050, 0.0040], [0.0480, 0.0240, 0.0040, 0.0040], [0.0530, 0.0060, 0.0030, 0.0040]], 4), 10, 3.0)
+	# Buffer tube and a skeleton stock in the same white.
+	m.ink("dark_steel")
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0900, 0.0))
+	m.lathe([Vector2(-0.3000, 0.0), Vector2(-0.3000, 0.0145), Vector2(-0.0900, 0.0145), Vector2(-0.0900, 0.0190), Vector2(-0.0560, 0.0190), Vector2(-0.0560, 0.0)], 28)
+	m.place = Transform3D.IDENTITY
+	m.paint = SHELL_WHITE
+	m.plate(PackedVector2Array([Vector2(-0.2960, 0.1120), Vector2(-0.1500, 0.1120), Vector2(-0.1380, 0.1000), Vector2(-0.1380, 0.0720), Vector2(-0.1600, 0.0700), Vector2(-0.2460, 0.0700), Vector2(-0.2720, 0.0420), Vector2(-0.2960, 0.0420)]), 0.0190, 0.0040)
+	m.plate(PackedVector2Array([Vector2(-0.2960, 0.0480), Vector2(-0.2700, 0.0480), Vector2(-0.2560, 0.0040), Vector2(-0.2700, -0.0140), Vector2(-0.2960, -0.0140)]), 0.0170, 0.0040)
+	m.ink("rubber")
+	m.plate(PackedVector2Array([Vector2(-0.3120, 0.1080), Vector2(-0.3060, 0.1140), Vector2(-0.2950, 0.1140), Vector2(-0.2950, -0.0160), Vector2(-0.3060, -0.0160), Vector2(-0.3120, -0.0100)]), 0.0200, 0.0030)
+	# The torch: a pipe, a flared head with air holes, and the pilot beside it.
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0900, 0.0))
+	m.ink("steel")
+	m.lathe([Vector2(0.4000, 0.0), Vector2(0.4000, 0.0170), Vector2(0.4120, 0.0170), Vector2(0.4160, 0.0110), Vector2(0.4560, 0.0110), Vector2(0.4600, 0.0160)], 28)
+	m.ink("dark_steel")
+	m.lathe([Vector2(0.4600, 0.0160), Vector2(0.4640, 0.0230), Vector2(0.4840, 0.0250), Vector2(0.5660, 0.0270), Vector2(0.5740, 0.0290), Vector2(0.5800, 0.0290), Vector2(0.5800, 0.0245), Vector2(0.4900, 0.0215), Vector2(0.4900, 0.0)], 32)
+	m.ink("black")
+	for i in 8:
+		m.place = Transform3D(Basis(Vector3.RIGHT, TAU * (i + 0.5) / 8.0), Vector3(0.0, 0.0900, 0.0))
+		m.box(Vector3(0.4780, 0.0242, 0.0), Vector3(0.0120, 0.0024, 0.0080), 0.0010)
+	m.place = Transform3D.IDENTITY
+	m.paint = BRASS
+	m.bar(Kit.eased([[0.4000, 0.0640, 0.0032, 0.0032], [0.4500, 0.0600, 0.0032, 0.0032], [0.5200, 0.0580, 0.0032, 0.0032], [0.5720, 0.0600, 0.0032, 0.0032]], 3), 10)
+	m.ink("steel")
+	m.bar([[0.5640, 0.0598, 0.0052, 0.0052], [0.5860, 0.0606, 0.0052, 0.0052]], 12)
+	# What the bottle screws into, and the hose from there to the pipe.
+	m.place = _hung()
+	m.ink("black")
+	m.lathe([Vector2(-0.0220, 0.0), Vector2(-0.0220, 0.0230), Vector2(0.0040, 0.0230), Vector2(0.0100, 0.0200), Vector2(0.0100, 0.0)], 8)
+	m.paint = BRASS
+	m.lathe([Vector2(0.0100, 0.0), Vector2(0.0100, 0.0155), Vector2(0.0220, 0.0155), Vector2(0.0220, 0.0)], 6)
+	m.place = Transform3D.IDENTITY
+	m.ink("rubber")
+	m.bar(Kit.eased([[0.2480, 0.0330, 0.0050, 0.0050, 0.0180], [0.2800, 0.0220, 0.0050, 0.0050, 0.0200], [0.3300, 0.0250, 0.0050, 0.0050, 0.0160], [0.3700, 0.0440, 0.0050, 0.0050, 0.0060]], 5), 10)
+
+
+## A one pound camping bottle: green, with a pressed shoulder and foot, and a label.
+static func bottle(m: Kit) -> void:
+	m.place = _hung()
+	m.paint = BRASS
+	m.lathe([Vector2(0.0120, 0.0), Vector2(0.0120, 0.0110), Vector2(0.0300, 0.0110), Vector2(0.0300, 0.0145), Vector2(0.0360, 0.0145)], 20)
+	m.paint = BOTTLE_GREEN
+	m.lathe([Vector2(0.0340, 0.0), Vector2(0.0340, 0.0170), Vector2(0.0400, 0.0200), Vector2(0.0430, 0.0290), Vector2(0.0500, 0.0390), Vector2(0.0600, 0.0445), Vector2(0.0700, 0.0465), Vector2(0.0860, 0.0465)], 40)
+	m.paint = SHELL_WHITE
+	m.lathe([Vector2(0.0860, 0.0465), Vector2(0.0862, 0.0468), Vector2(0.0920, 0.0468)], 40)
+	m.paint = BOTTLE_GREEN
+	m.lathe([Vector2(0.0920, 0.0466), Vector2(0.1320, 0.0466)], 40)
+	m.paint = SHELL_WHITE
+	m.lathe([Vector2(0.1320, 0.0468), Vector2(0.1560, 0.0468)], 40)
+	m.paint = BOTTLE_GREEN
+	m.lathe([Vector2(0.1560, 0.0465), Vector2(0.1960, 0.0465), Vector2(0.2020, 0.0440), Vector2(0.2050, 0.0400), Vector2(0.2050, 0.0360), Vector2(0.1990, 0.0330), Vector2(0.1990, 0.0)], 40)
+
+
+## Along the bottle, from its valve down.
+static func _hung() -> Transform3D:
+	return Transform3D(Basis(HANGS, HANGS.cross(Vector3.BACK) * -1.0, Vector3.BACK), VALVE)

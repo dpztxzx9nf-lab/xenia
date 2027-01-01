@@ -45,11 +45,17 @@ func _ready() -> void:
 	bases._raise()
 	var core: Vector3 = bases.core_at()
 	var day: float = siege.day.call()
-	p.zone.atmosphere._seconds = Siege.arrives(core, floori(p.zone.atmosphere._seconds / day), day) - Siege.lead_of(bases) - 1.0
+	var night := floori(p.zone.atmosphere._seconds / day)
+	while Siege.Crew.comes(core, night, bases.nights_held):
+		night += 1  # People come on that one. See capture_base_crew.gd.
+	p.zone.atmosphere._seconds = Siege.arrives(core, night, day) - Siege.lead_of(bases) - 1.0
 	p.zone.atmosphere.snap()
 	var gate := core + Vector3(0, 0, 30).rotated(Vector3.UP, bases._yaw)
 	await stand(gate + Vector3(4, 0, 6), bases._yaw)
-	await until(func() -> bool: return siege.rows.has(0) and siege.rows[0]["slot"] >= 0, 400)
+	if not await until(func() -> bool: return siege.rows.has(0) and siege.rows[0].get("slot", -1) >= 0, 400):
+		print("no horde: ", siege.rows)
+		get_tree().quit(1)
+		return
 	var news: Node = p.find_child("WorldNews", true, false)
 	await until(func() -> bool: return news.spoken.has("raid_horde"), 1500)
 	await ticks(60)

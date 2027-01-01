@@ -58,7 +58,7 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 		"welcome":
 			id = int(data["id"])
 			at = WorldNet.vec3(data["spawn"])
-		"ow_wild", "ow_wild_do", "coop_raid_state", "ow_flare", "ow_boat", "ow_prop", "ow_props", "ow_grid", "ow_bases", "ow_foundry", "ow_base_flip":
+		"ow_wild", "ow_wild_do", "coop_raid_state", "ow_flare", "ow_fly", "ow_throw", "ow_fires", "ow_boat", "ow_prop", "ow_props", "ow_siege", "ow_sieges", "ow_grid", "ow_bases", "ow_foundry", "ow_base_flip":
 			log.append(data)
 		"respawn", "correct":
 			at = WorldNet.vec3(data["p"])
@@ -79,5 +79,5 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 			if data.has("but"):
 				lying.clear()
 			lying.merge(Drops.Loot.checked(data.get("things")))
-		"ow_base", "ow_pack", "ow_box", "ow_transit", "ow_dogs", "ow_fish", "ow_folk", "ow_walk", "hurt", "feed", "ow_raid":
+		"ow_base", "ow_pack", "ow_box", "ow_transit", "ow_dogs", "ow_fish", "ow_folk", "ow_walk", "ow_story", "hurt", "feed", "ow_raid":
 			log.append(data)

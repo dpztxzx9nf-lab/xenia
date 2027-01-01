@@ -281,6 +281,8 @@ func _hip_place() -> Vector3:
 	var size := _model.scale.x
 	var tip: Vector3 = _model.get_meta("muzzle_local", Vector3.RIGHT)
 	var butt: Vector2 = Avatar.LONG_GUNS[_kind][0]
+	if _kind == "flamethrower":  # Its thick stock would fill the corner.
+		return Vector3(HIP.x + 0.030, HIP.y - 0.032 - tip.y * size, -0.49)
 	return Vector3(HIP.x, HIP.y - tip.y * size, clampf(HIP.z + butt.x * size, -0.56, -0.40))
 
 
@@ -466,8 +468,8 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	fist.origin += sway
 	_model.transform = tool
 	_place_arm(0, fist, _fist, SHOULDERS[0])
-	if gun.has("left"):
-		_place_arm(1, Melee.fist(tool, tool * Vector3(float(gun["left"]), 0.0, 0.0), true), _fist, SHOULDERS[1])
+	if Melee.two_handed(gun):
+		_place_arm(1, Melee.fist(tool, tool * Vector3(Melee.left_at(gun, tool), 0.0, 0.0), true), _fist, SHOULDERS[1])
 	elif gun.has("guard"):
 		var drop := Vector3(-0.04, -0.22, 0.06) * _run
 		_place_arm(1, Transform3D(Melee.GUARD_TURN, (gun["guard"] as Vector3) + drop - sway * 0.7), _fist, SHOULDERS[1] + Vector3(-0.06, 0.0, 0.0))

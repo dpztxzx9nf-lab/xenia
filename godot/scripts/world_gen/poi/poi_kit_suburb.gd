@@ -488,7 +488,7 @@ static func _yard(b: PoiBuilder, i: int, kind: House) -> void:
 			Props.dog_house(b, -5.0, -9.4, 30.0)
 			Props.lawn_chair(b, -1.0, -8.6, 30.0)
 		3:
-			Props.barbecue(b, 4.4, -7.6, 20.0, NAN, P.NAVY)
+			# The grill is a working one: flamethrower/propane_sites.gd.
 			Props.lawn_chair(b, 1.6, -9.6, 40.0, NAN, P.RED)
 			Props.lawn_chair(b, 3.6, -10.6, 170.0, NAN, P.MUSTARD)
 			Props.paddling_pool(b, -4.0, -10.4)
@@ -498,7 +498,7 @@ static func _yard(b: PoiBuilder, i: int, kind: House) -> void:
 			Props.lawn_mower(b, -3.8, 10.0, 60.0)
 		5:
 			Props.garden_shed(b, 5.4, -11.2, 0.0, NAN, P.CREAM, P.GREEN)
-			Props.barbecue(b, -3.0, -8.0, -20.0)
+			# And a grill, the same way.
 			Props.lawn_chair(b, -5.0, -9.4, 60.0, NAN, P.GREEN)
 		6:
 			Props.slide(b, -4.4, -10.8, 90.0)

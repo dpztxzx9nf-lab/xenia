@@ -7,8 +7,8 @@ extends Node3D
 ## controller: hold aim, then right on the D-pad to use, left for the next, left held for the C4.
 ##
 ## Each player's own game keeps its own gadgets, as with the fuel barrels. What they do to a zombie
-## goes the same way as that player's shots, so whoever runs the zombies settles it. Only a
-## breach is told to friends.
+## goes the same way as that player's shots, so whoever runs the zombies settles it. Friends are
+## told of every throw and of what became of it, and see and hear it: see friends_throws.gd.
 
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Save := preload("res://scripts/throwables/throwables_save.gd")
@@ -29,6 +29,9 @@ const ThrowHold := preload("res://scripts/throwables/throw_hold.gd")
 const Meshes := preload("res://scripts/throwables/throwables_meshes.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Shared := preload("res://scripts/coop/shared_throws.gd")
+const FriendsThrows := preload("res://scripts/throwables/friends_throws.gd")
+const What := Shared.What
 
 const USE_KEY := KEY_G
 const CYCLE_KEY := KEY_5
@@ -72,6 +75,9 @@ var charges: Array[Charge] = []
 var wires: Array[Tripwire] = []
 var pickups: Array[GadgetPickup] = []
 var hud: Hud
+var friends: FriendsThrows
+## Takes what is told of a throw. Friends hear it, unless a check listens instead.
+var tell: Callable = _tell_friends
 ## The arm that is drawn back while the key is held.
 var hold: ThrowHold
 ## Its own dice, so a check can ask for the same find twice.
@@ -89,6 +95,8 @@ var _burn_wait := 0.0
 var _look_wait := 0.0
 var _pad_held := -1.0
 var _heard_from: Dictionary[int, int] = {}
+var _limits := Shared.new()
+var _numbers := 0  # What was thrown so far. Each has its number, for whoever is told of it.
 
 
 static func install(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -112,6 +120,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.setup(self, _player)
 	add_child(hud)
+	friends = FriendsThrows.new()
+	friends.setup(self)
+	add_child(friends)
 	hold = ThrowHold.new()
 	hold.player = _player
 	hold.ground = _ground_at
@@ -166,7 +177,7 @@ func _exit_tree() -> void:
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	force_update_transform()
-	for trap in _live_wires():
+	for trap: Tripwire in _live_wires() + friends.wires():
 		for stake in trap.stakes:
 			stake.force_update_transform()
 
@@ -364,11 +375,12 @@ func _ground_at(at: Vector3) -> float:
 
 
 ## `way` is where to, or zero for where the player looks.
-func _launch(thing: Node3D, speed: float, lift: float, way: Vector3) -> void:
+func _launch(thing: Node3D, what: int, speed: float, lift: float, way: Vector3) -> void:
 	add_child(thing)
 	var skip: Array[RID] = [_player.get_rid()]
 	var aim := way if way != Vector3.ZERO else _aim()
 	thing.launch(_hand(), aim.normalized() * speed + Vector3.UP * lift + _player.velocity * 0.5, _ground_at, skip)
+	_tell(what, thing, thing.global_position, thing.velocity)
 	WorldSfx.play_3d("melee_swing_light", _hand(), -14.0, 20.0)
 	# Thrown by the key, the arm is already on its way.
 	if hold.age < 0.0 and _player and _player.has_method("act"):
@@ -377,8 +389,10 @@ func _launch(thing: Node3D, speed: float, lift: float, way: Vector3) -> void:
 
 func throw_molotov(way := Vector3.ZERO) -> Molotov:
 	var bottle := Molotov.new()
-	bottle.shattered.connect(_on_bottle_shattered)
-	_launch(bottle, Molotov.SPEED, Molotov.LIFT, way)
+	bottle.shattered.connect(func(at: Vector3, normal: Vector3, on: Object) -> void:
+		_tell(What.BROKE, bottle, at, normal)
+		_on_bottle_shattered(at, normal, on))
+	_launch(bottle, What.BOTTLE, Molotov.SPEED, Molotov.LIFT, way)
 	return bottle
 
 
@@ -388,8 +402,10 @@ func throw_frag(way := Vector3.ZERO) -> Frag:
 	frag.bounced.connect(func(at: Vector3, speed: float) -> void:
 		_play("clink", at, linear_to_db(clampf(speed / 7.0, 0.15, 1.0)))
 		WorldStimuli.sound(WorldStimuli.Kind.FOOTSTEP, at, 9.0, frag))
-	frag.went_off.connect(func(at: Vector3) -> void: explode(at, FRAG_BLAST))
-	_launch(frag, Frag.SPEED, Frag.LIFT, way)
+	frag.went_off.connect(func(at: Vector3) -> void:
+		_tell(What.BURST, frag, at)
+		explode(at, FRAG_BLAST))
+	_launch(frag, What.FRAG, Frag.SPEED, Frag.LIFT, way)
 	if hold.age < 0.0:
 		_play("pin", _hand())
 	return frag
@@ -400,12 +416,15 @@ func throw_charge(way := Vector3.ZERO) -> Charge:
 		hud.note("Detonate the planted C4 first")
 		return null
 	var charge := Charge.new()
-	charge.stuck.connect(func(on: Charge) -> void: _play("stick", on.global_position))
+	charge.stuck.connect(func(on: Charge) -> void:
+		_play("stick", on.global_position)
+		_tell(What.STUCK, on, on.global_position, on.normal))
 	charge.beeped.connect(func(at: Vector3) -> void: _play("beep", at))
 	charge.went_off.connect(func(gone: Charge) -> void:
 		charges.erase(gone)
+		_tell(What.BLAST, gone, gone.global_position)
 		explode(gone.global_position + gone.normal * 0.12, C4_BLAST))
-	_launch(charge, Charge.SPEED, Charge.LIFT, way)
+	_launch(charge, What.CHARGE, Charge.SPEED, Charge.LIFT, way)
 	charges.append(charge)
 	return charge
 
@@ -429,6 +448,7 @@ func string_wire(from: Vector3, to: Vector3) -> Tripwire:
 	trap.tripped.connect(_on_tripped)
 	trap.stretch(from, to)
 	wires.append(trap)
+	_tell(What.WIRE, trap, from, to - from)
 	_play("plant", trap.global_position)
 	return trap
 
@@ -520,6 +540,7 @@ func _live_wires() -> Array[Tripwire]:
 
 
 func _on_tripped(trap: Tripwire, _zombie: Node3D) -> void:
+	_tell(What.TRIPPED, trap, trap.global_position, trap.stakes[1].global_position - trap.stakes[0].global_position)
 	_play("snap", trap.global_position)
 	_play("pop", trap.global_position)
 	warn(trap.global_position)
@@ -548,7 +569,42 @@ func _frame() -> Vector3:
 	return _zone.frame
 
 
+## `thing` keeps the number that friends know it by.
+func _tell(what: int, thing: Node3D, at: Vector3, way := Vector3.ZERO) -> void:
+	if not thing.has_meta(&"number"):
+		_numbers += 1
+		thing.set_meta(&"number", _numbers)
+	tell.call({"t": Shared.OP, "w": what, "n": thing.get_meta(&"number"), "p": WorldNet.pack_vec3(at + _frame()), "v": WorldNet.pack_vec3(way)})
+
+
+## A rock, a can or a noisemaker of stealth_decoys.gd has left the hand.
+func tell_of_decoy(decoy: FriendsThrows.Decoy) -> void:
+	_tell(Shared.DECOYS.find_key(decoy.kind), decoy, decoy.global_position, decoy.velocity)
+
+
+func _tell_friends(words: Dictionary) -> void:
+	if Net.is_online():
+		Net.send(words)
+
+
+## A friend threw something, or it broke, stuck or went off.
+func _on_friends_throw(from: int, data: Dictionary) -> void:
+	var others: Variant = _world.get("remotes")
+	var friend: Variant = others.get(from) if others is Dictionary else null
+	if not is_instance_valid(friend) or not friend.got_state or not Net.using_dedicated and not _limits.may(from):
+		return
+	var good := Shared.checked(data, friend.global_position + _frame())
+	if good.is_empty():
+		return
+	var at := WorldNet.vec3(good["p"]) - _frame()
+	if at.distance_to(_player.global_position) <= Shared.SHOWN:
+		friends.show_it(from, friend as Node as CollisionObject3D, good, at)
+
+
 func _on_net_message(from: int, data: Dictionary) -> void:
+	if String(data.get("t", "")) == Shared.OP:
+		_on_friends_throw(from, data)
+		return
 	if String(data.get("t", "")) != "ow_breach" or Net.using_dedicated:
 		return
 	var friends: Variant = _world.get("remotes")
@@ -565,9 +621,19 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 # Fire
 
 func _on_bottle_shattered(at: Vector3, normal: Vector3, on: Object) -> void:
+	show_shatter(at, normal)
+	WorldStimuli.crash(at, 30.0)
+	if on is Node3D and (on as Node3D).is_in_group("zombies"):
+		_burning[on.get_instance_id()] = BURN_AFTER
+	elif on is Node3D and (on as Node3D).is_in_group("breakable"):
+		on.strike(at, -normal, 1.0, &"shot")
+	ignite(floor_under(at, normal))
+
+
+## The glass and the first flames of a bottle.
+func show_shatter(at: Vector3, normal: Vector3) -> void:
 	_play("glass", at)
 	_play("ignite", at)
-	WorldStimuli.crash(at, 30.0)
 	var pool := Pool.of(get_parent())
 	if pool:
 		for i in 30:
@@ -575,16 +641,15 @@ func _on_bottle_shattered(at: Vector3, normal: Vector3, on: Object) -> void:
 			pool.piece(Pool.Kind.CHIP, at + normal * 0.05, out * randf_range(1.5, 6.0), Color("5E9455") if i % 3 else Color("A9CF9C"), randf_range(0.012, 0.035), randf_range(0.5, 1.0), 10.0, 0.5, 2.0)
 		for i in 14:
 			pool.piece(Pool.Kind.PUFF, at + normal * 0.1, (normal * 0.5 + _any_way()) * randf_range(1.5, 4.5), [Color("FFC23D"), Color("FF8A22"), Color("E2501A")][i % 3], randf_range(0.16, 0.36), randf_range(0.25, 0.5), -1.5, 4.0)
-	if on is Node3D and (on as Node3D).is_in_group("zombies"):
-		_burning[on.get_instance_id()] = BURN_AFTER
-	elif on is Node3D and (on as Node3D).is_in_group("breakable"):
-		on.strike(at, -normal, 1.0, &"shot")
-	# What runs down a wall, or off whoever was hit, burns on the floor below.
+
+
+## What runs down a wall, or off whoever was hit, burns on the floor below.
+func floor_under(at: Vector3, normal: Vector3) -> Vector3:
 	var floor_at := _floor(at + normal * 0.25)
 	if not floor_at.is_finite():
 		var below := _ray(at + normal * 0.25, at + normal * 0.25 + Vector3.DOWN * 12.0, true)
 		floor_at = below["position"] if not below.is_empty() else at
-	ignite(floor_at)
+	return floor_at
 
 
 func ignite(at: Vector3) -> Fire:
@@ -681,9 +746,9 @@ func explode(at: Vector3, plan: Dictionary) -> void:
 
 
 ## Only what is seen and heard of one that somebody else reckons up.
-func show_blast(at: Vector3, radius: float) -> void:
+func show_blast(at: Vector3, radius: float, cue := "boom") -> void:
 	_flash(at, radius)
-	_play("boom", at)
+	_play(cue, at)
 	_shake(at, radius)
 	BlastWave.push(self, at, radius)
 
@@ -856,6 +921,7 @@ func _process(delta: float) -> void:
 	if _look_wait <= 0.0:
 		_look_wait = 0.15
 		_collect()
+		friends.look_after(_world.get("remotes"))
 
 
 func _physics_process(delta: float) -> void:

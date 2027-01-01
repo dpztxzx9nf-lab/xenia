@@ -119,6 +119,7 @@ var _offered: Node3D  # What the prompt was for on the last frame.
 
 func setup(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> void:
 	name = "NoFakeProps"
+	add_to_group(&"lock_keepers")
 	_zone = zone
 	_player = player
 	loot = crates
@@ -461,6 +462,12 @@ func words_for(target: Node3D) -> String:
 	if target is Boarded:
 		return (target as Boarded).words()
 	return "Search " + (target as Searchable).title()
+
+
+## Its padlock has been knocked off.
+func force_open(target: Node3D) -> void:
+	if target in containers:
+		search(target)
 
 
 func use(target: Node3D) -> void:

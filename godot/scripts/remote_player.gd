@@ -2,6 +2,7 @@ extends Node3D
 
 # The other online player, drawn from the poses their game sends.
 
+const Shield := preload("res://scripts/riot_shield.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const INTERP_DELAY := 0.12
 const TAG_CLEAR := 65.0
@@ -29,6 +30,8 @@ var _look := {}
 var _look_applied := false
 const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
+const CarryPose := preload("res://scripts/coop/carry_pose.gd")
+const PropaneMeshes := preload("res://scripts/flamethrower/propane_meshes.gd")
 const Climb := preload("res://scripts/anim_climb.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
@@ -40,6 +43,9 @@ var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
+var _flames: Node3D
+var _tank: Node3D  # A tank of propane that they carry, and what kind.
+var _tank_held := 0
 var _smooth_stride := Vector3.ZERO
 var _audio: Node
 var got_state := false
@@ -345,6 +351,49 @@ func _stand_in_pod(a: Dictionary, b: Dictionary, w: float, span: float) -> void:
 	humanoid.sway = Vector2(lean.z, -lean.x) * (0.4 if sits() else 1.0)
 
 
+## Whether they hold the riot shield up, by what they said last.
+func blocking() -> bool:
+	return not _buf.is_empty() and _buf[-1].get("bl") == true and _buf[-1].get("w") == Shield.KIND
+
+
+## Whether they work a flamethrower, by what they said last.
+func spraying() -> bool:
+	return not _buf.is_empty() and _buf[-1].get("fs") == true and _buf[-1].get("w") == "flamethrower" and not is_down()
+
+
+## A tank of propane in both arms, as they said last.
+func _tick_tank() -> void:
+	var said: Variant = _buf[-1].get("pt", 0)
+	var held := clampi(int(said), 0, 2) if (said is float or said is int) and _weapon == "" and not is_down() else 0
+	if held != _tank_held:
+		_tank_held = held
+		if is_instance_valid(_tank):
+			_tank.queue_free()
+			humanoid.burden = Callable()
+		_tank = PropaneMeshes.in_hands(held == 2) if held > 0 else null
+		if _tank:
+			_tank.top_level = true
+			_tank.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			add_child(_tank)
+	if _tank and not humanoid.burden.is_valid():
+		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS)
+
+
+func _tick_flame(delta: float) -> void:
+	var on := spraying() and _weapon == "flamethrower" and visible
+	if _flames == null:
+		if not on:
+			return
+		_flames = preload("res://scripts/flamethrower/flame_stream.gd").new()
+		add_child(_flames)
+	var anchor := _visual_anchor() if on else {}
+	if anchor.is_empty():
+		_flames.feed(delta, false, _flames.global_position, Vector3.FORWARD)
+		return
+	var from: Vector3 = anchor["position"]
+	_flames.feed(delta, true, from, anchor["direction"], preload("res://scripts/flamethrower/flamer.gd").blocked(self, from, anchor["direction"]))
+
+
 func _process(delta: float) -> void:
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
@@ -387,6 +436,7 @@ func _process(delta: float) -> void:
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
 	humanoid.set_sprint_style(tac, raising)
+	humanoid.blocking = blocking()
 	var reload := float(b.get("rl", -1.0))
 	var started := float(a.get("rl", -1.0))
 	if started >= 0.0 and started < reload and a.get("rd", 0) == b.get("rd", 0):
@@ -425,6 +475,8 @@ func _process(delta: float) -> void:
 		humanoid.warp_climb(_ledge, _ledge_phase)
 	_tick_steps(delta, b, grounded, crouching, sprinting, w < 1.0)
 	_tick_emote(delta, sprinting, raising)
+	_tick_flame(delta)
+	_tick_tank()
 	_render_queued_shots(now)
 	refresh_tag()
 
@@ -519,7 +571,7 @@ func _render_shot(data: Dictionary) -> void:
 		return
 	if humanoid and humanoid.has_method("fire"):
 		humanoid.fire()
-	if _weapon != "" and _weapon != "chainsaw":
+	if _weapon != "" and _weapon not in ["chainsaw", "flamethrower"]:
 		_audio.play_shot(_weapon)
 		if _weapon != "crossbow":  # A string and a bolt do not carry.
 			WorldSfx.far_shots(global_position, false)

@@ -15,6 +15,7 @@ extends Node
 ## The compass is the first row. Without it (another mode, or a widget on its own in a check)
 ## nothing is moved, and every message stays where its owner put it.
 
+const Beat := preload("res://scripts/beat.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
@@ -43,6 +44,8 @@ const AWAY := -4000.0  # Where a message waits that is not shown now, whatever i
 const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
 const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH, Row.BASE_NEWS]
 
+static var _beat := Beat.new(1.0 / 30.0)
+static var _count := 0
 static var _all: Array[Node] = []  # In the order of their rows.
 static var _done := -1
 static var _said := 0  # Counts the messages that passed by.
@@ -146,17 +149,28 @@ func covers() -> Rect2:
 
 
 static func _arrange(delta: float) -> void:
-	_up = 0
 	var up: Array[Node] = []
+	var down: Array[Node] = []
+	var now := 0
+	var moving := false
 	for one in _all:
 		if one.is_up():
-			_up |= 1 << one.row
+			now |= 1 << one.row
 			up.append(one)
+			moving = moving or one._late > 0.0 or one.banner.modulate.a < 1.0
 		else:
-			one._y = INF
-			one._late = 0.0
-			one._turn = 0
-			one._waits = false
+			down.append(one)
+	# In every frame while one comes, goes or slides. Else only its words may have changed, which can wait a moment.
+	var owed := _beat.due(delta)
+	if now == _up and up.size() == _count and not moving and owed <= 0.0:
+		return
+	_up = now
+	_count = up.size()
+	for one in down:
+		one._y = INF
+		one._late = 0.0
+		one._turn = 0
+		one._waits = false
 	if up.is_empty() or up[0].row != Row.COMPASS:
 		for one in up:
 			one._waits = false

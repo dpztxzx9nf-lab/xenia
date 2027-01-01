@@ -1,10 +1,10 @@
 extends Node
 ## Stills of the places of the missions and of what a player sees there.
-## godot --path godot --resolution 1280x720 res://tools/capture_missions.tscn -- --no-signin --out=<folder> --what=0..5|call|note|journal|fps
+## godot --path godot --resolution 1280x720 res://tools/capture_missions.tscn -- --no-signin --out=<folder> --what=<leg>,..|map|call|note|journal|fps
 
 const Stories := preload("res://scripts/missions/stories.gd")
 const Plan := Stories.Plan
-## Step -> [[where to stand, in the space of the place, tilt, third person]].
+## Leg -> [[where to stand, in the space of the place, tilt, third person]].
 const VIEWS := {
 	0: [[Vector3(1.6, 0, 3.2), -0.3], [Vector3(-6, 0, 11), 0.0]],
 	1: [[Vector3(0.0, 0, 0.85), -0.45], [Vector3(0.9, 0, 1.7), -0.2]],
@@ -12,6 +12,19 @@ const VIEWS := {
 	3: [[Vector3(0, 0, 4.5), 0.0]],
 	4: [[Vector3(0.0, 0, 1.7), -0.25], [Vector3(0.6, 0, 4.4), 0.0]],
 	5: [[Vector3(0.3, 0, 2.0), 0.0], [Vector3(-1.2, 0, 3.4), 0.0]],
+	32: [[Vector3(0.0, 0, 1.55), -0.5], [Vector3(2.5, 0, 6.0), -0.1]],
+	33: [[Vector3(0.7, 0, 1.6), -0.15], [Vector3(-3.0, 0, 5.0), 0.0]],
+	34: [[Vector3(1.6, 0, 2.6), -0.35], [Vector3(4.0, 0, 9.0), 0.0]],
+	35: [[Vector3(-0.8, 0, 1.6), -0.15]],
+	36: [[Vector3(0.2, 0, 1.6), 0.0], [Vector3(-4.0, 0, 6.5), 0.1], [Vector3(9.0, 0, 18.0), 0.1], [Vector3(30.0, 0, 70.0), 0.05]],
+	48: [[Vector3(0.0, 0, 1.0), -0.6], [Vector3(1.6, 0, 3.0), -0.2]],
+	49: [[Vector3(0.3, 0, 1.5), -0.05], [Vector3(1.6, 0, 3.6), 0.0], [Vector3(-0.7, 0, 0.4), -0.04]],
+	50: [[Vector3(0.0, 0, 1.6), -0.35], [Vector3(-1.2, 0, 5.0), 0.0]],
+	64: [[Vector3(0.2, 0, 1.5), 0.0], [Vector3(2.5, 0, 7.0), 0.0]],
+	65: [[Vector3(0.7, 0, 3.0), -0.35], [Vector3(2.5, 0, 6.5), -0.1]],
+	66: [[Vector3(0.6, 0, 3.4), -0.05], [Vector3(-3.0, 0, 9.0), 0.1], [Vector3(-3.0, 0, 9.0), 0.1]],
+	81: [[Vector3(0.0, 0, 1.0), -0.55], [Vector3(1.2, 0, 6.5), 0.0]],
+	82: [[Vector3(1.3, 0, 0.3), -0.5], [Vector3(4.6, 0, 0.4), 0.05]],
 }
 
 var p: Node3D
@@ -48,6 +61,32 @@ func _ready() -> void:
 			s.call_out(0)
 			await _wait(150)
 			await _shoot("call")
+		"map", "globe":
+			for leg: int in [33, 36]:
+				_come_to(leg)
+			await _stand(35, Vector3(1.0, 0, 2.0))
+			p._set_map_open(true)
+			for map: Node in p.find_children("*", "Control", true, false):
+				if map.has_method("show_flat"):
+					map.show_flat(what == "map")
+			for i in 4:
+				await _wait(40, 60)  # The ball is painted on another thread,
+				RenderingServer.render_loop_enabled = true
+				for k in 3:
+					await RenderingServer.frame_post_draw  # and drawn into a view of its own.
+				RenderingServer.render_loop_enabled = false
+			await _shoot(what)
+		"bearing":
+			_come_to(33)
+			await _stand(33, Vector3(0.3, 0, 1.5))
+			s.hands.begin(33)
+			for i in 40:
+				_yaw += angle_difference(s.hands.look_yaw(), Stories.Hands.yaw_to(33) - 0.02)
+				await _wait(6)
+			await _shoot("bearing")
+			_yaw += 0.5
+			await _wait(40)
+			await _shoot("bearing-off")
 		"note", "journal":
 			s.steps[0] = 3 if what == "journal" else 0
 			await _stand(0, Vector3(1.0, 0, 1.5))
@@ -57,17 +96,31 @@ func _ready() -> void:
 				s.open_journal()
 			await _wait(10)
 			await _shoot(what)
+		"trail":
+			_come_to(65)
+			var marks: Array[Vector2] = Plan.TAPE
+			for i in range(0, marks.size() - 1, 2):
+				var spot := Vector3(marks[i].x, Plan.Places.height_at(marks[i].x, marks[i].y), marks[i].y)
+				var way := marks[i + 1] - marks[i]
+				_yaw = atan2(-way.x, -way.y)
+				_pitch = -0.1
+				p.player.global_position = p.zone.to_global(spot + Vector3.UP)
+				p.zone.terrain.flush()
+				await _hold_at(spot, 80, 15)
+				await _wait(40)
+				await _shoot("trail-%d" % i)
 		"fps":
 			for step: int in VIEWS:
-				s.steps[0] = step
-				s._say_held()
+				_come_to(step)
 				await _stand(step, VIEWS[step][0][0])
 				await _measure(step)
 		_:
 			for word in what.split(","):
 				var step := int(word)
-				s.steps[0] = step
-				s._say_held()
+				_come_to(step)
+				if step == 82:
+					s.steps[3] = 3
+					p.logistics.pack.add("keepsake")
 				if step == 5:
 					p.logistics.pack.add("medicine")
 				for i: int in VIEWS[step].size():
@@ -76,12 +129,37 @@ func _ready() -> void:
 					_pitch = view[1]
 					if step == 3:
 						await _wait(260)
+					if step == 66 and i == 2:
+						s.boards[66] = [[0], 60.0, 0]
+						s._show_board(66, false)
+						await _wait(260)
+					if step == 48:
+						var top := p.zone.to_global(Plan.at_of(48).origin) as Vector3
+						var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3.UP * 1.2, top + Vector3.DOWN * 3.0))
+						print("prompt: counter ", hit.get("position", "none"), " ", top)
+					if step == 49 and i == 2:
+						s.steps[3] = 2
+						s.boat.mind(p.zone.to_local(p.player.global_position))
+						s.boat._clock = 0.2
+						_yaw = Plan.at_of(49).basis.get_euler().y
+						await _wait(4)
+						print("prompt: boat ", get_viewport().get_camera_3d().unproject_position(s.boat.global_position), s.boat.lit, s.boat._glow.visible, s.boat.global_position)
+					if step == 3:
 						print("foes ", s._foes, " zombies ", p._zombies.size(), " health ", p.player.health)
 						for zombie: Node3D in p._zombies.values():
 							print("  ", p.zone.to_local(zombie.global_position), " ", zombie.kind, " ", zombie._chasing)
 					await _shoot("step%d-%d" % [step, i])
+					if step == 49:
+						var cam := get_viewport().get_camera_3d()
+						print("prompt: boat ", cam.unproject_position(s.boat.global_position), s.boat.lit, s.boat.visible, cam.far, " ", s.boat.global_position.distance_to(cam.global_position))
 					print("prompt: ", s.offered(), "  at ", p.zone.to_local(p.player.global_position))
 	get_tree().quit()
+
+
+func _come_to(leg: int) -> void:
+	s.steps[leg / Plan.STEPS] = leg % Plan.STEPS
+	s._changed(leg / Plan.STEPS)
+	s._say.clear()
 
 
 ## Frame times at a place, as it is played. Without a cap from the screen.
@@ -107,7 +185,7 @@ func _measure(step: int) -> void:
 func _stand(step: int, off: Vector3, far := true) -> void:
 	var at := Plan.at_of(step)
 	var spot := at * off
-	var under: bool = Plan.step_of(step)["spot"][0] in [&"room", &"pad"]
+	var under: bool = Plan.step_of(step)["spot"][0] in [&"room", &"pad", &"post"]
 	if not under:
 		spot.y = Plan.Places.height_at(spot.x, spot.z)
 	p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.15)

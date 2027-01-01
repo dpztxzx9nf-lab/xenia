@@ -404,6 +404,9 @@ func _go_limp() -> void:
 func react_hit() -> bool:
 	if _downed:
 		return true
+	# The clip has empty hands. With a gun or a tool in them it would leave that hanging in the air.
+	if _armed() and actions:
+		return actions.begin("hit")
 	var clip := _first_clip(["Hit_Chest", "Hit_Head"])
 	if clip.is_empty():
 		return false
@@ -411,6 +414,10 @@ func react_hit() -> bool:
 	_hit_left = _clip_hold(clip, 0.42)
 	_play_clip(clip, false)
 	return true
+
+
+func _armed() -> bool:
+	return _rifle != null and _rifle.visible and (_has_long_gun_pose() or is_pistol() or Melee.has(_weapon))
 
 
 func is_reacting() -> bool:
@@ -627,6 +634,7 @@ const LONG_GUNS := {
 	"aug": [Vector2(-0.320, 0.110), Vector2(0.012, 0.045), Vector2(0.235, 0.109), 0.60],
 	"m79": [Vector2(-0.275, 0.044), Vector2(-0.020, 0.004), Vector2(0.240, -0.010), 0.66],
 	"mgl": [Vector2(-0.220, 0.130), Vector2(-0.004, 0.060), Vector2(0.405, 0.085), 0.60],
+	"flamethrower": [Vector2(-0.312, 0.050), Vector2(-0.010, 0.000), Vector2(0.255, 0.030), 0.64],
 	"crossbow": [Vector2(-0.312, 0.055), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"svch": [Vector2(-0.243, 0.070), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"bolt": [Vector2(-0.348, -0.025), Vector2(-0.055, -0.005), Vector2(0.170, -0.023), 0.70],
@@ -2999,6 +3007,11 @@ var _eased_wind := false  # A smash that a drawn back swing has turned into.
 var _melee_drawn := -1.0  # Seconds into the swing at which it waits for the button, or below zero.
 var _melee_ease := 1.0  # From one place to another that it does not lead to by itself, 0 to 1.
 var _ease_from := Transform3D.IDENTITY
+## Whether the riot shield is held up, and how far it is, from 0 to 1.
+var blocking := false
+var _raised := 0.0
+var _jarred := 0.0
+const RAISE_TIME := 0.16
 const EASE_TIME := 0.12
 const KICK_TIME := 0.42
 var _kick_at := -1.0
@@ -3017,6 +3030,9 @@ func swing_side() -> int:
 ## the body does, so it says which.
 func swing_place(run: float, kind := _weapon) -> Transform3D:
 	var tool := Melee.place(kind, swing_phase(), _melee_side, run)
+	if _raised > 0.0 and Melee.of(kind).has("block"):
+		tool = tool.interpolate_with(Melee.raised(kind), smoothstep(0.0, 1.0, _raised))
+		tool.origin += Vector3(0.0, -0.012, 0.075) * sin(_jarred * PI)
 	if _melee_ease >= 1.0:
 		return tool
 	return _ease_from.interpolate_with(tool, smoothstep(0.0, 1.0, _melee_ease))
@@ -3060,6 +3076,11 @@ func wind_up(charge: float) -> void:
 
 func is_winding() -> bool:
 	return _winding
+
+
+## Something has run into the raised shield.
+func jar_shield() -> void:
+	_jarred = 1.0
 
 
 ## Think better of it.
@@ -3112,6 +3133,8 @@ func catch_swing(seconds: float) -> void:
 func _tick_swing(delta: float) -> void:
 	_melee_rest += delta
 	_melee_ease = minf(1.0, _melee_ease + delta / EASE_TIME)
+	_raised = move_toward(_raised, 1.0 if blocking and _melee_at < 0.0 else 0.0, delta / RAISE_TIME)
+	_jarred = move_toward(_jarred, 0.0, delta / 0.22)
 	if _melee_at < 0.0 or _winding:
 		return
 	if _melee_caught > 0.0:
@@ -3147,7 +3170,7 @@ func _pose_melee() -> void:
 		var turn := clampf(((gun["hold"][0] as Vector3).x - held.x) * 2.4, -0.60, 0.75)
 		var bend := clampf(((gun["hold"][0] as Vector3).y - held.y) * 1.2, -0.30, 0.24) if at >= 0.0 else 0.0
 		_drive_hips(turn * 0.45, effort)
-		bend += effort.y * (0.26 if gun.has("left") else 0.12)
+		bend += effort.y * (0.26 if Melee.two_handed(gun) else 0.12)
 		turn *= 0.7
 		var rig := _dst.global_basis.orthonormalized().inverse()
 		var rig_up := (rig * body.y).normalized()
@@ -3165,10 +3188,10 @@ func _pose_melee() -> void:
 		_set_wrist_basis("hand_r", fist.basis)
 		var shoulder_l := _bone_pos("upperarm_l")
 		var elbow_l := shoulder_l - body.y * 0.30 - body.x * 0.18
-		if gun.has("left"):
+		if Melee.two_handed(gun):
 			# Follow the handle from where the right hand really ended up.
 			var grip := _held_tool(tool, held)
-			var other := Melee.fist(grip, grip * Vector3(float(gun["left"]), 0.0, 0.0), true)
+			var other := Melee.fist(grip, grip * Vector3(Melee.left_at(gun, tool), 0.0, 0.0), true)
 			_reach_arm("upperarm_l", "lowerarm_l", "hand_l", other.origin, elbow_l)
 			_set_wrist_basis("hand_l", other.basis)
 			_pose_pistol_fingers("l", FIST_FINGERS)

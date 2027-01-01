@@ -13,6 +13,7 @@ const BOUNCES := 3
 
 var kind := "rock"
 var spent := false
+var only_shown := false  # A friend threw it, and their own game draws the infected to it.
 
 var _bounces := 0
 var _ticks_left := 0
@@ -69,7 +70,8 @@ func _impact() -> void:
 
 
 func _ring(reach: float, cue: String) -> void:
-	WorldStimuli.decoy(global_position, reach, self)
+	if not only_shown:
+		WorldStimuli.decoy(global_position, reach, self)
 	Sounds.play(cue, global_position)
 
 

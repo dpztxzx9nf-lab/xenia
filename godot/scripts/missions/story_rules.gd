@@ -10,8 +10,10 @@ const Plan := preload("res://scripts/missions/story_plan.gd")
 const Held := preload("res://scripts/coop/held_infected.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const People := preload("res://scripts/survivors/survivor_people.gd")
 const Do := Plan.Do
 
+const REYES := People.DOCTOR * Plan.Spots.MOST + Plan.Spots.CHURCH
 const MOST := 8  # Missions that one player can be on.
 const MANY := 60
 const THINK := 0.25
@@ -124,7 +126,8 @@ func take_done() -> Array[Array]:
 	return all
 
 
-## Somebody at `spot`, in world metres, does what there is to do. `part` is which lever.
+## Somebody at `spot`, in world metres, does what there is to do. `part` is which lever, or the
+## number that a lock was set to.
 func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	if not Plan.is_leg(leg):
 		return false
@@ -132,13 +135,13 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	if not _near(spot, Plan.at_of(leg).origin, REACH + slack):
 		return false
 	match step["do"]:
-		Do.FIND:
+		Do.FIND when not step.has("pays"):  # Those that pay are for whoever is at them.
 			_finish(leg, who)
-		Do.FETCH, Do.DELIVER:
-			if not holders.get(leg, {}).has(who):
+		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING, Do.STAY, Do.LOCK:
+			if not holders.get(leg, {}).has(who) or step["do"] == Do.LOCK and part != step["code"]:
 				return false
 			_finish(leg, who)
-		Do.BOARD:
+		Do.BOARD, Do.SIGNAL, Do.BEACON:
 			return _throw(leg, part)
 		_:
 			return false
@@ -149,6 +152,21 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 func finish_other(leg: int, spot: Vector3) -> void:
 	if Plan.is_leg(leg) and Plan.step_of(leg)["do"] == Do.OTHER and holders.has(leg):
 		_finish(leg, 0, spot)
+
+
+## Who has to be trapped somewhere for the sake of a mission, as rescue_rules.gd counts them.
+func wanted() -> Array:
+	return named_in(holders.keys())
+
+
+static func named_in(legs: Array) -> Array:
+	return [REYES] if Plan.REYES in legs else []
+
+
+## Somebody was got out, see rescue_rules.gd.
+func got_out(number: int) -> void:
+	if number == REYES:
+		finish_other(Plan.REYES, Plan.at_of(Plan.REYES).origin)
 
 
 static func _near(a: Vector3, b: Vector3, reach: float) -> bool:
@@ -183,19 +201,21 @@ func _throw(leg: int, part: int) -> bool:
 	var step := Plan.step_of(leg)
 	var order: Array = step["order"]
 	var row: Dictionary = boards.get_or_add(leg, _idle())
-	if part < 0 or part >= order.size() or part in row["down"] or row["left"] > 0.0:
+	# A flash can come twice, and a lever is over or not.
+	if part < 0 or part > order.max() or row["left"] > 0.0 or step["do"] == Do.BOARD and part in row["down"]:
 		return false
 	var at := Plan.at_of(leg).origin
 	if order[row["down"].size()] != part:
 		row["down"] = []
 		row["trips"] += 1
-		bang.call(at, 60.0)
+		if step["do"] == Do.BOARD:
+			bang.call(at, 60.0)
 		return true
 	row["down"].append(part)
 	if row["down"].size() == order.size():
 		row["left"] = float(step["runs"])
 		row["wave"] = 6.0
-		bang.call(at, 90.0)
+		bang.call(at, 90.0)  # The noise of the engine, or a light that is seen from all over the point.
 	return true
 
 
@@ -274,8 +294,9 @@ func _tend(leg: int) -> void:
 	for who: int in holders[leg]:
 		if _spots.has(who) and absf(_spots[who].y - at.y) < 14.0:
 			gap = minf(gap, Held.flat(_spots[who], at))
+	var wake: float = step.get("wake", WAKE)
 	if not guards.has(leg):
-		if gap > WAKE:
+		if gap > wake:
 			return
 		guards[leg] = (step["guards"] as Array).map(func(_row: Array) -> Dictionary: return {"id": 0, "share": 1.0, "dead": false})
 	var rows := guards[leg]
@@ -292,12 +313,12 @@ func _tend(leg: int) -> void:
 		if step["do"] == Do.CLEAR:
 			_finish(leg, holders[leg].keys()[0])
 		return
-	if gap > SLEEP:
+	if gap > maxf(SLEEP, wake + 30.0):
 		for row: Dictionary in rows:
 			if row["id"] != 0:
 				Held.put_away(host, [row["id"]])
 				row["id"] = 0
-	elif gap < WAKE:
+	elif gap < wake:
 		for i in rows.size():
 			if rows[i]["id"] == 0 and not rows[i]["dead"]:
 				_raise(leg, i)

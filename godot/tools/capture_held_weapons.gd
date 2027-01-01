@@ -1,9 +1,14 @@
 extends Node
 ## Stills of weapons in the hands of a playable skin, in the open world by day.
 ## godot --path godot --resolution 1280x720 --fixed-fps 60 res://tools/capture_held_weapons.tscn -- --no-signin --out=<folder> --of=mp5,aug --skin=<crew skin>
-## Add --only=body, eye, aim or reload for one of the four pictures of each.
+## Add --only=body, eye, aim or reload for one of the four pictures of each. A hand weapon also has
+## swing, as the player sees it, and strike, from the side. A flamethrower has spray, as the player sees
+## it, and burn, from the side, with infected in front of it. tank is a tank of
+## propane in both hands.
 
+const Melee := preload("res://scripts/melee.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const BESIDE := ["body", "strike", "burn", "tank"]  # Seen from the side, without the HUD.
 
 var p: Node3D
 var _hidden: Array[CanvasLayer] = []
@@ -14,6 +19,7 @@ func _said(name_: String, otherwise: String) -> String:
 		if arg.begins_with("--%s=" % name_):
 			return arg.get_slice("=", 1)
 	return otherwise
+
 
 
 func _ready() -> void:
@@ -45,7 +51,7 @@ func _ready() -> void:
 		p.player.give_weapon(kind)
 		await _wait(70)
 		for view in _said("only", "eye,aim,reload,body").split(","):
-			_show_hud(view != "body")
+			_show_hud(view not in BESIDE)
 			match view:
 				"aim":
 					Input.action_press("weapon_aim")
@@ -54,14 +60,35 @@ func _ready() -> void:
 					p.player._ammo[kind]["mag"] = 0
 					p.player._start_reload()
 					await _wait(int(p.player.reload_time() * 60.0 * float(_said("at", "0.47"))))
-				"body":
+				"spray":
+					await _spray()
+				"swing":
+					p.player.humanoid.swing()
+					await _wait(int(Melee.contact(kind) * 60.0) - 1)
+				"body", "strike", "burn", "tank":
 					await _set_eye(false)
 					if _said("aimed", "1") == "1":
 						Input.action_press("weapon_aim")
 						await _wait(40)
+					if view == "burn":
+						await _spray()
+					var held: bool = view == "tank"
+					if held:
+						Input.action_release("weapon_aim")
+						var me: Vector3 = p.zone.to_local(p.player.global_position)
+						p.propane.pick_up(p.propane._stand(me + Vector3(0.7, 0, 0), 0.0, false, Vector3.UP))
+						await _wait(50)
 					var up: Vector3 = Boot.surface_up(p.player.global_position)
 					var body: Node3D = p.player.humanoid
 					var front: Vector3 = body.gun_point(Vector3.RIGHT) - body.gun_point(Vector3.ZERO)
+					if Melee.has(kind):
+						front = -p.player.global_basis.z
+						if view == "strike":
+							Input.action_release("weapon_aim")
+							p.player.humanoid.swing()
+							await _wait(int(Melee.contact(kind) * 60.0) - 1)
+					if held:
+						front = -p.player.global_basis.z
 					front = (front - up * front.dot(up)).normalized()
 					var right := front.cross(up)
 					var mid: Vector3 = p.player.global_position + up * 1.18 + front * 0.18
@@ -75,14 +102,28 @@ func _ready() -> void:
 							await _take("%s-body%s" % [kind, turn])
 			await _take("%s-%s" % [kind, view])
 			Input.action_release("weapon_aim")
+			Input.action_release("attack")
 			if view == "reload":
 				await _wait(int(p.player.reload_time() * 60.0) + 20)
-			if view == "body":
+			if view in BESIDE:
 				side.clear_current()
 				p.process_mode = Node.PROCESS_MODE_INHERIT
+				p.propane.put_down()
 				await _set_eye(true)
 			await _wait(30)
 	get_tree().quit()
+
+
+## Three infected walk in, and are met with fire.
+func _spray() -> void:
+	var me: Node3D = p.player
+	var ahead: Vector3 = (me.cam_forward as Vector3).slide(Vector3.UP).normalized()
+	for row: Array in [[4.6, -0.9], [5.8, 0.7], [7.0, -0.2]]:
+		p._make_zombie(p._next_id, me.global_position + ahead * row[0] + ahead.cross(Vector3.UP) * row[1], false, 0, false, 0)
+		p._next_id += 1
+	await _wait(20)
+	Input.action_press("attack")
+	await _wait(int(float(_said("for", "0.9")) * 60.0))
 
 
 func _set_eye(on: bool) -> void:

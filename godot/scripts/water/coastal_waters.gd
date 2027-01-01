@@ -5,6 +5,7 @@ extends Node3D
 ##
 ## Lies over the zone, so places and turns in here are in world metres.
 
+const Beat := preload("res://scripts/beat.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Sea := preload("res://scripts/water/sea.gd")
 const Flood := preload("res://scripts/world_gen/storm_drains/flood.gd")
@@ -37,6 +38,8 @@ const COVES: Array[Array] = [
 	["lighthouse_cove", 2400.0, 5538.0, 0.6, Color("F07A24")], ["west_cove", -1000.0, 5245.0, PI, Color("3FA34D")], ["east_beach", 900.0, 3866.0, PI, Color("2F7FC1")],
 	["gull_cove", -196.4, 3920.0, PI, Color("E8D7AE")]]
 
+var _slow := Beat.new(0.1)
+var _asks := Beat.new(0.05)
 var world: Node3D
 var zone: Node3D
 var player: CharacterBody3D
@@ -199,10 +202,15 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	var here := swimmer.here()
 	salvage.tick(delta, clock, here)
-	_tick_lamps()
 	_tick_seats(delta)
-	_tick_alone(delta, here)
-	_tick_key(delta)
+	var owed := _slow.due(delta)
+	if owed > 0.0:
+		_tick_lamps()
+		_tick_alone(owed, here)
+	# On foot it is asked as often as open_world.gd asks the others, and at once when the key goes down.
+	var asked := _asks.due(delta) > 0.0
+	if asked or aboard() or swimmer.swimming() or swimmer.climbing or Input.is_action_pressed("interact") or Input.is_action_just_pressed("interact") or Input.is_action_just_released("interact"):
+		_tick_key(delta)
 	_tick_net(delta)
 	hud.boat = aboard()
 	hud.refresh(delta, _eyes_under())

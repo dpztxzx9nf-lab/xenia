@@ -362,6 +362,11 @@ func present(delta: float) -> void:
 				look = "alert"
 			Phase.COOL:
 				look = "cool"
+		# Only an alarm flashes. The rest stays as it was set, until the raid moves on.
+		var stage := Vector2i(phase_of(i), int(claimed.get(i, false)))
+		if delta > 0.0 and stage.x != Phase.HOLD and view.get_meta(&"stage", Vector2i(-1, -1)) == stage:
+			continue
+		view.set_meta(&"stage", stage)
 		MeshKit.set_breach(view.get_node(^"Breach") as Node3D, look)
 		MeshKit.strobe(view.get_node(^"Lock") as Node3D, phase_of(i) == Phase.HOLD, _clock)
 		MeshKit.open_vault(view.get_node(^"Vault") as Node3D, phase_of(i) == Phase.VAULT or phase_of(i) == Phase.COOL and claimed.get(i, false))

@@ -30,6 +30,8 @@ const BARREL_COOKS := 1.2
 
 ## Seconds of fire left, in dry weather.
 var fuel := BURN
+## A friend's, whose own game reckons what it burns and tells the zombies of it.
+var only_shown := false
 var age := 0.0
 var sheltered := false
 ## Optional. Says how hard it rains, from 0 to 1.
@@ -154,6 +156,8 @@ func _physics_process(delta: float) -> void:
 	for zombie in get_tree().get_nodes_in_group("zombies"):
 		if zombie is Node3D and zombie.get("dead") != true and covers((zombie as Node3D).global_position):
 			scorched.emit(zombie)
+	if only_shown:
+		return
 	for barrel: Node3D in get_tree().get_nodes_in_group("barrels"):
 		if barrel.has_method("light") and covers(barrel.global_position):
 			_barrel_heat[barrel] = _barrel_heat.get(barrel, 0.0) + BITE
@@ -164,6 +168,8 @@ func _physics_process(delta: float) -> void:
 
 ## The light is a lure, the same as a flare's. The crackle is only a noise, and rain hides it.
 func _call_out() -> void:
+	if only_shown:
+		return
 	WorldStimuli.lure(get_instance_id(), global_position + Vector3.UP * 0.5, LURE_RADIUS, maxf(fuel / burn_rate(), 0.1))
 	WorldStimuli.sound(WorldStimuli.Kind.ENGINE, global_position, CRACKLE_RADIUS * WorldStimuli.step_scale(), self)
 

@@ -239,6 +239,7 @@ func _check_doors() -> void:
 	ok("it swings smoothly, wide open", early > 0.01 and early < 1.6 and door.swung() > 1.6, [early, door.swung()])
 	ok("away from whoever opened it", (door._leaves[0].global_transform * door._leaves[0].mesh.get_aabb().get_center() - door.global_position).dot(door.global_basis.z) < -0.2)
 	await stand(door, 0.0, 1.3)
+	await look_for("Close Door")  # Its leaf: who looks through the doorway wants to walk through.
 	ok("an open one says how to shut it", n.offered() == keyed + " Close Door", n.offered())
 	Input.action_press("move_forward")
 	await until(func() -> bool: return door.to_local(p.player.global_position).z < -1.0, 2.0)

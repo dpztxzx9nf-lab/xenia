@@ -180,6 +180,12 @@ func things() -> Array:
 	var laid := world.get_node_or_null(^"MeleeFinds")
 	if laid:
 		all.append_array(laid.finds)
+	var propane := world.get_node_or_null(^"PropaneTanks")
+	if propane:
+		all.append_array(propane.stands)
+	var buried := world.get_node_or_null(^"BuriedStashes")
+	if buried:
+		all.append_array(buried.stashes)
 	if is_instance_valid(world.get("logistics")):
 		all.append_array(world.logistics.supplies.supplies.filter(func(one: Supply) -> bool: return not one.once))
 	return all
@@ -211,7 +217,8 @@ func settle(thing: Variant) -> void:
 ## Somebody else has opened it, so nobody here is paid for it or told of it.
 func _show_open(thing: Variant) -> void:
 	if thing is Dictionary:
-		if thing.has("node"):
+		# What is far off may not have been built.
+		if is_instance_valid(thing.get("node")):
 			thing["node"].set_meta(NOT_MINE, true)
 		thing["of"].show_open(thing)
 		return
@@ -232,7 +239,7 @@ func _show_open(thing: Variant) -> void:
 
 func _shut(thing: Variant) -> void:
 	if thing is Dictionary:
-		if thing.has("node"):
+		if is_instance_valid(thing.get("node")):
 			thing["node"].remove_meta(NOT_MINE)
 		thing["of"].refill(thing)
 		return

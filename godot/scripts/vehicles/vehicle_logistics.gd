@@ -22,8 +22,8 @@ const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_mes
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
-const PACK_SLOTS := 16
-const PACK_MOST := 24
+const PACK_SLOTS := 24
+const PACK_MOST := 40
 const WORK_SIGHT := 20.0  # Nobody reaches a vehicle whose middle is further off.
 const TRUNK_REACH := 2.6  # Further from the bodywork than this, the trunk shuts.
 const HOLD := 0.38  # Seconds on the key that open the trunk when a can would be poured.
@@ -70,6 +70,8 @@ func setup(world: Node, zone: Node3D, player: CharacterBody3D) -> void:
 	_world = world
 	_zone = zone
 	_player = player
+	player.carry = Carry.new(player, pack)
+	pack.plates_fit = player.carry.plates_fit
 
 
 func _ready() -> void:
@@ -326,7 +328,8 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 		var label: String = Trunk.ITEMS[supply.item]["label"]
 		# In a shared world a bundle goes to one player whole.
 		if pack.room_for({"id": supply.item, "n": 1}) < (supply.amount if supply.ask.is_valid() else 1):
-			hud.offer(key, "Field Pack Full", DULL, "Stow something in a trunk to take the %s" % label)
+			var heavy: bool = supply.item == "armor" and _player.carry.plates_fit() < supply.amount
+			hud.offer(key, "Too Heavy" if heavy else "Field Pack Full", DULL, "Drop a weapon or a plate to take the %s" % label if heavy else "Stow something in a trunk to take the %s" % label)
 		else:
 			hud.offer(key, "Pick Up " + label + ("  ×%d" % supply.amount if supply.amount > 1 else ""), GOLD, "Field Pack %d/%d" % [pack.used(), pack.capacity])
 			if pressed:
@@ -430,7 +433,7 @@ func withdraw(trunk: Trunk, index: int) -> bool:
 			return _take_weapon(trunk, index)
 		"ammo":
 			return _take_ammo(trunk, index)
-	return _move(trunk, pack, index, "Your field pack is full")
+	return _move(trunk, pack, index, "Too heavy. You carry %s" % _player.carry.words() if slot["id"] == "armor" and _player.carry.plates_fit() < 1 else "Your field pack is full")
 
 
 func _move(from: Trunk, to: Trunk, index: int, full: String) -> bool:
@@ -445,13 +448,14 @@ func _move(from: Trunk, to: Trunk, index: int, full: String) -> bool:
 	return true
 
 
-## The gun in hand, with its rarity and its rounds.
-func stow_weapon(trunk: Trunk) -> bool:
-	var kind: String = _player.weapon
+## A gun, the one in hand unless it is said which, with its rarity and its rounds.
+func stow_weapon(trunk: Trunk, kind := "") -> bool:
+	if kind == "":
+		kind = _player.weapon
 	if kind == "" or Weapons.is_melee(kind):
 		return _refuse("No firearm in hand")
 	var bag: Dictionary = _player._ammo.get(kind, {})
-	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": _player.spare_with(kind), "parts": GunParts.on(kind).duplicate()}
+	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": _player.spare_with(kind), "dirt": Carry.dirt_on(_player, kind), "parts": GunParts.on(kind).duplicate()}
 	if trunk.put(slot) < 1:
 		return _refuse("The trunk is full")
 	_player.drop_weapon(kind)
@@ -463,10 +467,12 @@ func _take_weapon(trunk: Trunk, index: int) -> bool:
 	var kind: String = trunk.slots[index]["weapon"]
 	if _player.weapon == kind:
 		return _refuse("Stow the %s in your hands first" % Weapons.spec(kind).get("label", kind))
+	if not _player.carry.can_take(kind):
+		return _refuse(_player.carry.refusal(kind))
 	var slot := trunk.take(index)
 	# Spare rounds picked up since then are kept.
 	var spare := int(_player._ammo[kind]["reserve"]) if _player._ammo.has(kind) else 0
-	_player.take_weapon(kind, int(slot["rarity"]), GunParts.in_row(kind, slot))
+	Carry.take_used(_player, kind, int(slot["rarity"]), float(slot.get("dirt", 0.0)), GunParts.in_row(kind, slot))
 	# One of the same kind that is carried stays as it is, and may have a smaller magazine.
 	var fits: int = mini(int(slot["mag"]), _player.mag_capacity(kind))
 	_player._ammo[kind]["mag"] = fits

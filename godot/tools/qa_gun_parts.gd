@@ -182,6 +182,11 @@ func _check_travel() -> void:
 	bag.sync()
 	p.player.equip_weapon("scar")
 	ok("nor are the parts of one that is taken out of the backpack", bag._equip_gun(0) and GunParts.on("scar") == on and pack.count("part_brake") == 1 and pack.count("part_holo") == 1 and pack.count("weapon") == 0, pack.slots)
+	# Put down out of the backpack sheet, and taken up again.
+	ok("a gun that is put down", bag.drop_gun("scar") and "scar" not in p.player.owned_weapons)
+	var laid: Node3D = p.loot.loose.back()
+	ok("lies there with its parts", laid.weapon == "scar" and laid.fitted == on, laid.fitted)
+	ok("and comes back with them", p.loot.take(laid) and GunParts.on("scar") == on, GunParts.on("scar"))
 	# A kit whose pack was full, with a gun of a kind that is carried again by now.
 	pack.slots.clear()
 	while pack.room_for({"id": "salvage", "n": 1}) > 0:

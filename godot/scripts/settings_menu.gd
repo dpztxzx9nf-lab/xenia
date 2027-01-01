@@ -109,6 +109,7 @@ const REFERENCE := [
 	["Jump", ["jump"], []],
 	["Interact / Vehicle", ["interact"], []],
 	["Reload", ["reload"], []],
+	["Next weapon (tap) / all weapons (hold)", [], ["1", "2", "3"]],
 	["Full map", [], ["M"]],
 	["Chat", [], ["T"]],
 	["Menu", [], ["Tab", "Esc"]],

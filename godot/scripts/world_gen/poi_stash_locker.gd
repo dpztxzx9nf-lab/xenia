@@ -190,6 +190,7 @@ func bank_held() -> bool:
 		"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
 		"reserve": _player.spare_with(kind),
 		"parts": GunParts.on(kind).duplicate(),
+		"dirt": Carry.dirt_on(_player, kind),
 	}
 	stash.append(row)
 	_player.drop_weapon(kind)
@@ -203,10 +204,13 @@ func withdraw(index: int) -> bool:
 	if _player == null or index < 0 or index >= stash.size():
 		return false
 	var row: Dictionary = stash[index]
-	stash.remove_at(index)
 	var kind := String(row.get("weapon", "glock"))
+	if _player.get("carry") and not _player.carry.can_take(kind):
+		_say(_player.carry.refusal(kind))
+		return false
+	stash.remove_at(index)
 	var tier := int(row.get("rarity", 0))
-	_player.take_weapon(kind, tier, GunParts.in_row(kind, row))
+	Carry.take_used(_player, kind, tier, float(row.get("dirt", 0.0)), GunParts.in_row(kind, row))
 	if _player._ammo.has(kind):
 		# A gun of the same kind that is carried stays as it is, and may have a smaller magazine.
 		var loaded := int(row.get("mag", _player._ammo[kind]["mag"]))
@@ -292,6 +296,7 @@ func secure_extract() -> int:
 			"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
 			"reserve": int(_player._ammo.get(kind, {}).get("reserve", 0)),
 			"parts": [],  # Its parts stay on the one that is carried.
+			"dirt": Carry.dirt_on(_player, kind),
 		})
 		moved += 1
 	if _player.armor >= 10.0:
@@ -338,6 +343,7 @@ func load_stash() -> void:
 				"mag": maxi(0, int(row.get("mag", 0))),
 				"reserve": maxi(0, int(row.get("reserve", 0))),
 				"parts": GunParts.in_row(kind, row),
+				"dirt": clampf(float(row.get("dirt", 0.0)), 0.0, 1.0),
 			})
 			if stash.size() >= MOST:
 				break

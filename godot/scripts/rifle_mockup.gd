@@ -34,6 +34,10 @@ const POINTS := {
 	"mpx": [Vector3(0.431, 0.180, 0.0), Vector3(0.22, 0.10, 0.03), LONG_GRIP],
 	"mp5": [Vector3(0.396, 0.1613, 0.0), Vector3(0.25, 0.14, 0.03), LONG_GRIP],
 	"aug": [Vector3(0.396, 0.1457, 0.0), Vector3(0.27, 0.11, 0.03), LONG_GRIP],
+	"tavor": [Vector3(0.481, 0.113, 0.0), Vector3(0.235, 0.060, 0.03), LONG_GRIP],
+	"mp7": [Vector3(0.260, 0.0764, 0.0), Vector3(0.140, 0.020, 0.03), LONG_GRIP],
+	"spas12": [Vector3(0.808, 0.128, 0.0), Vector3(0.400, 0.056, 0.03), LONG_GRIP],
+	"m18": [Vector3(0.296, 0.179, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"m79": [Vector3(0.455, 0.0516, 0.0), Vector3(0.31, 0.0, 0.03), LONG_GRIP],
 	"mgl": [Vector3(0.500, 0.152, 0.0), Vector3(0.405, 0.085, 0.03), LONG_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
@@ -45,7 +49,7 @@ const POINTS := {
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
-	"revolver": [Vector3(0.222, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"revolver": [Vector3(0.192, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"crossbow": [Vector3(0.480, Guns.GROOVE, 0.0), Vector3(0.250, 0.040, 0.03), LONG_GRIP],
 	"flamethrower": [Vector3(0.580, 0.090, 0.0), Vector3(0.330, 0.060, 0.03), LONG_GRIP],
 	# Hand weapons only have a tip.
@@ -67,6 +71,8 @@ const PARTS := {
 	"lmg_tan": ["mag", "cover", "handle"], "mossberg": ["round", "pump", "action"],
 	"mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
 	"chainsaw": ["chain"], "mp5": ["mag", "action", "handle"], "aug": ["mag", "action", "handle"],
+	"tavor": ["mag", "action", "handle"], "mp7": ["mag", "action", "handle"], "m18": ["mag", "action"],
+	"spas12": ["round", "action"],
 	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"], "riot_shield": ["pane"],
@@ -115,6 +121,13 @@ var use_saved_build := false
 ## Gunsmith shows a build that is not saved yet, and marks the free sockets of one category.
 var preview_spec: Dictionary = {}
 var preview_active := ""
+
+## How worn it looks, from 0 as it left the factory to 1. See gun_wear.gd.
+var worn := 0.0:
+	set(value):
+		if not is_equal_approx(worn, value):
+			worn = value
+			_show_wear()
 
 var _kind := ""
 var _mag: MeshInstance3D
@@ -230,6 +243,13 @@ func _dress_skin(model: Node3D, kind: String, build: Dictionary) -> void:
 	elif use_saved_build:
 		finish = WeaponBuild.finish_of(kind)
 	Finish.dress_skin(self, finish)
+	if worn > 0.0:
+		_show_wear()
+
+
+func _show_wear() -> void:
+	for piece: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		piece.set_instance_shader_parameter(&"worn", worn)
 
 
 func _add_part(model: Node3D, title: String, file: String, build: Dictionary) -> MeshInstance3D:

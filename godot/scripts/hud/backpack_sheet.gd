@@ -15,11 +15,13 @@ const Prefs := preload("res://scripts/hud_preferences.gd")
 const WIDE := 542.0
 const PAD := 25.0
 const GAP := 8.0
-const ACROSS := 4
+const ACROSS := 6
 const MARGIN := 38.0
 const HANDS := 94.0
 const QUICK := 74.0
-const CELL := 77.0
+const CELL := 66.0
+const SPARE := 50.0  # A weapon that is carried but in none of the slots.
+const LEAST_SPARE := 36.0  # With a great many of them the whole sheet gets smaller instead.
 const MONEY := 78.0
 const PART := 18.0  # Between the parts of the sheet.
 const HEAD := 25.0
@@ -27,19 +29,23 @@ const DRAG_FROM := 9.0
 const CARD := 330.0
 const STICK := 0.55
 
-enum Kind { HAND, QUICK, PACK }
+enum Kind { HAND, QUICK, PACK, SPARE }
 
 const ABOUT := {
 	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Break it up for scrap", "steel": "Break it up for scrap",
-	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town",
+	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town", "horn_reed": "For the horn beside Kelp Bay Light", "marble": "One marble. It is not yours to open",
+	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
+	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it",
 }
 const PATCHES := "Three of them patch your armor"
-const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up"}
+const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
+	"drone": "Launch", "drone_wreck": "Mend", "handset": "Switch on or off", "fishing_rod": "Take out", "siege_kit": "Take out", "road_flare": "Throw", "noisemaker": "Throw"}
+const GEAR: Array[String] = ["drone", "drone_wreck", "handset", "fishing_rod", "siege_kit", "road_flare", "noisemaker"]
 
 var world: Node
 var player: Node
@@ -48,6 +54,7 @@ var core_btn := Button.new()
 
 var at := 0  # The chosen cell.
 var _cells: Array[Dictionary] = []  # {"kind", "index", "box"}
+var _spares: Array[String] = []
 var _view: Array[Dictionary] = []
 var _back := ColorRect.new()
 var _card_back := ColorRect.new()
@@ -121,7 +128,10 @@ func shut() -> void:
 ## What is in the slots and the pack may have changed.
 func refresh() -> void:
 	_view = bag.hotbar_view()
+	var was := _tall
 	_lay_cells()
+	if visible and _tall != was:
+		_place()  # A row more or less.
 	_face.queue_redraw()
 
 
@@ -151,19 +161,33 @@ func _lay_cells() -> void:
 		var wide := half * 2.0 if i == 0 else half
 		_cells.append({"kind": Kind.HAND, "index": i, "box": Rect2(x, y, wide, HANDS)})
 		x += wide + GAP
-	y += HANDS + PART + HEAD
-	var cell := (inner - GAP * (ACROSS - 1)) / ACROSS
+	y += HANDS
+	_spares = bag.spares()
+	var others: Array[Dictionary] = []
+	if not _spares.is_empty():
+		y += GAP
+		var per := ACROSS if _spares.size() <= ACROSS * 3 else 9
+		var lines := ceili(_spares.size() / float(per))
+		var wide := (inner - GAP * (per - 1)) / per
+		var high := clampf((3.0 * SPARE + 2.0 * GAP + GAP) / lines - GAP, LEAST_SPARE, SPARE)
+		for i in _spares.size():
+			others.append({"kind": Kind.SPARE, "index": i, "box": Rect2(PAD + i % per * (wide + GAP), y + i / per * (high + GAP), wide, high)})
+		y += lines * (high + GAP) - GAP
+	y += PART + HEAD
+	var quick := (inner - GAP * 3.0) / 4.0
 	for i in 3:
-		_cells.append({"kind": Kind.QUICK, "index": 3 + i, "box": Rect2(PAD + i * (cell + GAP), y, cell, QUICK)})
+		_cells.append({"kind": Kind.QUICK, "index": 3 + i, "box": Rect2(PAD + i * (quick + GAP), y, quick, QUICK)})
 	y += QUICK + PART + HEAD
+	var cell := (inner - GAP * (ACROSS - 1)) / ACROSS
 	var there := bag.room()
 	for i in Bag.MOST:
 		if i >= there and not bag.tile(i).is_empty():
 			there = i + 1
 	var rows := ceili(there / float(ACROSS))
-	var tall := minf(CELL, (4.0 * CELL + 3.0 * GAP + 24.0) / rows - GAP) if rows > 4 else CELL
+	var tall := minf(CELL, (5.0 * CELL + 5.0 * GAP) / rows - GAP)
 	for i in there:
 		_cells.append({"kind": Kind.PACK, "index": i, "box": Rect2(PAD + i % ACROSS * (cell + GAP), y + i / ACROSS * (tall + GAP), cell, tall)})
+	_cells.append_array(others)
 	y += rows * (tall + GAP) - GAP + PART
 	_food_y = y + HEAD - 10.0
 	y += HEAD + 12.0 + 22.0 * maxi(1, _food_lines().size() + (1 if _aid_line() != "" else 0))
@@ -216,6 +240,8 @@ func _item(cell: int) -> Dictionary:
 	var index: int = _cells[cell]["index"]
 	if _cells[cell]["kind"] == Kind.PACK:
 		return bag.tile(index)
+	if _cells[cell]["kind"] == Kind.SPARE:
+		return {"id": "weapon", "weapon": _spares[index], "rarity": bag.rarity_of(_spares[index]), "n": 1}
 	if index >= _view.size() or String(_view[index].get("id", "")) == "":
 		return {}
 	var slot := _view[index]
@@ -230,7 +256,7 @@ static func _picture_of(item: Dictionary) -> Texture2D:
 
 func _count_of(cell: int, item: Dictionary) -> String:
 	if item["id"] == "weapon":
-		return bag.ammo_of(String(item["weapon"])).get_slice("/", 0).strip_edges() if _cells[cell]["kind"] == Kind.HAND else ""
+		return bag.ammo_of(String(item["weapon"])).get_slice("/", 0).strip_edges() if _cells[cell]["kind"] == Kind.HAND or _cells[cell]["kind"] == Kind.SPARE and _cells[cell]["box"].size.y > 40.0 else ""
 	return str(int(item.get("n", 1))) if int(item.get("n", 1)) > 1 or item["id"] == "ammo" or _cells[cell]["kind"] == Kind.QUICK else ""
 
 
@@ -240,7 +266,7 @@ func use_words(cell: int) -> String:
 	if item.is_empty():
 		return ""
 	match int(_cells[cell]["kind"]):
-		Kind.HAND:
+		Kind.HAND, Kind.SPARE:
 			return "Hold" if String(player.get("weapon")) != String(item["weapon"]) else ""
 		Kind.QUICK:
 			return USES.get(item["id"], "Hold" if int(_cells[cell]["index"]) == 4 else "")
@@ -254,7 +280,16 @@ func _patches() -> bool:
 
 
 func _can_drop(cell: int) -> bool:
-	return cell >= 0 and cell < _cells.size() and _cells[cell]["kind"] == Kind.PACK and not _item(cell).is_empty()
+	if cell < 0 or cell >= _cells.size() or _item(cell).is_empty():
+		return false
+	match int(_cells[cell]["kind"]):
+		Kind.HAND, Kind.SPARE:
+			return bag.can_drop_gun(_item(cell)["weapon"])
+	return _cells[cell]["kind"] == Kind.PACK
+
+
+func _can_grab(cell: int) -> bool:
+	return _can_drop(cell) or cell >= 0 and _cells[cell]["kind"] in [Kind.HAND, Kind.SPARE] and not _item(cell).is_empty()
 
 
 # Doing something with it
@@ -266,6 +301,8 @@ func use(cell: int) -> void:
 	match int(_cells[cell]["kind"]):
 		Kind.HAND:
 			bag.select(index)
+		Kind.SPARE:
+			bag.take_up(_spares[index])
 		Kind.QUICK:
 			if index == 4:
 				bag.select(index)
@@ -279,6 +316,10 @@ func use(cell: int) -> void:
 
 func _use_tile(index: int) -> void:
 	var id := String(bag.tile(index).get("id", ""))
+	if id in GEAR:
+		closed.emit()
+		_work.call_deferred(id)  # Once the hands are free again.
+		return
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
 	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage", "steel"]:
@@ -287,9 +328,31 @@ func _use_tile(index: int) -> void:
 		bag.equip(index)
 
 
+func _work(id: String) -> void:
+	var siege: Node = world.get_node_or_null(^"SiegeTactics")
+	match id:
+		"siege_kit":
+			if siege and siege.can_use():
+				siege.take_out(siege.ORDER[0])
+		"noisemaker":
+			world.stealth.decoys.selected = "noisemaker"
+			world.stealth.decoys.start_throw()
+		"road_flare":
+			world.field_kit.start_flare()
+		"fishing_rod":
+			world.fishing.wheel()
+		"handset":
+			world.radio._tap()
+		_:
+			world.get_node(^"AerialGear").press_drone()
+
+
 func drop(cell: int) -> void:
 	if _can_drop(cell):
-		bag.drop(_cells[cell]["index"])
+		if _cells[cell]["kind"] == Kind.PACK:
+			bag.drop(_cells[cell]["index"])
+		else:
+			bag.drop_gun(_item(cell)["weapon"])
 		WorldSfx.play_2d("ui_hover", -12.0)
 		refresh()
 
@@ -394,7 +457,7 @@ func _gui_input(event: InputEvent) -> void:
 				_choose(over)
 				if event.double_click:
 					use(over)
-				elif _can_drop(over):
+				elif _can_grab(over):
 					_grab = over
 					_grab_at = _pointer
 			elif not _on_sheet(_pointer):
@@ -412,6 +475,12 @@ func _let_go(over: int) -> void:
 	if over < 0:
 		if not _on_sheet(_pointer):
 			drop(_grab)
+		return
+	if _cells[_grab]["kind"] in [Kind.HAND, Kind.SPARE]:
+		# A weapon goes to the slot it is let go over, if it fits there.
+		if over != _grab and _cells[over]["kind"] == Kind.HAND and bag.assign(_cells[over]["index"], _item(_grab)["weapon"]):
+			WorldSfx.play_2d("ui_click", -18.0)
+		refresh()
 		return
 	match int(_cells[over]["kind"]):
 		Kind.PACK:
@@ -434,9 +503,11 @@ func _draw_face() -> void:
 		_draw_cell(i)
 		if _cells[i]["kind"] == Kind.PACK and not _item(i).is_empty():
 			filled += 1
-	var heads := [["In your hands", "", 0], ["Quick use", "", 3], ["Backpack", "%d of %d" % [filled, bag.room()], 6]]
+	var heads := [["In your hands", "" if _spares.is_empty() else "Hold Y for all" if _pad else "Hold 1 for all", 0], ["Quick use", "", 3], ["Backpack", "%d of %d" % [filled, bag.room()], 6]]
 	for head: Array in heads:
 		var y: float = _cells[head[2]]["box"].position.y - 10.0
+		if head[2] == 0:
+			_draw_weight(y)
 		var x := PAD + Glass.write(_face, Vector2(PAD, y), head[0], 16, Glass.SOFT, 0.0, 600, false)
 		Glass.write(_face, Vector2(x + 8.0, y), head[1], 16, Glass.SOFT, 0.0, 400, false)
 	_draw_food()
@@ -449,6 +520,17 @@ func _draw_face() -> void:
 			_face.draw_set_transform(_pointer, 0.0, Vector2.ONE * by)
 			_face.draw_texture_rect(shown, Glass.fitted(shown, Rect2(-56, -34, 112, 68)), false, Color(1.15, 1.15, 1.15, 0.95))
 	_face.draw_set_transform(Vector2.ZERO)
+
+
+## What the weapons and plates weigh, against what this player can lift.
+func _draw_weight(y: float) -> void:
+	var carry: Variant = player.get("carry")
+	if carry == null or player.get("in_match") == true or DevMode.enabled():
+		return
+	var full: bool = carry.left() < 2.0
+	var x := WIDE - PAD
+	x -= Glass.write(_face, Vector2(x, y), carry.words(), 16, Glass.GOLD if full else Glass.INK, 1.0, 600, false) + 8.0
+	Glass.write(_face, Vector2(x, y), "Weapons and plates", 16, Glass.SOFT, 1.0, 400, false)
 
 
 ## 1240 as "1,240".
@@ -531,8 +613,8 @@ func _draw_food() -> void:
 	for need: Array in [["Food", kit.needs.food], ["Water", kit.needs.water]]:
 		x += Glass.write(_face, Vector2(x, _food_y), need[0], 16, Glass.SOFT, 0.0, 600, false) + 8.0
 		x += Glass.write(_face, Vector2(x, _food_y), "%d%%" % ceili(need[1]), 16, Glass.RED if need[1] < kit.Needs.LOW else Glass.INK, 0.0, 600, false) + 24.0
-	if kit.get("lining"):
-		Glass.write(_face, Vector2(x, _food_y), kit.Fur.WORN[kit.lining], 16, Glass.SOFT, 0.0, 600, false)
+	if kit.get("lining") or kit.get("leather"):
+		Glass.write(_face, Vector2(x, _food_y), kit.Fur.worn_words(kit.lining, kit.leather), 16, Glass.SOFT, 0.0, 600, false)
 	var lines := _food_lines()
 	if _aid_line() != "":
 		lines.append(_aid_line())
@@ -544,19 +626,20 @@ func _draw_cell(i: int) -> void:
 	var box: Rect2 = _cells[i]["box"]
 	var item := _item(i)
 	var chosen := i == at
-	var held: bool = _cells[i]["kind"] != Kind.PACK and _cells[i]["index"] == bag.active
+	var slotted: bool = _cells[i]["kind"] in [Kind.HAND, Kind.QUICK]
+	var held: bool = slotted and _cells[i]["index"] == bag.active
 	if chosen:
 		Glass.fill(_face, box, Glass.INK, 15.0)
 		Glass.fill(_face, box.grow(-2.0), Color(0.2, 0.19, 0.225), 13.0)
 	Glass.fill(_face, box, Glass.CELL_EMPTY if item.is_empty() else (Glass.CELL_ON if chosen or held else Glass.CELL), 15.0)
-	# A weapon's cell is filled with the colour of its rarity, brightest behind its picture.
+	# A weapon's cell is filled with the colour of its condition, brightest behind its picture.
 	if item.get("id", "") == "weapon":
 		var tier := int(item.get("rarity", 0))
 		var colour := Rarity.color_of(tier)
 		var strong := (0.78 if chosen or held else 0.6) * (1.0 if tier > 0 else 0.45)
 		Glass.shine(_face, box.grow(-2.0) if chosen else box, Color(colour, strong), 13.0 if chosen else 15.0)
 		Glass.halo(_face, box.grow_individual(-box.size.x * 0.1, 0.0, -box.size.x * 0.1, 0.0), Color(colour, strong * 0.5))
-	if _cells[i]["kind"] != Kind.PACK:
+	if slotted:
 		Glass.write(_face, box.position + Vector2(9, 19), str(int(_cells[i]["index"]) + 1), 15, (Glass.INK if item.get("id", "") == "weapon" else Glass.GOLD) if held else Glass.SOFT, 0.0, 700, false)
 	if item.is_empty():
 		return
@@ -602,12 +685,13 @@ func _card_rows() -> Array[Array]:
 		if item["id"] == "ammo":
 			said = Glass.title(String(item["weapon"])) + " ammo"
 		rows.append([said, 25, Glass.INK, 700, ""])
-		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else (PATCHES if item["id"] == "salvage" and _patches() else String(ABOUT.get(item["id"], ""))), 17, Glass.SOFT, 500, ""])
+		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else (PATCHES if item["id"] == "salvage" and _patches() else String(ABOUT.get(item["id"], "")) + (". Each weighs %s lb" % Carry.said(Carry.PLATE) if item["id"] == "armor" else "")), 17, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))
 	rows.append([Glass.title(kind), 27, Glass.INK, 700, ""])
-	if _cells[at]["kind"] == Kind.PACK:
+	rows.append(["Weighs %s lb" % Carry.said(Carry.weight_of(kind)), 16, Glass.SOFT, 500, ""])
+	if _cells[at]["kind"] in [Kind.PACK, Kind.SPARE]:
 		var held := bag.melee if Weapons.is_melee(kind) else (String(player.get("weapon")) if not Weapons.is_melee(String(player.get("weapon"))) and String(player.get("weapon")) != "" else bag.primary)
 		if held != "" and held != kind:
 			rows.append(["Next to your " + Glass.title(held), 16, Glass.SOFT, 500, ""])
@@ -618,8 +702,18 @@ func _card_rows() -> Array[Array]:
 		for chip: Dictionary in bag.mods_of(kind):
 			if String(chip["part"]) not in ["—", "factory", "flash_hider", "standard", "bare", "none"]:  # What it comes with is no news.
 				parts.append(String(chip["part"]).replace("_", " ").capitalize())
+		var dirty := _dirt_words(kind)
+		if dirty != "":
+			rows.append([dirty, 16, Glass.RED if player.wear.is_dirty(kind) else Glass.SOFT, 600, ""])
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows
+
+
+## How clean a gun on the body is, or nothing while it is spotless.
+func _dirt_words(kind: String) -> String:
+	if player.get("wear") == null or not player.wear.wants_cleaning(kind):
+		return ""
+	return "Dirty, and it may jam. Hold Reload to clean it" if player.wear.is_dirty(kind) else "A little dirty"
 
 
 func _lay_card() -> void:
@@ -633,7 +727,8 @@ func _lay_card() -> void:
 	for row in rows:
 		tall += float(row[1]) + 11.0
 		wide = maxf(wide, Glass.wide(row[0], row[1], row[3]) + (22.0 if row[4] != "" else 0.0))
-	wide += Glass.wide(Rarity.tier_name(int(_item(at).get("rarity", 0))), 19) + 10.0 if rows.size() < 3 and _item(at)["id"] == "weapon" else 0.0
+	if _item(at)["id"] == "weapon":
+		wide = maxf(wide, Glass.wide(rows[0][0], rows[0][1], 700) + Glass.wide(Rarity.tier_name(int(_item(at).get("rarity", 0))).capitalize(), 19) + 10.0)
 	_card_back.size = Vector2(maxf(wide + 44.0, 210.0), tall + 8.0)
 	_card_back.scale = Vector2.ONE * by
 	(_card_back.material as ShaderMaterial).set_shader_parameter("size", _card_back.size)

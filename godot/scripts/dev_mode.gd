@@ -9,14 +9,15 @@ const STARTER := "glock"
 const SAVE_PATH := "user://world_loadout.cfg"
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const DROP_ORDER: Array[String] = [
-	"combat_knife", "mpx", "mp5", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
-	"mac1014", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
+	"combat_knife", "m18", "mpx", "mp5", "mp7", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
+	"mac1014", "spas12", "tavor", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
 	"crossbow", "cal50", "aug", "m79", "rpg", "mgl", "chainsaw", "flamethrower", "camp_hatchet", "crowbar",
 	"baseball_bat", "iron_club", "machete", "fire_axe", "sledgehammer", "katana", "spear", "shovel", "riot_shield",
 ]
 
 static var _looted: Array[String] = []
 static var _tiers: Dictionary[String, int] = {}  # How good each gun is, where it is better than common.
+static var _dirt: Dictionary[String, float] = {}  # And how dirty, see gun_wear.gd.
 static var _loaded := false
 static var _world: Node = null
 static var _badge: Label = null
@@ -57,6 +58,7 @@ static func load_saved() -> void:
 	_loaded = true
 	_looted.clear()
 	_tiers.clear()
+	_dirt.clear()
 	var file := ConfigFile.new()
 	if file.load(SAVE_PATH) != OK:
 		return
@@ -70,12 +72,35 @@ static func load_saved() -> void:
 			var gun := Weapons.resolve(String(kind))
 			if (gun in _looted or gun == STARTER) and tiers[kind] is int and tiers[kind] > 0:
 				_tiers[gun] = Rarity.clamp_tier(tiers[kind])
+	var dirt: Variant = file.get_value("loadout", "dirt", {})
+	if dirt is Dictionary:
+		for kind: Variant in dirt:
+			var gun := Weapons.resolve(String(kind))
+			if (gun in _looted or gun == STARTER) and dirt[kind] is float and dirt[kind] > 0.0:
+				_dirt[gun] = minf(dirt[kind], 1.0)
+
+
+static func dirt_of(kind: String) -> float:
+	load_saved()
+	return float(_dirt.get(Weapons.resolve(kind), 0.0))
+
+
+static func remember_dirt(kind: String, amount: float) -> void:
+	load_saved()
+	if kind != STARTER and kind not in _looted:
+		return
+	if amount > 0.0:
+		_dirt[kind] = amount
+	else:
+		_dirt.erase(kind)
+	save()
 
 
 static func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("loadout", "looted", PackedStringArray(_looted))
 	file.set_value("loadout", "tiers", _tiers)
+	file.set_value("loadout", "dirt", _dirt)
 	if file.save(SAVE_PATH) != OK:
 		push_warning("Could not save the open world loadout")
 
@@ -108,6 +133,7 @@ static func forget(kind: String) -> void:
 		return
 	_looted.erase(kind)
 	_tiers.erase(kind)
+	_dirt.erase(kind)
 	save()
 
 
@@ -121,6 +147,7 @@ static func remember_tier(kind: String, tier: int) -> void:
 		_tiers[kind] = tier
 	else:
 		_tiers.erase(kind)
+	_dirt.erase(kind)
 	save()
 
 
@@ -166,6 +193,7 @@ static func apply_player(player: Node) -> void:
 	for kind: String in player.owned_weapons:
 		if not player.loot_rarity.has(kind) and tier_of(kind) > 0:
 			player.loot_rarity[kind] = tier_of(kind)
+		player.wear.restore(kind, dirt_of(kind))
 	if enabled():
 		_top_up(player)
 	if held != "" and player.has_weapon(held):

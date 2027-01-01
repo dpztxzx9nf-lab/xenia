@@ -76,6 +76,8 @@ signal mended(health: float, armor: float)
 signal bled(health: float)
 ## A gun picked up in the open world, and how good it is.
 signal found_weapon(kind: String, tier: int)
+## A gun went down a step of condition, because it was never cleaned.
+signal gun_worn(kind: String, tier: int)
 
 var flat_ground := false
 var match_hit: Callable
@@ -132,15 +134,19 @@ var world_shield := 0.0
 var owned_weapons: Array[String] = []
 ## Open world: picking up or equipping a gun adds it to the carried loadout.
 var collect_weapons := false
+## What they have on them by weight, in the open world. Null where nobody counts it.
+var carry: Carry
 var damage_scale := 1.0
 var reload_scale := 1.0
-## Open-world loot tiers, one per carried gun. Missing guns count as COMMON.
+## The condition of each carried gun in the open world, see loot_rarity.gd. Missing guns are beat up.
 var loot_rarity: Dictionary = {}
 const Shield := preload("res://scripts/riot_shield.gd")
 const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const LOCK_NEAR := 0.42  # Metres from the middle of the aim to a padlock that the blow still meets.
 const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const GunWear := preload("res://scripts/gun_wear.gd")
+var wear := GunWear.new()
 var kills := 0
 var _melee_cd := 0.0
 var hurt_flash := 0.0
@@ -173,6 +179,9 @@ var _reload_left := 0.0
 ## Set as a reload begins, since rounds that go in one by one change what is in the gun.
 var _reload_dry := false
 var _reload_rounds := 0
+var _work := &""  # What the hands do to the gun instead of reloading it: "jam" or "clean".
+var _work_time := 1.0
+var _reload_held := 0.0
 var _dry_held := false
 var _saw_cut := false
 var _impact_count := 0
@@ -841,7 +850,71 @@ func grant_round_ammo(pistol: String) -> void:
 ## How long this reload takes, or the next one would: an empty gun needs more doing to it, and one
 ## loaded shell by shell needs as long as there are shells missing.
 func reload_time() -> float:
+	if work() != &"":
+		return _work_time
 	return WeaponHandling.reload_seconds(weapon, gun_empty(), reload_rounds()) * _reload_pace()
+
+
+## "jam" while a jam is cleared, "clean" while the gun is cleaned. Both show as a reload does.
+func work() -> StringName:
+	return _work if _reloading else &""
+
+
+## Whether guns get dirty here: only those that are carried through the open world.
+func guns_wear() -> bool:
+	return collect_weapons and not in_match
+
+
+## How worn the gun in hand looks. In small steps, so that it is not set anew with every shot.
+func gun_look() -> float:
+	return snappedf(GunWear.look(loot_rarity_of(), wear.of(weapon)), 0.04) if guns_wear() and weapon != "" else 0.0
+
+
+## What is wrong with the gun in hand: "jam", "dirty" or "".
+func gun_trouble() -> String:
+	if not guns_wear() or weapon == "" or _reloading or dying:
+		return ""
+	return "jam" if wear.jammed(weapon) else ("dirty" if wear.is_dirty(weapon) else "")
+
+
+func _start_work(what: StringName) -> void:
+	_work = what
+	# A jam is cleared with the last part of a reload: the hand goes to the bolt and works it.
+	var from := 0.7 if what == &"jam" else 0.0
+	_work_time = GunWear.CLEARING / (1.0 - from) if what == &"jam" else GunWear.CLEANING
+	_reload_dry = true
+	_reload_rounds = 1
+	_reloading = true
+	_reload_left = _work_time * (1.0 - from)
+	_pending_shot = false
+	_stop_saw()
+
+
+## Reload held on a gun with nothing left to load cleans it. Letting go or shooting leaves it as it was.
+func _tick_cleaning(delta: float) -> void:
+	var held := Input.is_action_pressed("reload") and not (chat_controls_locked or overlay_locked or hands_full or dying) and health > 0.0
+	_reload_held = _reload_held + delta if held else 0.0
+	if work() == &"clean":
+		if not held or Input.is_action_pressed("attack"):
+			_reloading = false
+			_reload_left = 0.0
+	elif not _reloading and _reload_held >= GunWear.HOLD and guns_wear() and not wear.jammed(weapon) and wear.wants_cleaning(weapon) and not Input.is_action_pressed("attack"):
+		_start_work(&"clean")
+
+
+func _wear_gun() -> void:
+	if not guns_wear():
+		return
+	if wear.shot(weapon, loot_rarity_of(), _mag()):
+		loot_rarity[weapon] = loot_rarity_of() - 1
+		DevMode.remember_tier(weapon, loot_rarity[weapon])
+		gun_worn.emit(weapon, loot_rarity[weapon])
+	_save_wear(weapon)
+
+
+func _save_wear(kind: String) -> void:
+	if wear.is_news(kind):
+		DevMode.remember_dirt(kind, wear.of(kind))
 
 
 ## How much longer or shorter a reload is with this weapon's parts and this player's skill.
@@ -997,6 +1070,7 @@ func _strike_barrel_ahead(from: Vector3, dir: Vector3, reach: float, amount: flo
 		return false
 	if best.has_method("zone_on_ray"):
 		best.zone_on_ray(from, dir, 0.22)
+	_went_in(best)
 	_hurt_combat_target(best, amount, Zombie.Zone.BODY)
 	return true
 
@@ -1084,6 +1158,9 @@ func loot_rarity_of(kind := "") -> int:
 func set_loot_rarity(kind: String, tier: int) -> void:
 	if kind == "":
 		return
+	if LootRarity.clamp_tier(tier) > int(loot_rarity.get(kind, 0)):  # It is another gun, or one fresh from the bench.
+		wear.clean(kind)
+		_save_wear(kind)
 	loot_rarity[kind] = LootRarity.clamp_tier(tier)
 	if collect_weapons:
 		DevMode.remember_tier(kind, loot_rarity[kind])
@@ -1117,6 +1194,8 @@ func spare_with(kind: String) -> int:
 ## Drop a carried gun, as a stash locker does. The next owned gun comes to hand.
 func drop_weapon(kind: String) -> void:
 	loot_rarity.erase(kind)
+	wear.clean(kind)
+	_save_wear(kind)
 	_ammo.erase(kind)
 	_shared_by.erase(kind)
 	var caliber := String(Weapons.spec(kind).get("caliber", ""))
@@ -1124,6 +1203,8 @@ func drop_weapon(kind: String) -> void:
 		_shared.erase(caliber)
 	if owned_weapons.has(kind):
 		owned_weapons.erase(kind)
+		if collect_weapons:
+			DevMode.forget(kind)  # Or it would be back with the next start, and lie there as well.
 	if weapon != kind:
 		return
 	var next := ""
@@ -1193,7 +1274,10 @@ func _tick_combat(delta: float) -> void:
 	_tick_casing(delta)
 	if humanoid and humanoid.has_method("set_empty"):
 		humanoid.set_empty(gun_empty(), reload_rounds())
+		if humanoid.has_method("set_worn"):
+			humanoid.set_worn(gun_look())
 	hit_marker = maxf(hit_marker - delta, 0.0)
+	_tick_cleaning(delta)
 	if _reloading:
 		var before := reload_phase()
 		_reload_left -= delta
@@ -1202,12 +1286,12 @@ func _tick_combat(delta: float) -> void:
 			_audio.follow_reload(weapon, before, after, _reload_dry, _reload_rounds)
 		var steps := WeaponHandling.plan(weapon, _reload_dry, _reload_rounds)
 		for at: float in steps["loads"]:
-			if before < at and after >= at:
+			if before < at and after >= at and _work == &"":
 				_load_rounds(1)
-		if before < float(steps["throws"]) and after >= float(steps["throws"]):
+		if before < float(steps["throws"]) and after >= float(steps["throws"]) and _work == &"":
 			for i in maxi(1, _reload_rounds):
 				_eject_casing(i)
-		if weapon == "revolver" and before < CASES_OUT and after >= CASES_OUT:
+		if weapon == "revolver" and _work == &"" and before < CASES_OUT and after >= CASES_OUT:
 			for i in 6:
 				_eject_casing(i)
 		if _reload_left <= 0.0:
@@ -1255,7 +1339,7 @@ func _tick_combat(delta: float) -> void:
 	if _raise_left > 0.0:
 		return
 	_pending_shot = false
-	if _reloading and _mag() > 0 and WeaponHandling.loads_singly(weapon):
+	if _reloading and _work == &"" and _mag() > 0 and WeaponHandling.loads_singly(weapon):
 		_stop_loading()
 		_pending_shot = true
 		return
@@ -1269,8 +1353,15 @@ func _tick_combat(delta: float) -> void:
 				_audio.play_dry()
 			_dry_held = true
 		return
+	if guns_wear() and wear.jammed(weapon):
+		if not _dry_held:
+			if _audio:
+				_audio.play_dry()
+			_dry_held = true
+		return
 	_fire_cd += Weapons.cycle_time(weapon)
 	_shoot(gun)
+	_wear_gun()
 
 
 ## `drawn` is how many seconds of it have already been seen, under the button.
@@ -1466,6 +1557,12 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 		camera_rig.add_shake(0.004, randf_range(-0.006, 0.006), 12.0)
 
 
+## A bullet, a pellet or a bolt is about to land, along the line that was last tried. An animal minds where.
+func _went_in(node: Node) -> void:
+	if node.has_method("shot_there"):
+		node.shot_there()
+
+
 func _cut_combat_targets(gun: Dictionary) -> bool:
 	var up := Boot.surface_up(global_position)
 	var forward := cam_forward - up * cam_forward.dot(up)
@@ -1571,6 +1668,10 @@ func _start_reload() -> void:
 	if weapon == "" or _reloading:
 		return
 	_ensure_ammo(weapon)
+	if guns_wear() and wear.jammed(weapon):
+		_start_work(&"jam")
+		return
+	_work = &""
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
 	if int(bag["mag"]) >= mag_capacity(weapon):
@@ -1587,6 +1688,14 @@ func _start_reload() -> void:
 func _finish_reload() -> void:
 	_reloading = false
 	_reload_left = 0.0
+	if _work != &"":
+		if _work == &"jam":
+			wear.clear_jam(weapon)
+		else:
+			wear.clean(weapon)
+			_save_wear(weapon)
+		_work = &""
+		return
 	if not WeaponHandling.loads_singly(weapon):
 		_load_rounds(mag_capacity(weapon))
 
@@ -1715,6 +1824,7 @@ func fire_mounted(post: Dictionary) -> void:
 		var end := _shot_end(best, from, dir, reach)
 		var dealt := 0.0
 		if best != null:
+			_went_in(best)
 			dealt = _hurt_combat_target(best, float(post["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
 		_show_shot(gun_post.anchor()["position"], [end], 1.0)
 		if dealt > 0.0:
@@ -1751,6 +1861,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var end := _shot_end(best, from, dir, reach)
 	var dealt := 0.0
 	if best != null:
+		_went_in(best)
 		dealt = _hurt_combat_target(best, float(gun["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
 	_show_shot(muzzle, [end], float(gun["flash"]))
 	if dealt > 0.0:
@@ -1781,6 +1892,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 			if along > falloff_start:
 				var t := clampf((along - falloff_start) / maxf(reach - falloff_start, 0.01), 0.0, 1.0)
 				dmg *= lerpf(1.0, 0.18, t)
+			_went_in(best)
 			var dealt := _hurt_combat_target(best, dmg * BallisticsManager.keep_before(self, (end - from).dot(pellet_dir)), _picked_zone)
 			if dealt > 0.0:
 				_show_body_hit(best, end, pellet_dir)
@@ -1851,6 +1963,7 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	var end := _shot_end(best, from, dir, reach)
 	if best == null:
 		return {"position": end, "sticks": true}
+	_went_in(best)
 	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)

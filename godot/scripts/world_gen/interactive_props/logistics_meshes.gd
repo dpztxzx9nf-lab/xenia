@@ -5,6 +5,7 @@ extends RefCounted
 const Kit := preload("res://scripts/map_kit.gd")
 const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const CarMeshes := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
+const Gadgets := preload("res://scripts/field_gear/gear_meshes.gd")
 
 const RED := Color("C22A1F")
 const RED_LIGHT := Color("D9402F")
@@ -57,8 +58,14 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_medicine(kit)
 		elif item == "keepsake":
 			_draw_keepsake(kit)
+		elif item in Gadgets.IDS:
+			Gadgets.draw(kit, item)
 		elif item == "envelopes":
 			preload("res://scripts/missions/town_props.gd").draw_box(kit)
+		elif item == "horn_reed":
+			preload("res://scripts/missions/coast_props.gd").draw_reed(kit)
+		elif item == "marble":
+			preload("res://scripts/missions/den_props.gd").draw_envelope(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()

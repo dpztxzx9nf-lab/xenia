@@ -60,6 +60,11 @@ func _ready() -> void:
 		return not hordes.bands.has(slot))
 	await settle(40)
 	ok("killed to the last, it is gone for everybody", not hordes.bands.has(slot) and _told.values().all(func(rows: Array) -> bool: return rows.is_empty()), _told)
+	var spot := Hordes._flat(at) + Vector2(500, 300)
+	slot = hordes.start(Vector3(spot.x, 0, spot.y), 20, {"goal": spot, "why": Hordes.Why.NOISE})
+	hordes._stand(slot)
+	await settle(40)
+	ok("everybody is told of the same crowd", hordes.is_crowd(slot) and _told.values().all(func(rows: Array) -> bool: return rows.size() == 1 and int(rows[0][4]) == hordes.size_of(slot) and int(rows[0][10]) == Hordes.Why.CROWD and int(rows[0][6]) == 0), _told)
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)

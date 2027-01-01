@@ -22,6 +22,7 @@ enum Stage { ROAD, WORK, OFF, STAYS }
 
 const FIRST := 2  # Nights a base has to have held before anybody thinks it is worth the trip.
 const EVERY := 3  # Every so many nights it is them and not a horde.
+const RICH := 24  # Tiers of anything.
 const LEAST := 3
 const MOST := 6
 const ROLES: Array[int] = [Meshes.Role.BREACHER, Meshes.Role.RIFLEMAN, Meshes.Role.SCOUT, Meshes.Role.RIFLEMAN, Meshes.Role.SCOUT, Meshes.Role.BREACHER]
@@ -109,8 +110,9 @@ var _said := ""
 var _dice := RandomNumberGenerator.new()
 
 
-static func size_for(nights: int, hands: int) -> int:
-	return clampi(LEAST + int(nights >= 4) + int(nights >= 9) + maxi(hands - 1, 0), LEAST, MOST)
+## `worth` is what they can see standing there from the road.
+static func size_for(nights: int, hands: int, worth := 0) -> int:
+	return clampi(LEAST + int(nights >= 4) + int(nights >= 9) + int(worth >= RICH) + maxi(hands - 1, 0), LEAST, MOST)
 
 
 ## Whether it is their night. The same in every game, so that the board at the core can say so.
@@ -124,7 +126,7 @@ func setup(of: RefCounted, base: Node3D, who: int, on_night: int, hands: int, nu
 	whose = who
 	night = on_night
 	_dice.randomize()
-	size = size_for(base.nights_held, hands)
+	size = size_for(base.nights_held, hands, base.worth())
 	_up = size
 	charges = CHARGES + int(size >= 5)
 	squad = raiders.spare_crew(number)

@@ -340,7 +340,7 @@ func _put_away() -> void:
 	_kit = {
 		"health": player.health, "armor": player.armor, "shield": player.world_shield, "weapon": player.weapon, "kills": player.kills,
 		"owned": player.owned_weapons.duplicate(), "rarity": player.loot_rarity.duplicate(), "ammo": player._ammo.duplicate(true), "collects": player.collect_weapons,
-		"hands": [bag._held_primary, bag._held_secondary, bag._held_melee, bag.active] if bag else [],
+		"hands": [bag.primary, bag.secondary, bag.melee, bag.active] if bag else [],
 	}
 	player.in_match = true
 	SkillTrees.even_fight = true
@@ -371,9 +371,9 @@ func _give_back(closing := false) -> void:
 	player.world_shield = _kit["shield"]
 	var bag: Variant = _bag()
 	if bag and not _kit["hands"].is_empty():
-		bag._held_primary = _kit["hands"][0]
-		bag._held_secondary = _kit["hands"][1]
-		bag._held_melee = _kit["hands"][2]
+		bag.primary = _kit["hands"][0]
+		bag.secondary = _kit["hands"][1]
+		bag.melee = _kit["hands"][2]
 		bag.active = _kit["hands"][3]
 		bag._seen_weapon = player.weapon
 	_kit = {}

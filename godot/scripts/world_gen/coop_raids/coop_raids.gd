@@ -42,7 +42,7 @@ const CASH_PAY := 260
 const SCRAP_PAY := 34
 const AMMO_PAY := 2
 const MEDKIT_PAY := 2
-const GUNS: Array[String] = ["m4", "ak", "scar", "aug", "mpx", "mossberg"]
+const GUNS: Array[String] = ["m4", "ak", "scar", "aug", "tavor", "mpx", "mp7", "mossberg"]
 
 ## [id, display name, pad, x, z, yaw]
 const SITES: Array[Array] = [

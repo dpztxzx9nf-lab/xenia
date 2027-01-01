@@ -150,7 +150,7 @@ func refresh() -> void:
 	var trunk: Trunk = vehicle.trunk
 	var pack: Trunk = keeper.pack
 	_title.text = "%s   ·   %s" % [vehicle.class_title(), "CARGO BAY" if vehicle.is_in_group("aircraft") else "TRUNK"]
-	_mine_head.text = "ON YOU   ·   FIELD PACK  %d/%d" % [pack.used(), pack.capacity]
+	_mine_head.text = "ON YOU   ·   FIELD PACK  %d/%d   ·   WEAPONS AND PLATES  %s" % [pack.used(), pack.capacity, keeper._player.carry.words()]
 	_theirs_head.text = "STORED  %d/%d" % [trunk.used(), trunk.capacity]
 	for list: VBoxContainer in [_mine, _theirs]:
 		for child in list.get_children():
@@ -177,6 +177,9 @@ func _list_hands(trunk: Trunk) -> void:
 		var spare: int = player._ammo[kind]["reserve"] if player._ammo.has(kind) else 0
 		if spare > 0:
 			_row(_mine, {"id": "ammo", "n": spare, "weapon": kind}, "ammo", [["Stow", keeper.stow_ammo.bind(trunk)]])
+	for other: String in player.owned_weapons:
+		if other != kind and not Weapons.is_melee(other):
+			_row(_mine, {"id": "weapon", "n": 1, "weapon": other, "rarity": player.loot_rarity_of(other)}, "gun" + other, [["Stow", keeper.stow_weapon.bind(trunk, other)]])
 	if player.armor >= keeper.PLATE:
 		_row(_mine, {"id": "armor", "n": int(player.armor / keeper.PLATE)}, "plate", [["Stow", keeper.stow_armor.bind(trunk)]])
 

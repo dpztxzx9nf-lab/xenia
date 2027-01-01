@@ -42,7 +42,7 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 	}
 	if WeaponHandling.DEFS.has(kind):
 		match kind:
-			"glock":
+			"glock", "m18":
 				_glock(dry)
 			"deagle":
 				_deagle(dry)
@@ -52,7 +52,7 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 				_catch_rifle(dry)
 			"mp5" when dry:
 				_slap()
-			"mpx", "uzi", "mp5", "aug":
+			"mpx", "uzi", "mp5", "aug", "tavor", "mp7":
 				_handle_gun(dry)
 			"m79":
 				_break_open()
@@ -62,7 +62,7 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 				_rocked_rifle(dry)
 			"lmg_tan":
 				_machine_gun(dry)
-			"mossberg", "mac1014", "sawed_off":
+			"mossberg", "mac1014", "spas12", "sawed_off":
 				_shotgun(dry, rounds)
 			"bolt":
 				_bolt_rifle(rounds)
@@ -161,11 +161,11 @@ func _land() -> void:
 # Pistols
 
 func _glock(dry: bool) -> void:
-	var up := Vector3(0.281, 0.960, 0.0)
+	var up := Vector3(0.281, 0.960, 0.0) if _kind == "glock" else Vector3(0.236, 0.972, 0.0)
 	var deep := up * -0.046
 	var clear := up * -0.104
-	_made["pin"] = Vector3(-0.012, -0.044, 0.0)
-	_made["middle"] = Vector3(-0.006, 0.0, 0.0)
+	_made["pin"] = Vector3(-0.012, -0.044, 0.0) if _kind == "glock" else Vector3(-0.028, -0.044, 0.0)
+	_made["middle"] = Vector3(-0.006, 0.0, 0.0) if _kind == "glock" else Vector3(-0.020, 0.0, 0.0)
 	_rest(0.0)
 	_view(0.00, Vector3(0.120, -0.170, -0.420), Vector3(0.10, 0.20, 0.05))
 	if dry:
@@ -361,8 +361,8 @@ func _revolver() -> void:
 	_view(0.19, Vector3(0.100, -0.095, -0.325), Vector3(0.18, 0.80, 0.55))
 	_view(0.29, Vector3(0.100, -0.085, -0.325), Vector3(0.16, 0.70, 1.00))
 	_view(0.36, Vector3(0.095, -0.100, -0.330), Vector3(0.12, 0.60, 0.62))
-	_view(0.53, Vector3(0.095, -0.115, -0.435), Vector3(0.10, 0.10, -0.30))
-	_view(0.67, Vector3(0.095, -0.125, -0.440), Vector3(0.06, 0.06, -0.38))
+	_view(0.53, Vector3(0.100, -0.100, -0.400), Vector3(0.06, 0.62, -0.06))
+	_view(0.67, Vector3(0.100, -0.108, -0.405), Vector3(0.04, 0.58, -0.12))
 	_view(0.78, Vector3(0.080, -0.115, -0.335), Vector3(0.16, 0.46, 0.14))
 	_view(0.86, Vector3(0.075, -0.130, -0.340), Vector3(-0.20, 0.16, 0.16))
 	_view(1.00, Vector3(0.160, -0.215, -0.450), Vector3(0.0, 0.03, -0.04))
@@ -477,6 +477,8 @@ func _handle_gun(dry: bool) -> void:
 		"mpx": {"clear": Vector3(-0.010, -0.085, 0.0), "middle": Vector3(0.195, -0.010, 0.0), "at": Vector3(0.0, 0.0, 0.0), "metal": "poly", "charge": "light", "pull": 0.0615, "lean": Vector3(-0.40, 0.40, 0.08)},
 		"mp5": {"clear": Vector3(-0.022, -0.080, 0.0), "middle": MP5_MAG, "at": Vector3(0.0, 0.0, 0.0), "metal": "steel"},
 		"aug": {"clear": Vector3(-0.012, -0.135, 0.0), "middle": Vector3(-0.108, 0.045, 0.0), "at": Vector3(0.0, 0.055, -0.115), "metal": "poly", "charge": "light", "pull": 0.050, "lean": Vector3(-0.30, 0.34, 0.06)},
+		"tavor": {"clear": Vector3(0.020, -0.135, 0.0), "middle": Vector3(-0.116, 0.000, 0.0), "at": Vector3(0.0, 0.055, -0.115), "metal": "poly", "charge": "light", "pull": 0.048, "lean": Vector3(-0.30, 0.34, 0.06)},
+		"mp7": {"clear": Vector3(-0.014, -0.090, 0.0), "middle": Vector3(0.006, -0.060, 0.0), "at": Vector3(-0.025, 0.030, 0.0), "metal": "poly", "charge": "light", "pull": 0.055, "lean": Vector3(-0.40, 0.40, 0.08)},
 		"uzi": {"clear": Vector3(0.0, -0.075, 0.0), "middle": Vector3(0.004, -0.066, 0.0), "at": Vector3(-0.030, 0.030, 0.0), "metal": "steel", "charge": "heavy", "pull": 0.0765, "lean": Vector3(-0.42, 0.42, 0.12)},
 	}[_kind]
 	var clear: Vector3 = gun["clear"]
@@ -747,6 +749,7 @@ func _machine_gun(dry: bool) -> void:
 const SHELLS := {
 	"mossberg": {"each": 1, "up": 0.31, "push": 0.19, "down": 0.18, "port": Vector3(0.1012, 0.0106, 0.0), "at": Vector3(0.0, 0.030, 0.060)},
 	"mac1014": {"each": 2, "up": 0.38, "push": 0.24, "down": 0.22, "port": Vector3(0.1892, 0.0810, 0.0), "at": Vector3(0.0, -0.020, 0.040)},
+	"spas12": {"each": 1, "up": 0.33, "push": 0.20, "down": 0.17, "port": Vector3(0.1830, 0.0640, 0.0), "at": Vector3(0.0, 0.000, 0.045)},
 	"sawed_off": {"each": 2, "up": 0.40, "push": 0.27, "down": 0.24, "port": Vector3(0.1763, 0.0090, 0.0), "at": Vector3(0.0, 0.030, 0.030)},
 }
 
@@ -759,8 +762,8 @@ func _shotgun(dry: bool, rounds: int) -> void:
 	var push: float = gun["push"]
 	var low := Vector3(-0.052, -0.030, -0.012)
 	var home := Vector3(0.030, 0.004, 0.0)
-	# The Benelli has stayed open, so its first shell is dropped straight in and the bolt let go.
-	var port := dry and _kind == "mac1014"
+	# The self-loading ones have stayed open, so their first shell is dropped straight in and the bolt let go.
+	var port := dry and _kind in ["mac1014", "spas12"]
 	var from := 0.36
 	var start := from + 1.22 if port else from
 	var tube := rounds - int(port)

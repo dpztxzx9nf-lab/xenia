@@ -1,8 +1,10 @@
 extends Node3D
 ## Rocks and empty cans found in the world, and wind-up noisemakers made from Scrap.
-## ` throws the one in hand. With an empty pouch and enough Scrap, ` makes a noisemaker.
+## Rocks and cans are in the pockets, and lost with everything else by whoever dies. Noisemakers are
+## in the field pack, see field_gear/field_gear.gd. ` throws the one in hand. With an empty pouch and enough Scrap, ` makes a noisemaker.
 
 const Decoy := preload("res://scripts/stealth/stealth_decoy_body.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sounds := preload("res://scripts/stealth/stealth_sounds.gd")
 
@@ -27,7 +29,7 @@ const FINDS: Array[Array] = [
 	[&"kelp_bay_port", -6.0, 4.4, "can"],
 ]
 
-var counts: Dictionary[String, int] = {"rock": 1, "can": 1, "noisemaker": 0}
+var counts: Dictionary[String, int] = {"rock": 0, "can": 0, "noisemaker": 0}
 var selected := "rock"
 var thrown: Array[Decoy] = []
 ## For checks that have no wallet.
@@ -75,17 +77,30 @@ func shift_world(by: Vector3) -> void:
 
 
 func count_of(kind: String) -> int:
-	return int(counts.get(kind, 0))
+	return Gear.count(_world, Gear.NOISE) if kind == "noisemaker" and _packed() else int(counts.get(kind, 0))
+
+
+func _packed() -> bool:
+	return _world != null and is_instance_valid(_world.get("logistics"))
+
+
+## Whoever wakes up in the hub has empty pockets.
+func empty_pockets() -> void:
+	for kind in KINDS:
+		counts[kind] = 0
 
 
 func give(kind: String, n := 1) -> void:
 	if kind in KINDS:
-		counts[kind] = mini(MOST, count_of(kind) + n)
+		if kind == "noisemaker" and _packed():
+			Gear.give(_world, Gear.NOISE, n)
+		else:
+			counts[kind] = mini(MOST, count_of(kind) + n)
 		selected = kind
 
 
 func craft() -> bool:
-	if count_of("noisemaker") >= MOST:
+	if count_of("noisemaker") >= MOST or _packed() and _world.logistics.pack.room_for({"id": Gear.NOISE, "n": 1}) < 1:
 		return false
 	if not _spend(CRAFT_COST):
 		return false
@@ -113,7 +128,10 @@ func throw_now(kind := "") -> Decoy:
 		what = _first_held()
 	if what == "" or count_of(what) < 1:
 		return null
-	counts[what] = count_of(what) - 1
+	if what == "noisemaker" and _packed():
+		Gear.spend(_world, Gear.NOISE)
+	else:
+		counts[what] = count_of(what) - 1
 	var camera := _player.get_viewport().get_camera_3d() if _player.get_viewport() else null
 	var from := _player.global_position + _player.up_direction * (0.45 if _player.get("net_prone") == true else 1.25)
 	var aim := -camera.global_basis.z if camera else -_player.global_basis.z

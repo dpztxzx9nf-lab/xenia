@@ -323,7 +323,10 @@ func _show_find(voice: Node) -> void:
 	var owns: bool = held != "" and voice.gun[0] in player.owned_weapons and not Weapons.is_melee(voice.gun[0])
 	if owns:
 		held = voice.gun[0]
-	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0, owns]
+	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0, owns, ""]
+	var carry: Variant = player.get("carry") if is_instance_valid(player) else null
+	if carry and not carry.can_take(voice.gun[0]):
+		now[5] = "Too heavy. You can lift %s lb more" % Carry.said(maxf(0.0, carry.left()))
 	if now != _found or voice.key != _find_key:
 		_found = now
 		_find_key = voice.key
@@ -335,6 +338,8 @@ func _draw_find() -> void:
 	if _found.is_empty():
 		return
 	var verdict := Glass.verdict(_found[0], _found[1], _found[2], _found[3])
+	if _found[5] != "":
+		verdict = [-1, _found[5]]
 	var said: String = verdict[1]
 	var tall := 142.0 if said != "" else 110.0
 	Glass.fill(_find, Rect2(0, 0, FIND.x, tall), Glass.PANE, 22.0)
@@ -342,7 +347,8 @@ func _draw_find() -> void:
 	Glass.shine(_find, Rect2(0, 0, FIND.x, tall), Color(colour, 0.55), 22.0, Vector2.RIGHT, 0.0)
 	Glass.halo(_find, Rect2(FIND.x - 170.0, -4, 170, 90), Color(colour, 0.35))
 	Glass.write(_find, Vector2(20, 38), Glass.title(_found[0]), 25, INK, 0.0, 700)
-	Glass.write(_find, Vector2(20, 61), Rarity.tier_name(_found[1]).capitalize(), 17, colour)
+	var beside := 28.0 + Glass.write(_find, Vector2(20, 61), Rarity.tier_name(_found[1]).capitalize(), 17, colour)
+	Glass.write(_find, Vector2(beside, 61), "%s lb" % Carry.said(Carry.weight_of(_found[0])), 17, Glass.SOFT, 0.0, 500)
 	var shown := Glass.picture(_found[0])
 	if shown:
 		_find.draw_texture_rect(shown, Glass.fitted(shown, Rect2(FIND.x - 148.0, 14, 130, 54), 1.0), false, Color(1.4, 1.4, 1.4))
@@ -353,6 +359,9 @@ func _draw_find() -> void:
 			_find.draw_texture_rect(Glass.icon("better" if verdict[0] > 0 else "worse"), Rect2(x, 77, 14, 14), false, tint)
 			x += 21.0
 		Glass.write(_find, Vector2(x, 90), said, 17, tint)
+	if _found[5] != "":
+		Glass.write(_find, Vector2(20, tall - 19.0), "Drop something first", 17, INK, 0.0, 500)
+		return
 	Glass.write(_find, Vector2(20.0 + Glass.key(_find, Vector2(20, tall - 25.0), _find_key) + 9.0, tall - 19.0), "Take the ammo" if _found[4] and _found[1] <= _found[3] else "Take", 17, INK, 0.0, 500)
 
 

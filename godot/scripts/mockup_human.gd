@@ -311,11 +311,11 @@ func _commit_weapon(kind: String) -> void:
 # and some long guns were too big. Scale is uniform about the grip (the node origin), so
 # the silhouette stays the same and the grip/support metas scale with it.
 const WEAPON_SCALE := {
-	"glock": 0.50, "deagle": 0.52, "revolver": 1.0,
-	"uzi": 0.85, "mpx": 0.82,
+	"glock": 0.50, "m18": 0.50, "deagle": 0.52, "revolver": 1.0,
+	"uzi": 0.85, "mpx": 0.82, "tavor": 0.80,
 	"scar": 0.94,
 	"rpg": 0.80,
-	"mossberg": 0.88, "mac1014": 0.88, "sawed_off": 0.75,
+	"mossberg": 0.88, "mac1014": 0.88, "spas12": 0.88, "sawed_off": 0.75,
 	"cal50": 0.96,
 	"lmg_tan": 0.92,
 }
@@ -324,7 +324,7 @@ var _hand_attach: BoneAttachment3D
 var burden: Callable
 ## Somebody carries this body, and poses it too. See coop/lift_pose.gd.
 var lifted := false
-const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "deagle": 0.052, "revolver": 0.048}
+const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "m18": 0.044, "deagle": 0.052, "revolver": 0.048}
 
 func _apply_weapon_scale() -> void:
 	var f: float = WEAPON_SCALE.get(_weapon, 1.0)
@@ -632,6 +632,8 @@ const LONG_GUNS := {
 	"mpx": [Vector2(-0.340, 0.140), Vector2(0.010, 0.045), Vector2(0.235, 0.118), 0.60],
 	"mp5": [Vector2(-0.300, 0.125), Vector2(-0.006, 0.055), Vector2(0.225, 0.139), 0.60],
 	"aug": [Vector2(-0.320, 0.110), Vector2(0.012, 0.045), Vector2(0.235, 0.109), 0.60],
+	"tavor": [Vector2(-0.410, 0.085), Vector2(0.004, 0.004), Vector2(0.195, 0.058), 0.60],
+	"mp7": [Vector2(-0.318, 0.055), Vector2(0.002, 0.012), Vector2(0.088, 0.018), 0.52],
 	"m79": [Vector2(-0.275, 0.044), Vector2(-0.020, 0.004), Vector2(0.240, -0.010), 0.66],
 	"mgl": [Vector2(-0.220, 0.130), Vector2(-0.004, 0.060), Vector2(0.405, 0.085), 0.60],
 	"flamethrower": [Vector2(-0.312, 0.050), Vector2(-0.010, 0.000), Vector2(0.255, 0.030), 0.64],
@@ -642,6 +644,7 @@ const LONG_GUNS := {
 	"cal50": [Vector2(-0.272, 0.060), Vector2(-0.005, 0.012), Vector2(0.235, 0.018), 0.66],
 	"mossberg": [Vector2(-0.415, -0.065), Vector2(-0.120, -0.018), Vector2(0.200, -0.036), 0.72],
 	"mac1014": [Vector2(-0.335, 0.025), Vector2(-0.005, 0.020), Vector2(0.255, 0.042), 0.68],
+	"spas12": [Vector2(-0.322, 0.055), Vector2(-0.006, 0.006), Vector2(0.345, 0.050), 0.72],
 	# No stock. It is braced as if it had one, so it stays out in front of the chest.
 	"sawed_off": [Vector2(-0.300, -0.070), Vector2(-0.005, 0.015), Vector2(0.310, -0.034), 0.62],
 	# The tube lies on top of the shoulder and both hands take a pistol grip.
@@ -1021,6 +1024,12 @@ func kick(amount: float = 0.12) -> void:
 func fire() -> void:
 	if _rifle:
 		_rifle.fire()
+
+
+## How worn the gun in the hands looks, see gun_wear.gd.
+func set_worn(much: float) -> void:
+	if _rifle:
+		_rifle.worn = much
 
 
 ## Keep the bolt, slide or rocket in step with the ammunition.
@@ -2809,6 +2818,7 @@ const PISTOL_HAND_BASIS := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-1,
 # Grip centre in the right hand, metres, hand-local (x thumb side, y toward fingers, z back of hand).
 const PISTOL_GRIP_R := {
 	"glock": Vector3(-0.029, 0.090, 0.010),
+	"m18": Vector3(-0.029, 0.090, 0.010),
 	"deagle": Vector3(-0.032, 0.094, 0.012),
 	"revolver": Vector3(-0.031, 0.093, 0.010),
 }

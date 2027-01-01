@@ -22,7 +22,7 @@ extends RefCounted
 ##          then where the bottom of the well is and how far an extended one reaches
 ## stock    [front, height of its axis, back, top and bottom of the butt, half width,
 ##          half height of the block that joins it to the receiver]
-## cuts     boxes of the model that a fitted part replaces
+## cuts     boxes of the model that a fitted part replaces.
 ## pistol   held at arm's length, for one without a magazine to tell it by
 
 const RIFLE: Array[String] = ["optic", "muzzle", "underbarrel", "side", "magazine", "stock", "finish"]
@@ -114,6 +114,29 @@ const GUNS := {
 		"mag": {"slices": [[0.080, -0.142, -0.079, 0.0128], [0.055, -0.139, -0.078, 0.0128], [0.032, -0.137, -0.077, 0.0128]], "well": 0.056, "reach": 0.045},
 		"cuts": {"muzzle": [AABB(Vector3(0.3562, 0.12, -0.02), Vector3(0.06, 0.05, 0.04))]},
 	},
+	"tavor": {
+		"slots": BULLPUP, "look": "metal", "scale": 1.20,
+		"optics": ["reflex", "iron", "red_dot", "holo", "holo2", "magnifier", "scope"],
+		"rail": [0.1795, -0.140, 0.330], "seats": {"reflex": 0.030, "red_dot": 0.040, "holo": 0.060, "holo2": 0.060, "scope": 0.060}, "flip": [-0.110, 0.300],
+		"muzzle": [0.4160, 0.1130, 0.0081, 0.0220, 0.165],
+		"under": [0.255, 0.0655, 0.0106, 0.0, 0.0],
+		"side": {"at": [0.215, 0.265, 0.315], "face": [0.1240, 0.0240]},
+		"mag": {"slices": [[0.002, -0.193, -0.108, 0.0127], [-0.025, -0.190, -0.105, 0.0127], [-0.050, -0.186, -0.099, 0.0127], [-0.075, -0.181, -0.092, 0.0127], [-0.095, -0.176, -0.086, 0.0127]], "well": 0.004, "reach": 0.060},
+		"cuts": {"muzzle": [AABB(Vector3(0.4158, 0.09, -0.02), Vector3(0.08, 0.05, 0.04))]},
+	},
+	"mp7": {
+		"slots": BULLPUP, "look": "metal", "scale": 1.0,
+		"optics": ["reflex", "iron", "red_dot", "holo", "holo2", "scope"],
+		"rail": [0.1253, -0.108, 0.182], "seats": {"reflex": 0.005, "red_dot": 0.010, "holo": 0.020, "holo2": 0.020, "scope": 0.030}, "flip": [-0.0840, 0.1600], "folded": [-0.0840, 0.1600],
+		"muzzle": [0.2324, 0.0764, 0.0079, 0.0190, 0.140],
+		"under": [0.140, 0.0560, 0.0170, 0.0, 0.0],
+		"side": {"at": [0.130, 0.165], "face": [0.0714, 0.0306]},
+		"mag": {"slices": [[-0.050, -0.016, 0.027, 0.0122], [-0.070, -0.014, 0.029, 0.0122], [-0.090, -0.011, 0.033, 0.0125], [-0.110, -0.007, 0.038, 0.0122]], "well": -0.049, "reach": 0.050},
+		"cuts": {
+			"muzzle": [AABB(Vector3(0.2322, 0.06, -0.02), Vector3(0.05, 0.04, 0.04))],
+			"underbarrel": [AABB(Vector3(0.0800, 0.02, -0.02), Vector3(0.11, 0.0368, 0.04))],
+		},
+	},
 	"uzi": {
 		"slots": RIFLE, "look": "metal", "scale": 1.12,
 		"optics": ["iron", "reflex", "red_dot", "holo", "holo2"],
@@ -132,6 +155,15 @@ const GUNS := {
 		"muzzle": [0.349, 0.183, 0.0150, 0.0285, 0.215],
 		"side": {"at": [0.292], "below": [0.1235]},
 		"mag": {"slices": [[-0.070, -0.074, 0.017, 0.025], [-0.082, -0.078, 0.016, 0.026]], "well": -0.080, "reach": 0.060},
+		"cuts": {},
+	},
+	"m18": {
+		"slots": PISTOL, "look": "frame", "own": "desert", "scale": 1.55,
+		"optics": ["iron", "reflex"],
+		"rail": [0.2042, -0.040, 0.056], "seats": {"reflex": 0.008}, "slide": true,
+		"muzzle": [0.2935, 0.1790, 0.0144, 0.0285, 0.215],
+		"side": {"at": [0.235], "below": [0.1060]},
+		"mag": {"slices": [[-0.095, -0.095, -0.012, 0.0207], [-0.120, -0.101, -0.018, 0.0207]], "well": -0.094, "reach": 0.060},
 		"cuts": {},
 	},
 	"deagle": {
@@ -157,6 +189,14 @@ const GUNS := {
 		"rail": [0.1625, 0.124, 0.290], "seats": {"scope": 0.155},
 		"muzzle": [0.8200, 0.128, 0.0127, 0.0210, 0.160],
 		"side": {"at": [0.590, 0.655, 0.710], "tube": [0.0910, 0.0153]},
+		"cuts": {},
+	},
+	"spas12": {
+		"slots": SHOTGUN, "look": "metal", "scale": 1.10,
+		"optics": ["iron", "reflex", "red_dot", "holo", "holo2"],
+		"deck": [0.1520, 0.110, 0.280],
+		"muzzle": [0.8080, 0.128, 0.0130, 0.0215, 0.160],
+		"side": {"at": [0.560, 0.605, 0.645], "tube": [0.0890, 0.0151]},
 		"cuts": {},
 	},
 	"sawed_off": {
@@ -216,8 +256,8 @@ const GUNS := {
 		"slots": SHOTGUN, "look": "metal", "scale": 0.80, "pistol": true,
 		"optics": ["iron", "reflex", "red_dot"],
 		"deck": [0.0975, 0.0150, 0.0800],
-		"muzzle": [0.2220, 0.0800, 0.0095, 0.0165, 0.120],
-		"side": {"at": [0.1650], "below": [0.0520]},
+		"muzzle": [0.1920, 0.0800, 0.0095, 0.0165, 0.120],
+		"side": {"at": [0.1450], "below": [0.0500]},
 		"cuts": {},
 	},
 	"crossbow": {

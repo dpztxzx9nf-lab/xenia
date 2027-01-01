@@ -287,9 +287,14 @@ func _check_friend() -> void:
 	ok("a friend's steps are heard", heard[0] > -40.0, heard)
 	await _wait(1.0)
 	tap.clear_buffer()
-	await _wait(1.5)
+	var loud := {}  # What else can be heard meanwhile.
+	for i in 15:
+		await _wait(0.1)
+		for voice: Node in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false) + get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+			if voice.playing and voice.stream and voice.volume_db > -60.0:
+				loud[str(voice.get_path())] = voice.stream.resource_path.get_file()
 	heard = _read()
-	ok("one whose messages stopped coming does not walk on the spot", heard[0] < -70.0, heard)
+	ok("one whose messages stopped coming does not walk on the spot", heard[0] < -70.0, [heard, loud])
 	heard = await _pass_by(friend, 1.2, 4.0, {"pr": true, "mt": "prone", "mw": 1.0})
 	ok("a friend crawling is heard", heard[0] > -60.0, heard)
 	await _wait(0.6)
@@ -359,7 +364,7 @@ func _check_sky() -> void:
 	zone.atmosphere.climate.release()
 	put(p.VaultSites.HUB + Vector3.UP * 0.1)
 	await ticks(60)
-	await _wait(3.0)
+	await _wait(5.0)  # A howling storm takes over four seconds to fade.
 	ok("no wind and no crickets under the ground", not air._wind.playing and not air._night.playing, air._open)
 	ended += 1
 

@@ -79,6 +79,7 @@ func _check_scrap() -> void:
 	p.trading.spend_scrap(p.trading.scrap - 5)  # Room in the pouch.
 	var hud: Node = p.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node.get_script() == Tactical)[0]
 	var bag: RefCounted = hud.bag
+	p.trading.scrap = 0  # With all that can be carried, nothing is broken up.
 	for id: String in ["steel", "salvage"]:
 		p.logistics.pack.add(id, 2)
 		bag.sync()

@@ -33,6 +33,14 @@ const SPOTS: Array[Array] = [
 	["fuel_can", &"timber_lodge", 13.2, -28.6, -30.0], ["repair_kit", &"timber_lodge", 13.2, -31.0, -90.0],
 	["fuel_can", &"fire_lookout", 8.4, 25.4, 0.0], ["fuel_can", &"camp", 15.4, 5.6, 0.0],
 	["fuel_can", &"lighthouse", 18.8, 22.4, 0.0],
+	# Gadgets, see field_gear/field_gear.gd. Rods by the water, what the rangers and the helicopter's
+	# crew left on the mountain, a pilot's chute, tools behind the shops, flares where cars stop.
+	["fishing_rod", &"kelp_bay_port", -24.2, 315.0, 80.0], ["fishing_rod", &"lighthouse", 19.0, 21.6, 20.0],
+	["fishing_rod", &"camp", 15.2, 6.4, -35.0],
+	["handset", &"fire_lookout", 7.6, 25.6, 15.0], ["grapple", &"fire_lookout", 9.2, 25.2, -25.0],
+	["handset", &"airfield", 39.8, -65.4, 90.0], ["parachute", &"airfield", -85.6, -47.0, 60.0],
+	["siege_kit", &"main_street", 36.6, 36.8, -90.0], ["road_flare", &"main_street", -14.8, 53.8, 30.0],
+	["road_flare", &"desert_rose_motel", -10.8, 30.4, 0.0], ["road_flare", &"timber_lodge", 14.0, -28.8, -60.0],
 ]
 
 

@@ -280,7 +280,7 @@ func finds_of(wreck: Dictionary) -> Array[Array]:
 	if rarity_dice.randf() < PART_CHANCE:
 		found.append([CarParts.ITEM + CarParts.find(rarity_dice), 1])
 	# Plates to patch armor with. Only somebody who can do that knows what to take.
-	if SkillTrees.modifier("field_repair_bonus") >= 0.5:
+	if SkillTrees.modifier("field_repair_bonus") + SkillTrees.modifier("hand_load_bonus") >= 0.5:
 		found.append(["salvage", rarity_dice.randi_range(2, 4)])
 	return found
 

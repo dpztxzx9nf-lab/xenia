@@ -19,6 +19,7 @@ const MAX_STUCK := 12
 const MIDDLE := Vector3(0.271, Guns.GROOVE, 0.0)
 const HALF := 0.209
 
+var breath := false  # Loosed in one breath, see the skill tree.
 var _shooter: CharacterBody3D
 var _from: Vector3
 var _velocity: Vector3
@@ -83,7 +84,7 @@ func _advance(delta: float) -> void:
 	var dir := step / along
 	along = minf(along, _reach - _gone)
 	if is_instance_valid(_shooter):
-		var hit: Dictionary = _shooter.bolt_path(_from, dir, along)
+		var hit: Dictionary = _shooter.bolt_path(_from, dir, along, breath)
 		if not hit.is_empty():
 			_land(hit, dir)
 			return

@@ -13,6 +13,7 @@ const Events := preload("res://scripts/world_gen/event_rules.gd")
 const Jobs := preload("res://scripts/bounties/job_rules.gd")
 const Rescues := preload("res://scripts/survivors/rescue_rules.gd")
 const Stories := preload("res://scripts/missions/story_rules.gd")
+const Settled := preload("res://scripts/settlements/settlement_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
@@ -35,6 +36,7 @@ var events := Events.new()
 var jobs := Jobs.new()
 var rescues := Rescues.new()
 var stories := Stories.new()
+var settled := Settled.new()
 var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
@@ -59,6 +61,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 		if server._by_id.has(who):
 			server.hurt_player(server._by_id[who], amount))
 	made.rescues.wanted = made.stories.wanted
+	made.settled.setup(server, ground, server.world_time_hours, server.wound)
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
@@ -112,6 +115,8 @@ func tick(delta: float) -> void:
 	_tell_jobs(jobs.tick(delta, standing))
 	_tell_rescues(rescues.tick(delta, spots))
 	_tell_stories(stories.tick(delta, _people()))
+	if settled.tick(delta, spots):
+		_tell_all({"op": "ow_town", "rows": settled.pack()})
 	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
 	stock.tick(delta, spots)
 	for words in Stock.told_of(stock.news()):
@@ -262,6 +267,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_rescue(rec, data)
 		"ow_story":
 			_handle_story(rec, data)
+		"ow_town":
+			_handle_settled(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
 		"ow_duel":
@@ -555,6 +562,19 @@ func _tell_stories(news: bool) -> void:
 	var done := stories.take_done()
 	if news or not done.is_empty():
 		_tell_all({"op": "ow_story", "legs": stories.pack(), "did": done})
+
+
+## The groups of people who live somewhere, see settlement_rules.gd.
+func _handle_settled(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			_tell(rec, {"op": "ow_town", "rows": settled.pack()})
+		"give", "hurt":
+			var done: bool = not rec["downed"] and settled.asked(data, _spot(rec), SLACK)
+			if done:
+				_tell_all({"op": "ow_town", "rows": settled.pack()})
+			if data["do"] == "give":
+				_tell(rec, {"op": "ow_town", "do": "took" if done else "no"})
 
 
 func _handle_stock(rec: Dictionary, data: Dictionary) -> void:

@@ -16,6 +16,7 @@ const CHUTE := "parachute"
 const SIEGE := "siege_kit"
 const FLARE := "road_flare"
 const NOISE := "noisemaker"
+const PICK := "lockpick"  # No gadget, but found in the same places. See locks/lock_work.gd.
 
 ## Said to whoever presses its key without having one: what is missing, and where there are some.
 const WHERE := {
@@ -31,6 +32,7 @@ const WHERE := {
 const HOW := {
 	GRAPPLE: "Aim at a ledge and press [U]", DRONE: "Tap [X] to launch it", WRECK: "Tap [X] to mend it", RADIO: "[N] switches it on, hold for stations",
 	ROD: "Look at water to fish", CHUTE: "Jump again while falling", SIEGE: "[L] takes it out", FLARE: "Throw one from the gadget wheel", NOISE: "[`] throws it",
+	PICK: "Tap the use key at a padlock or a safe",
 	"painkillers": "For a limp or a fever. Use it from the backpack", "adrenaline": "Use it from the backpack or the gadget wheel", "duct_tape": "For a flat tire, a leaking tank or your armor", "poncho": "Use it beside a dead infected",
 }
 const HOW_PAD := "On the gadget wheel: hold D-pad left"
@@ -40,8 +42,8 @@ const HOW_PAD := "On the gadget wheel: hold D-pad left"
 const BOXES := {
 	&"med_cabinet": [["painkillers", 0.45, 2], ["adrenaline", 0.05, 1]],
 	&"med_cart": [["painkillers", 0.35, 2], ["adrenaline", 0.22, 1]],
-	&"tool_chest": [["duct_tape", 0.4, 2], [FLARE, 0.34, 3], [SIEGE, 0.05, 1], [GRAPPLE, 0.03, 1]],
-	&"parts_crate": [["duct_tape", 0.3, 1], [FLARE, 0.2, 2], [NOISE, 0.15, 2], [SIEGE, 0.03, 1]],
+	&"tool_chest": [["duct_tape", 0.4, 2], [FLARE, 0.34, 3], [SIEGE, 0.05, 1], [GRAPPLE, 0.03, 1], [PICK, 0.3, 3]],
+	&"parts_crate": [["duct_tape", 0.3, 1], [FLARE, 0.2, 2], [NOISE, 0.15, 2], [SIEGE, 0.03, 1], [PICK, 0.15, 2]],
 	&"gear_locker": [["poncho", 0.14, 1], [FLARE, 0.34, 3], [RADIO, 0.1, 1], [CHUTE, 0.03, 1], [GRAPPLE, 0.04, 1]],
 	&"armory_case": [["adrenaline", 0.12, 1], [DRONE, 0.06, 1], [SIEGE, 0.09, 1], [RADIO, 0.08, 1]],
 	&"supply_crate": [["poncho", 0.08, 1], ["duct_tape", 0.15, 1], [FLARE, 0.25, 3], [RADIO, 0.05, 1], [ROD, 0.04, 1]],
@@ -50,9 +52,9 @@ const BOXES := {
 const ROOMS := {
 	&"station": {&"gear_locker": [[RADIO, 0.4, 1]], &"armory_case": [[SIEGE, 0.25, 1], [DRONE, 0.1, 1]]},
 	&"warehouse": {&"supply_crate": [[ROD, 0.15, 1]], &"armory_case": [[DRONE, 0.15, 1]], &"tool_chest": [[GRAPPLE, 0.15, 1]]},
-	&"city_police": {&"gear_locker": [[RADIO, 0.35, 1]], &"armory_case": [[DRONE, 0.2, 1], [SIEGE, 0.2, 1]]},
+	&"city_police": {&"gear_locker": [[RADIO, 0.35, 1], [PICK, 0.4, 4]], &"armory_case": [[DRONE, 0.2, 1], [SIEGE, 0.2, 1]]},
 	&"city_fire": {&"gear_locker": [[GRAPPLE, 0.3, 1], [RADIO, 0.2, 1]], &"tool_chest": [[SIEGE, 0.2, 1]]},
-	&"city_hardware": {&"tool_chest": [[SIEGE, 0.3, 1], [GRAPPLE, 0.15, 1]], &"supply_crate": [[NOISE, 0.5, 2]]},
+	&"city_hardware": {&"tool_chest": [[SIEGE, 0.3, 1], [GRAPPLE, 0.15, 1], [PICK, 0.6, 5]], &"supply_crate": [[NOISE, 0.5, 2]]},
 	&"city_guns": {&"armory_case": [[SIEGE, 0.2, 1]], &"gear_locker": [[RADIO, 0.25, 1], [FLARE, 0.4, 3]]},
 	&"city_department": {&"gear_locker": [[ROD, 0.3, 1]], &"supply_crate": [[RADIO, 0.15, 1]]},
 	&"maple_ranch": {&"gear_locker": [[ROD, 0.12, 1]]},

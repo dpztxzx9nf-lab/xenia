@@ -1,7 +1,7 @@
 extends MeshInstance3D
-## A padlock on a locker, and the work of getting it off. One locker in four has one, the same ones
-## in every game, and there is something better behind it. Anybody can force it with a few loud
-## seconds of the key. With Lock Picks it takes one, and nobody hears.
+## A padlock on a locker. One locker in four has one, the same ones in every game, and there is
+## something better behind it. It can be picked without a sound (see locks/lock_work.gd), forced with
+## a few loud seconds of the key, smashed with a sledgehammer, or shot off.
 
 const FX := preload("res://scripts/combat_fx.gd")
 const Kit := preload("res://scripts/map_kit.gd")
@@ -12,18 +12,38 @@ const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const ONE_IN := 4
 const KATANA_IN := 20  # Behind one in so many of them hangs a katana.
 const FORCED := 3.5  # Seconds.
-const PICKED := 1.0
-const KNOCK_EVERY := 0.8
+const TOUGH := 3.0  # Damage from a gun until it gives, and half as much again for a good one.
+const MET := 0.09  # Metres from its middle that a shot still hits it.
+const KEYHOLE := Vector3(0, -0.09, 0.044)
 const HEARD := 24.0  # Metres, by the infected.
 const SEEN_FROM := 45.0
 
 static var _shape: Mesh
 ## Opens what it hangs on, as if it had been forced.
 var opens := Callable()
+var hard := 1  # As in locks/lock_cylinder.gd.
+var _hurt := 0.0
 
 
 static func falls_on(key: int) -> bool:
 	return hash(key) % ONE_IN == 0
+
+
+static func grade_of(key: int) -> int:
+	return 1 if (absi(hash(key)) / ONE_IN) % 5 < 3 else 2
+
+
+func grade() -> int:
+	return hard
+
+
+## The keyhole in the scene, +z out of it.
+func face() -> Transform3D:
+	return Transform3D(global_basis.orthonormalized(), global_transform * KEYHOLE)
+
+
+func force_time() -> float:
+	return FORCED
 
 
 func _init() -> void:
@@ -45,6 +65,23 @@ func smash() -> bool:
 	FX.armor_spark(get_tree().current_scene, at, global_basis.z)
 	WorldStimuli.crash(at, HEARD, self)
 	opens.call()
+	return true
+
+
+## A bullet on its way along `dir` that ended at `at`. True if it met the lock.
+func shot(at: Vector3, dir: Vector3, damage: float) -> bool:
+	if not visible or not opens.is_valid():
+		return false
+	var middle := global_transform * Vector3(0, -0.07, 0.03)
+	var on := middle - at
+	if (on - dir * on.dot(dir)).length() > MET or on.length() > 0.3:
+		return false
+	_hurt += damage
+	if _hurt >= TOUGH * (1.0 if hard < 2 else 1.5):
+		_hurt = 0.0
+		return smash()
+	FX.armor_spark(get_tree().current_scene, middle, global_basis.z)
+	preload("res://scripts/melee_sounds.gd").play("smash_metal", middle)
 	return true
 
 
@@ -81,46 +118,3 @@ static func extra(player: Node, dice: RandomNumberGenerator, at: Vector3, night:
 		return [["gun", 1, "katana", Rarity.Tier.RARE], ["bundle", 1]]
 	return [["gun", 1, guns[dice.randi() % guns.size()], maxi(Rarity.Tier.RARE, Worth.tier("poi_crate", dice, at, night))], ["bundle", 1]]
 
-
-## The key on a locked door. One of these for whoever looks after some.
-class Work:
-	extends RefCounted
-
-	var _on: Node3D
-	var _done := -1.0
-	var _knock := 0.0
-
-	func stop() -> void:
-		_on = null
-		_done = -1.0
-
-	## Every frame while it is under the crosshair. True once it is off. `play` sounds a cue at a place.
-	func tick(hud: Node, key: String, pressed: bool, box: Node3D, delta: float, play: Callable) -> bool:
-		var quiet := SkillTrees.modifier("lock_picks_bonus") > 0.5
-		if box != _on:
-			_on = box
-			_done = -1.0
-		hud.offer(key, "Hold to Pick the Lock" if quiet else "Hold to Force the Lock", hud.GOLD, "Padlocked %s" % box.title() if quiet else "Padlocked %s. It is loud" % box.title())
-		if pressed:
-			_done = 0.0
-			_knock = 0.0
-		elif _done >= 0.0 and not Input.is_action_pressed("interact"):
-			_done = -1.0
-		if _done < 0.0:
-			hud.progress(-1.0)
-			return false
-		_done += delta
-		_knock -= delta
-		var at: Vector3 = box.lock.global_position
-		if _knock <= 0.0:
-			_knock = KNOCK_EVERY * (0.4 if quiet else 1.0)
-			play.call("switch" if quiet else "knock", at)
-			if not quiet:
-				WorldStimuli.crash(at, HEARD, box)
-		var whole := PICKED if quiet else FORCED
-		hud.progress(_done / whole)
-		if _done < whole:
-			return false
-		stop()
-		play.call("switch" if quiet else "door_bash", at)
-		return true

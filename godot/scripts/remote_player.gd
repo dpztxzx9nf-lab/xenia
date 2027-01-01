@@ -36,6 +36,7 @@ const CarPartMeshes := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
 const PartCarrier := preload("res://scripts/vehicle_gear/part_carrier.gd")
 const PropaneMeshes := preload("res://scripts/flamethrower/propane_meshes.gd")
 const Climb := preload("res://scripts/anim_climb.gd")
+const Wits := preload("res://scripts/zombie_wits.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
@@ -130,6 +131,11 @@ func _ready() -> void:
 
 
 ## Whether this player is lying on the ground, waiting for help.
+## Down, but still shooting. They need help all the same.
+func stands_last() -> bool:
+	return is_down() and _buf[-1].get("ls", false) == true
+
+
 func is_down() -> bool:
 	return not _buf.is_empty() and _buf[-1].get("dn", false) == true
 
@@ -167,6 +173,12 @@ func _tick_wounds(delta: float) -> void:
 ## What they do with their fishing rod, as fishing.gd wrote it. Empty without one.
 func rod_state() -> Array:
 	var said: Variant = null if _buf.is_empty() else _buf[-1].get("rod")
+	return said if said is Array else []
+
+
+## The lock they have a pick in, as lock_work.gd wrote it. Empty while they are at none.
+func lock_state() -> Array:
+	var said: Variant = null if _buf.is_empty() else _buf[-1].get("lp")
 	return said if said is Array else []
 
 
@@ -434,7 +446,7 @@ func _process(delta: float) -> void:
 	var qb := _q(b.get("q"))
 	global_transform.basis = Basis(qa.slerp(qb, w))
 	_stand_in_pod(a, b, w, span)
-	humanoid.set_downed(b.get("dn", false) == true or fallen)
+	humanoid.set_downed(b.get("dn", false) == true and not stands_last() or fallen)
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
 		_weapon = kind
@@ -463,6 +475,7 @@ func _process(delta: float) -> void:
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
 	set_meta("lamp", b.get("lamp", false) == true)
+	set_meta(&"unseen", Wits.heard_unseen(b.get("un")))
 	net_crouching = crouching
 	net_speed = speed
 	net_sprinting = sprinting
@@ -663,7 +676,7 @@ func _apply_move_tech(a: Dictionary, b: Dictionary, w: float) -> void:
 	var weight := float(b.get("mw", 1.0)) if typeof(b.get("mw", 1.0)) in [TYPE_INT, TYPE_FLOAT] else 1.0
 	if kind == "" and b.get("pr", false) == true:
 		kind = "prone"  # Older builds only said whether they were prone.
-	if b.get("dn", false) == true or kind not in MOVE_TECH_KINDS:
+	if b.get("dn", false) == true and not stands_last() or kind not in MOVE_TECH_KINDS:
 		kind = ""
 		weight = 0.0
 	elif String(a.get("mt", "")) == kind and typeof(a.get("mw")) in [TYPE_INT, TYPE_FLOAT]:

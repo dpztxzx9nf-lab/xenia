@@ -207,12 +207,14 @@ func _tick_wrench(job: Dictionary, pressed: bool) -> void:
 			_held = 0.0
 			_stop_wrench()
 			hud.toast("Field repair sent", GOOD)
+			SkillTrees.practise("mend", 40.0)
 		return
 	var share: float = craft.field_repair_step(get_process_delta_time()) if craft.has_method("field_repair_step") else 0.0
 	hud.progress(share if share < 1.0 else 1.0)
 	if share >= 1.0 or (craft.has_method("needs_care") and not craft.needs_care()):
 		_play("repair", craft.global_position)
 		hud.toast("Vehicle repaired", GOOD)
+		SkillTrees.practise("mend", 40.0)
 		_stop_wrench()
 		hud.progress(-1.0)
 		_changed()
@@ -592,7 +594,19 @@ func use_item(source: Trunk, index: int) -> bool:
 			var kit: Variant = _world.get("survival")
 			return is_instance_valid(kit) and kit.quick.use(item, source)
 		"salvage":
-			return _patch_armor(source) if SkillTrees.modifier("field_repair_bonus") >= 0.5 else _melt_all(source, index)
+			match salvage_makes(_player):
+				"armor":
+					return _patch_armor(source)
+				"rounds":
+					return _load_rounds(source)
+			return _melt_all(source, index)
+		"book_guns", "book_cars", "book_locks":
+			if SkillTrees.live() == null or not SkillTrees.live().read_book(item):
+				return _refuse("You know this one by heart")
+			WorldSfx.play_pickup(_player.global_position)
+			hud.toast("You read %s" % Trunk.ITEMS[item]["label"], GOOD)
+			_changed()
+			return true
 		"bundle":
 			return _unpack(source, index)
 		"barricade", "roadblock":
@@ -629,6 +643,30 @@ func _melt_all(source: Trunk, index: int) -> bool:
 	return true
 
 
+## What this player can make of Raw Salvage with their own hands just now: "armor", "rounds" or "".
+static func salvage_makes(who: Node) -> String:
+	var patches := SkillTrees.modifier("field_repair_bonus") > 0.5
+	if SkillTrees.modifier("hand_load_bonus") > 0.5 and who.wants_ammo() and (not patches or who.armor >= who.MAX_ARMOR):
+		return "rounds"
+	return "armor" if patches else ""
+
+
+## Hand loader: a magazine for the gun in hand.
+func _load_rounds(source: Trunk) -> bool:
+	if source.count("salvage") < PATCH_COSTS:
+		return _refuse("Needs %d Raw Salvage" % PATCH_COSTS)
+	var got: Dictionary = _player.add_ammo(1)
+	if int(got["amount"]) <= 0:
+		return _refuse("Ammo already full")
+	for i in PATCH_COSTS:
+		source.spend("salvage")
+	_play("repair", _player.global_position)
+	SkillTrees.practise("load")
+	hud.toast("+%d %s rounds   ·   %d Raw Salvage used" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", ""), PATCH_COSTS], GOOD)
+	_changed()
+	return true
+
+
 ## Field Repair: plates cut from raw salvage, wherever the player stands.
 func _patch_armor(source: Trunk) -> bool:
 	if source.count("salvage") < PATCH_COSTS:
@@ -639,6 +677,7 @@ func _patch_armor(source: Trunk) -> bool:
 	for i in PATCH_COSTS:
 		source.spend("salvage")
 	_play("repair", _player.global_position)
+	SkillTrees.practise("patch")
 	hud.toast("+%d Armor   ·   %d Raw Salvage used" % [ceili(good), PATCH_COSTS], GOOD)
 	_changed()
 	return true
@@ -694,6 +733,7 @@ func _spent(craft: Node3D, item: String, source: Trunk, gain: float) -> void:
 		hud.toast("+%d%% Fuel   ·   Tank %d%%" % [roundi(gain), ceili(craft.fuel)], GOOD)
 	else:
 		_play("repair", craft.global_position)
+		SkillTrees.practise("mend", gain)
 		hud.toast("+%d%% Engine   ·   Now %d%%" % [roundi(gain), roundi(craft.health)], GOOD)
 	_changed()
 

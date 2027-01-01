@@ -332,7 +332,8 @@ func _adjust_look_stick(raw: Vector2, inner: float, outer: float, standard: bool
 
 func _pad_look_step(delta: float) -> void:
 	if not _pad_window_focused or Boot.map_open or not _gameplay_pointer_captured() \
-			or target.get("chat_controls_locked") or target.get("match_controls_locked") or GadgetWheel.is_open:
+			or target.get("chat_controls_locked") or target.get("match_controls_locked") or GadgetWheel.is_open \
+			or target.get("picking") and not Input.is_action_pressed("weapon_aim"):
 		_pad_armed = false
 		return
 	var inner := clampf(float(Settings.get_value("pad_deadzone_min")), 0.0, 0.95)
@@ -699,7 +700,7 @@ func _advance_to_eye(delta: float) -> void:
 ## Aiming from third person is about to look, or looks, down the sights.
 func _wants_eye() -> bool:
 	return _is_aiming and not first_person and target != null and WeaponSights.has(String(target.get("weapon"))) \
-			and bool(Settings.get_value("aim_down_sights")) and not target.get("dying")
+			and bool(Settings.get_value("aim_down_sights")) and (not target.get("dying") or target.get("last_stand") == true)
 
 
 func _leave_eye() -> void:

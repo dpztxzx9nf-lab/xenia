@@ -37,6 +37,7 @@ const TILL_MAX := 180
 const SAFE_MIN := 160
 const SAFE_MAX := 320
 const SAFE_GUN := 0.35
+const OLD_MONEY := 0.6  # How often there are banknotes left in one.
 const SAFE_GUNS: Array[String] = ["revolver", "deagle", "glock", "sawed_off"]
 const LOOT_WORTH := 18
 const LOOT_SCRAP := 6
@@ -537,11 +538,16 @@ func crack(till: Till) -> bool:
 ## and now and then the gun they slept beside, so it is worth a hard lock.
 func _rows_of(till: Till) -> Array:
 	if till.kind != Till.Kind.SAFE:
-		return [["swap", till.payout, "till"]]
-	var rows: Array = [["swap", till.payout, "safe"], ["antibiotics", _dice.randi_range(1, 2)], ["ammo", 1]]
+		return [["swap", till.payout, "till"]] + _old_money(1, 2)
+	var rows: Array = [["swap", till.payout, "safe"], ["antibiotics", _dice.randi_range(1, 2)], ["ammo", 1]] + _old_money(2, 4)
 	if _dice.randf() < SAFE_GUN:
 		rows.append(["gun", 1, SAFE_GUNS[_dice.randi() % SAFE_GUNS.size()], Worth.tier("poi_crate", _dice, till.spot, false)])
 	return rows
+
+
+## What nobody took when they left, because it bought nothing any more.
+func _old_money(least: int, most: int) -> Array:
+	return [["banknotes", _dice.randi_range(least, most)]] if _dice.randf() < OLD_MONEY else []
 
 
 func _raise_tills() -> void:

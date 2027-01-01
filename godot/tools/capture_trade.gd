@@ -66,6 +66,7 @@ func _ready() -> void:
 			await _wait(3)
 			await _shoot("parts")
 		market.ui.close()
+	await _swap()
 	await _keepers(market)
 	p.player.global_position += -(-p.player.global_basis.z) * 9.0 + Vector3.UP * 0.3
 	await _wait(60)
@@ -73,11 +74,51 @@ func _ready() -> void:
 	await _wait(20)
 	var at: Vector3 = p.player.global_position
 	var ahead: Vector3 = -p.player.global_basis.z
-	Spill.burst(p, at + ahead * 2.0 + Vector3.UP * 0.6, [["hardware", 14], ["coffee", 1], ["smokes", 1], ["whiskey", 1], ["batteries", 1], ["soap", 1], ["scrap", 20]])
+	Spill.burst(p, at + ahead * 2.0 + Vector3.UP * 0.6, [["hardware", 14], ["coffee", 1], ["smokes", 1], ["whiskey", 1], ["batteries", 1], ["soap", 1], ["scrap", 20], ["banknotes", 2]])
 	p.player.camera_rig.pitch = -0.55
 	await _wait(90)
 	await _shoot("ground")
 	get_tree().quit()
+
+
+## Two players at one table, and what the key says before.
+func _swap() -> void:
+	Net.set_process(false)
+	Net.connected = true
+	Net.local_id = 1
+	Net.peers = {2: true}
+	Net.peer_names = {2: "Sam"}
+	p._become_keeper()
+	var at: Vector3 = p.player.global_position
+	var friend: Vector3 = at - p.player.global_basis.z * 2.2
+	var pose := func() -> void: Net.message.emit(2, {"t": "state", "p": WorldNet.pack_vec3(friend + p._frame), "q": [0, 1, 0, 0], "s": 0.0, "w": "m4", "hp": 100.0, "dn": false, "fl": true})
+	for i in 40:
+		pose.call()
+		await _wait(3)
+	await Facing.at(p, friend + Vector3.UP * 1.1)
+	pose.call()
+	await _wait(3)
+	await _shoot("swap-ask")
+	var swaps: Node = p.swaps
+	Net.message.emit(2, {"t": "ow_swap", "do": "ask", "to": 1})
+	swaps.ask(2)
+	await _wait(4)
+	var n: int = swaps.rules.table_of(1)
+	swaps.table.put("good:coffee", 4)
+	swaps.table.put("hardware", 20)
+	swaps.table.put("gun:m4", 1)
+	Net.message.emit(2, {"t": "ow_swap", "do": "lay", "n": n, "rows": [["gun:mp5", 1, {"tier": 2, "dirt": 0.1, "mag": 30, "spare": 90, "parts": ["red_dot", "suppressor"]}], ["food:canned_food", 3], ["pack:medkit", 1], ["fish:0", 1, {"fish": "pike", "kg": 5.2}]]})
+	pose.call()
+	for i in 30:
+		pose.call()
+		await _wait(3)
+	Net.message.emit(2, {"t": "ow_swap", "do": "yes", "n": n, "rev": swaps.rules.tables[n]["rev"]})
+	await _wait(4)
+	await _shoot("swap")
+	swaps.ui.close()
+	await _wait(3)
+	Net.connected = false
+	Net.peers = {}
 
 
 ## Whoever keeps a stall: seen by a customer, at gunpoint, and what a friend is shown.

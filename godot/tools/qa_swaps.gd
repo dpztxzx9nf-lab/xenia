@@ -167,6 +167,26 @@ func _duel() -> void:
 	ok("and too far away is the end of it", await wait_for(func() -> bool: return not s.ui.is_open() and number() == 0))
 	s._hear({"do": "done", "n": 5, "rev": 2})
 	ok("nobody is done with what they never agreed to", bag.have("good:coffee") == 1)
+	await _old_money()
+
+
+## Banknotes still lie in the tills. They buy nothing, and burn well.
+func _old_money() -> void:
+	var found := 0
+	for till: Variant in p.trading.registers.slice(0, 30):
+		found += 1 if p.trading._rows_of(till).any(func(row: Array) -> bool: return row[0] == "banknotes") else 0
+	ok("some tills have old money in them", found > 5 and found < 30, found)
+	var pack: RefCounted = p.logistics.pack
+	pack.add("banknotes", 3)
+	ok("it is worth nothing to anybody", Bag.describe("pack:banknotes")["worth"] == 0.0)
+	p.survival.forced_rain = 1.0
+	p.survival._around.roof = false
+	ok("it will not burn in the rain", p.survival.quick.refusal("banknotes") != "")
+	p.survival.forced_rain = 0.0
+	var fires: int = p.forts.qa_count(Net.local_id, true)
+	ok("a wad is lit", p.survival.quick.use("banknotes", pack), p.survival.quick.refusal("banknotes"))
+	ok("and a fire burns in front of you", await wait_for(func() -> bool: return p.forts.qa_count(Net.local_id, true) == fires + 1) and pack.count("banknotes") == 2 and p.survival._near_campfire(), pack.count("banknotes"))
+	ok("one is enough", not p.survival.quick.use("banknotes", pack) and pack.count("banknotes") == 2)
 
 
 ## The one between them, without a game.

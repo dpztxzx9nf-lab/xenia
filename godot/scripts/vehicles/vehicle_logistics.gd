@@ -590,7 +590,7 @@ func use_item(source: Trunk, index: int) -> bool:
 			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
 			_changed()
 			return true
-		"painkillers", "adrenaline", "duct_tape", "poncho":
+		"painkillers", "adrenaline", "duct_tape", "poncho", "banknotes":
 			var kit: Variant = _world.get("survival")
 			return is_instance_valid(kit) and kit.quick.use(item, source)
 		"salvage":

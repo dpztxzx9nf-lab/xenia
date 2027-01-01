@@ -88,6 +88,7 @@ const GOODS := {
 	"painkillers": {"label": "Painkillers", "stack": 3},
 	"adrenaline": {"label": "Adrenaline Shot", "stack": 2},
 	"duct_tape": {"label": "Duct Tape", "stack": 3},
+	"banknotes": {"label": "Old Banknotes", "stack": 20},
 	"poncho": {"label": "Rain Poncho", "stack": 1},
 	"horn_reed": {"label": "Horn Reed", "stack": 1},
 	"marble": {"label": "Envelope 41", "stack": 1},

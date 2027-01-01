@@ -18,7 +18,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 
 const PACK := {"fuel_can": 34, "repair_kit": 44, "medkit": 36, "armor": 40, "barricade": 34, "roadblock": 76, "road_flare": 15,
 	"fishing_rod": 66, "handset": 88, "siege_kit": 190, "parachute": 220, "grapple": 480, "drone": 660, "drone_wreck": 60, "noisemaker": 12, "lockpick": 8,
-	"painkillers": 18, "adrenaline": 32, "duct_tape": 12, "poncho": 16,
+	"painkillers": 18, "adrenaline": 32, "duct_tape": 12, "poncho": 16, "banknotes": 0,
 	"salvage": 8, "steel": 14, "ingot": 40, "bundle": 24, "marine_part": 20}
 const WHAT_FOR := {"fuel_can": "Fills the tank of any vehicle", "repair_kit": "Mends a damaged engine", "barricade": "Blocks a door or a path",
 	"roadblock": "A steel barrier for a gate", "medkit": "Gives back health", "armor": "Adds armor", "road_flare": "Light to see by, and the infected go to it",
@@ -26,7 +26,7 @@ const WHAT_FOR := {"fuel_can": "Fills the tank of any vehicle", "repair_kit": "M
 	"parachute": "Opens when you fall a long way", "grapple": "A hook on a cable that pulls you up", "drone": "Flies ahead and marks what it sees",
 	"drone_wreck": "It could be mended", "noisemaker": "Draws the infected to where it lies", "lockpick": "Opens padlocks and safes without a sound",
 	"painkillers": "No limp and a steady hand for three minutes", "adrenaline": "Runs you hard, and then you are worn out",
-	"duct_tape": "Holds a tire, a tank or a cracked plate", "poncho": "Bloody enough, the infected walk past",
+	"duct_tape": "Holds a tire, a tank or a cracked plate", "poncho": "Bloody enough, the infected walk past", "banknotes": "Nobody takes them any more. They still burn",
 	"bundle": "A magazine and a bandage"}
 const GADGETS := {"molotov": 22, "frag": 34, "c4": 48, "tripwire": 14, "smoke": 26}
 ## What food fills is worth so much of it. Fresh from a kitchen it is worth more than raw.

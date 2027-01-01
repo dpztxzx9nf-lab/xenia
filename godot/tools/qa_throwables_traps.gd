@@ -828,7 +828,9 @@ func _check_smoke(friend: Node3D) -> void:
 	var through: Vector3 = can.global_position + Vector3.UP
 	ok("its cloud hides what is behind it", WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)))
 	var hp: float = p.player.health
-	await until(func() -> bool: return not is_instance_valid(can), 30.0)
+	await until(func() -> bool:
+		clear_all()  # Infected would get the player while this waits.
+		return not is_instance_valid(can), 30.0)
 	WorldStimuli.skip(WorldStimuli.SMOKE_FOR)
 	ok("hurts nobody, and is gone after a while", not is_instance_valid(can) and p.player.health >= hp and not WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)), is_instance_valid(can))
 	t.tell = t._tell_friends

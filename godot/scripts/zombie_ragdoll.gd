@@ -8,6 +8,9 @@ extends Node
 ## pose. Then they give out, each at its own pace, by where it was hit: a headshot cuts them all at
 ## once, a leg shot only that leg, and anything else leaves it to sag at the knees and go over.
 ## Each player's own game works this out for itself.
+##
+## One that is knocked down alive falls the same way, only that its muscles never let go: it throws
+## its arms out, and then it writhes until zombie_human.gd takes it back and gets it up.
 
 const BlastWave := preload("res://scripts/blast_wave.gd")
 const Melee := preload("res://scripts/melee.gd")
@@ -37,6 +40,15 @@ const EASE_HANDS := 0.35  # Seconds in which hands and feet go slack.
 ## How far off the middle of a part a shot can push it round, and how much of the shot does.
 const LEVER := 0.10
 const LEVER_SHARE := 0.45
+
+## Of the strength they have on their feet, what the living keep while they fall and lie there.
+const LIVES_ON := {Group.TORSO: 0.16, Group.NECK: 0.9, Group.ARMS: 0.50, Group.LEGS: 0.17}
+const BRACES_FOR := 0.55  # Seconds with its hands out, and the time between two of its moves after that.
+const WRITHES := Vector2(0.09, 0.30)
+## A body that only shows what another game says is drawn back to where that one has it.
+const TETHER := 0.45
+const TETHER_PULL := 3.2
+const WORLD_MOVED := 5.0  # Metres in one step that nobody tumbles.
 
 const DROPS := 1.6  # Metres a second a trunk comes down at before anyone hears it land.
 const TRUNK: Array[String] = ["pelvis", "spine_02"]
@@ -133,6 +145,7 @@ var _tires := TIRES_AFTER
 var _tired := false
 var _still_time := 0.0
 var _pace := 0.0  # Of what moves most, trunk and head.
+var trunk_pace := 0.0  # Of its hips alone.
 var _drop := 0.0  # The fastest the trunk came down since it last met something.
 var _heavy := false
 var _low := false  # On the ground already.
@@ -143,6 +156,11 @@ var _toned := true
 var _stood := Vector3.ZERO  # Where the skeleton is. It only moves when the whole world does.
 var _slack: Array[Array] = []  # [bone, turn at death, turn at rest]
 var _slack_done := false
+var _alive := false
+var _limp := false  # Alive, and it does not show.
+var _moves_in := 0.0  # Until it tries something else.
+## Where the one that runs it says it lies, or INF.
+var tether := Vector3.INF
 
 
 ## The speed at which a vehicle going this fast throws whoever it hits: its own way, up over the
@@ -202,7 +220,7 @@ func is_settled() -> bool:
 
 ## How far it is from lying still. One that has only just died is the furthest.
 func unrest() -> float:
-	return _pace + maxf(1.2 - _sim_time, 0.0) * 5.0
+	return (50.0 if _alive else 0.0) + _pace + maxf(1.2 - _sim_time, 0.0) * 5.0
 
 
 func pelvis_world_position() -> Vector3:
@@ -239,8 +257,140 @@ func _setup(skeleton: Skeleton3D, params: Dictionary) -> bool:
 		if bone >= 0:
 			_slack.append([bone, _skeleton.get_bone_pose_rotation(bone), _skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()])
 	_simulating = true
-	_strike(params)
+	_alive = bool(params.get("alive", false))
+	if _alive:
+		_throw_down(params)
+	else:
+		_strike(params)
 	return true
+
+
+func is_alive() -> bool:
+	return _alive
+
+
+# Off its feet, but not dead. Whatever sent it off takes the chest more than the hips, and the feet stay.
+func _throw_down(params: Dictionary) -> void:
+	_toned = false
+	_limp = bool(params.get("limp", false))
+	var going: Vector3 = (params.get("going", Vector3.ZERO) as Vector3).limit_length(8.0)
+	var sweep: Vector3 = params.get("sweep", Vector3.ZERO)
+	_thrown = false
+	for title in _bones:
+		var share := 1.0
+		match title:
+			"Head", "spine_02": share = 1.12
+			"pelvis": share = 0.92
+			"thigh_l", "thigh_r": share = 0.6
+			"calf_l", "calf_r": share = 0.15
+		_kick(title, going * share)
+	for side: String in ["l", "r"]:
+		if String(params.get("hurt", "")) in [side, "both"]:
+			_kick("thigh_" + side, sweep)
+			_kick("calf_" + side, sweep * 1.3)
+	if going.length() < 2.0:
+		_unlock_knees(1.0)
+	var at: Vector3 = params.get("hit_at", Vector3.ZERO)
+	_push_round(at, going.limit_length(3.0))
+	for part in _parts:
+		if part.on:
+			_hold_at(part, LIVES_ON[part.spec["group"]] * (0.12 if _limp else 1.0))
+	if not _limp:
+		_brace()
+	_moves_in = BRACES_FOR * randf_range(0.8, 1.2)
+
+
+func _hold_at(part: Part, share: float) -> void:
+	part.limp = share
+	for axis in 3:
+		PhysicsServer3D.generic_6dof_joint_set_param(part.joint, axis, PhysicsServer3D.G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS, maxf(part.hold * share, 0.5))
+
+
+# Swing this part so that the bone points that way, in the space of the resting body: +X is its left,
+# +Y up and +Z ahead, all as seen from the part that it hangs on.
+func _reach_for(title: String, along: Vector3) -> void:
+	if not _bones.has(title) or _bones[title].on == null:
+		return
+	var part := _bones[title]
+	var above := _skeleton.get_bone_global_rest(part.on.bone).basis.get_rotation_quaternion()
+	var rest := _skeleton.get_bone_global_rest(part.bone).basis.get_rotation_quaternion()
+	var turned := Quaternion((rest * Vector3.UP).normalized(), along.normalized()) * rest
+	PhysicsServer3D.generic_6dof_joint_set_angular_target_rotation(part.joint, (above.inverse() * turned).normalized())
+
+
+# A shin or a forearm, by how far it is folded.
+func _fold(title: String, angle: float) -> void:
+	if not _bones.has(title):
+		return
+	var part := _bones[title]
+	var above := _skeleton.get_bone_global_rest(part.on.bone).basis.get_rotation_quaternion()
+	var rest := _skeleton.get_bone_global_rest(part.bone).basis.get_rotation_quaternion()
+	PhysicsServer3D.generic_6dof_joint_set_angular_target_rotation(part.joint, (above.inverse() * Quaternion((part.spec["x"] as Vector3), angle) * rest).normalized())
+
+
+# The hands go out to where the ground comes from, the way anyone's do.
+func _brace() -> void:
+	for side: float in [1.0, -1.0]:
+		var tag := "_l" if side > 0.0 else "_r"
+		_reach_for("upperarm" + tag, Vector3(side * randf_range(0.45, 0.9), randf_range(-0.3, 0.3), randf_range(0.5, 1.0)))
+		_fold("lowerarm" + tag, randf_range(0.35, 0.8))
+		_reach_for("thigh" + tag, Vector3(side * 0.16, -1.0, randf_range(0.1, 0.5)))
+		_fold("calf" + tag, randf_range(0.2, 0.8))
+
+
+# One limb at a time, and never for long.
+func _writhe() -> void:
+	var side := 1.0 if randf() < 0.5 else -1.0
+	var tag := "_l" if side > 0.0 else "_r"
+	match randi() % 5:
+		0, 1:
+			_reach_for("upperarm" + tag, Vector3(side * randf_range(0.3, 1.0), randf_range(-0.9, 0.5), randf_range(-0.4, 0.55)))
+			_fold("lowerarm" + tag, randf_range(0.1, 1.7))
+		2, 3:
+			_reach_for("thigh" + tag, Vector3(side * randf_range(0.05, 0.35), -1.0, randf_range(-0.1, 1.1)))
+			_fold("calf" + tag, randf_range(0.1, 1.5))
+		4:
+			_reach_for("Head", Vector3(randf_range(-0.5, 0.5), 1.0, randf_range(-0.2, 0.5)))
+
+
+func _live(delta: float) -> void:
+	_moves_in -= delta
+	if _moves_in <= 0.0 and not _limp:
+		_moves_in = randf_range(WRITHES.x, WRITHES.y)
+		_writhe()
+	if not tether.is_finite():
+		return
+	var gap := (tether - _parts[0].now.origin).slide(_up)
+	if gap.length() > TETHER:
+		var along := (gap - gap.normalized() * TETHER) * TETHER_PULL * delta * 4.0
+		for part in _parts:
+			part.state.linear_velocity += along
+
+
+## A living one that lies there, or is on its way down, was hit again.
+func jerk(at: Vector3, speed: Vector3) -> void:
+	if not _simulating or at == Vector3.ZERO:
+		return
+	var met := _parts[0]
+	for part in _parts:
+		if part.global_position.distance_squared_to(at) < met.global_position.distance_squared_to(at):
+			met = part
+	PhysicsServer3D.body_apply_impulse(met.rid, speed * minf(met.mass, 9.0), at - met.state.transform.origin)
+
+
+## It was alive until now. Same body, same fall, and from here on nobody holds it up.
+func let_die(params: Dictionary) -> void:
+	_alive = false
+	_low = true
+	_still_time = 0.0
+	_until = _sim_time + MAX_SIM_TIME
+	_tires = _sim_time + TIRES_AFTER
+	_thrown = (params.get("launch", Vector3.ZERO) as Vector3).length_squared() > 0.01
+	_strike(params)
+	_toned = false
+	for part in _parts:
+		if part.on:
+			_tense(part, 0.0)
 
 
 # A forearm or a shin that came off weighs nothing and props nothing up.
@@ -588,7 +738,11 @@ func _physics_process(delta: float) -> void:
 	_sim_time += delta
 	var stands := _skeleton.global_position
 	if stands != _stood:
-		_carry(stands - _stood)
+		# A living one is followed by the zombie that it is. The dead stay, and only the world moves.
+		if _alive and stands.distance_to(_stood) < WORLD_MOVED:
+			_stood = stands
+		else:
+			_carry(stands - _stood)
 	_pace = 0.0
 	var spin := 0.0
 	for part in _parts:
@@ -605,7 +759,11 @@ func _physics_process(delta: float) -> void:
 			state.angular_velocity = turn.limit_length(MOST_SPIN)
 		_pace = maxf(_pace, speed.length())
 		spin = maxf(spin, turn.length())
+	trunk_pace = _parts[0].state.linear_velocity.length()
 	_listen_for_ground()
+	if _alive:
+		_live(delta)
+		return
 	if _toned:
 		_tire_muscles()
 	if not _eased and _sim_time >= EASES_AFTER:
@@ -671,7 +829,8 @@ func _process(_delta: float) -> void:
 
 # Bones only ever turn. Just the hips move, so nothing stretches, however hard the joints are pulled.
 func _draw(share: float) -> void:
-	var back := _skeleton.global_transform.affine_inverse()
+	# One that moves along with its body is drawn between two steps, like the body.
+	var back := (_skeleton.get_global_transform_interpolated() if _alive and share < 1.0 else _skeleton.global_transform).affine_inverse()
 	var eased := smoothstep(0.0, EASE_HANDS, _sim_time)
 	if not _slack_done:
 		_slack_done = _sim_time > EASE_HANDS
@@ -707,7 +866,7 @@ func freeze() -> void:
 	_draw(1.0)
 	var hips := _parts[0].now
 	_let_go()
-	if not is_instance_valid(_owner_root) or not _skeleton.is_inside_tree():
+	if _alive or not is_instance_valid(_owner_root) or not _skeleton.is_inside_tree():
 		return
 	# The zombie itself comes to where its body lies, so that whoever looks for it finds it there.
 	var spot := _owner_root.global_position + (hips.origin - _owner_root.global_position).slide(_up)

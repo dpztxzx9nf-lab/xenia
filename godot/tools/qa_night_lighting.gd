@@ -495,6 +495,8 @@ func _check_town() -> void:
 	await wait_for(func() -> bool: return not gens.feed.busy())
 	await ticks(3)
 	ok("town: every streetlamp is out", out.call() == heads and real.call() == 0, "%d of %d" % [out.call(), heads])
+	# Rooms further off take turns, as nobody sees their lamps.
+	await wait_for(func() -> bool: return fixtures.all(func(lamp: Fixture) -> bool: return not lamp.lit))
 	ok("town: and every ceiling light", fixtures.all(func(lamp: Fixture) -> bool: return not lamp.lit and lamp.shining() == 0.0))
 	var pane := world.zone.pois.node_of(TOWN).get_node_or_null("Shell/Pane") as MeshInstance3D
 	ok("town: and the windows", pane == null or (pane.material_override as StandardMaterial3D).emission_energy_multiplier == 0.0)

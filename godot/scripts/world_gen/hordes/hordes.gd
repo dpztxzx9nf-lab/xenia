@@ -331,6 +331,8 @@ func may_stand(spot: Vector2) -> bool:
 func _stand(slot: int) -> bool:
 	var band := bands[slot]
 	var here := _flat(row(slot)["at"])
+	if band["why"] == Why.FIRE:
+		return false  # No noise drew it there. It ran from the flames, which still come after it.
 	if band.has("sent") or band.has("siege") or size_of(slot) < ENOUGH or not may_stand(here) or bands.keys().filter(is_crowd).size() >= CROWDS:
 		return false
 	band.merge({"why": Why.CROWD, "goal": here, "road": -1, "best": INF, "walked": 0.0}, true)

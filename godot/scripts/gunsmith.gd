@@ -53,6 +53,7 @@ const SWATCH_COLUMNS := 6
 const STATS_TALL := 226.0
 const TRACK := 52.0
 ## Numbers that are better when they are small.
+const CAN_SCRAP := 60  # For a suppressor made by hand, see the skill "can_maker".
 const LESS := ["KICK", "SPREAD", "AIM TIME", "RELOAD", "NOISE"]
 ## The tiles over and under the weapon, from its stock to its muzzle.
 const ABOVE := ["stock", "optic", "muzzle"]
@@ -881,18 +882,43 @@ func _choices(category: String) -> Array[Dictionary]:
 	for part in WeaponBuild.parts(_kind, category):
 		var id := String(part["id"])
 		var loose := 0 if pack == null or GunParts.place_of(id) == "" else int(pack.count(GunParts.item_of(id)))
-		if pack != null and id != own and id != on and loose == 0:
+		var price := _makes(id) if pack != null and id != on and id != own and loose == 0 else 0
+		if pack != null and id != own and id != on and loose == 0 and price == 0:
 			continue
 		var blurb := String(part["blurb"])
 		if blurb.contains("%d"):
 			blurb = blurb % WeaponBuild.size_with(id, int(Weapons.spec(_kind)["mag"]))
 		var does := GunParts.effect_words(id)
+		if price > 0:
+			does += "%sBuild one for %d scrap." % ["\n" if does != "" else "", price]
 		made.append({
-			"id": id, "label": "Take off" if pack != null and id == own and on != own else Glass.calm(part["label"]),
+			"id": id, "label": "Build, %d scrap" % price if price > 0 else "Take off" if pack != null and id == own and on != own else Glass.calm(part["label"]),
 			"about": blurb if does == "" else "%s\n%s" % [blurb, does],
 			"picture": Glass.picture(GunParts.item_of(id)) if GunParts.place_of(id) != "" else null, "count": loose,
 		})
 	return made
+
+
+## What a part costs in scrap for somebody who can build it at the bench, or 0.
+func _makes(part: String) -> int:
+	return SkillTrees.part_cost(CAN_SCRAP) if part == "suppressor" and SkillTrees.modifier("can_maker_bonus") > 0.0 else 0
+
+
+func _build_part(part: String) -> bool:
+	var world: Node = GunParts.world.get_ref() if GunParts.world else null
+	var price := _makes(part)
+	if world == null or price == 0:
+		return false
+	# It goes straight onto the gun, and what was there needs the room in the pack.
+	if pack.room_for({"id": GunParts.item_of(part), "n": 1}) < 1:
+		_say("NO ROOM IN YOUR PACK")
+		return false
+	if not world.trading.pay(0, price):
+		_say("YOU NEED %d SCRAP" % price)
+		return false
+	pack.add(GunParts.item_of(part))
+	SkillTrees.practise("craft")
+	return true
 
 
 func _fill_slots() -> void:
@@ -939,6 +965,8 @@ func _pick_part(part: String) -> void:
 	elif part == String(WeaponBuild.bare(_kind)[_category]):
 		if not GunParts.take_off(_kind, _category):
 			return
+	elif _makes(part) > 0 and int(pack.count(GunParts.item_of(part))) == 0 and not _build_part(part):
+		return
 	elif not GunParts.fit(_kind, part, pack):
 		_say("THAT PART IS NOT IN YOUR PACK")
 		return

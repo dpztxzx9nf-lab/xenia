@@ -15,6 +15,8 @@ const PAST := 11.0  # Somebody who creeps has to get this close,
 const AWAY := 17.0  # and then this far off, without being noticed.
 const CELL := 25.0  # Ground to run over, in squares of so many metres,
 const LEDGE := 4.0  # and what is climbed.
+const HEAVY := 0.7  # Of what the player can lift, which makes a load,
+const HAUL := 60.0  # and metres with it on foot that teach something.
 const STALE := 15.0 * 60.0  # Seconds until the same one teaches something again.
 
 var world: Node
@@ -29,6 +31,8 @@ var _by_hand: Array[float] = []
 var _climbing := false
 var _lame := false
 var _clock := 0.0
+var _hauled := 0.0
+var _hauled_from := Vector3.INF
 
 
 func _init(host: Node, who: CharacterBody3D) -> void:
@@ -49,8 +53,10 @@ func _physics_process(delta: float) -> void:
 	_look_at_leg()
 	if player.dying or player.in_match or is_instance_valid(player.ride_vehicle):
 		_near.clear()
+		_hauled_from = Vector3.INF
 		return
 	_look_at_ground()
+	_look_at_load()
 	_look_round()
 
 
@@ -165,6 +171,20 @@ func _look_at_ground() -> void:
 	if _clock - _ground.get(cell, -INF) > STALE:
 		SkillTrees.practise("ground")
 	_ground[cell] = _clock
+
+
+## Far on foot with much on their back.
+func _look_at_load() -> void:
+	var here := _place()
+	var went := here.distance_to(_hauled_from) if _hauled_from.is_finite() else 0.0
+	_hauled_from = here
+	# Nobody walks further than this between two looks.
+	if went > 4.0 or not player.is_on_floor() or player.carry == null or player.carry.filled() < HEAVY:
+		return
+	_hauled += went
+	if _hauled >= HAUL:
+		_hauled -= HAUL
+		SkillTrees.practise("haul")
 
 
 func _look_at_climb() -> void:

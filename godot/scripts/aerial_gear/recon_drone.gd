@@ -119,7 +119,7 @@ func is_weak() -> bool:
 
 
 func seconds_left() -> float:
-	return battery * FLIGHT_TIME
+	return battery * FLIGHT_TIME * SkillTrees.modifier("drone_time_mult")
 
 
 func magnification() -> float:
@@ -220,7 +220,7 @@ func _physics_process(delta: float) -> void:
 	_feel_walls(before)
 	_stay_over_land()
 	if phase != Phase.RETURNING:
-		battery = maxf(0.0, battery - delta / FLIGHT_TIME)
+		battery = maxf(0.0, battery - delta / (FLIGHT_TIME * SkillTrees.modifier("drone_time_mult")))
 		if battery <= 0.0:
 			go_home("BATTERY EMPTY")
 		elif range_out() > TETHER:

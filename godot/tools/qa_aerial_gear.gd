@@ -485,7 +485,7 @@ func _check_harm() -> bool:
 	ok("without the Scrap it stays broken", g.broken and g.drone == null and p.trading.scrap == 10, g.hud.note)
 	p.trading.scrap = 100
 	g.press_drone()
-	ok("X rebuilds it for Scrap", not g.broken and g.chassis == Drone.HEALTH and p.trading.scrap == 100 - Gear.REBUILD_COST, p.trading.scrap)
+	ok("X rebuilds it for Scrap", not g.broken and g.chassis == Drone.HEALTH and p.trading.scrap == 100 - Gear.rebuild_cost(), p.trading.scrap)
 	g.press_drone()
 	ok("and it flies again", g.piloting() and g.drone.health == Drone.HEALTH)
 	p.player.take_damage(5.0)

@@ -9,6 +9,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Beat := preload("res://scripts/beat.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
@@ -101,6 +102,7 @@ const GLUG_EVERY := 0.36
 ## Loudness, how far it carries, and how large it sounds.
 const VOLUMES := {"clank": [-6.0, 60.0, 8.0], "hiss": [-9.0, 30.0, 6.0], "boom": [2.0, 260.0, 22.0], "pump": [-4.0, 40.0, 8.0], "glug": [-7.0, 28.0, 6.0], "glass": [-3.0, 70.0, 9.0]}
 
+var _beat := Beat.new(1.0 / 60.0)
 var barrels: Array[Barrel] = []
 var others: Array[Barrel] = []  # Whatever else goes up in a chain with them, kept by somebody else.
 var stations: Array[Station] = []
@@ -199,6 +201,9 @@ func _warm_up() -> void:
 
 
 func _process(delta: float) -> void:
+	delta = _beat.due(delta)
+	if delta <= 0.0:
+		return
 	_puff_wait -= delta
 	var puff := _puff_wait <= 0.0
 	if puff:

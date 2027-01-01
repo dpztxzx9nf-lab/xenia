@@ -18,6 +18,7 @@ func _init(number: int) -> void:
 func join(night: Night) -> void:
 	calm()
 	busy = true
+	tactics.whole = 0
 	plan = night
 	roles.clear()
 	numbers.clear()

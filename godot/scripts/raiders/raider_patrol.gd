@@ -117,6 +117,7 @@ func muster(dice: RandomNumberGenerator) -> void:
 	numbers.clear()
 	for i in roles.size():
 		numbers.append(dice.randi_range(0, 1) + i)
+	tactics.whole = 0
 	calm()
 
 

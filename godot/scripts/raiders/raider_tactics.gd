@@ -32,10 +32,10 @@ var _push_wait := 4.0
 var _help_wait := 1.5
 
 
+## The fight is over. Whoever sees to a friend goes on with that.
 func clear() -> void:
 	flanker = null
 	pusher = null
-	let_go()
 	_flank_wait = 2.0
 	_push_wait = 4.0
 

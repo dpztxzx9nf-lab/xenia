@@ -107,7 +107,11 @@ static func on(kind: String) -> Array:
 
 ## What was on a gun that has been put away, out of its saved row.
 static func in_row(kind: String, row: Dictionary) -> Array:
-	return clean(kind, row["parts"] if row.has("parts") else first.get(kind, []))
+	if row.has("parts"):
+		return clean(kind, row["parts"])
+	# Lockers and trunks are read before anything has asked for the guns that are carried.
+	DevMode.load_saved()
+	return clean(kind, first.get(kind, []))
 
 
 ## The first time: every gun takes along what it had in the menu's Gunsmith.

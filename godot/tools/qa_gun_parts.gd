@@ -101,6 +101,12 @@ func _check_old_saves() -> void:
 	ok("a gun that was carried keeps what was fitted to it", GunParts.on("m4") == ["red_dot", "suppressor"], GunParts.on("m4"))
 	ok("so does the first pistol", GunParts.on("glock") == ["extended"], GunParts.on("glock"))
 	ok("and one that was put away", GunParts.in_row("ak", {"weapon": "ak"}) == ["tactical"], GunParts.in_row("ak", {}))
+	# Lockers and trunks are the first thing that is read when the game has just been started.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(DevMode.SAVE_PATH))
+	old.save(DevMode.SAVE_PATH)
+	DevMode._loaded = false
+	GunParts.first = {}
+	ok("also when a trunk is read before anything else", Trunk.checked({"id": "weapon", "n": 1, "weapon": "ak", "rarity": 0}).get("parts") == ["tactical"], GunParts.first)
 	WeaponBuild.apply_part("ak", "stock", "standard")
 	DevMode._loaded = false
 	GunParts.first = {}

@@ -15,6 +15,7 @@ const Ui := preload("res://scripts/missions/story_ui.gd")
 const Hands := preload("res://scripts/missions/story_hands.gd")
 const Boat := preload("res://scripts/missions/story_boat.gd")
 const Trail := preload("res://scripts/missions/story_trail.gd")
+const Picture := preload("res://scripts/missions/story_picture.gd")
 const Save := preload("res://scripts/missions/story_save.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
@@ -36,7 +37,8 @@ const GREETS := 24.0  # Metres.
 const LINE_LONG := 3200.0  # Of a bearing on the map.
 const TINT := Color("8FE3C8")
 const WARN := Color("FF9A6B")
-const ONLY_ONE: Array[StringName] = [&"deposits", &"reed", &"envelope"]
+const ONLY_ONE: Array[StringName] = [&"deposits", &"reed", &"envelope", &"tags", &"satchel"]
+const HOLDS_UP := 420.0  # Metres to a place at which a picture of it is of any use.
 
 signal moved_on(mission: int, step: int)
 
@@ -50,6 +52,7 @@ var ui := Ui.new()
 var hands := Hands.new()
 var boat := Boat.new()
 var trail := Trail.new()
+var picture := Picture.new()
 
 var steps: Dictionary[int, int] = {}  # Mission -> the step this player is at. Past the last one it is done.
 var hidden: Dictionary[int, bool] = {}  # Missions that are not to be on the map.
@@ -94,6 +97,7 @@ func _ready() -> void:
 	boat.setup(self)
 	add_child(boat)
 	add_child(trail)
+	add_child(picture)
 	_load()
 	for mission: int in steps:
 		_mark(mission, false)
@@ -131,6 +135,7 @@ func _process(delta: float) -> void:
 		boat.mind(zone.to_local(player.global_position))
 		trail.mind(zone.to_local(player.global_position))
 		_mind_hideouts()
+		_mind_picture()
 	hands.tick(delta)
 	if not _say.is_empty() and not ui.is_open():
 		_mark(_say.pop_front(), true)
@@ -268,6 +273,16 @@ func _mind_greetings() -> void:
 			voice.say(row["greets"][0], 0.2, zone.to_global(Plan.at_of(leg) * (row["greets"][1] as Vector3)))
 
 
+## Near the place that it shows, the player has the picture in front of them.
+func _mind_picture() -> void:
+	var shows := ""
+	for leg in legs():
+		var row := Plan.step_of(leg)
+		if row.has("picture") and not hidden.has(leg / Plan.STEPS) and Rules.Held.flat(zone.to_local(player.global_position), Plan.at_of(leg).origin) < HOLDS_UP:
+			shows = row["picture"]
+	picture.hold("" if ui.is_open() or player.dying or player.in_match else shows)
+
+
 ## A night in a hideout is over once the player is awake again.
 func _mind_hideouts() -> void:
 	var rooms: Variant = world.get("hideouts")
@@ -374,6 +389,43 @@ func _mind_air() -> void:
 	if bad and not _choked:
 		prompt.toast("The air in here is bad. Get out, and start the fan", WARN)
 	_choked = bad
+
+
+# Those who are talked to, see settlements.gd
+
+func _leg_with(who: int) -> int:
+	for leg in legs():
+		var row := Plan.step_of(leg)
+		if row.get("to", 0) == who and (row["do"] == Do.ASK or _carries(row["item"])):
+			return leg
+	return -1
+
+
+## What there is to say to them, or "".
+func word_for(who: int) -> String:
+	var leg := _leg_with(who)
+	return Plan.step_of(leg)["prompt"] if leg >= 0 else ""
+
+
+## True if they were told.
+func speak_with(who: int) -> bool:
+	var leg := _leg_with(who)
+	if leg < 0 or _ask_wait > 0.0:
+		return leg >= 0
+	_ask_wait = ASK_AGAIN
+	if Plan.step_of(leg)["do"] == Do.DELIVER:
+		player.act("loot")
+	_report(leg, 0)
+	return true
+
+
+## What they remember about the place that this player looks for.
+func hints_from(who: int) -> Array:
+	for leg in legs():
+		var hints: Dictionary = Plan.step_of(leg).get("hints", {})
+		if hints.has(who):
+			return hints[who]
+	return []
 
 
 # The panels
@@ -744,15 +796,24 @@ func _hear_done(rows: Array) -> void:
 			continue  # Somebody who only stood there has all of it before them.
 		if step["do"] == Do.DELIVER:
 			var pack: RefCounted = world.logistics.pack
-			if pack.find(step["item"]) >= 0:
-				pack.take(pack.find(step["item"]))
+			for item: String in [step["item"], step.get("also", "")]:
+				if pack.find(item) >= 0:
+					pack.take(pack.find(item))
 		if leg % Plan.STEPS == Plan.count_of(mission) - 1:
 			_quiet = 0.0
 			_next_call = CALL_NEXT
 		if step.has("voice"):
-			voice.say(step["voice"], 0.9, zone.to_global(Plan.at_of(leg) * Vector3(0, 1.0, 0)))
+			voice.say(step["voice"], 0.9, _mouth(step, zone.to_global(Plan.at_of(leg) * Vector3(0, 1.0, 0))))
+		if step.has("trust") and world.get("settlements"):
+			world.settlements.owes(step["trust"][0], step["trust"][1], step["trust"][2])
 		_reach(mission, leg % Plan.STEPS + 1)
 		_show_board(leg, true)
+
+
+## Where somebody speaks from, who walks about.
+func _mouth(step: Dictionary, spot: Vector3) -> Vector3:
+	var folk: Node3D = world.settlements.body_of(step["to"]) if step.has("to") and world.get("settlements") else null
+	return folk.global_position + Vector3.UP * 1.5 if folk else spot
 
 
 ## This game has just become the one that runs the zombies.

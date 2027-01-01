@@ -16,6 +16,7 @@ const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd
 const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Kind := Schedule.Kind
 
+const FALLS := 8.0  # Metres that something may be let down.
 const REACH := 4.0  # Metres, flat. A wall may have kept it from flying as far as is said here.
 const STAYS := 300.0
 const BIG_STAYS := 1800.0  # A part for a vehicle waits for somebody to come back with a truck.
@@ -114,7 +115,11 @@ func spill(rows: Array, from: Vector3, spot: Vector3, near := NEAR, water := -IN
 ## Somebody at `spot` lays down what they carried. Only parts for vehicles are laid down like this.
 func lay(row: Variant, at: Variant, spot: Vector3) -> bool:
 	var find := clean(row)
-	if find.is_empty() or not CarParts.is_item(find[0]) or not _is_place(at) or WorldNet.vec3(at).distance_to(spot) > REACH:
+	if find.is_empty() or not CarParts.is_item(find[0]) or not _is_place(at):
+		return false
+	# It may have been let down over an edge.
+	var off := WorldNet.vec3(at) - spot
+	if Vector2(off.x, off.z).length() > REACH or absf(off.y) > FALLS:
 		return false
 	var big := things.keys().filter(func(id: int) -> bool: return CarParts.is_item(things[id]["row"][0]))
 	if big.size() >= MOST_BIG:

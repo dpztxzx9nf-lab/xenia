@@ -324,7 +324,7 @@ func _option(part: String, build: int) -> void:
 		var why: String = fit.why_keep(craft, Parts.slot_of(part))
 		_act(line, "Take off" if why == "" else why, why == "", take_off.bind(Parts.slot_of(part)), part, false)
 	elif part in fit.shelf or trunk >= 0:
-		var why: String = fit.why_not(craft, part)
+		var why: String = fit.why_not(craft, part, part not in fit.shelf)
 		_act(line, "Bolt on" if why == "" else why, why == "", bolt_on.bind(part), part, true)
 	elif cost > 0:
 		_act(line, "Make  %d scrap" % cost, scrap() >= cost, make.bind(part), part, true)
@@ -421,7 +421,7 @@ func price_of(part: String) -> int:
 ## From the shelf, or else out of the trunk.
 func bolt_on(part: String) -> bool:
 	var fit: Node = _world.fittings
-	if fit.why_not(craft, part) != "":
+	if fit.why_not(craft, part, part not in fit.shelf) != "":
 		return false
 	if part in fit.shelf:
 		fit.shelf.erase(part)

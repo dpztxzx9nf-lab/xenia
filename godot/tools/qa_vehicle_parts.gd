@@ -130,6 +130,7 @@ func _check_ground() -> void:
 	var spot := Vector3(10, 2, 10)
 	ok("a part is laid down for everybody", loot.lay(["car_ram_plow", 1], [10.5, 2.0, 10.2], spot) and loot.things.size() == 1)
 	ok("nothing else is, nor from afar", not loot.lay(["cash", 500], [10, 2, 10], spot) and not loot.lay(["gun", 1, "m4", 4], [10, 2, 10], spot) and not loot.lay(["car_ram_plow", 1], [90, 2, 10], spot) and not loot.lay(["car_nonsense", 1], [10, 2, 10], spot) and not loot.lay("x", null, spot))
+	ok("over an edge it may fall further than one can reach", loot.lay(["car_chains", 1], [10.5, -3.5, 10.0], spot) and loot.take(loot.things.keys()[-1], 5, Vector3(10, -3.5, 10)))
 	loot.spill([["medkit", 1]], spot, spot + Vector3.RIGHT)
 	loot.tick(Loot.STAYS + 1.0)
 	ok("it waits longer than small things", loot.things.size() == 1, loot.things)
@@ -369,6 +370,15 @@ func _check_world() -> void:
 	ok("the rack stays on while the trunk is too full without it", _button(screen, "do_roof_rack").disabled and _button(screen, "do_roof_rack").text.contains("Empty"), _button(screen, "do_roof_rack").text)
 	truck.trunk.slots.clear()
 	screen.refresh()
+	p.fittings.put_up("cargo_box")
+	screen.show_spot("roof")
+	screen.bolt_on("cargo_box")
+	truck.trunk.add("car_roof_rack")
+	while truck.trunk.add("fuel_can") == 1:
+		pass
+	p.fittings.shelf.erase("roof_rack")
+	ok("a part in a full trunk makes its own room", screen.bolt_on("roof_rack") and truck.trunk.used() == truck.trunk.capacity, [truck.trunk.used(), truck.trunk.capacity])
+	truck.trunk.slots.clear()
 	screen.show_spot("armor")
 	await ticks(3)
 	_button(screen, "do_heavy_plates").pressed.emit()

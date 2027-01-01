@@ -117,23 +117,24 @@ func take_off(craft: Node3D, slot: String) -> bool:
 	return true
 
 
-## Why a part cannot go on this one, in words for the screen, or "".
-func why_not(craft: Node3D, part: String) -> String:
+## Why a part cannot go on this one, in words for the screen, or "". A part that comes out of its own
+## trunk leaves room there.
+func why_not(craft: Node3D, part: String, from_trunk := false) -> String:
 	var id := vehicle_id(craft)
 	if id == "" or not Parts.fits(part, kind_of(id)):
 		return "Does not fit this vehicle"
 	if Parts.at(build_of(id), Parts.slot_of(part)) == part:
 		return "Already on it"
-	return _too_full(craft, Parts.with(build_of(id), part))
+	return _too_full(craft, Parts.with(build_of(id), part), int(Parts.PARTS[part]["size"]) if from_trunk else 0)
 
 
 func why_keep(craft: Node3D, slot: String) -> String:
 	return _too_full(craft, Parts.without(build_of(vehicle_id(craft)), slot))
 
 
-func _too_full(craft: Node3D, next: int) -> String:
+func _too_full(craft: Node3D, next: int, leaves := 0) -> String:
 	var room: int = craft.trunk.capacity + Parts.more_slots(next) - Parts.more_slots(build_of(vehicle_id(craft)))
-	return "Empty the trunk first" if craft.trunk.used() > room else ""
+	return "Empty the trunk first" if craft.trunk.used() - leaves > room else ""
 
 
 func _worn(craft: Node3D, otherwise: int) -> int:

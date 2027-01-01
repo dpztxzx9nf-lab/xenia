@@ -90,6 +90,10 @@ func _who() -> void:
 	for who: int in Teachers.NAMED:
 		if not People.NAMED.has(who) or not Teachers.LESSONS.has(Teachers.NAMED[who][0]):
 			bad.append(who)
+	for group: Dictionary in Town.GROUPS:
+		for who: int in group["people"]:
+			if Teachers.taught_by(who) == "":
+				bad.append(who)
 	ok("everybody knows something to teach", bad.is_empty(), bad)
 	ok("every last skill has somebody who teaches it", Facts.LESSONS.keys().all(func(id: String) -> bool: return taught.has(id)) and taught.size() == Facts.LESSONS.size(), taught.keys())
 	ok("and asks for something that counts", Teachers.LESSONS.values().all(func(row: Dictionary) -> bool: return SkillTrees.DEEDS.has(row["deed"]) and (row["shows"] as Array).size() == 3))

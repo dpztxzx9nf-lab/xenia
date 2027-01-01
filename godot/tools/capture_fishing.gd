@@ -36,6 +36,7 @@ func _ready() -> void:
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await _wait(12)
+	preload("res://scripts/field_gear/field_gear.gd").give(p, "fishing_rod", 1)  # Nobody starts with one.
 	for i in p._packs.size():
 		p._send_to_sleep(i)
 		p._packs[i]["rest"] = 1e9

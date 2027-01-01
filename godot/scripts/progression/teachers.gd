@@ -27,6 +27,9 @@ const NAMED := {
 	900002: ["hard_shove", "Dad made us move bulls by hand. Put fifteen of those things down up close, and I'll show you how."],
 	900003: ["one_breath", "You shoot too fast. Get me ten in the head, one at a time. Then we'll talk."],
 	900004: ["limp_home", "Engines are just animals that complain less. Fix up some wrecks and I'll show you a trick."],
+	900005: ["apex_hunter", "You carry a deer like a wet net. Bring down six, dress them yourself, and I'll show you how a load should sit."],
+	900006: ["fine_tuning", "Forty years of other people's broken gear. Tune three guns on your own, then bring me your questions."],
+	900007: ["sure_feet", "I've come off that mast more times than Hester knows. Climb fifteen things and I'll show you how to land."],
 }
 ## The work: what counts, how much of it, what it is on the screen, who knows this, how they ask for
 ## it, and what they show in the end.

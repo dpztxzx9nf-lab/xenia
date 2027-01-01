@@ -478,7 +478,7 @@ func _draw_card() -> void:
 	if words.has("share"):
 		Glass.bar(_card, Rect2(split + 10.0, 48, room - 10.0, 5), words["share"], tint)
 		y = 76.0
-	_wrap(Vector2(split + 10.0, y), words["how"], room - 10.0, 14, Glass.SOFT, 2 if words.has("share") else 3)
+	_wrap(Vector2(split + 10.0, y), words["how"], room - 10.0, 14, Glass.SOFT)
 	if words.get("press", "") != "":
 		var press: String = words["press"]
 		var key := "A" if _with_pad else "Click"
@@ -488,8 +488,12 @@ func _draw_card() -> void:
 		Glass.write(_card, Vector2(x + all, 36), press, 15, Glass.INK, 1.0, 700, false)
 
 
-func _wrap(at: Vector2, text: String, room: float, size: int, tint: Color, lines := 2) -> void:
-	_card.draw_multiline_string(Glass.font(500), at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, lines, tint)
+func _wrap(at: Vector2, text: String, room: float, size: int, tint: Color) -> void:
+	var face := Glass.font(500)
+	# Two lines, or three that are a little smaller. Nothing is cut off.
+	if face.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, room, size).y > face.get_height(size) * 2.5:
+		size = maxi(size - 2, 13)
+	_card.draw_multiline_string(face, at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, 3, tint)
 
 
 func _path_words(path: String) -> Dictionary:

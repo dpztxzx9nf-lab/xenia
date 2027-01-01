@@ -423,7 +423,7 @@ func _draw_said(alpha: float) -> void:
 			return
 		if player.get("collect_weapons") == true and not Weapons.is_melee(gun):
 			var tier := bag.rarity_of(gun)
-			foot.x -= Glass.write(_body, foot, Glass.calm(Rarity.tier_name(tier)), 16, Color(Rarity.color_of(tier), alpha), 1.0) + 8.0
+			foot.x -= Glass.write(_body, foot, Glass.calm(Rarity.tier_name(tier)), 16, Color(Rarity.word_of(tier), alpha), 1.0) + 8.0
 		Glass.write(_body, foot, Glass.title(gun), 18, Color(Glass.INK, alpha), 1.0)
 		return
 	if not _pad:

@@ -578,7 +578,7 @@ func _refresh_ui() -> void:
 		var kind: String = _player.weapon
 		var tier: int = _player.loot_rarity_of(kind)
 		_held.text = "In hand: %s [%s]" % [Weapons.spec(kind).get("label", kind), Rarity.tier_name(tier)]
-		_held.add_theme_color_override("font_color", Rarity.color_of(tier))
+		_held.add_theme_color_override("font_color", Rarity.word_of(tier))
 	else:
 		_held.text = "In hand: empty"
 		_held.add_theme_color_override("font_color", INK)
@@ -597,7 +597,7 @@ func _refresh_ui() -> void:
 			var words := Label.new()
 			var tier := int(row["rarity"])
 			words.text = "%s [%s]" % [Weapons.spec(String(row["weapon"])).get("label", row["weapon"]), Rarity.tier_name(tier)]
-			words.add_theme_color_override("font_color", Rarity.color_of(tier))
+			words.add_theme_color_override("font_color", Rarity.word_of(tier))
 			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.add_child(words)
 			var take := Button.new()

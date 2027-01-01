@@ -195,7 +195,7 @@ func _row(into: VBoxContainer, slot: Dictionary, spot: String, acts: Array) -> v
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 6)
 	into.add_child(line)
-	var words := _label(line, 16, Rarity.color_of(int(slot["rarity"])) if slot["id"] == "weapon" else INK)
+	var words := _label(line, 16, Rarity.word_of(int(slot["rarity"])) if slot["id"] == "weapon" else INK)
 	words.text = Trunk.label_of(slot)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.clip_text = true

@@ -68,6 +68,9 @@ func _check_all() -> void:
 	await ticks(5)
 	p.fittings.put_up("heavy_plates")
 	await _walk("garage", bases.garage, func() -> void: bases.garage.open(truck), func() -> bool: return bases.garage.is_open())
+	# At the base itself, and one in the world is the same screen.
+	await _walk("Gunsmith", bases.overlay, func() -> void: bases.overlay.open_for(p.player), func() -> bool: return bases.overlay.is_open())
+	await _walk("blueprint mods", bases.mod_bench, func() -> void: bases.mod_bench.open_for(p.player), func() -> bool: return bases.mod_bench.is_open())
 	await _walk("trunk", null, func() -> void: p.logistics.open_trunk(truck), func() -> bool: return p.logistics.ui_open())
 	await _walk("fish log", p.fishing.log_view, func() -> void: p.fishing.log_view.open(), func() -> bool: return p.fishing.log_view._open)
 	await _walk("journal", p.stories.ui, func() -> void: p.stories.ui.open_journal(), func() -> bool: return p.stories.ui.showing != "")

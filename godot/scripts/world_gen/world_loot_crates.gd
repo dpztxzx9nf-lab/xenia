@@ -497,7 +497,7 @@ func _take_used(pickup: Pickup) -> void:
 
 
 func _on_gun_worn(kind: String, tier: int) -> void:
-	hud.toast("Your %s is only %s now. Hold Reload to clean it" % [Weapons.spec(kind)["label"], Rarity.tier_name(tier).capitalize()], Rarity.color_of(tier))
+	hud.toast("Your %s is only %s now. Hold Reload to clean it" % [Weapons.spec(kind)["label"], Rarity.tier_name(tier).capitalize()], Rarity.word_of(tier))
 
 
 func _refuse(pickup: Pickup) -> void:

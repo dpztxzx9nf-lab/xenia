@@ -167,13 +167,42 @@ func hitch() -> String:
 			return "You don't have that any more"
 	var got := theirs.duplicate()
 	for id: String in theirs:
-		if Bag.kind_of(id) == "fish":
+		if Bag.kind_of(id) in ["fish", "ammo"]:
 			got.erase(id)
 	var creel := bag._creel()
-	var fish := theirs.size() - got.size()
+	var fish := theirs.keys().filter(func(id: String) -> bool: return Bag.kind_of(id) == "fish").size()
 	if fish > 0 and (creel == null or creel.fish.size() - mine.keys().filter(func(id: String) -> bool: return Bag.kind_of(id) == "fish").size() + fish > Creel.ROOM):
 		return "You can't carry more fish"
-	return bag.lacks_room(mine, got)
+	var rounds := _rounds_hitch()
+	return rounds if rounds != "" else bag.lacks_room(mine, got)
+
+
+## Loose rounds and those that come with a gun have to find a gun that fires them, and a place.
+func _rounds_hitch() -> String:
+	var coming: Dictionary[String, int] = {}
+	for id in theirs:
+		var what := Bag.what_of(id)
+		if Bag.kind_of(id) == "ammo":
+			coming[_caliber(what)] = coming.get(_caliber(what), 0) + theirs[id]
+		elif Bag.kind_of(id) == "gun" and not Weapons.is_melee(what):
+			coming[_caliber(what)] = coming.get(_caliber(what), 0) + int(more.get(id, {}).get("spare", 0))
+	for caliber in coming:
+		var n := coming[caliber]
+		if n <= 0:
+			continue
+		var fires := func(kind: String) -> bool: return kind != "" and _caliber(kind) == caliber
+		var stays: Array = bag.player.owned_weapons.filter(func(kind: String) -> bool: return fires.call(kind) and not mine.has("gun:" + kind))
+		var comes: Array = theirs.keys().filter(func(id: String) -> bool: return Bag.kind_of(id) == "gun" and fires.call(Bag.what_of(id))).map(Bag.what_of)
+		if stays.is_empty() and comes.is_empty():
+			return "You have no gun that fires those rounds"
+		if not stays.is_empty():
+			n += bag.have("ammo:" + String(stays[0]))
+			for id in mine:
+				if Bag.kind_of(id) == "ammo" and fires.call(Bag.what_of(id)):
+					n -= mine[id]
+		if n > SkillTrees.most_reserve((stays + comes)[0]):
+			return "You can't carry more of those rounds"
+	return ""
 
 
 ## How it stands, in words that fit both.
@@ -209,6 +238,11 @@ static func settle(pockets: Bag, give: Dictionary, got: Dictionary, of: Dictiona
 					creel.fish.append(one)  # Somebody else caught it, so it is not for the log.
 					creel.save()
 					creel.changed.emit()
+			"ammo":
+				for kind: String in pockets.player.owned_weapons:
+					if kind != "" and _caliber(kind) == _caliber(Bag.what_of(id)):
+						_set_spare(pockets.player, kind, mini(pockets.have("ammo:" + kind) + got[id], SkillTrees.most_reserve(kind)))
+						break
 			_:
 				pockets.give(id, got[id])
 
@@ -224,6 +258,11 @@ static func _take_gun(who: Node, kind: String, of: Dictionary) -> void:
 		return
 	var spare := maxi(had, mini(had + int(of.get("spare", 0)), SkillTrees.most_reserve(kind)))
 	who._ammo[kind]["mag"] = mini(int(of.get("mag", 0)), who.mag_capacity(kind))
+	_set_spare(who, kind, spare)
+
+
+## Every gun that fires the same has the same rounds to spare.
+static func _set_spare(who: Node, kind: String, spare: int) -> void:
 	for other: String in who._ammo:
 		if other == kind or String(Weapons.spec(other).get("caliber", "")) != "" and _caliber(other) == _caliber(kind):
 			who._ammo[other]["reserve"] = spare

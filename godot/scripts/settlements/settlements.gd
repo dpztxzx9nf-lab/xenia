@@ -241,7 +241,9 @@ func _on_taken(_box: Node, i: int) -> void:
 func _on_shot(from: Vector3, ends: Array) -> void:
 	for i: int in lives:
 		for end: Vector3 in ends:
-			var k := lives[i].struck(from, end)
+			var k := lives[i].struck(Life.sight(player, end, from), end)
+			if k < 0:
+				k = lives[i].struck(from, end)
 			if k >= 0:
 				_hit(i, k)
 				return

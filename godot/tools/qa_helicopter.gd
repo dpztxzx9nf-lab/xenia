@@ -169,7 +169,7 @@ func _check_flight() -> void:
 	for i in 3:
 		await get_tree().process_frame  # Several steps can pass between two pictures.
 	ok("the flight panel is up and the prompt is gone", air.hud.piloting() and air.hud.offered() == "" and p._prompt.text == "" and not p._crosshair.visible, [air.hud.piloting(), air.hud.offered(), p._prompt.text, p._crosshair.visible])
-	ok("the panel lists the keys", air.hud.hint() == "SPACE/CTRL Lift · WASD Fly · L Searchlight · E Exit", air.hud.hint())
+	ok("the panel lists the keys", air.hud.hint() == "SPACE/CTRL Lift · WASD Fly · L Searchlight · G Rope · B Cargo · E Exit", air.hud.hint())
 	var floor_y := craft.global_position.y
 	key(KEY_SPACE, true)
 	var took := 0

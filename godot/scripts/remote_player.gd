@@ -206,8 +206,10 @@ func at_gun() -> Array:
 	return [] if _buf.is_empty() else Mount.heard(_buf[-1].get("mg"))
 
 
-## In a seat the vehicle moves them, so only their shots and their name are left to do.
+## In a seat the vehicle moves them, so only their gun, their shots and their name are left to do.
 func tick_seated() -> void:
+	if _buf and humanoid:
+		_hold(_buf[-1])
 	_render_queued_shots(Time.get_ticks_msec() / 1000.0 - INTERP_DELAY)
 	refresh_tag()
 
@@ -477,6 +479,8 @@ func winch_shown() -> WinchCable:
 ## would stay behind where they got in.
 func _physics_process(delta: float) -> void:
 	_tick_winch(delta)
+	if humanoid:
+		humanoid.set_process(not is_processing())  # Nobody else would pose it in a seat.
 	if is_processing():
 		return
 	if _lamp and _lamp.visible:
@@ -624,15 +628,8 @@ func _process(delta: float) -> void:
 	global_transform.basis = Basis(qa.slerp(qb, w))
 	_stand_in_pod(a, b, w, span)
 	humanoid.set_downed(b.get("dn", false) == true and not stands_last() or fallen)
-	var kind := String(b.get("w", ""))
-	if kind != _weapon:
-		_weapon = kind
-		_reload_phase = -1.0
-		humanoid.set_told_build(kind, _build_told(b))
-		humanoid.set_weapon(kind)
-		_audio.ready_weapon(kind)
-	elif kind != "":
-		humanoid.set_told_build(kind, _build_told(b))
+	_hold(b)
+	var kind := _weapon
 	_tick_held_back(delta, b)
 	_tick_lean(a, b, w)
 	var speed := float(b.get("s", 0.0))
@@ -690,6 +687,19 @@ func _process(delta: float) -> void:
 	_tick_tank()
 	_render_queued_shots(now)
 	refresh_tag()
+
+
+## The gun in their hands, as it is fitted.
+func _hold(pose: Dictionary) -> void:
+	var kind := String(pose.get("w", ""))
+	if kind != _weapon:
+		_weapon = kind
+		_reload_phase = -1.0
+		humanoid.set_told_build(kind, _build_told(pose))
+		humanoid.set_weapon(kind)
+		_audio.ready_weapon(kind)
+	elif kind != "":
+		humanoid.set_told_build(kind, _build_told(pose))
 
 
 static func _build_told(pose: Dictionary) -> String:

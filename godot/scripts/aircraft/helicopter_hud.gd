@@ -27,6 +27,7 @@ var _note := ""
 var _note_left := 0.0
 var _with_pad := false
 var _hint := ""
+var _seat_hint := ""  # For whoever rides along.
 
 
 func _init() -> void:
@@ -93,7 +94,7 @@ func warning() -> String:
 
 
 func hint() -> String:
-	return _hint
+	return _seat_hint if craft and craft.pilot == null else _hint
 
 
 func _input(event: InputEvent) -> void:
@@ -120,10 +121,12 @@ func _key(action: String) -> String:
 
 func _word_keys() -> void:
 	if _with_pad:
-		_hint = "RT/LT Lift · L STICK Fly · D-PAD RIGHT Searchlight · %s Exit" % _key("interact")
+		_hint = "RT/LT Lift · L STICK Fly · D-PAD RIGHT Searchlight · D-PAD LEFT Rope · %s Exit" % _key("interact")
+		_seat_hint = "%s Exit, or down the rope" % _key("interact")
 		return
 	var moves := _key("move_forward") + _key("move_left") + _key("move_back") + _key("move_right")
-	_hint = "%s/%s Lift · %s Fly · L Searchlight · %s Exit" % [_key("jump"), _key("crouch"), moves, _key("interact")]
+	_hint = "%s/%s Lift · %s Fly · L Searchlight · G Rope · B Cargo · %s Exit" % [_key("jump"), _key("crouch"), moves, _key("interact")]
+	_seat_hint = "G Rope · F Slide down · 1 to 4 Seat · %s Exit" % _key("interact")
 
 
 func _draw_all() -> void:
@@ -185,9 +188,9 @@ func _draw_strip(screen: Vector2) -> void:
 		var span := _wide(trouble, 16, _bold) + 28
 		_plate(Rect2(roundf((screen.x - span) * 0.5), box.position.y - 34, span, 27), PLATE, 13)
 		_text(Vector2(screen.x * 0.5, box.position.y - 15), trouble, 16, RED if craft.is_fuel_empty() or craft.health < Condition.BURNS else Gauges.AMBER, 2)
-	var line := _wide(_hint, 15, _plain) + 28
+	var line := _wide(hint(), 15, _plain) + 28
 	_plate(Rect2(roundf((screen.x - line) * 0.5), box.end.y + 7, line, 26), PLATE, 13)
-	_text(Vector2(screen.x * 0.5, box.end.y + 25), _hint, 15, CREAM, 2, _plain)
+	_text(Vector2(screen.x * 0.5, box.end.y + 25), hint(), 15, CREAM, 2, _plain)
 
 
 func _gauge(x: float, y: float, wide: float, percent: float, tone: Color) -> void:

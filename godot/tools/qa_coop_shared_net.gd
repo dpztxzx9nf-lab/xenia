@@ -74,7 +74,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts, "tow": _tow, "builds": _builds}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts, "tow": _tow, "heli": _heli, "builds": _builds}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -1318,6 +1318,67 @@ func _tow() -> void:
 	await ticks(8)
 	ok("and one that is driven is not moved", gone.call() < 0.01, gone.call())
 	row["state"]["o"] = [0, 0]
+
+
+## A helicopter with two in it: who gets in, who is told where it is, and how fast they may go.
+func _heli() -> void:
+	const Heli := preload("res://scripts/aircraft/heli_sync.gd")
+	var id := "airfield"
+	var row: Dictionary = _server.helis.rows[id]
+	var at: Vector3 = Sync._vector(row["p"])
+	var words := func(guest: Guest) -> Array: return _said(guest, Heli.OP)
+	ok("whoever comes is told where both of them stand", words.call(_owner).size() >= 2 and words.call(_owner)[0].get("new") == true, words.call(_owner).size())
+	put(_owner, _server.zone.to_local(at + Vector3(2, 0.2, 0)))
+	put(_friend, _server.zone.to_local(at + Vector3(-2, 0.2, 0)))
+	put(_stranger, _server.zone.to_local(at + Vector3(2600, 0.2, 0)))
+	await ticks(12)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.log.clear()
+	_stranger.say(Heli.OP, {"id": id, "do": "sit", "s": 1})
+	_owner.say(Heli.OP, {"id": id, "do": "sit", "s": 0})
+	await ticks(8)
+	_friend.say(Heli.OP, {"id": id, "do": "sit", "s": 1})
+	await ticks(8)
+	ok("two who stand there get in, one who is far off does not", row["o"] == [_owner.id, _friend.id, 0, 0] and words.call(_stranger).any(func(word: Dictionary) -> bool: return word.get("no") == true), row["o"])
+	ok("and everybody hears of it", words.call(_stranger).back()["o"].map(func(who: float) -> int: return int(who)) == row["o"])
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.log.clear()
+	_friend.state = {}
+	# 55 m/s, in fifteen messages a second, with both of them inside.
+	var out := at
+	for i in 45:
+		out += Vector3(55.0 * 4.0 / 60.0, 0.2, 0)
+		_owner.say(Heli.OP, {"id": id, "do": "fly", "p": Sync.pack(out, 0.001), "q": [0, 0, 0, 1], "l": [55, 3, 0], "r": 1.0, "c": 0.7, "f": 90.0, "h": 100.0, "e": 1})
+		_owner.at = out
+		_friend.at = out
+		await ticks(4)
+	ok("they fly off with it", Sync._vector(row["p"]).distance_to(out) < 0.01 and rec(_friend)["body"].global_position.distance_to(out) < 12.0 and rec(_owner)["body"].global_position.distance_to(out) < 12.0, [Sync._vector(row["p"]).distance_to(out), rec(_friend)["body"].global_position.distance_to(out)])
+	ok("the one beside is told all the way, one far off is not", words.call(_friend).size() >= 40 and words.call(_stranger).is_empty(), [words.call(_friend).size(), words.call(_stranger).size()])
+	_friend.say(Heli.OP, {"id": id, "do": "fly", "p": Sync.pack(at, 0.001), "q": [0, 0, 0, 1], "l": [0, 0, 0], "r": 1.0, "c": 0.7, "f": 90.0, "h": 100.0, "e": 1})
+	await ticks(8)
+	ok("only the pilot says where it is", Sync._vector(row["p"]).distance_to(out) < 0.01)
+	_owner.say(Heli.OP, {"id": id, "do": "fly", "p": Sync.pack(at + Vector3(0, 0, 3000), 0.001), "q": [0, 0, 0, 1], "l": [0, 0, 0], "r": 1.0, "c": 0.7, "f": 90.0, "h": 100.0, "e": 1})
+	await ticks(8)
+	ok("and not three kilometres at once", Sync._vector(row["p"]).distance_to(out) < 0.01 and words.call(_owner).any(func(word: Dictionary) -> bool: return word.get("back") == true))
+	_friend.log.clear()
+	_friend.lying.clear()
+	_friend.say(Heli.OP, {"id": id, "do": "drop", "p": Sync.pack(out, 0.01), "rows": [["medkit", 1], ["gun", 1, "m4", 1]]})
+	await ticks(10)
+	var crate: Array = words.call(_owner).filter(func(word: Dictionary) -> bool: return word.has("crate"))
+	ok("a crate that one drops falls for the other", crate.size() == 1 and crate[0].has("p"), crate)
+	var down := out - Vector3(0, 9, 0)
+	_friend.say(Heli.OP, {"id": id, "do": "landed", "crate": crate[0]["crate"], "p": Sync.pack(down, 0.01)})
+	await ticks(20)
+	ok("and what was in it lies there for both", _owner.lying.size() >= 2 and _owner.lying.size() == _friend.lying.size() and _owner.lying.values().any(func(thing: Dictionary) -> bool: return thing["row"][0] == "gun" and _server.zone.to_global(thing["at"]).distance_to(down) < 5.0), _owner.lying)
+	_owner.say(Heli.OP, {"id": id, "do": "leave"})
+	await ticks(8)
+	ok("when the pilot jumps, whoever is left flies it", row["by"] == _friend.id and row["o"] == [0, _friend.id, 0, 0], [row["by"], row["o"]])
+	_friend.say(Heli.OP, {"id": id, "do": "leave"})
+	await ticks(8)
+	_friend.say(Heli.OP, {"id": id, "do": "fly", "p": Sync.pack(out - Vector3(0, 9, 0), 0.001), "q": [0, 0, 0, 1], "l": [0, 0, 0], "r": 0.0, "c": 0.0, "f": 90.0, "h": 100.0, "e": Heli.DOWN | Heli.REST, "sure": true})
+	await ticks(8)
+	ok("the last one's game says where it came down", row["by"] == 0 and absf(Sync._vector(row["p"]).y - out.y + 9.0) < 0.01, row["by"])
+	ok("for somebody far off too", not words.call(_stranger).is_empty() and int(words.call(_stranger).back()["e"]) & Heli.REST != 0)
 
 
 ## Parts for vehicles: laid down for everybody, one has it, and a car wears what was bolted on.

@@ -215,7 +215,11 @@ func have(id: String) -> int:
 		"fish":
 			return 1 if _creel() and int(what) < _creel().fish.size() else 0
 		"ammo":
-			return int(player._ammo.get(what, {}).get("reserve", 0)) if not Weapons.is_melee(what) else 0
+			if Weapons.is_melee(what):
+				return 0
+			if what in player.owned_weapons:
+				player._ensure_ammo(what)  # One that was not drawn since the game started has not been counted yet.
+			return int(player._ammo.get(what, {}).get("reserve", 0))
 		"gun":
 			return 1 if what in player.owned_weapons and what != DevMode.STARTER else 0  # Nobody takes the last thing you defend yourself with.
 		"gadget":

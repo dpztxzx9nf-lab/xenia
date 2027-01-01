@@ -9,7 +9,8 @@ const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
 const Loose := preload("res://scripts/world_gen/interactive_props/logistics_supplies.gd")
-const Market := preload("res://scripts/black_market/market_catalog.gd")
+const Stalls := preload("res://scripts/trade/stalls.gd")
+const Bag := preload("res://scripts/trade/trade_bag.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Interiors := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
@@ -74,7 +75,7 @@ func _check_tables() -> void:
 		ok("%s can lie in a loot pile online" % id, Drops.clean([id, 1, ""]).size() > 0, Drops.clean([id, 1, ""]))
 	for id in GADGETS:
 		if id != Gear.NOISE:
-			ok("%s is for sale" % id, Market.SUPPLY_PRICES.get(id, 0) > 0 and Market.SUPPLY_WORDS.has(id))
+			ok("%s is on a shelf" % id, Bag.PACK.get(id, 0) > 0 and Bag.WHAT_FOR.has(id) and Stalls.ALL.values().any(func(stall: Dictionary) -> bool: return stall["shelf"].has("pack:" + id)))
 	# Where they turn up, over many searches.
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11

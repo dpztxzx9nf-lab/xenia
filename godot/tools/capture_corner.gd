@@ -74,7 +74,7 @@ func _small() -> void:
 	await _wait(10)
 	car.enter_seat(p.player, 0)
 	await _shot("s2-at-the-wheel", 30)
-	print("gone at the wheel: ", not p.hud.kit.corner.visible)
+	print("gone at the wheel: ", not p.hud.kit.corner.is_visible_in_tree() or not p.hud.kit.visible)
 
 
 func _settle() -> void:

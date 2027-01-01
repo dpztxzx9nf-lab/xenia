@@ -12,6 +12,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Spots := preload("res://scripts/world_gen/loot_spots.gd")
 const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 const Crate := preload("res://scripts/world_gen/loot_crate.gd")
+const GunFind := preload("res://scripts/world_gen/gun_find.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
@@ -34,7 +35,7 @@ const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 const GUNS: Array[String] = [
 	"m4", "ak", "scar", "rattler", "mpx", "mp5", "uzi", "glock", "deagle", "revolver", "mossberg",
 	"mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan", "crossbow", "rpg", "aug", "m79",
-	"tavor", "mp7", "m18", "spas12", "ruger22", "mini14", "m1911", "lever3030",
+	"tavor", "mp7", "m18", "spas12", "ruger22", "mini14", "m1911", "lever3030", "bow",
 ]
 
 var unseen := UNSEEN
@@ -180,7 +181,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_collect()
 	var gun := _weapon_near()
 	if gun:
-		hud.offer_gun(key, gun.pickup_card(), gun.tint(), _against_own(gun), gun.weapon, gun.rarity)
+		hud.offer_gun(key, gun.pickup_card(), gun.tint(), _against_own(gun), gun.weapon, gun.rarity, gun.fitted)
 		if pressed:
 			take(gun)
 		return
@@ -300,7 +301,7 @@ func open(crate: Crate) -> void:
 	var stock: Node = world.stock
 	rows.append_array(stock.crate_extras(crate.kind))
 	for thing: Node3D in stock.open(crate, to_global(crate.mouth()), rows, "Crate"):
-		if thing is Pickup and thing.kind < Pickup.Kind.CASH:
+		if thing is Pickup and thing.kind < Pickup.Kind.HARDWARE:
 			world.loot.loose.erase(thing)
 			crate.pickups.append(thing)
 
@@ -368,16 +369,16 @@ func _pop(crate: Crate, what: Array, index: int, count: int) -> void:
 	var pickup := Pickup.new()
 	add_child(pickup)
 	var tier := int(what[2]) if what.size() > 2 else -1
-	pickup.setup(what[0], what[1], from, to, drop, crate.yaw, tier)
+	pickup.setup(what[0], what[1], from, to, drop, crate.yaw, tier, GunFind.roll(what[1]))
 	crate.pickups.append(pickup)
 
 
 ## A gun left on the ground, with its rarity beam. Used by wrecks and supply drops.
-func drop_weapon(at: Vector3, gun: String, tier: int) -> Pickup:
+func drop_weapon(at: Vector3, gun: String, tier: int, parts: Variant = null) -> Pickup:
 	var pickup := Pickup.new()
 	add_child(pickup)
 	var hover := at + Vector3.UP * Pickup.HOVER
-	pickup.setup(Pickup.Kind.WEAPON, gun, hover, hover, Pickup.HOVER, 0.0, tier)
+	pickup.setup(Pickup.Kind.WEAPON, gun, hover, hover, Pickup.HOVER, 0.0, tier, parts if parts is Array else GunFind.roll(gun))
 	loose.append(pickup)
 	return pickup
 
@@ -423,7 +424,7 @@ func take(pickup: Pickup, granted := false) -> bool:
 			if pickup.rounds.x >= 0:
 				_take_used(pickup)
 			else:
-				_player.take_weapon(pickup.weapon, pickup.rarity)
+				_player.take_weapon(pickup.weapon, pickup.rarity, pickup.fitted)
 			said = "Kept your own %s, and loaded it" % Weapons.spec(pickup.weapon)["label"] if worse \
 					else "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
@@ -444,12 +445,14 @@ func take(pickup: Pickup, granted := false) -> bool:
 					world.survival.on_medkit()
 				if _player.has_method("act"):
 					_player.act("wrap")
-		Pickup.Kind.CASH, Pickup.Kind.SCRAP:
+		Pickup.Kind.HARDWARE, Pickup.Kind.SCRAP, Pickup.Kind.GOODS:
 			var purse: Variant = world.get("trading")
 			if is_instance_valid(purse):
 				quiet = true  # The wallet says how much.
-				if pickup.kind == Pickup.Kind.CASH:
-					purse.add_cash(pickup.count, pickup.why)
+				if pickup.kind == Pickup.Kind.HARDWARE:
+					purse.add_hardware(pickup.count, pickup.why)
+				elif pickup.kind == Pickup.Kind.GOODS:
+					purse.add_goods(pickup.which, pickup.count, pickup.why)
 				else:
 					purse.add_scrap(pickup.count, pickup.why)
 		Pickup.Kind.BANDAGE, Pickup.Kind.ANTIBIOTICS, Pickup.Kind.FOOD:
@@ -487,7 +490,7 @@ func _take_used(pickup: Pickup) -> void:
 	var mag := int(bag.get("mag", 0)) if had else pickup.rounds.x
 	var spare := int(bag.get("reserve", 0))
 	var more := pickup.rounds.y + (pickup.rounds.x if had else 0)
-	Carry.take_used(_player, pickup.weapon, pickup.rarity, pickup.dirt)
+	Carry.take_used(_player, pickup.weapon, pickup.rarity, pickup.dirt, pickup.fitted)
 	_player._ammo[pickup.weapon]["mag"] = mini(mag, _player.mag_capacity(pickup.weapon))
 	_player._ammo[pickup.weapon]["reserve"] = maxi(spare, mini(spare + more, SkillTrees.most_reserve(pickup.weapon))) if had else pickup.rounds.y
 
@@ -587,7 +590,7 @@ func spares() -> Array[Pickup]:
 
 ## Somebody else has it now, such as the player's field pack.
 func put_away(pickup: Pickup) -> void:
-	if pickup.kind < Pickup.Kind.CASH:
+	if pickup.kind < Pickup.Kind.HARDWARE:
 		_play(["weapon", "ammo", "armor", "med"][pickup.kind], pickup.position)
 	else:
 		WorldSfx.play_pickup(pickup.global_position)
@@ -603,6 +606,7 @@ static func ammo_name(kind: String) -> String:
 		return Pickup.OWN_KIND[caliber][2]
 	match kind:
 		"rpg": return "Rockets"
+		"bow": return "Arrows"
 		"crossbow": return "Crossbow Bolts"
 		"chainsaw": return "Chainsaw Fuel"
 		"ruger22": return ".22 Ammo"

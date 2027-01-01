@@ -249,7 +249,7 @@ func _keys(below: bool, here: Vector3) -> String:
 		Step.LOOT:
 			return "[%s] aim      [%s] reload      [%s] crouch, to stay quiet" % [_key("weapon_aim"), _key("reload"), _key("crouch")]
 		Step.HOLDOUT:
-			return "Hold off the infected for cash and parts      [%s] map" % ("View" if _pad() else "M")
+			return "Hold off the infected for hardware and goods      [%s] map" % ("View" if _pad() else "M")
 	return "Your home, and where you wake up      [%s], then Place Base Core" % ("Menu" if _pad() else "Tab")
 
 

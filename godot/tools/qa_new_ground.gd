@@ -91,7 +91,7 @@ func _loaded(moved: Array[Vector3]) -> void:
 	var pad := Places.field().poi(&"kelp_bay_city")
 	Save.path = SAVE
 	var was := Vector3(pad["x"] - 43.0, 30.0, pad["z"] - 61.0)  # Under the hospital.
-	Save.write({"owner": "local", "planted": true, "at": Save.pack_vec(was), "yaw": 0.7, "walls": 2, "stash_cash": 321, "stash_scrap": 45,
+	Save.write({"owner": "local", "planted": true, "at": Save.pack_vec(was), "yaw": 0.7, "walls": 2, "stash_hardware": 321, "stash_scrap": 45,
 		"bays": {"0": {"kind": "vault", "tier": 2}, "1": {"kind": "generator", "tier": 1}}})
 	var p: Node = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
@@ -99,7 +99,7 @@ func _loaded(moved: Array[Vector3]) -> void:
 		await get_tree().physics_frame
 	var bases: Node = p.player_bases
 	ok("a base saved under the hospital stands in the open", bases.planted() and bases._at.distance_to(was) > 100.0, bases._at)
-	ok("with all that was in it", bases.stash_cash == 321 and bases.stash_scrap == 45 and bases.walls_tier == 2 and bases._bays.size() == 2 and bases._yaw == 0.7, bases._bays)
+	ok("with all that was in it", bases.stash_hardware == 321 and bases.stash_scrap == 45 and bases.walls_tier == 2 and bases._bays.size() == 2 and bases._yaw == 0.7, bases._bays)
 	ok("its owner is told", Array(bases.prompt.toasts()).any(func(line: String) -> bool: return "moved" in line), bases.prompt.toasts())
 	ok("and it is saved there", Save.unpack_vec(Save.read()["at"]).distance_to(bases._at) < 0.1)
 	# One that was built beside the city since then stays where its owner put it.

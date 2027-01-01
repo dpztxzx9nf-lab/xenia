@@ -7,6 +7,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Trade := preload("res://scripts/trade/goods.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 
 const AMBER := UiKit.AMBER
@@ -63,8 +64,9 @@ func _process(delta: float) -> void:
 ## See trip.gd for what is in `told`.
 func welcome(told: Dictionary) -> void:
 	var brought: Vector2i = told["brought"]
+	var goods: int = told["goods"]
 	_say(_head, "Best trip yet" if told["record"] else "Back home")
-	_say(_sum, "Brought %s" % MoneyKey.words(brought) if brought != Vector2i.ZERO else "")
+	_say(_sum, "Brought %s" % MoneyKey.words(brought, goods) if brought != Vector2i.ZERO or goods > 0 else "")
 	var find: Array = told["find"]
 	_say(_find, "" if find.is_empty() else "Best find: %s %s" % [Rarity.tier_name(find[1]).capitalize(), Weapons.spec(find[0])["label"]])
 	if not find.is_empty():
@@ -74,7 +76,7 @@ func welcome(told: Dictionary) -> void:
 		more.append("%d infected put down" % told["kills"])
 	for skill: String in told["skills"]:
 		more.append("Learned %s" % SkillTrees.perk_of(skill)["title"])
-	if brought != Vector2i.ZERO and told["store"] != "":
+	if (brought != Vector2i.ZERO or goods > 0) and told["store"] != "":
 		more.append(told["store"])
 	_say(_more, "   ".join(more))
 	_aim(told["goal"], told["missing"])
@@ -104,15 +106,18 @@ func _aim(goal: Dictionary, missing: Vector2i) -> void:
 	if goal.is_empty():
 		_say(_goal, "")
 		return
-	var price := Vector2i(goal["cash"], goal["scrap"])
-	var whole := price.x + price.y * 4.0
+	var price := Vector2i(goal["hardware"], goal["scrap"])
+	var whole := float(goal["worth"]) / Trade.HARDWARE if goal.has("worth") else price.x + price.y * 4.0
 	_bar.value = 1.0 if whole <= 0.0 else 1.0 - (missing.x + missing.y * 4.0) / whole
 	if missing == Vector2i.ZERO:
 		_say(_goal, "You can get: %s" % goal["words"])
 		return
+	if goal.has("worth"):
+		_say(_goal, "Next: %s, %s of goods short" % [goal["words"], Trade.in_magazines(missing.x * Trade.HARDWARE)])
+		return
 	var parts := PackedStringArray()
 	if missing.x > 0:
-		parts.append("$%s" % MoneyKey.grouped(missing.x))
+		parts.append("%s hardware" % MoneyKey.grouped(missing.x))
 	if missing.y > 0:
 		parts.append("%s scrap" % MoneyKey.grouped(missing.y))
 	_say(_goal, "Next: %s, %s to go" % [goal["words"], " and ".join(parts)])

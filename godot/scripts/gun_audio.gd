@@ -153,6 +153,8 @@ func play_shot(kind: String, suppressed: bool = false, loud: bool = false) -> vo
 		_next_echo = (_next_echo + 1) % _echoes.size()
 		var place := Acoustics.echo()
 		_start(_echoes[_next_echo], Box.take(place + String(level["echo"])), float(level["tail"]) + float(ECHO_DB[place]) - (13.0 if suppressed else 0.0) + bark * 0.4 + randf_range(-1.6, 1.1), pitch * randf_range(0.91, 1.08))
+	elif kind == "bow":
+		_play_part(kind, "bow_shot")
 	else:
 		_play_db("shot_" + kind, (-5.2 if kind == "crossbow" else -6.0) + randf_range(-0.35, 0.0), randf_range(0.975, 1.025))
 	for cue in WeaponHandling.cycle_cues(kind):

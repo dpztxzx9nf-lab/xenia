@@ -10,7 +10,7 @@ const LIFE_SEC := 1200
 const REACH := 5.5  # Poses arrive a moment late.
 const MOST_EACH := 6
 const MOST := 120
-const LONGEST := 6000  # In letters, as JSON.
+const LONGEST := 9000  # In letters, as JSON.
 
 var rows: Dictionary[String, Dictionary] = {}
 var taken: Dictionary[String, int] = {}  # id -> when it may be forgotten

@@ -1,6 +1,6 @@
 extends RefCounted
 ## The blueprints a player knows, and what they have built and fitted, kept per signed-in name,
-## as the Cash and Scrap that paid for them are.
+## as the Hardware and Scrap that paid for them are.
 ##
 ## A run without a screen is a test or a server, never a player, so it neither reads nor writes
 ## the real file. A test that wants to see something saved names a file of its own.

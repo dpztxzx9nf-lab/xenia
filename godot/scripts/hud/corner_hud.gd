@@ -256,7 +256,7 @@ func _rounds() -> Array:
 	var parts := said.split("/")
 	var left := int(parts[0])
 	var whole: int = player.mag_capacity(gun) if player.has_method("mag_capacity") else int(Weapons.spec(gun).get("mag", 1))
-	return [str(left) + ("%" if gun == "flamethrower" else ""), parts[1].strip_edges() if parts.size() > 1 else "", left <= ceili(whole * LOW_ROUNDS)]
+	return [str(left) + ("%" if gun == "flamethrower" else ""), parts[1].strip_edges() if parts.size() > 1 else "", left <= (ceili(whole * LOW_ROUNDS) if whole > 1 else 0)]
 
 
 func _full(slot: int) -> bool:
@@ -381,7 +381,7 @@ func _draw_gun() -> void:
 	if shown and (tier > 0 or player.get("collect_weapons") == true):
 		# A soft light in the colour of its condition. The line of words says which that is.
 		var spot := Glass.fitted(shown, _gun_room(), 1.0)
-		Glass.halo(_body, spot.grow_individual(spot.size.x * 0.22, spot.size.y * 0.55, spot.size.x * 0.22, spot.size.y * 0.55), Color(Rarity.color_of(tier), (0.65 if tier > 0 else 0.4) * alpha))
+		Glass.halo(_body, spot.grow_individual(spot.size.x * 0.22, spot.size.y * 0.55, spot.size.x * 0.22, spot.size.y * 0.55), Color(Rarity.color_of(tier), 0.65 * alpha))
 	var rounds := _rounds()
 	if rounds.is_empty():
 		return

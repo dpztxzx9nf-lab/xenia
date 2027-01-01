@@ -130,7 +130,7 @@ func _driving() -> bool:
 func _refresh(force: bool) -> void:
 	var view := bag.hotbar_view()
 	var wallet: Variant = world.get("trading") if world else null
-	var key := "%s %s %s %s %s %s" % [bag.active, view, bag.tiles if bag.open else [], bag.room(), bag.cash(), wallet.get("scrap") if wallet else 0]
+	var key := "%s %s %s %s %s %s" % [bag.active, view, bag.tiles if bag.open else [], bag.room(), bag.hardware(), wallet.get("scrap") if wallet else 0]
 	if not force and key == _paint:
 		return
 	_paint = key

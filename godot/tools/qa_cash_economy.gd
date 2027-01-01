@@ -1,5 +1,5 @@
 extends Node
-## The two currencies: Cash and Scrap earned, spent and kept on disk, and the cash registers
+## Hardware and Scrap earned, spent and kept on disk, and the cash registers
 ## and safes that stay visibly open.
 ## godot --headless --path godot res://tools/qa_cash_economy.tscn -- --no-signin
 
@@ -57,30 +57,30 @@ func _rules() -> void:
 	var shop := Wallet.new()
 	shop.boot_rules()
 	shop.owner_name = "qa_cash"
-	ok("Cash and Scrap both start empty", shop.cash == 0 and shop.scrap == 0)
-	shop.add_cash(85, "QA")
-	ok("Cash can be earned", shop.cash == 85, shop.cash)
-	ok("Cash can be spent", shop.spend_cash(25) and shop.cash == 60, shop.cash)
-	ok("Cash overspend is refused", not shop.spend_cash(90) and shop.cash == 60)
+	ok("Hardware and Scrap both start empty", shop.hardware == 0 and shop.scrap == 0)
+	shop.add_hardware(85, "QA")
+	ok("Hardware can be earned", shop.hardware == 85, shop.hardware)
+	ok("Hardware can be spent", shop.spend_hardware(25) and shop.hardware == 60, shop.hardware)
+	ok("Hardware overspend is refused", not shop.spend_hardware(90) and shop.hardware == 60)
 	shop.add_scrap(20, "QA")
 	ok("Scrap still earns through the old API", shop.earn(10) == 30 and shop.scrap == 30, shop.scrap)
 	ok("Scrap still spends through the old API", shop.spend(8) and shop.scrap == 22, shop.scrap)
 	ok("add_scrap and spend_scrap stay available", shop.add_scrap(5) == 27 and shop.spend_scrap(7) and shop.scrap == 20)
 	var change: Array = shop.loose_change()
-	ok("a search finds Cash and Scrap", change.map(func(row: Array) -> String: return row[0]) == ["cash", "scrap"] and change.all(func(row: Array) -> bool: return row[1] > 0), change)
+	ok("a search finds Hardware and Scrap", change.map(func(row: Array) -> String: return row[0]) == ["swap", "scrap"] and change.all(func(row: Array) -> bool: return row[1] > 0), change)
 	var packed := shop.pack_state()
-	ok("state packs Cash beside Scrap", int(packed.get("cash", -1)) == shop.cash and int(packed.get("scrap", -1)) == shop.scrap)
+	ok("state packs Hardware beside Scrap", int(packed.get("hardware", -1)) == shop.hardware and int(packed.get("scrap", -1)) == shop.scrap)
 	ok("save writes the QA file", shop.save())
 	var other := Wallet.new()
 	other.boot_rules()
 	other.owner_name = "qa_cash"
 	other.restore()
-	ok("persistence restores Cash", other.cash == shop.cash, [other.cash, shop.cash])
-	ok("persistence restores Scrap beside Cash", other.scrap == shop.scrap, [other.scrap, shop.scrap])
+	ok("persistence restores Hardware", other.hardware == shop.hardware, [other.hardware, shop.hardware])
+	ok("persistence restores Scrap beside Hardware", other.scrap == shop.scrap, [other.scrap, shop.scrap])
 	var legacy := Wallet.new()
 	legacy.boot_rules()
 	legacy.load_state({"scrap": 44, "bounties": [], "rotate": 0})
-	ok("an old Scrap-only save still loads", legacy.banked_scrap == 44 and legacy.scrap == 0 and legacy.cash == 0, [legacy.banked_scrap, legacy.scrap, legacy.cash])
+	ok("an old Scrap-only save still loads", legacy.banked_scrap == 44 and legacy.scrap == 0 and legacy.hardware == 0, [legacy.banked_scrap, legacy.scrap, legacy.hardware])
 	shop.free()
 	other.free()
 	legacy.free()
@@ -94,7 +94,7 @@ func _solo() -> void:
 	await ticks(40)
 	ok("PLAY raises the wallet", p.trading != null and p.trading is Wallet)
 	ok("PLAY raises POI cash registers", p.trading.registers.size() >= 12, p.trading.registers.size())
-	ok("the HUD bankroll shows Cash and Scrap", "$" in p.trading.hud.chip_text() and "SCRAP" in p.trading.hud.chip_text(), p.trading.hud.chip_text())
+	ok("the HUD bankroll shows Hardware and Scrap", "HARDWARE" in p.trading.hud.chip_text() and "SCRAP" in p.trading.hud.chip_text(), p.trading.hud.chip_text())
 	var till: Till = p.trading.till_on(&"main_street", &"gas_station")
 	ok("the Main Street gas station has a cash register", till != null and till.kind == Till.Kind.REGISTER)
 	if till:
@@ -110,20 +110,20 @@ func _solo() -> void:
 		await ticks(10)
 		await Facing.about(p, "Cash Register")
 		ok("walking up offers Crack the Cash Register", "Cash Register" in p.trading.offered() or "Cash Register" in p._prompt.text, [p.trading.offered(), p._prompt.text])
-		var cash_before: int = p.trading.cash
+		var had_before: int = p.trading.hardware
 		await tap()
 		await ticks(16)
-		ok("[E] cracks the register open", till.looted and p.trading.cash == cash_before and Ground.amount(p, "cash") >= Wallet.CASH_MIN, [till.looted, Ground.amount(p, "cash"), cash_before])
+		ok("[E] cracks the register open", till.looted and p.trading.hardware == had_before and Ground.amount(p, "swap") > 0, [till.looted, Ground.amount(p, "swap"), had_before])
 		ok("the drawer stays visibly popped open", till.popped() > 0.12, till.popped())
-		ok("the payout sits in the $60-$180 band", p.trading.last_crack >= Wallet.CASH_MIN and p.trading.last_crack <= Wallet.CASH_MAX, p.trading.last_crack)
+		ok("the payout sits in the 60 to 180 band", p.trading.last_crack >= Wallet.TILL_MIN and p.trading.last_crack <= Wallet.TILL_MAX, p.trading.last_crack)
 		ok("a cracked register cannot be opened twice", not till.crack() and till.looted)
-	ok("PLAY save keeps Cash and Scrap", p.trading.save())
-	var kept_cash: int = p.trading.cash
+	ok("PLAY save keeps Hardware and Scrap", p.trading.save())
+	var kept_hardware: int = p.trading.hardware
 	var kept_scrap: int = p.trading.scrap
-	p.trading.cash = 0
+	p.trading.hardware = 0
 	p.trading.scrap = 0
 	p.trading.restore()
-	ok("PLAY persistence restores Cash", p.trading.cash == kept_cash, [p.trading.cash, kept_cash])
+	ok("PLAY persistence restores Hardware", p.trading.hardware == kept_hardware, [p.trading.hardware, kept_hardware])
 	ok("PLAY persistence restores Scrap", p.trading.scrap == kept_scrap, [p.trading.scrap, kept_scrap])
 	remove_child(p)
 	p.queue_free()

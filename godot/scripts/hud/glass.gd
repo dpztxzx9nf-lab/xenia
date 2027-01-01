@@ -284,7 +284,7 @@ static func title(kind: String) -> String:
 	var said := String(Weapons.spec(kind).get("label", kind))
 	var words := said.split(" ")
 	for i in words.size():
-		if words[i].length() > 4 or words[i] in ["BAT", "AXE", "BOLT", "CAMP", "FIRE", "IRON", "CLUB"]:
+		if words[i].length() > 4 and not _has_digit(words[i]) or words[i] in ["BAT", "AXE", "BOLT", "CAMP", "FIRE", "IRON", "CLUB"]:
 			words[i] = words[i].substr(0, 1) + words[i].substr(1).to_lower()
 	return " ".join(words)
 

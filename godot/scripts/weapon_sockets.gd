@@ -33,6 +33,10 @@ const MARKSMAN: Array[String] = ["optic", "muzzle", "underbarrel", "magazine", "
 const CROSSBOW: Array[String] = ["optic", "underbarrel", "side", "finish"]
 const SUPPORT: Array[String] = ["optic", "muzzle", "underbarrel", "side", "finish"]
 
+## The seat a sight takes when a weapon's table does not name it, and the sight that says whether
+## the weapon takes it at all.
+const SEAT_LIKE := {"micro": "reflex", "green_dot": "red_dot", "prism": "scope", "lpvo": "scope", "long_range": "marksman", "acog": "scope"}
+
 const GUNS := {
 	"m4": {
 		"slots": RIFLE, "look": "metal", "scale": 1.0,
@@ -327,6 +331,6 @@ static func rail(kind: String) -> Array:
 static func seat(kind: String, optic: String) -> Vector2:
 	var line := rail(kind)
 	var seats: Dictionary = of(kind).get("seats", {})
-	if optic == "acog":
-		optic = "scope"  # They share a body.
+	if not seats.has(optic):
+		optic = SEAT_LIKE.get(optic, optic)
 	return Vector2(float(seats.get(optic, (float(line[1]) + float(line[2])) * 0.5)), float(line[0]))

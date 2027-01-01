@@ -6,6 +6,7 @@ extends Node3D
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const GunAudio := preload("res://scripts/gun_audio.gd")
 const Casing := preload("res://scripts/gunsmith_casing.gd")
+const Attachments := preload("res://scripts/weapon_attachments.gd")
 const CONE := preload("res://shaders/light_cone.gdshader")
 const BEAM := preload("res://shaders/studio_beam.gdshader")
 
@@ -14,6 +15,7 @@ const MAX_CASES := 24
 const BEAM_REACH := 1.20
 const CONE_REACH := 0.95
 const LASER_INK := Color("39FF6A")
+const RED_INK := Attachments.RED_BEAM
 const LAMP_INK := Color("FFF4D2")
 ## The lens of each module, in the module's own space.
 const LASER_LENS := Vector3(0.0375, -0.0165, -0.0085)
@@ -81,7 +83,7 @@ func attach(rifle: Node3D, kind: String, build: Dictionary) -> void:
 ## The laser or light in this build, or nothing.
 static func device(build: Dictionary) -> String:
 	var side := String(build.get("side", "none"))
-	return side if side in ["laser", "light"] else ""
+	return "laser" if Attachments.LASERS.has(side) else ("light" if Attachments.LAMPS.has(side) else "")
 
 
 func has_device() -> bool:
@@ -206,6 +208,10 @@ func _show_device() -> void:
 	var light := shining() and _module_kind == "light"
 	for piece: Node3D in [_beam, _halo]:
 		piece.visible = laser
+	if laser:
+		var ink := RED_INK if String(_build["side"]) == "red_laser" else LASER_INK
+		(_beam.material_override as ShaderMaterial).set_shader_parameter("tint", Color(ink.lightened(0.30), 1.0))
+		(_halo.material_override as ShaderMaterial).set_shader_parameter("tint", Color(ink, 0.34))
 	_cone.visible = light
 	_lamp.visible = light
 

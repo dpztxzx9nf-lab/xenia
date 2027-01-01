@@ -109,9 +109,9 @@ static func put_dirt(who: Object, kind: String, dirt: float) -> void:
 
 
 ## Takes a gun that has been used. The one in hand stays as it is if it is no worse.
-static func take_used(who: Object, kind: String, tier: int, dirt: float) -> void:
+static func take_used(who: Object, kind: String, tier: int, dirt: float, parts := []) -> void:
 	var swapped: bool = kind not in who.owned_weapons or tier > who.loot_rarity_of(kind)
-	who.take_weapon(kind, tier)
+	who.take_weapon(kind, tier, parts)
 	if swapped:
 		put_dirt(who, kind, dirt)
 

@@ -110,7 +110,7 @@ const PERK_MODS := {
 	"nest_optics": {"turret_damage_mult": 1.20, "turret_range_mult": 1.20},
 	"compound_grid": {"base_cost_mult": 0.90, "rig_payout_mult": 1.15},
 	"iron_lungs": {"sprint_stamina_mult": 1.20, "sprint_regen_mult": 1.20},
-	"scavenger": {"loot_scrap_mult": 1.25, "loot_cash_mult": 1.25},
+	"scavenger": {"loot_scrap_mult": 1.25, "loot_goods_mult": 1.25},
 	"quiet_step": {"footstep_noise_mult": 0.75},
 	"field_medic": {"heal_mult": 1.30},
 	"grit": {"max_hp_bonus": 20.0, "fall_slow_mult": 0.70},
@@ -155,7 +155,7 @@ const DEFAULTS := {
 	"sprint_stamina_mult": 1.0,
 	"sprint_regen_mult": 1.0,
 	"loot_scrap_mult": 1.0,
-	"loot_cash_mult": 1.0,
+	"loot_goods_mult": 1.0,
 	"footstep_noise_mult": 1.0,
 	"heal_mult": 1.0,
 	"max_hp_bonus": 0.0,
@@ -353,10 +353,10 @@ static func _cost(amount: int, key: String) -> int:
 	return maxi(1, int(ceil(float(amount) * modifier(key))))
 
 
-static func scaled_loot(amount: int, cash := false) -> int:
+static func scaled_loot(amount: int, hardware := false) -> int:
 	if amount <= 0:
 		return 0
-	var key := "loot_cash_mult" if cash else "loot_scrap_mult"
+	var key := "loot_goods_mult" if hardware else "loot_scrap_mult"
 	return maxi(amount, int(round(float(amount) * modifier(key))))
 
 

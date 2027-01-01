@@ -283,11 +283,11 @@ func tooltip(item: Dictionary) -> Dictionary:
 	return {"title": title, "line": line, "value": value}
 
 
-func cash() -> int:
+func hardware() -> int:
 	if world == null:
 		return 0
 	var wallet: Variant = world.get("trading")
-	return int(wallet.cash) if wallet else 0
+	return int(wallet.hardware) if wallet else 0
 
 
 func rarity_of(kind: String) -> int:
@@ -311,12 +311,18 @@ func ammo_of(kind: String) -> String:
 	return ""
 
 
-func mods_of(kind: String) -> Array[Dictionary]:
+## The carried guns that take this part.
+func guns_for(part: String) -> Array:
+	return player.owned_weapons.filter(func(kind: String) -> bool: return GunParts.fits(kind, part)) if player else []
+
+
+## What is on the carried gun of this kind, or on one with these parts.
+func mods_of(kind: String, parts: Variant = null) -> Array[Dictionary]:
 	var chips: Array[Dictionary] = []
 	if kind == "" or Weapons.is_melee(kind) or not WeaponBuild.supports(kind):
 		return chips
-	var build: Dictionary = WeaponBuild.current(kind)
-	for pair: Array in [["optic", "OPTIC"], ["muzzle", "MUZZLE"], ["magazine", "MAG"], ["underbarrel", "GRIP"], ["side", "LIGHT"]]:
+	var build: Dictionary = WeaponBuild.build_with(kind, parts) if parts is Array else WeaponBuild.current(kind)
+	for pair: Array in [["optic", "OPTIC"], ["muzzle", "MUZZLE"], ["magazine", "MAG"], ["underbarrel", "GRIP"], ["side", "LIGHT"], ["stock", "STOCK"]]:
 		var id := String(pair[0])
 		if id not in WeaponBuild.slots(kind) and id != "side":
 			continue
@@ -376,12 +382,16 @@ func _equip_gun(index: int) -> bool:
 	var kind := String(item.get("weapon", ""))
 	if kind == "" or player == null:
 		return false
+	# One of the same kind that is carried stays as it is. The parts of this one go into the pack,
+	# but only after the pack has been written back.
+	var spare: Array = GunParts.in_row(kind, item) if kind in player.owned_weapons else []
 	if player.has_method("take_weapon"):
-		player.take_weapon(kind, int(item.get("rarity", 0)))
+		player.take_weapon(kind, int(item.get("rarity", 0)), GunParts.in_row(kind, item) if spare.is_empty() else [])
 	else:
 		_equip_kind(kind)
 	tiles[index] = {}
 	_write_pack()
+	GunParts.stripped(kind, spare)
 	sync()
 	active = _slot_of(kind)
 	return true
@@ -590,7 +600,7 @@ func drop_gun(kind: String) -> bool:
 	if not can_drop_gun(kind):
 		return false
 	var bag: Dictionary = player.get("_ammo").get(kind, {})
-	var item := {"id": "weapon", "n": 1, "weapon": kind, "rarity": rarity_of(kind), "mag": int(bag.get("mag", 0)), "dirt": Carry.dirt_on(player, kind),
+	var item := {"id": "weapon", "n": 1, "weapon": kind, "rarity": rarity_of(kind), "mag": int(bag.get("mag", 0)), "dirt": Carry.dirt_on(player, kind), "parts": GunParts.on(kind).duplicate(),
 		"reserve": player.spare_with(kind) if player.has_method("spare_with") else int(bag.get("reserve", 0))}
 	if String(player.get("weapon")) == kind:
 		turn(_slot_of(kind))  # The next of its kind comes to hand, if there is one.
@@ -679,7 +689,7 @@ func _leave_in_world(item: Dictionary) -> void:
 				kind = Pickup.Kind.MEDKIT
 		var local: Vector3 = loot.to_local(at)
 		var hover := local + Vector3.UP * Pickup.HOVER
-		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)))
+		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)), GunParts.in_row(gun, item) if gun != "" else [])
 		if id == "weapon" and item.has("mag"):
 			pickup.rounds = Vector2i(int(item["mag"]), int(item["reserve"]))
 			pickup.dirt = float(item.get("dirt", 0.0))

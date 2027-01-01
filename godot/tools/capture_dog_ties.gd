@@ -175,7 +175,7 @@ func _shoot_cargo() -> void:
 	live(0.6)
 	var Spill := preload("res://scripts/world_gen/loot_spill.gd")
 	var at: Vector3 = p.zone.to_global(on_land(w.here + Vector3(12, 0, 0)))
-	var thing: Node3D = Spill.put(p, ["cash", 37], at + Vector3.UP * 0.3, at)
+	var thing: Node3D = Spill.put(p, ["hardware", 4], at + Vector3.UP * 0.3, at)
 	thing.age = 5.0
 	await both(3)
 	w.crew.errands.send_to(&"fetch", thing, w.to_local(thing.global_position))

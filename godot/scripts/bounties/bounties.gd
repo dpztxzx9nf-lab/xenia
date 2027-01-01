@@ -356,7 +356,7 @@ func collect(id: int) -> bool:
 		return false
 	var job := Plan.of(id)
 	held.erase(id)
-	var rows := [["cash", job["cash"]]]
+	var rows: Array = (job["pays"] as Array).duplicate(true)
 	if job["plan"]:
 		rows.append(["blueprint", 1])
 	Spill.burst(world, _at.to_global(Vector3(0, 1.0, 0.3)), rows, "Bounty")
@@ -551,7 +551,7 @@ func _hear_done(rows: Array) -> void:
 				collect(id)
 				continue
 		else:
-			News.over(_news_id(id), "Contract done", "%s. Collect $%d at any board" % [job["title"], job["cash"]], "target_down" if job["kind"] == Kind.TARGET else "")
+			News.over(_news_id(id), "Contract done", "%s. Collect %s at any board" % [job["title"], Plan.Trade.row_words(job["pays"])], "target_down" if job["kind"] == Kind.TARGET else "")
 		_changed()
 
 

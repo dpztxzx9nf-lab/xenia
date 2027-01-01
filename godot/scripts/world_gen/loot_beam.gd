@@ -12,7 +12,8 @@ const HEIGHT: Array[float] = [1.5, 2.3, 3.2, 4.4, 5.8, 5.8]
 const WIDTH: Array[float] = [0.26, 0.32, 0.38, 0.46, 0.54, 0.54]
 ## For what has no condition: ammunition is grey, armor and medkits are green.
 const PLAIN: Array[Color] = [Color("B4BDC8"), Color("3ECF6E")]
-const ALPHA: Array[float] = [0.16, 0.42, 0.52, 0.62, 0.72, 0.72]
+const PLAIN_FAINT := 0.5  # Ammunition shows this much less than a gun that is beat up.
+const ALPHA: Array[float] = [0.34, 0.40, 0.52, 0.62, 0.72, 0.72]
 ## Brightest HDR channel of each shaft. Common stays under the glow cut of the picture, and each
 ## tier above it is a little further over.
 const GLOW_HDR: Array[float] = [0.78, 1.22, 1.34, 1.50, 1.72, 1.72]
@@ -103,7 +104,7 @@ static func _pillar_paint(what: int, is_plain: bool) -> StandardMaterial3D:
 			for x in 32:
 				var aside := absf((x + 0.5) / 16.0 - 1.0)
 				picture.set_pixel(x, y, Color(1, 1, 1, pow(1.0 - aside, 2.2) * pow(1.0 - up, 1.6) * smoothstep(0.0, 0.12, up)))
-		var paint := _coat(ImageTexture.create_from_image(picture), Color(lit(what, GLOW_HDR[what], is_plain), ALPHA[what]))
+		var paint := _coat(ImageTexture.create_from_image(picture), Color(lit(what, GLOW_HDR[what], is_plain), ALPHA[what] * (PLAIN_FAINT if is_plain and what == 0 else 1.0)))
 		paint.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		paint.billboard_keep_scale = true
 		_pillars[key] = paint
@@ -113,7 +114,7 @@ static func _pillar_paint(what: int, is_plain: bool) -> StandardMaterial3D:
 static func _ring_paint_of(what: int, is_plain: bool) -> StandardMaterial3D:
 	var key := what + (100 if is_plain else 0)
 	if not _rings.has(key):
-		_rings[key] = _coat(soft_disc(), Color(lit(what, RING_HDR[what], is_plain), minf(ALPHA[what] * 1.1, 1.0)))
+		_rings[key] = _coat(soft_disc(), Color(lit(what, RING_HDR[what], is_plain), minf(ALPHA[what] * (PLAIN_FAINT if is_plain and what == 0 else 1.1), 1.0)))
 	return _rings[key]
 
 

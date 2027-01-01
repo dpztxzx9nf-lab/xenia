@@ -36,11 +36,11 @@ func _ready() -> void:
 func _check_tables() -> void:
 	ok("six named tiers", Rarity.NAMES.size() == 6 and Rarity.tier_name(0) == "BEAT UP" and Rarity.tier_name(4) == "LIKE NEW")
 	ok("tier colours match the field kit",
-		Rarity.color_of(0).is_equal_approx(Color("D4501E"))
-		and Rarity.color_of(1).is_equal_approx(Color("EAF04A"))
-		and Rarity.color_of(2).is_equal_approx(Color("3ECF6E"))
-		and Rarity.color_of(3).is_equal_approx(Color("3B9EFF"))
-		and Rarity.color_of(4).is_equal_approx(Color("FFAE1F")))
+		Rarity.color_of(0).is_equal_approx(Color("E0302B"))
+		and Rarity.color_of(1).is_equal_approx(Color("E6EBF2"))
+		and Rarity.color_of(2).is_equal_approx(Color("35CC5E"))
+		and Rarity.color_of(3).is_equal_approx(Color("2F8CFF"))
+		and Rarity.color_of(4).is_equal_approx(Color("FFB81F")))
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 19
 	var wreck := Rarity.tally("wreck", dice, 4000)

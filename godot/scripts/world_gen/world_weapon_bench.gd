@@ -1,7 +1,7 @@
 extends Node3D
 ## Grounded steel weapon benches at the open-world places.
-## Walk up, press interact, and a fast attachment overlay opens for the gun in hand. A hand weapon
-## goes straight to the blueprint mods, which a gun reaches from the overlay.
+## Walk up, press interact, and the Gunsmith opens with the guns and the loose parts that are
+## carried. A hand weapon goes straight to the blueprint mods, which a gun reaches from there.
 ## Hubs with a generator only work while that set is running.
 
 const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
@@ -9,7 +9,7 @@ const Aim := preload("res://scripts/aim_use.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
-const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
+const Overlay := preload("res://scripts/gunsmith_field.gd")
 const ModBench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 
 const INK := Color("FFF4D6")
@@ -68,7 +68,7 @@ func _ready() -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if ui_open():
 		hud.offer("", "")
-		if pressed:
+		if pressed and not Controller.in_hand():
 			close_ui()
 		return
 	if not free:
@@ -93,13 +93,14 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 func _raise_mod_bench() -> void:
 	mod_bench = ModBench.new()
 	add_child(mod_bench)
-	# The two screens lead to each other.
+	# The two screens lead to each other, with the gun that was being looked at.
 	overlay.mods_wanted.connect(func() -> void:
+		var gun: String = overlay.kind
 		overlay.close()
-		mod_bench.open_for(_player))
+		mod_bench.open_for(_player, gun))
 	mod_bench.parts_wanted.connect(func() -> void:
 		mod_bench.close()
-		overlay.open_for(_player))
+		overlay.open_for(_player, mod_bench.kind))
 
 
 func _open() -> bool:

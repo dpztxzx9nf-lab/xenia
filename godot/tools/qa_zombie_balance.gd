@@ -282,6 +282,10 @@ func _check_dying() -> void:
 	await ticks(60 * 7)
 	var up := get_children().filter(func(z: Node) -> bool: return z is Zombie and not z.dead and not z.humanoid.felled)
 	ok("those get up again", up.size() == rose, [up.size(), rose])
+	var heir := _add(Vector3(0, 0, 90))
+	heir.show_state(up[0].pack_state(), true)
+	heir.health = 0.5
+	ok("and whoever takes one over knows that it was down", not heir.humanoid.felled and _hit(heir, "ak", 1.05))
 	var again := up.all(func(z: CharacterBody3D) -> bool:
 		z.health = 0.5
 		return _hit(z, "ak", 1.05))

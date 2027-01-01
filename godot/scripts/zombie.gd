@@ -499,7 +499,7 @@ func pack_state() -> int:
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
 			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
 			| int(feeding) * Variants.FEEDS | int(humanoid.climbing) * Variants.CLIMBS | int(humanoid.felled) * Variants.FLOORED \
-			| int(on_fire()) * Variants.BURNS | int(_plays_dead and humanoid.felled) * Variants.PLAYS_DEAD
+			| int(on_fire()) * Variants.BURNS | int(_spent) * Variants.PLAYS_DEAD
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -526,10 +526,12 @@ func show_state(flags: int, quietly: bool = false) -> void:
 	if flags & Variants.BURNS != 0:
 		catch_fire(1.0)
 	if flags & Variants.FLOORED != 0:
-		_plays_dead = flags & Variants.PLAYS_DEAD != 0
+		_plays_dead = _plays_dead or flags & Variants.PLAYS_DEAD != 0 and not _spent
 		_knock_flat(0.8, Vector3.ZERO, quietly)
 	elif humanoid.felled and Time.get_ticks_msec() - _felled_ms > (GUESS_COUNTS if not humanoid.is_falling() else 250):
 		_get_up()
+	# Whoever takes over running it must know that it had its second chance.
+	_spent = _spent or flags & Variants.PLAYS_DEAD != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:

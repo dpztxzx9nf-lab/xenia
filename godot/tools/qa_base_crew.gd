@@ -1,7 +1,7 @@
 extends "res://tools/qa_base_siege.gd"
 ## The nights on which people come for a base: when, how many, the truck, the charge on the wall, the
 ## bag, and each way that it can end. Alone, in the player's own world.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_crew.tscn -- --no-signin [--only=robbed,pulled,killed,beaten,bag,unseen,guns,schedule]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_crew.tscn -- --no-signin [--only=robbed,pulled,killed,beaten,bag,unseen,guns,hands,schedule]
 
 const Crew := preload("res://scripts/player_bases/base_crew.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
@@ -40,7 +40,7 @@ func _ready() -> void:
 	bases.gate_locked = true
 	bases._raise()
 	bases.nights_held = 3
-	for part: Array in [["schedule", _check_schedule], ["robbed", _check_robbed], ["pulled", _check_pulled], ["killed", _check_killed], ["beaten", _check_beaten], ["bag", _check_bag], ["unseen", _check_unseen], ["guns", _check_guns], ["handover", _check_handover]]:
+	for part: Array in [["schedule", _check_schedule], ["robbed", _check_robbed], ["pulled", _check_pulled], ["killed", _check_killed], ["beaten", _check_beaten], ["bag", _check_bag], ["unseen", _check_unseen], ["guns", _check_guns], ["hands", _check_hands], ["handover", _check_handover]]:
 		if only == "" or part[0] in only.split(","):
 			await _tidy()
 			await part[1].call()
@@ -401,3 +401,32 @@ func _check_handover() -> void:
 	crew.fuse = 5.0
 	crew._leave_truck()
 	ok("no charge ticks on once nobody is left", crew.fuse <= 0.0 and crew.section < 0 and int(crew.pack()[8]) == -1)
+
+
+## Nobody lets go of a gun, whatever they do and also when they are shot.
+func _check_hands() -> void:
+	await hide()
+	var crew := send()
+	var usual := {}  # Where the right hand is on each gun, seen from that gun.
+	var worst := {}
+	var struck := {}
+	var frame := 0
+	while crew.stage != Crew.Stage.OFF and frame < 60 * 110:
+		frame += 1
+		await get_tree().process_frame
+		for one: Npc in living():
+			var body := one.humanoid
+			if body == null or not body._posed or not body._carries_long_gun() or body._reload_phase >= 0.0 or body._rifle.bolt_reach() > 0.0:
+				continue
+			if frame % 240 == 0:
+				one._hurt_wait = 0.0
+				one.show_hit()
+				struck[one.raider_id] = body.is_reacting()
+			var hand: Vector3 = body._gun_frame().affine_inverse() * body._bone_xf_world("hand_r").origin
+			if not usual.has(one.raider_id):
+				usual[one.raider_id] = hand
+			var off := hand.distance_to(usual[one.raider_id])
+			if off > float(worst.get(body._weapon, [0.0])[0]):
+				worst[body._weapon] = [snappedf(off, 0.001), body._clip, body.is_reacting(), one.busy_hands, one.aiming, snappedf(one._pace_now(), 0.1)]
+	ok("they flinch when they are shot", not struck.is_empty() and struck.values().all(func(yes: bool) -> bool: return yes), struck)
+	ok("and the hand stays on the gun all the while", not worst.is_empty() and worst.values().all(func(far: Array) -> bool: return far[0] < 0.06), worst)

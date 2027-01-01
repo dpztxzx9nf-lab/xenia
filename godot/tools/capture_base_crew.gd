@@ -98,6 +98,8 @@ func until(done: Callable, seconds: float) -> bool:
 
 func _send(eta: float) -> void:
 	var siege: Siege = bases.watch.attacks.siege
+	for one: Crew in siege.crews.duplicate():
+		one.quit()  # So that its people are free to be sent again.
 	siege.crews.clear()
 	siege.rows.clear()
 	siege.begin_crew(0, 40)
@@ -159,6 +161,13 @@ func _bag() -> void:
 			await shoot("night_6_bag")
 			_by(one, -2.2, 1.2)
 			await shoot("night_7_bag_behind")
+			one.show_hit()
+			await ticks(9)
+			for aside: float in [1.9, -1.9, 1.2, -1.2]:
+				_by(one, 1.2, aside)
+				if one._ray(one.global_position + Vector3.UP * 1.3, get_viewport().get_camera_3d().global_position).is_empty():
+					break
+			await shoot("night_9_bag_shot_at")
 	for one: Node3D in members():
 		if one.raider_id == crew().carrier:
 			p.get_node(^"Raiders").hurt_raider(one, 40.0, 0)

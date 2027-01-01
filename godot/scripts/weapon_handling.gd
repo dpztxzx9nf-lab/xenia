@@ -22,6 +22,10 @@ const DEFS := {
 	"mpx": {"finish": "tug", "travel": 0.050, "pull": 0.075},
 	"mp5": {"finish": "handle", "travel": 0.040, "pull": 0.046},
 	"aug": {"finish": "tug", "travel": 0.055, "pull": 0.050},
+	"tavor": {"finish": "tug", "travel": 0.042, "pull": 0.060},
+	"mp7": {"finish": "tug", "travel": 0.045, "pull": 0.055},
+	"m18": {"finish": "slide", "travel": 0.070},
+	"spas12": {"finish": "port", "travel": 0.070},
 	"m79": {"finish": "none", "travel": 0.0},
 	"mgl": {"finish": "none", "travel": 0.0},
 	"svch": {"finish": "tap", "travel": 0.080},
@@ -47,6 +51,8 @@ const PORTS := {
 	"rattler": [Vector3(0.150, 0.130, 0.020), 0.0050, 0.035, false], "uzi": [Vector3(0.008, 0.166, 0.022), 0.0049, 0.019, false],
 	"mpx": [Vector3(0.188, 0.188, 0.020), 0.0049, 0.019, false], "glock": [Vector3(0.132, 0.196, 0.022), 0.0049, 0.019, false],
 	"mp5": [Vector3(0.112, 0.184, 0.020), 0.0049, 0.019, false], "aug": [Vector3(-0.119, 0.151, 0.026), 0.0048, 0.045, false],
+	"tavor": [Vector3(-0.250, 0.110, 0.024), 0.0048, 0.045, false], "mp7": [Vector3(-0.023, 0.091, 0.024), 0.0039, 0.030, false],
+	"m18": [Vector3(0.117, 0.190, 0.022), 0.0049, 0.019, false], "spas12": [Vector3(0.228, 0.132, 0.024), 0.0102, 0.058, true],
 	"m79": [Vector3(0.090, 0.095, 0.010), 0.0198, 0.046, false], "mgl": [Vector3(0.090, 0.190, -0.070), 0.0198, 0.046, false],
 	"deagle": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
 	"svch": [Vector3(0.118, 0.094, 0.020), 0.0060, 0.051, false],
@@ -63,6 +69,8 @@ static var RECOIL := {
 	"ak": [0.030, 0.034, 0.030, 0.15], "m4": [0.018, 0.018, 0.014, 0.11], "scar": [0.032, 0.030, 0.016, 0.15],
 	"rattler": [0.018, 0.026, 0.022, 0.10], "uzi": [0.014, 0.022, 0.026, 0.10],
 	"mpx": [0.011, 0.013, 0.012, 0.09], "mp5": [0.010, 0.014, 0.014, 0.09], "aug": [0.017, 0.017, 0.013, 0.11],
+	"tavor": [0.018, 0.018, 0.013, 0.11], "mp7": [0.009, 0.012, 0.015, 0.08], "m18": [0.021, 0.078, 0.028, 0.15],
+	"spas12": [0.056, 0.074, 0.024, 0.25],
 	"m79": [0.050, 0.085, 0.030, 0.34], "mgl": [0.042, 0.062, 0.026, 0.32], "glock": [0.022, 0.085, 0.030, 0.15],
 	"deagle": [0.045, 0.230, 0.050, 0.27], "svch": [0.036, 0.048, 0.016, 0.21],
 	"bolt": [0.054, 0.070, 0.026, 0.33], "cal50": [0.080, 0.082, 0.022, 0.32], "lmg_tan": [0.016, 0.012, 0.014, 0.11],
@@ -101,7 +109,7 @@ static func reload_seconds(kind: String, dry: bool, rounds: int = 0) -> float:
 
 ## Shell by shell or round by round, so the reload is as long as what is missing and can be stopped.
 static func loads_singly(kind: String) -> bool:
-	return kind in ["mossberg", "mac1014", "sawed_off", "bolt", "mgl"]
+	return kind in ["mossberg", "mac1014", "spas12", "sawed_off", "bolt", "mgl"]
 
 
 ## The bolt or slide stays back once the last round is gone.
@@ -216,12 +224,15 @@ const GUN_KICK := {
 	"mpx": {"climb": 0.92, "turn": 1.06},
 	"mp5": {"climb": 0.96, "turn": 1.00},
 	"aug": {"climb": 0.92, "turn": 0.84},
+	"tavor": {"climb": 0.92, "turn": 0.88},
+	"mp7": {"climb": 0.94, "turn": 1.02},
+	"m18": {"climb": 1.00, "turn": 0.90},
 	"uzi": {"climb": 1.04, "turn": 1.14},
 	"mossberg": {"climb": 1.08, "turn": 0.90},
 	"bolt": {"climb": 1.04, "turn": 0.84},
 }
 const FEEL_OF := {
-	"m4": "rifle", "ak": "rifle", "scar": "rifle", "aug": "rifle", "mp5": "smg",
+	"m4": "rifle", "ak": "rifle", "scar": "rifle", "aug": "rifle", "tavor": "rifle", "mp5": "smg", "mp7": "smg", "m18": "pistol", "spas12": "shotgun",
 	"rattler": "smg", "uzi": "smg", "mpx": "smg", "glock": "pistol", "deagle": "pistol", "revolver": "pistol",
 	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "svch": "dmr", "bolt": "sniper", "cal50": "sniper",
 	"lmg_tan": "heavy",

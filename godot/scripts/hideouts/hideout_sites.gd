@@ -5,6 +5,7 @@ extends RefCounted
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
+const Mesa := preload("res://scripts/world_gen/poi/poi_kit_mesa.gd")
 
 const SITES: Array[Dictionary] = [
 	{
@@ -21,6 +22,13 @@ const SITES: Array[Dictionary] = [
 		"room": AABB(Vector3(-5.8, -0.4, -12.8), Vector3(11.6, 4.2, 6.0)),
 		"door": Vector3(0, 0, -6.8), "wake": Vector3(-2.9, 0.05, -9.4),
 		"reach": 17.0,
+	},
+	{
+		"id": "control_tower", "name": "Control Tower", "place": "Red Mesa Airfield", "kind": &"tower",
+		"pad": &"airfield", "at": Vector3(Mesa.ATC.x, Mesa.ATC_DECK, Mesa.ATC.y), "yaw": 0.0,
+		"room": AABB(Vector3(-3.2, -0.4, -3.2), Vector3(6.4, 3.6, 6.35)),
+		"door": Vector3(0, 0, 3.17), "wake": Vector3(-0.7, 0.05, 0.9),
+		"reach": 130.0,  # The tins are in the hangars.
 	},
 ]
 

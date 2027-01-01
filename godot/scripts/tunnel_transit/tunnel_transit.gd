@@ -14,6 +14,7 @@ extends Node3D
 ## or in the game that runs the zombies. The others follow what it tells them. Player bases are never
 ## on the network. This node lies over the zone, and transit_sites.gd says where everything is.
 
+const Beat := preload("res://scripts/beat.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
@@ -57,6 +58,8 @@ enum Leg { NONE, BOARDING, RIDING, WAITING, LEAVING }
 signal left(i: int, from_hub: bool)
 signal arrived(i: int, in_hub: bool)
 
+var _show := Beat.new(1.0 / 60.0)
+var _above := false
 var hud: Hud
 var leg := Leg.NONE
 ## True from the press of the key until the rider has their own feet again.
@@ -260,7 +263,10 @@ func station() -> int:
 	return Sites.inside(_here())
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# Up on the land, and with no ride under way, nothing down there has to be in time with the picture.
+	if _show.due(delta) <= 0.0 and _above and not under_way():
+		return
 	var spot := _here()
 	var near_hub := leg == Leg.RIDING and _metres_from(true) < BEHIND
 	_hub.visible = near_hub or Vaults.inside(spot)
@@ -280,6 +286,7 @@ func _process(_delta: float) -> void:
 		_host.field_hud.riding_to = "Pod to %s" % Sites.goal_of(_stop, _from_hub) if under_way() else ""
 	# bunker_vaults.gd and tunnel_vaults.gd have already set this for their own.
 	var below := Sites.inside(spot)
+	_above = below < 0 and not _hub.visible
 	if below >= 0 or under_way():
 		var deep := 1.0 if under_way() else Sites.depth_in(below, spot)
 		_zone.atmosphere.shade = maxf(_zone.atmosphere.shade, deep)

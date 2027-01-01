@@ -252,7 +252,7 @@ func _reward(base: Node3D, came: int, earned: bool) -> void:
 	paid = Vector2i(roundi(pay.x), roundi(pay.y)) if earned else Vector2i.ZERO
 	if earned and _host.trade:
 		_host.trade.add_cash(paid.x, "Base defended")
-		_host.trade.add_scrap(paid.y, "Base defended")
+		_host.trade.pay_scrap(paid.y, "Base defended")
 	hud.announce("BASE DEFENDED", ("+$%d and %d scrap   ·   " % [paid.x, paid.y] if earned else "") + _damage_words(base), "clear")
 
 

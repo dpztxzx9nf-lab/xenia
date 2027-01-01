@@ -1,9 +1,11 @@
 extends Node3D
 
+const Beat := preload("res://scripts/beat.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Backing := preload("res://scripts/hud_backing.gd")
 const HUD_PREFS = preload("res://scripts/hud_preferences.gd")
+var _beat := Beat.new(1.0 / 60.0)
 var _hud_left: Control
 var _hud_right: Control
 var _map_hud: Control
@@ -290,6 +292,16 @@ func _process(_delta: float) -> void:
 		if not _world_chat.active and _world_chat.visible:
 			_world_chat.dismiss()
 		_chat_hint.visible = _world_chat.active and not Boot.map_open and not _world_chat.visible
+	if _crosshair:
+		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked
+		# First-person sights replace the hip reticle; the separate hit HUD remains active.
+		_crosshair.modulate.a = 0.0 if _crosshair.ads_hidden() else 1.0
+	if _beat.due(_delta) > 0.0:
+		_paint_hud()
+
+
+## Written once in full: every other text would lay the label out anew.
+func _paint_hud() -> void:
 	var ratio: float = clamp(player.health / player.max_health, 0.0, 1.0)
 	_health_fill.size.x = 280.0 * ratio
 	_health_fill.color = Color("E11851") if player.hurt_flash > 0.0 and not HUD_PREFS.reduced_flashes() else Color("F56B1A")
@@ -302,57 +314,55 @@ func _process(_delta: float) -> void:
 	_count_label.text = "ZOMBIES  %d    KILLS  %d" % [alive, player.kills]
 	if _died_label:
 		_died_label.visible = player.dying
-	if _crosshair:
-		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked
-		# First-person sights replace the hip reticle; the separate hit HUD remains active.
-		_crosshair.modulate.a = 0.0 if _crosshair.ads_hidden() else 1.0
 	if _weapon_label:
 		var held := String(player.weapon)
+		var words := ""
 		if held == "ak":
-			_weapon_label.text = "AK-47 PREVIEW"
+			words = "AK-47 PREVIEW"
 		elif held == "m4":
-			_weapon_label.text = "M4 PREVIEW"
+			words = "M4 PREVIEW"
 		elif held == "scar":
-			_weapon_label.text = "SCAR PREVIEW"
+			words = "SCAR PREVIEW"
 		elif held == "rattler":
-			_weapon_label.text = "RATTLER PREVIEW"
+			words = "RATTLER PREVIEW"
 		elif held == "uzi":
-			_weapon_label.text = "UZI PREVIEW"
+			words = "UZI PREVIEW"
 		elif held == "rpg":
-			_weapon_label.text = "RPG PREVIEW"
+			words = "RPG PREVIEW"
 		elif held == "glock":
-			_weapon_label.text = "GLOCK PREVIEW"
+			words = "GLOCK PREVIEW"
 		elif held == "mpx":
-			_weapon_label.text = "MPX PREVIEW"
+			words = "MPX PREVIEW"
 		elif held == "svch":
-			_weapon_label.text = "SVCH PREVIEW"
+			words = "SVCH PREVIEW"
 		elif held == "bolt":
-			_weapon_label.text = "BOLT ACTION PREVIEW"
+			words = "BOLT ACTION PREVIEW"
 		elif held == "lmg_tan":
-			_weapon_label.text = "LMG PREVIEW"
+			words = "LMG PREVIEW"
 		elif held == "mossberg":
-			_weapon_label.text = "MOSSBERG PREVIEW"
+			words = "MOSSBERG PREVIEW"
 		elif held == "mac1014":
-			_weapon_label.text = "MAC 1014 PREVIEW"
+			words = "MAC 1014 PREVIEW"
 		elif held == "sawed_off":
-			_weapon_label.text = "SAWED-OFF PREVIEW"
+			words = "SAWED-OFF PREVIEW"
 		elif held == "chainsaw":
-			_weapon_label.text = "CHAINSAW PREVIEW"
+			words = "CHAINSAW PREVIEW"
 		elif held == "deagle":
-			_weapon_label.text = "DESERT EAGLE PREVIEW"
+			words = "DESERT EAGLE PREVIEW"
 		elif held == "cal50":
-			_weapon_label.text = ".50 CAL PREVIEW"
+			words = ".50 CAL PREVIEW"
 		elif held != "":
-			_weapon_label.text = String(Weapons.spec(held).get("label", held)) + " PREVIEW"
+			words = String(Weapons.spec(held).get("label", held)) + " PREVIEW"
 		else:
-			_weapon_label.text = "UNARMED"
+			words = "UNARMED"
 		if player.has_method("loot_rarity_of") and held != "":
 			var tier: int = player.loot_rarity_of(held)
 			if tier > 0:
-				_weapon_label.text += "  [%s]" % player.LootRarity.tier_name(tier)
+				words += "  [%s]" % player.LootRarity.tier_name(tier)
 				_tint_weapon(player.LootRarity.color_of(tier))
 			else:
 				_tint_weapon(Color.WHITE)
+		_weapon_label.text = words
 		_weapon_label.visible = not Boot.map_open
 	if _ammo_label:
 		var ammo := ""

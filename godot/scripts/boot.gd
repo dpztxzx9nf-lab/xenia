@@ -212,7 +212,10 @@ func surface_up(pos: Vector3) -> Vector3:
 
 
 func align_to_up(node: Node3D, up: Vector3) -> void:
-	var basis := node.global_transform.basis.orthonormalized()
+	var stands := node.global_transform.basis
+	if stands.y.is_equal_approx(up) and absf(stands.x.dot(stands.y)) + absf(stands.z.dot(stands.y)) < 0.00001 and stands.is_conformal() and absf(stands.x.length_squared() - 1.0) < 0.00001:
+		return  # It does already. Setting it again would move all that hangs from it.
+	var basis := stands.orthonormalized()
 	var forward := -basis.z
 	forward = forward - up * forward.dot(up)
 	if forward.length() < 0.001:

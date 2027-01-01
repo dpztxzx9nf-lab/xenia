@@ -24,11 +24,14 @@ BREATH = 0.32  # Between two sentences.
 LOUD = 0.13
 RADIO = "highpass=f=330,lowpass=f=3300,acompressor=threshold=0.08:ratio=5:attack=4:release=90"
 TAPE = "highpass=f=180,lowpass=f=4600,vibrato=f=4.2:d=0.035,acompressor=threshold=0.1:ratio=3:attack=6:release=120"
+HAILER = "highpass=f=420,lowpass=f=3000,acompressor=threshold=0.06:ratio=6:attack=3:release=80,aecho=0.8:0.5:90|170:0.22|0.12"
 # Who speaks: voice, speed, and what it goes through.
 WHO = {
     "Dispatch": ("af_kore", 1.04, RADIO),
     "Sergeant Vega": ("af_bella", 0.9, TAPE),
     "Dr. Reyes": ("bf_isabella", 0.95, RADIO),
+    "Ada Okafor": ("af_sarah", 0.92, RADIO),
+    "The Marguerite": ("bm_george", 0.95, HAILER),
 }
 LINES = {
     "relief_call": ("Dispatch", [
@@ -63,6 +66,35 @@ LINES = {
         "I am in the church in Millbrook, and they are all around it.",
         "I have water for one more day.",
         "If you can hear this, please come.",
+    ]),
+    "air_call": ("Dispatch", [
+        "All stations.",
+        "There is a voice on the old county band, and it says the same thing every time.",
+        "Nobody knows where it comes from.",
+        "A county radio man was looking for it, out of the ranger post north of Main Town.",
+        "If you pass there, see how far he got.",
+    ]),
+    "air_ada": ("Ada Okafor", [
+        "This is Ada, at county emergency radio.",
+        "Do not drink the water in Kelp Bay unless you have boiled it.",
+        "Keep off the highway after dark.",
+        "If you are alone, you are not the only one.",
+        "I will say this again.",
+    ]),
+    "water_call": ("Dispatch", [
+        "All stations.",
+        "A trader on the coast road saw a light far out at sea, two nights running.",
+        "It blinks, and it waits, and then it blinks again.",
+        "The keeper at the lighthouse used to talk to the boats. His signal lamp should still be there.",
+        "Somebody ought to answer them.",
+    ]),
+    "water_boat": ("The Marguerite", [
+        "That is close enough. You stay on the pier, and we stay on the boat.",
+        "Every night we have asked that light, and you are the first to answer.",
+        "There are fourteen of us. We do not need anything.",
+        "We only wanted to know that somebody was still there.",
+        "The crate is yours. It is what we can spare.",
+        "Look after the lamp. We will ask again.",
     ]),
 }
 

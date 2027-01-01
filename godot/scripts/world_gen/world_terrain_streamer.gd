@@ -203,7 +203,8 @@ func is_settled() -> bool:
 func _process(_delta: float) -> void:
 	if field == null:
 		return
-	_start(clampi(OS.get_processor_count() - 2, 1, 6))
+	if not _queue.is_empty():
+		_start(clampi(OS.get_processor_count() - 2, 1, 6))
 	var from := Time.get_ticks_usec()
 	var done := false
 	for job_key: Vector4i in _jobs.keys():

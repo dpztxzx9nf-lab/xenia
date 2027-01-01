@@ -7,6 +7,7 @@ extends Node3D
 ## crates and lamps do elsewhere. The infected belong to whoever runs the world. This node lies
 ## over the zone.
 
+const Beat := preload("res://scripts/beat.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
@@ -31,6 +32,7 @@ const FOUND_AT := 14.0
 const CASH := Vector2i(35, 90)
 const SCRAP := Vector2i(8, 22)
 
+var _lids := Beat.new(1.0 / 30.0)
 var view: View
 var infected := Infected.new()
 var hud: Hud
@@ -170,7 +172,8 @@ func _process(delta: float) -> void:
 			hud.toast(String(Plan.ROOMS[end]["name"]).capitalize() if culvert else String(Sites.areas()[area]["name"]), TINT)
 	var wet: bool = inside and Sites.areas()[area]["wet"]
 	_mind_water(delta, area, wet)
-	_mind_lids()
+	if _lids.due(delta) > 0.0:
+		_mind_lids()
 	_look_wait -= delta
 	if _look_wait <= 0.0:
 		_look_wait = 0.4

@@ -771,6 +771,9 @@ func _check_clean() -> void:
 func _check_horn() -> void:
 	ok("it comes after Clean Water", Plan.MISSIONS[8]["id"] == &"fog_horn" and Plan.MISSIONS[8]["after"] == 7)
 	s.call_out(8)
+	var early: String = await stand_at(HORN + 4, Vector3(0.0, 0, 1.4))
+	await press()
+	ok("without its reed the horn does nothing, and says so", "no reed" in early and not s.boards.has(HORN + 4), [early, here(), s.boards])
 	put(Plan.at_of(HORN).origin + Vector3(0.9, 0.2, 0.9))
 	await ticks(120)
 	p.hideouts.sleep(3)

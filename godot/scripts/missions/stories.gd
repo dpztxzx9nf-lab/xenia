@@ -479,6 +479,9 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 	if words == "full":
 		prompt.say("Your pack is full", WARN, "Make room first")
 		return
+	if words == "lacks":
+		prompt.say(Plan.step_of(leg)["lacks"], WARN)
+		return
 	if props[leg].panel:
 		words = "%s: %s" % [words, Plan.step_of(leg)["levers"][found[1]]]
 	prompt.offer(key, words, TINT, _needle(leg, found[1]) if Plan.step_of(leg)["do"] == Do.VALVES else _sent(leg))
@@ -505,7 +508,8 @@ func _is_down(leg: int, part: int) -> bool:
 	return Plan.step_of(leg)["do"] == Do.BOARD and boards.has(leg) and part in boards[leg][0]
 
 
-## What the key would do at that place now. "" is nothing, and "full" is not with this pack.
+## What the key would do at that place now. "" is nothing, "full" is not with this pack, and "lacks" is not before the
+## step ahead of it is done.
 func _use_of(leg: int) -> String:
 	var row := Plan.step_of(leg)
 	var mine := step_at(leg / Plan.STEPS)
@@ -522,6 +526,8 @@ func _use_of(leg: int) -> String:
 				return "full"
 			return row["prompt"] if mine == step else row["again"]
 		Do.BOARD, Do.SIGNAL, Do.BEACON, Do.VALVES:
+			if mine < step and row.has("lacks"):
+				return "lacks"
 			return row["prompt"] if mine <= step and (not boards.has(leg) or boards[leg][1] <= 0.0) else ""
 		Do.FETCH:
 			if is_done(leg / Plan.STEPS) or mine < step or mine > step and _carries(row["item"]):

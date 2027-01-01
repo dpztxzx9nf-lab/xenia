@@ -183,6 +183,7 @@ func _check_decoy(stage: Node3D) -> void:
 	zombie.home_range = 3.0
 	await ticks(20)
 	ok("starts unaware with nobody close", Awareness.of(zombie) == Awareness.State.UNAWARE, Awareness.of(zombie))
+	decoys.give("rock")
 	var rock: Node3D = decoys.throw_now("rock")
 	ok("a rock can be thrown", rock != null)
 	var land := Vector3(6.0, 0.1, 0.0)

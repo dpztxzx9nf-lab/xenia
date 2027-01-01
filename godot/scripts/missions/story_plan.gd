@@ -14,6 +14,7 @@ extends RefCounted
 ##   ends    (of the mission) what the last word on it is
 ##   pays    what is thrown onto the ground when it is done, see loot_spill.gd
 ##   lost    no pin leads there. What was found has to
+##   lacks   what is said at a board that does nothing before the step ahead of it is done
 ##   stands  it is there for everybody, whether they are after it or not
 ##   later   nothing is there before the player has come this far
 ##   greets  a line that is heard by whoever comes near, and where it comes from in the step's space
@@ -224,7 +225,7 @@ const MISSIONS: Array[Dictionary] = [
 				"title": "Take the reed", "line": "In the box beside his boots", "prompt": "Take the reed"},
 			{"do": Do.DELIVER, "spot": [&"pad", &"lighthouse", Vector3(95.67, -0.42, 57.64), -30.0], "prop": &"horn_case", "stands": true, "item": "horn_reed", "prompt": "Put the reed in",
 				"title": "Put the reed back into the horn", "line": "The brass case on the side of the horn house, beside Kelp Bay Light"},
-			{"do": Do.BOARD, "spot": [&"pad", &"lighthouse", Vector3(97.05, -0.42, 58.44), -30.0], "prop": &"horn", "prompt": "Throw the lever",
+			{"do": Do.BOARD, "spot": [&"pad", &"lighthouse", Vector3(97.05, -0.42, 58.44), -30.0], "prop": &"horn", "prompt": "Throw the lever", "lacks": "The horn has no reed",
 				"title": "Sound the horn", "line": "The keeper's note says in what order", "levers": ["Horn", "Air", "Drain", "Engine"], "order": [2, 3, 1, 0], "runs": 85.0, "running": "Hold on until they are past the rocks", "voice": "horn_end",
 				"ways": [[&"lighthouse", 26.0, 26.0], [&"lighthouse", 60.0, 20.0], [&"lighthouse", 52.0, 92.0], [&"lighthouse", 40.0, 80.0], [&"lighthouse", 84.0, 30.0]],
 				"pays": [["scrap", 120], ["medkit", 3], ["armor", 3], ["blueprint", 2], ["gun", 1, "scar", 3]]},

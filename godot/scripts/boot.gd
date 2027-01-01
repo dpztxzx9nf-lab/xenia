@@ -236,6 +236,9 @@ func face_direction(node: Node3D, up: Vector3, dir: Vector3) -> void:
 	forward = forward.normalized()
 	var z := -forward
 	var x := up.cross(z).normalized()
+	var stands := node.global_transform.basis
+	if stands.z.is_equal_approx(z) and stands.y.is_equal_approx(up) and stands.x.is_equal_approx(x):
+		return  # As above.
 	node.global_transform.basis = Basis(x, up, z)
 
 

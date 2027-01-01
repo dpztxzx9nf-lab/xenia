@@ -2466,16 +2466,30 @@ func _on_nav(at: Vector3) -> bool:
 	return not nav_area.has_area() or nav_area.has_point(Vector2(at.x, at.z))
 
 
+static var _crowd: Array[Node] = []
+static var _crowd_at := PackedVector3Array()
+static var _crowd_tick := -1
+
+
 # Keep the horde from walking inside each other.
 func _spacing(up: Vector3) -> Vector3:
 	var push := Vector3.ZERO
-	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self:
+	var tick := Engine.get_physics_frames()
+	if tick != _crowd_tick:
+		# Once for everybody. Each of thirty asking thirty others where they are took longer than walking.
+		_crowd_tick = tick
+		_crowd = get_tree().get_nodes_in_group("zombies")
+		_crowd_at.resize(_crowd.size())
+		for i in _crowd.size():
+			_crowd_at[i] = (_crowd[i] as Node3D).global_position
+	var here := global_position
+	for i in _crowd_at.size():
+		if here.distance_squared_to(_crowd_at[i]) > 0.72:
 			continue
-		var gap: Vector3 = (global_position - other.global_position)
-		if gap.length_squared() > 0.72:
+		var other: Variant = _crowd[i]
+		if not is_instance_valid(other) or other == self:
 			continue
-		gap = gap.slide(up)
+		var gap := (here - _crowd_at[i]).slide(up)
 		var dist := maxf(gap.length(), 0.05)
 		push += gap / dist * (1.0 - dist / 0.85)
 		if dist < 0.55 and _jostle_wait <= 0.0 and other.has_method(&"bumped") and not other.replica:
@@ -2610,6 +2624,10 @@ func _strike_range() -> float:
 	return FRESH_LEAP if variant == Variants.FRESH else STRIKE_RANGE[kind]
 
 
+const WALL_EVERY := 0.05
+var _wall_wait := float(get_instance_id() % 97) / 97.0 * WALL_EVERY  # Not everybody in the same step.
+
+
 func _try_hit_player(delta: float) -> void:
 	if _held != null:
 		_hang_on(delta)
@@ -2650,8 +2668,14 @@ func _try_hit_player(delta: float) -> void:
 		return
 	# It does not strike at somebody it has not noticed.
 	var knows := _chasing or not _goes_by_wits()
-	if not (knows and _can_reach(_strike_range()) and _before_it(player)) and _blocking_barricade() == null:
-		return
+	if not (knows and _can_reach(_strike_range()) and _before_it(player)):
+		# Something to break down stands still, so it is enough to look for it some twenty times a second.
+		_wall_wait -= delta
+		if _wall_wait > 0.0:
+			return
+		_wall_wait = WALL_EVERY
+		if _blocking_barricade() == null:
+			return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
 	_hit_cd = HIT_COOLDOWN[kind]

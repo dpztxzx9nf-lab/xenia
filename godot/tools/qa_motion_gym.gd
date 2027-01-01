@@ -42,6 +42,8 @@ func _ready() -> void:
 		await _watching()
 	if part in ["", "everywhere"]:
 		await _everywhere()
+	if part in ["", "locks"]:
+		await _locks()
 	if part in ["", "driving"]:
 		await _driving()
 	ok("nothing counts for the career", Career.zombie_kills == kills, Career.zombie_kills)
@@ -58,6 +60,42 @@ func _ready() -> void:
 	ok("and forgets it after a reset", _all_real() == before)
 	print("QA motion gym: ", "%d FAILED" % failed if failed else "PASS")
 	get_tree().quit(mini(failed, 1))
+
+
+func _locks() -> void:
+	gym.go_to(Course.STATIONS.find_custom(func(row: Array) -> bool: return row[0] == "Locks"))
+	await _wait(0.5)
+	var work: Node3D = gym.locks.locks
+	ok("a lock on the board is offered", "Pick the Lock" in gym.locks.prompt.offered(), gym.locks.prompt.offered())
+	for down: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = "interact"
+		event.pressed = down
+		Input.parse_input_event(event)
+		await _frames(5)
+	await _frames(42)
+	ok("a tap of the key goes at it", work.picking())
+	if shots != "" and work.picking():
+		await _shot("locks")
+	if work.picking():
+		work.lock.angle = work.lock.spots[0]
+		var box: Node3D = work._box
+		Input.action_press("attack")
+		await _frames(54)
+		Input.action_release("attack")
+		if work.picking():
+			work.lock.angle = work.lock.spots[-1]
+			Input.action_press("attack")
+			await _frames(54)
+			Input.action_release("attack")
+		ok("it opens", not work.picking() and not box.locked())
+		await _frames(140)
+		ok("and shuts again", box.locked())
+
+
+func _frames(many: int) -> void:
+	for i in many:
+		await get_tree().physics_frame
 
 
 func _open() -> void:

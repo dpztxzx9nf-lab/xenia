@@ -12,6 +12,7 @@ const NAMES := 6 * Story.STEPS
 const CLEAN := 7 * Story.STEPS
 const HORN := 8 * Story.STEPS
 const MARBLE := 9 * Story.STEPS
+const GATE := 10 * Story.STEPS
 const Shared := preload("res://scripts/missions/story_rules.gd")
 
 var _heard: Dictionary[int, Array] = {}  # Guest -> what the server last said of it all.
@@ -51,6 +52,7 @@ func _ready() -> void:
 	await _clean()
 	await _horn()
 	await _marble()
+	await _gate()
 	await _gone()
 	for guest in all():
 		guest.close()
@@ -454,3 +456,38 @@ func _gone() -> void:
 	_two.close()
 	await ticks(60)
 	ok("who leaves is nowhere any more", not _server.shared.stories.everyone().has(_two.id) and _server.shared.stories.holders.get(2, {}).is_empty(), _server.shared.stories.holders)
+
+
+func _gate() -> void:
+	tell(_one, {"do": "legs", "held": [GATE]})
+	tell(_two, {"do": "legs", "held": [GATE]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, GATE, Vector3(-4.2, 0.1, 1.2))
+	at_leg(_two, GATE, Vector3(0, 0.1, 25.0))
+	at_leg(_other, GATE, Vector3(1.0, 0.1, 1.0))
+	await ticks(20)
+	tell(_two, {"do": "leg", "leg": GATE, "part": 0})
+	tell(_other, {"do": "leg", "leg": GATE, "part": 0})
+	await ticks(12)
+	ok("nobody talks to her from the road, or for somebody else", not did(_one).has(GATE) and not did(_two).has(GATE), _steps)
+	tell(_one, {"do": "leg", "leg": GATE, "part": 0})
+	await ticks(14)
+	ok("across the barn is near enough, and it counts for both", did(_one).has(GATE) and did(_two).has(GATE), _steps)
+	tell(_one, {"do": "legs", "held": [GATE + 3]})
+	tell(_two, {"do": "legs", "held": [GATE + 3]})
+	at_leg(_one, GATE + 3, Vector3(0, 0.1, 1.4))
+	at_leg(_two, GATE + 3, Vector3(1.0, 0.1, 1.4))
+	await ticks(20)
+	for i in 5:
+		tell([_one, _two][i % 2], {"do": "leg", "leg": GATE + 3, "part": 0})
+		await ticks(5)
+	await ticks(14)
+	ok("both dig at the same hole", did(_one).has(GATE + 3) and did(_two).has(GATE + 3), _steps)
+	for guest in all():
+		guest.lying.clear()
+	tell(_one, {"do": "legs", "held": [GATE + 5]})
+	at_leg(_one, GATE + 5, Vector3(0, 0.1, 1.4))
+	await ticks(20)
+	tell(_one, {"do": "leg", "leg": GATE + 5, "part": 0})
+	await ticks(60)
+	ok("what the family can spare is thrown out for everybody", did(_one).has(GATE + 5) and _one.lying.size() > 3, _one.lying.size())

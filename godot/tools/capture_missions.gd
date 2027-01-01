@@ -39,6 +39,9 @@ const VIEWS := {
 	145: [[Vector3(0.1, 0, 1.3), -0.35]],
 	147: [[Vector3(-0.9, 0, -1.2), -0.7]],
 	149: [[Vector3(0.3, 0, 1.9), -0.4], [Vector3(0.8, 0, 4.0), -0.1], [Vector3(0.45, 0, 1.3), -0.5]],
+	161: [[Vector3(0.2, 0, 1.5), -0.5], [Vector3(1.2, 0, 3.6), -0.15]],
+	163: [[Vector3(0.3, 0, 1.9), -0.35], [Vector3(1.9, 0, 3.9), 0.0], [Vector3(-3.0, 0, 7.0), 0.0]],
+	164: [[Vector3(0.3, 0, 1.7), -0.5]],
 	114: [[Vector3(0.9, 0, 2.2), -0.3], [Vector3(-3.0, 0, 6.0), 0.0], [Vector3(0.9, 0, 2.4), -0.3]],
 	82: [[Vector3(1.3, 0, 0.3), -0.5], [Vector3(4.6, 0, 0.4), 0.05]],
 }
@@ -112,6 +115,26 @@ func _ready() -> void:
 				s.open_journal()
 			await _wait(10)
 			await _shoot(what)
+		"wren":
+			_come_to(165)
+			p.logistics.pack.add("vet_kit")
+			p.player._set_weapon("")
+			p.zone.atmosphere.set_time_of_day(14.0)
+			await _stand(165, Vector3(0.2, 0, 0.9))
+			await _wait(400)
+			var wren: Node3D = p.settlements.body_of(Plan.Town.WREN)
+			await _stand(165, Plan.at_of(165).affine_inverse() * (p.zone.to_local(wren.global_position) as Vector3) + Vector3(0.9, 0, 1.3), false)
+			var way: Vector3 = wren.global_position - p.player.global_position
+			_yaw = atan2(-way.x, -way.z)
+			_pitch = -0.1
+			await _wait(60)
+			await _shoot("wren-before")
+			s.speak_with(Plan.Town.WREN)
+			await _wait(150)
+			await _shoot("wren")
+			s.ui.read(Plan.step_of(161)["note"])
+			await _wait(20)
+			await _shoot("wren-note")
 		"chalk":
 			_come_to(148)
 			for row: Array in Plan.step_of(148)["chalk"]:
@@ -123,6 +146,12 @@ func _ready() -> void:
 				await _hold_at(spot, 200, 10)
 				await _wait(40)
 				await _shoot("chalk-%s" % row[0])
+		"photo":
+			# A clean view with nobody in it: --photo=x,z,height,yaw,pitch,how wide[;another]
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--photo="):
+					for row in arg.trim_prefix("--photo=").split(";"):
+						await _photo(Array(row.split_floats(",")))
 		"trail":
 			_come_to(65)
 			var marks: Array[Vector2] = Plan.TAPE
@@ -241,6 +270,32 @@ func _hold_at(spot: Vector3, frames: int, pause := 0) -> void:
 		p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.15)
 		p.player.velocity = Vector3.ZERO
 		await _wait(1, pause)
+
+
+func _photo(row: Array) -> void:
+	var spot := Vector3(row[0], Plan.Places.height_at(row[0], row[1]), row[1])
+	p.player.global_position = p.zone.to_global(spot + Vector3.UP * 0.15)
+	p.zone.terrain.flush()
+	p.zone.pois.flush()
+	await _hold_at(spot, 200, 15)
+	var eye := Camera3D.new()
+	add_child(eye)
+	eye.far = 6000.0
+	eye.fov = row[5]
+	eye.global_position = p.zone.to_global(spot + Vector3.UP * float(row[2]))
+	eye.rotation_degrees = Vector3(row[4], row[3], 0)
+	eye.current = true
+	p.player.visible = false
+	for layer: CanvasLayer in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		layer.offset = Vector2(20000, 0)
+	for piece: Node3D in s.props.values():
+		if piece._earth:
+			piece._earth.visible = false
+	await _wait(60)
+	eye.current = true
+	print("prompt: ground ", spot, " camera ", get_viewport().get_camera_3d() == eye)
+	await _shoot("photo%d-%d" % [int(row[0]), int(row[1])])
+	eye.queue_free()
 
 
 func _shoot(called: String) -> void:

@@ -30,6 +30,7 @@ var _look := {}
 var _look_applied := false
 const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
+const Arrow := preload("res://scripts/arrow.gd")
 const CarryPose := preload("res://scripts/coop/carry_pose.gd")
 const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const CarPartMeshes := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
@@ -462,6 +463,8 @@ func _process(delta: float) -> void:
 	var started := float(a.get("rl", -1.0))
 	if started >= 0.0 and started < reload and a.get("rd", 0) == b.get("rd", 0):
 		reload = lerpf(started, reload, w)
+	elif kind == "bow" and started < 0.0 and reload < 0.0:
+		reload = lerpf(started, reload, w) if reload >= started else reload  # How far it is drawn.
 	if kind != "" and reload >= 0.0:
 		var how := int(b.get("rd", 0))
 		var rounds := clampi(how >> 1, 0, 24)
@@ -595,15 +598,15 @@ func _render_shot(data: Dictionary) -> void:
 		humanoid.fire()
 	if _weapon != "" and _weapon not in ["chainsaw", "flamethrower"]:
 		_audio.play_shot(_weapon)
-		if _weapon != "crossbow":  # A string and a bolt do not carry.
+		if _weapon not in ["crossbow", "bow"]:  # A string and a bolt do not carry.
 			WorldSfx.far_shots(global_position, false)
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
 			visual_ends.append(_here(at))
-		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow"])
-	if _weapon == "crossbow" and not ends.is_empty() and get_parent():
-		var bolt := Bolt.new()
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
+	if _weapon in ["crossbow", "bow"] and not ends.is_empty() and get_parent():
+		var bolt: Node3D = Bolt.new() if _weapon == "crossbow" else Arrow.new()
 		get_parent().add_child(bolt)
 		bolt.launch_remote(_visual_anchor().get("position", from), _here(ends[0]))
 	if String(Weapons.spec(_weapon).get("mode", "")) == "rocket":

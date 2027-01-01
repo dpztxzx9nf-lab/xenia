@@ -636,9 +636,10 @@ func _props() -> void:
 	_friend.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": spot, "s": Desk.State.WHOLE})
 	_friend.say(Desk.OP, {"k": Desk.Kind.PANE, "p": spot, "s": Desk.State.BROKEN})
 	await ticks(12)
-	ok("shut again, and the window beside it broken", heard.call(_stranger) == [Desk.State.OPEN_OUT, Desk.State.WHOLE, Desk.State.BROKEN] and _server.props.rows.size() == 1, heard.call(_stranger))
+	ok("shut again, and the window beside it broken", heard.call(_stranger) == [Desk.State.OPEN_OUT, Desk.State.WHOLE, Desk.State.BROKEN] and _told_at(spot) == 1, heard.call(_stranger))
 	var told: Array = _server.props.packets(Time.get_ticks_msec() * 0.001)
-	ok("whoever comes later hears of the window", told.size() == 1 and told[0]["rows"].size() == 1 and told[0]["rows"][0][0] == Desk.Kind.PANE, told)
+	var panes: Array = told[0]["rows"].filter(func(row: Array) -> bool: return Vector2(row[1] - at.x, row[3] - at.z).length() < 6.0) if told.size() == 1 else []
+	ok("whoever comes later hears of the window", panes.size() == 1 and panes[0][0] == Desk.Kind.PANE, told)
 	_stranger.log.clear()
 	put(_owner, at + Vector3(300, 0, 0))
 	await ticks(6)
@@ -646,15 +647,20 @@ func _props() -> void:
 	for bad: Dictionary in [{"k": 99, "p": spot, "s": 3}, {"k": 2, "p": [1, 2], "s": 3}, {"k": 2, "p": spot, "s": 1}, {"k": "a", "p": spot, "s": []}, {"p": {}}]:
 		_friend.say(Desk.OP, bad)
 	await ticks(12)
-	ok("nobody breaks what is far away, or nonsense", heard.call(_stranger).is_empty() and _server.props.rows.size() == 1, heard.call(_stranger))
+	ok("nobody breaks what is far away, or nonsense", heard.call(_stranger).is_empty() and _told_at(spot) == 1, heard.call(_stranger))
 	put(_stranger, at + Vector3(20, 0, 0))
 	_server.doors._mend(Time.get_ticks_msec() * 0.001 + 299.0)
-	ok("while somebody is near it stays broken", _server.props.rows.size() == 1)
+	ok("while somebody is near it stays broken", _told_at(spot) == 1)
 	for guest: Guest in [_owner, _friend, _stranger]:
 		put(guest, at + Vector3(300, 0, 0))
 	_server.doors._mend(Time.get_ticks_msec() * 0.001 + 299.0)
-	ok("after five minutes, with nobody about, it is as good as new", _server.props.rows.is_empty())
+	ok("after five minutes, with nobody about, it is as good as new", _told_at(spot) == 0)
 	await _door()
+
+
+## What the server remembers as broken or open around there. Elsewhere its own infected break things too.
+func _told_at(spot: Variant, near := 6.0) -> int:
+	return _server.props.rows.values().filter(func(row: Array) -> bool: return Vector2(row[1].x - spot[0], row[1].z - spot[2]).length() < near).size()
 
 
 ## A shut door holds an infected up until it has beaten it down, and everybody sees that.
@@ -697,7 +703,7 @@ func _door() -> void:
 		if door.state == ServerDoors.Door.State.BROKEN:
 			break
 	await ticks(12)
-	ok("then it gives way, for everybody", knocks.call().has(Desk.State.BROKEN) and _server.props.rows.size() == 1, knocks.call())
+	ok("then it gives way, for everybody", knocks.call().has(Desk.State.BROKEN) and _told_at(Desk.spot_of(door, _server.zone), 0.3) == 1, knocks.call())
 	_server._zombies.erase(one.arena_id)
 	one.queue_free()
 	if hung.size() > 1:
@@ -709,7 +715,7 @@ func _door() -> void:
 		ok("a door that a player opens stands open here too", hung[1].state == ServerDoors.Door.State.OPEN)
 		_owner.say(Desk.OP, {"k": Desk.Kind.DOOR, "p": [other.x - 0.004, other.y, other.z + 0.004], "s": Desk.State.WHOLE})
 		await ticks(12)
-		ok("and shut", hung[1].state == ServerDoors.Door.State.SHUT and _server.props.rows.size() == 1, _server.props.rows.size())
+		ok("and shut", hung[1].state == ServerDoors.Door.State.SHUT and _told_at(Desk.spot_of(hung[1], _server.zone), 0.3) == 0, _server.props.rows.values())
 
 
 func _grid() -> void:

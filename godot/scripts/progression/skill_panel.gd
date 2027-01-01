@@ -495,7 +495,7 @@ func _path_words(path: String) -> Dictionary:
 	var rank := trees.rank(path)
 	var known := trees.learned(path)
 	var brings := trees.path() == path
-	var words := {"title": tree["title"], "small": ("%d skills" % known if known != 1 else "1 skill") + "   ·   You can carry %s lb" % Carry.said(Carry.limit()), "tip": tree["blurb"] + (" Every skill you learn lets you carry 2 lb more." if trees.unlocked.size() < Carry.MOST_SKILLS else ""), "tint": Glass.INK,
+	var words := {"title": tree["title"], "small": ("%d skills" % known if known != 1 else "1 skill") + "   ·   You can carry %s lb" % Carry.said(Carry.limit()), "tip": tree["blurb"] + (" Every skill you learn lets you carry 2 lb more." if trees.unlocked.size() == trees.hauls() and trees.hauls() < Carry.MOST_SKILLS else ""), "tint": Glass.INK,
 			"head": "What it gives a base", "press": "Bring this one" if rank > 0 and not brings else ""}
 	var old := trees.kept()
 	if not old.is_empty():

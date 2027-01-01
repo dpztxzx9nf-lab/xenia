@@ -8,6 +8,7 @@ const Sheet := preload("res://scripts/hud/sheet.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const NOTE := Vector2(620.0, 0.0)
+const PICTURE := 300.0
 const JOURNAL := Vector2(760.0, 560.0)
 
 var showing := ""  # "note", "journal" or "".
@@ -64,9 +65,10 @@ func is_open() -> bool:
 	return showing != ""
 
 
-## [where it was, what it says]
+## [where it was, what it says, and the picture on its other side if there is one]
 func read(note: Array) -> void:
 	_begin("note", note[0])
+	_show_picture(_rows, note)
 	var words := Sheet.words(note[1], 18, Glass.INK, 500)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rows.add_child(words)
@@ -113,7 +115,20 @@ func refresh() -> void:
 		for note: Array in row["notes"]:
 			stack.add_child(HSeparator.new())
 			stack.add_child(Sheet.words(note[0], 15, Glass.SOFT))
+			_show_picture(stack, note)
 			_long(stack, note[1], Glass.INK, 16)
+
+
+## Some notes are on the back of a picture.
+func _show_picture(into: Control, note: Array) -> void:
+	if note.size() < 3:
+		return
+	var print_ := TextureRect.new()
+	print_.texture = load(note[2])
+	print_.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	print_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	print_.custom_minimum_size.y = PICTURE
+	into.add_child(print_)
 
 
 func _long(into: Control, said: String, tint: Color, size: int) -> void:

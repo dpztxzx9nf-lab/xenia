@@ -288,7 +288,10 @@ func _check_pack() -> void:
 	p.player._ammo["m4"]["reserve"] = 10
 	p.player.armor = 0.0
 	learn(["hand_loader"])
+	p.player.belts["cal50"] = {"mag": 0, "reserve": 7}
 	ok("a Hand loader makes rounds of salvage", p.logistics.use_item(pack, 0) and p.player._ammo["m4"]["reserve"] == 10 + int(Weapons.spec("m4")["mag"]) and pack.count("salvage") == 6 and is_equal_approx(grown("bench"), 3.0), [p.player._ammo["m4"], pack.count("salvage"), skills.practice])
+	ok("and none for the gun on a truck", p.player.belts["cal50"]["reserve"] == 7, p.player.belts)
+	p.player.belts.erase("cal50")
 	learn(["hand_loader", "field_repair"])
 	ok("with Field repair the armor comes first", p.logistics.use_item(pack, 0) and is_equal_approx(p.player.armor, 25.0) and is_equal_approx(grown("mechanic"), 8.0), p.player.armor)
 	p.player.armor = 100.0

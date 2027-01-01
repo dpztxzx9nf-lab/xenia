@@ -411,6 +411,9 @@ func _check_works() -> void:
 	# The light.
 	bases.turn_flood(1)
 	ok("a floodlight shines", bases.lit_side() == 1)
+	bases.toggle_lamps()
+	ok("unless the lights of the base are off", bases.lit_side() == -1)
+	bases.toggle_lamps()
 	await ticks(3)
 	ok("on that side only", bases._root.get_node(^"Floods/Pole1/Shine").visible and not bases._root.get_node(^"Floods/Pole2/Shine").visible)
 	ok("which a second player's game is told", bases.pack()["flood"] == 1 and bases.pack()["ditch"] == -1)

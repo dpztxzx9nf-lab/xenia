@@ -1132,6 +1132,9 @@ func _offer_flood(base: Node3D, side: int, key: String, pressed: bool) -> void:
 	if not base.powered():
 		prompt.say("Floodlight", BAD, "No power. The generator has to run")
 		return
+	if base.unlit:
+		prompt.say("Floodlight", LootHud.GOLD, "The lights are off. Switch them on at the core")
+		return
 	var shines: bool = base.flood == side
 	prompt.offer(key, "Switch Off Floodlight" if shines else "Switch On Floodlight", LootHud.GOLD, "The next infected of a horde come to this side" if shines else "Draws the next infected of a horde to this side")
 	if pressed:

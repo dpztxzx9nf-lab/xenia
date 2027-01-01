@@ -82,13 +82,16 @@ static func tonight(base: Node3D, seconds: float) -> float:
 	return all_night if base.stir < 0.0 else stirred(base.stir, all_night, maxf(seconds, 0.0))
 
 
-## Who of the packs has noticed: [[pack, how many of it], ...].
+## Who of the packs has noticed: [[pack, how many of it], ...]. Those that are up and about have
+## bodies near somebody, and come or stay by their own senses.
 static func near(core: Vector3, packs: Array, stir: float) -> Array:
 	var found: Array = []
 	var most := stir * SPREADS
 	for index in packs.size():
 		if not PackLife.settled(index):
 			break
+		if packs[index].get("awake", false):
+			continue
 		var at: Vector3 = packs[index]["at"]
 		var gap := Vector2(at.x - core.x, at.z - core.z).length()
 		if gap < most:

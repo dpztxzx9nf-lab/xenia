@@ -138,6 +138,10 @@ func _check_place() -> void:
 	ok("fewer come once the town is cleared", Siege.size_for(bases, 1, p._packs, 450.0) < before_it, [before_it, Siege.size_for(bases, 1, p._packs, 450.0)])
 	for row: Array in noticed:
 		PackLife.give_back(p._packs[row[0]], 99.0)
+	var up: Dictionary = p._packs[noticed[0][0]]
+	up["awake"] = true
+	ok("nobody is counted twice who is already up and about", Pull.near(town, p._packs, 450.0).size() == noticed.size() - 1)
+	up["awake"] = false
 	bases._at = core
 	bases._raise()
 	ok("nobody comes for one that nobody has noticed", Siege.size_for(bases, 4, p._packs, Pull.UNNOTICED - 1.0) == 0)

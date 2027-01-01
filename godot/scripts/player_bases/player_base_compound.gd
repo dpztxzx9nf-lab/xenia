@@ -253,7 +253,7 @@ func deck_top(section: int) -> float:
 
 ## The side that draws infected with its light, or -1.
 func lit_side() -> int:
-	return flood if tier_of("floods") > 0 and powered() else -1
+	return flood if tier_of("floods") > 0 and lamps_on() else -1
 
 
 ## The side of the trench that burns, or -1. Nobody is there to put it out while its owner is away.

@@ -118,7 +118,9 @@ func picks() -> int:
 
 func _can_bend() -> bool:
 	var pack := _pack()
-	return pack != null and pack.count("salvage") > 0
+	if pack == null or pack.count("salvage") < 1:
+		return false
+	return int(pack.slots[pack.find("salvage")]["n"]) == 1 or pack.room_for({"id": ITEM, "n": BENT}) >= BENT  # The last one leaves its slot to them.
 
 
 # The key
@@ -148,6 +150,8 @@ func tick(host: Object, hud: Node, key: String, pressed: bool, box: Node3D, delt
 	var more := "%s. " % NAMES[grade - 1]
 	if able:
 		more += "Hold to force it, which is loud"
+	elif has == 0 and not player.hands_full and _pack() != null and _pack().count("salvage") > 0:
+		more += "It is loud. Make room in the backpack to bend picks out of salvage"
 	else:
 		more += "It is loud. A lock pick is quiet"
 	hud.offer(key, "Pick the Lock" if able else "Hold to Force the Lock", hud.GOLD, more)

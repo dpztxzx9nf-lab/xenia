@@ -185,6 +185,13 @@ func _check_padlock() -> void:
 		ok("%s: without picks there is only force" % name_of, "Hold to Force" in host.offered(), host.offered())
 		await _tap()
 		ok("%s: and a tap does nothing" % name_of, not locks.picking() and box.locked())
+		pack.slots = [{"id": "salvage", "n": 2}]
+		while pack.slots.size() < pack.capacity:
+			pack.slots.append({"id": "steel", "n": 1})
+		await ticks(2)
+		await _tap()
+		ok("%s: with a full backpack no salvage is lost" % name_of, not locks.picking() and "Hold to Force" in host.offered() and pack.count("salvage") == 2, [host.offered(), pack.slots])
+		pack.slots.clear()
 		pack.add("salvage", 1)
 		await ticks(2)
 		ok("%s: salvage will do for picks" % name_of, "Pick the Lock" in host.offered(), host.offered())

@@ -576,7 +576,10 @@ func _tell_of_helis(news: Array, from: ENetPacketPeer = null) -> void:
 			"near":
 				for other: Dictionary in _by_id.values():
 					if other["peer"] != from and other.get("body") and other["body"].global_position.distance_to(word[2]) < HeliDesk.SHOWN:
-						_link.send_to(other["peer"], word[1], false)
+						_link.send_to(other["peer"], word[1], word.size() > 3)
+			"spill":
+				var at: Vector3 = zone.to_local(word[2])
+				shared.drops.loot.spill(word[1], at + Vector3.UP * 0.4, at + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * 2.0)
 
 
 ## What somebody threw or set alight, to whoever is near enough to see it.

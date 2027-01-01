@@ -47,6 +47,7 @@ var _rope_wait := 0.0
 var _flags := -1
 var _buffer: Array[Dictionary] = []
 var _lag := INF
+var _falling: Array = []  # Crates of this game that the server has not numbered yet.
 
 
 ## Every physics step, before it flies. True when another game flies it.
@@ -94,6 +95,26 @@ func ask(what: String) -> void:
 
 
 # What this game does
+
+func crate_dropped(crate: Node3D) -> void:
+	_falling = _falling.filter(func(old: Variant) -> bool: return is_instance_valid(old) and not old.landed)
+	_falling.append(crate)
+	tell.call({"op": OP, "id": craft.id, "do": "drop", "p": Vehicles.pack(crate.global_position + frame_of.call(), 0.01), "rows": crate.finds(crate.pack), "sure": true})
+
+
+func crate_landed(number: int, at: Vector3) -> void:
+	tell.call({"op": OP, "id": craft.id, "do": "landed", "crate": number, "p": Vehicles.pack(at + frame_of.call(), 0.01), "sure": true})
+
+
+func _hear_crate(data: Dictionary) -> void:
+	if data.get("own") == true:
+		for crate: Variant in _falling:
+			if is_instance_valid(crate) and crate.number == 0:
+				crate.number = int(data["crate"])
+				return
+	elif data.get("p") is Array and data["p"].size() == 3 and data["p"].all(func(value: Variant) -> bool: return Vehicles._is_number(value, 1e6)):
+		craft.cargo.show_drop(Vehicles._vector(data["p"]) - frame_of.call())
+
 
 func _watch_seat() -> void:
 	var seat: int = craft.cabin.local_place()
@@ -156,6 +177,9 @@ func _watch_care(delta: float) -> void:
 func hear(data: Dictionary) -> void:
 	if data.get("ask") is String:
 		_do_for_another(data)
+		return
+	if Vehicles._is_number(data.get("crate"), Vehicles.MAX_ID):
+		_hear_crate(data)
 		return
 	if not _is_row(data):
 		return

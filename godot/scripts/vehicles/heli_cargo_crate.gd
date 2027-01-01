@@ -10,6 +10,10 @@ var craft: Node3D
 var pack: Array[Dictionary] = []
 var landed := false
 var flare_lit := false
+## In an online world what was in it is the server's to give out once it lies there. 0 is a crate of this
+## game alone.
+var number := 0
+var own := true  # Dropped in this game, which says where it came down.
 
 const SIZE := 0.5  # Beside a crate from the freighter. It has to fit under a helicopter.
 const CANOPY := 0.34
@@ -68,6 +72,7 @@ func _touch_down(at: Vector3) -> void:
 	_chute.visible = false
 	_speed = 0.0
 	_light_flare()
+	WorldSfx.play_3d("heavy_thud", at, -6.0, 60.0, 8.0)
 	var body := StaticBody3D.new()
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -103,13 +108,23 @@ func _tick_flare(delta: float) -> void:
 
 ## Everything that was loaded, on the ground around it.
 func _spill() -> void:
+	if not own:
+		return
+	if number > 0 and craft.sync.shared:
+		craft.sync.crate_landed(number, global_position)
+		return
 	var aircraft := get_parent()
 	while aircraft and aircraft.get("_world") == null:
 		aircraft = aircraft.get_parent()
 	if aircraft == null:
 		return
+	Spill.burst(aircraft._world, global_position + Vector3.UP * 0.4, finds(pack), "Stored")
+
+
+## The load of a trunk as finds of loot_spill.gd.
+static func finds(load: Array[Dictionary]) -> Array:
 	var rows: Array = []
-	for row in pack:
+	for row in load:
 		var n := maxi(1, int(row.get("n", 1)))
 		match String(row.get("id", "")):
 			"weapon": rows.append(["gun", 1, row["weapon"], int(row.get("rarity", 0)), GunParts.in_row(row["weapon"], row)])
@@ -118,4 +133,4 @@ func _spill() -> void:
 				for i in n:
 					rows.append(["armor", 50])
 			var other: rows.append([other, n])
-	Spill.burst(aircraft._world, global_position + Vector3.UP * 0.4, rows, "Stored")
+	return rows

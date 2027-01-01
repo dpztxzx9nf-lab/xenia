@@ -6,6 +6,7 @@ extends RefCounted
 
 const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Sync := preload("res://scripts/aircraft/heli_sync.gd")
+const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Vehicles := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const SIT_REACH := 9.0
@@ -16,11 +17,18 @@ const FASTEST := 75.0  # m/s.
 const SILENT := 8.0  # Seconds after which one with nobody at the stick is put down.
 const ALONE_RANGE := 160.0
 const LEFT_ALONE := 420.0  # Seconds.
+const MOST_ROWS := 24  # Finds in one crate.
+const DROP_EVERY := 1.0
+const DRIFT := 6.0  # Metres, flat, that a crate may come down beside where it was let go.
+const CRATE_WAIT := 45.0  # Seconds. Then it lies there, even if nobody said so.
 const A_SECOND := 40.0  # Messages from one player.
 
 var zone: Node3D
 var rows: Dictionary[String, Dictionary] = {}
 
+var crates: Dictionary[int, Dictionary] = {}  # Those still in the air: {who, rows, p, at}.
+
+var _next := 1
 var _wait := 0.0
 var _said: Dictionary[int, Array] = {}
 
@@ -67,7 +75,7 @@ func carries(who: int, at: Vector3) -> bool:
 
 
 ## What `who`, who is at `here`, says. What there is to tell: [["all", "near" or "one", message, for
-## whom or about where]].
+## whom or about where]], or ["spill", finds, where].
 func hear(who: int, here: Vector3, fit: bool, data: Dictionary, now: float) -> Array:
 	if data.get("id") is not String or not rows.has(data["id"]) or data.get("do") is not String or not _may(who, now):
 		return []
@@ -92,6 +100,10 @@ func hear(who: int, here: Vector3, fit: bool, data: Dictionary, now: float) -> A
 			row["f"] = minf(100.0, row["f"] + data["f"])
 			row["h"] = minf(100.0, row["h"] + data["h"])
 			return [_news(id)]
+		"drop":
+			return _drop_crate(who, data, now)
+		"landed":
+			return _land_crate(who, data)
 		"rope", "stow":
 			if row["o"].has(who) and row["by"] != 0 and row["by"] != who:
 				return [["one", {"op": Sync.OP, "id": id, "ask": data["do"]}, row["by"]]]
@@ -122,6 +134,38 @@ func _sit(who: int, here: Vector3, fit: bool, data: Dictionary, now: float) -> A
 	row["home"] = false
 	news.append(_news(id))
 	return news
+
+
+## Whoever is aboard lets a crate fall. What is in it lies on the ground for everybody afterwards.
+func _drop_crate(who: int, data: Dictionary, now: float) -> Array:
+	var row := rows[data["id"]]
+	if not row["o"].has(who) or row["e"] & Sync.DOWN != 0 or data.get("rows") is not Array or data["rows"].size() > MOST_ROWS or not _is_list(data.get("p"), 3, 1e6) \
+			or now - float(row.get("dropped", -INF)) < DROP_EVERY or Vehicles._vector(data["p"]).distance_to(Vehicles._vector(row["p"])) > BESIDE:
+		return []
+	var finds: Array = data["rows"].map(func(find: Variant) -> Array: return Loot.clean(find)).filter(func(find: Array) -> bool: return not find.is_empty())
+	if finds.is_empty():
+		return []
+	row["dropped"] = now
+	crates[_next] = {"who": who, "rows": finds, "p": Vehicles._vector(data["p"]), "at": now}
+	var word := {"op": Sync.OP, "id": data["id"], "crate": _next}
+	_next += 1
+	return [["one", word.merged({"own": true}), who], ["near", word.merged({"p": data["p"]}), Vehicles._vector(data["p"]), true]]
+
+
+func _land_crate(who: int, data: Dictionary) -> Array:
+	if not _number(data.get("crate"), 1e9) or not crates.has(int(data["crate"])) or crates[int(data["crate"])]["who"] != who or not _is_list(data.get("p"), 3, 1e6):
+		return []
+	var crate := crates[int(data["crate"])]
+	var at := Vehicles._vector(data["p"])
+	var off: Vector3 = at - crate["p"]
+	crates.erase(int(data["crate"]))
+	return [["spill", crate["rows"], at if Vector2(off.x, off.z).length() < DRIFT and off.y < 1.0 else _under(crate["p"])]]
+
+
+func _under(at: Vector3) -> Vector3:
+	var spot: Vector3 = zone.to_local(at)
+	spot.y = maxf(zone.height_at(spot.x, spot.z), WorldField.SEA)
+	return zone.to_global(spot)
 
 
 func _fly(who: int, data: Dictionary, now: float) -> Array:
@@ -201,6 +245,10 @@ func tick(delta: float, people: Array, now: float) -> Array:
 		return []
 	_wait = 1.0
 	var news: Array = []
+	for number: int in crates.keys():
+		if now - crates[number]["at"] > CRATE_WAIT:
+			news.append(["spill", crates[number]["rows"], _under(crates[number]["p"])])
+			crates.erase(number)
 	for id in rows:
 		var row := rows[id]
 		if row["by"] != 0 and not row["o"].has(row["by"]) and now - row["heard"] > SILENT:
@@ -258,13 +306,16 @@ func _may(who: int, now: float) -> bool:
 
 static func _is_flight(data: Dictionary) -> bool:
 	for part: Array in [["p", 3, 1e6], ["q", 4, 1.01], ["l", 3, FASTEST]]:
-		var list: Variant = data.get(part[0])
-		if list is not Array or list.size() != part[1] or not list.all(func(value: Variant) -> bool: return _number(value, part[2])):
+		if not _is_list(data.get(part[0]), part[1], part[2]):
 			return false
 	for part: Array in [["r", 1.0], ["c", 1.0], ["f", 200.0], ["h", 200.0], ["e", 255.0]]:
 		if not _number(data.get(part[0]), part[1]) or data[part[0]] < 0:
 			return false
 	return absf(Quaternion(data["q"][0], data["q"][1], data["q"][2], data["q"][3]).length() - 1.0) < 0.02
+
+
+static func _is_list(list: Variant, many: int, most: float) -> bool:
+	return list is Array and list.size() == many and list.all(func(value: Variant) -> bool: return _number(value, most))
 
 
 static func _number(value: Variant, most: float) -> bool:

@@ -21,6 +21,7 @@ var connected := true
 var post: Array = []  # [when, message] to this game.
 var for_friend: Array[Dictionary] = []
 var said: Array[Dictionary] = []
+var _on_spill := func(_rows: Array, _at: Vector3) -> void: pass
 var start := Vector3.ZERO
 var flight := -1.0  # Since when the friend's machine is in the air.
 
@@ -66,6 +67,7 @@ func _ready() -> void:
 	await _check_both_at_once()
 	await _check_care()
 	await _check_cars()
+	await _check_crates()
 	await _check_lost()
 	print("DONE %s  qa_shared_heli fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
@@ -85,6 +87,9 @@ func relay(from: int, here: Vector3, words: Dictionary) -> void:
 
 
 func deliver(news: Array, from := 0) -> void:
+	if news[0] == "spill":
+		_on_spill.call(news[1], news[2])
+		return
 	var word: Dictionary = (news[1] as Dictionary).duplicate(true)
 	if word.has("at"):
 		word["at"] = roundi(time * 1000.0)
@@ -317,6 +322,53 @@ func _check_cars() -> void:
 		ok("a friend in a car sits too, in seat %d" % seat, legs(friend) < 0.65, legs(friend))
 		car._release(seat, car.global_position + Vector3(3, 0, 0))
 		await ticks(5)
+
+
+func _check_crates() -> void:
+	var air: Node = p.aircraft
+	var spilled: Array = []
+	_on_spill = func(rows: Array, at: Vector3) -> void: spilled.append([rows, at])
+	await beside()
+	craft.board(p.player)
+	await ticks(12)
+	craft.rpm = 1.0
+	craft.autopilot = [1.0, 0.0, 0.0, 0.0]
+	await ticks(200)
+	craft.autopilot = [0.0, 0.0, 0.0, 0.0]
+	craft.trunk.add("medkit", 2)
+	var lying: int = p.loot.loose.size()
+	var crate: Node3D = craft.cargo.drop()
+	await ticks(10)
+	ok("the server numbers a dropped crate", crate.number > 0 and desk.crates.size() == 1, crate.number)
+	var waited := 0
+	while not crate.landed and waited < 900:
+		await ticks(1)
+		waited += 1
+	await ticks(4)
+	ok("and once it lies there gives out what was in it, once", spilled.size() == 1 and spilled[0][0] == [["medkit", 2]] and spilled[0][1].distance_to(crate.global_position + p.zone.frame) < 0.1 and p.loot.loose.size() == lying and desk.crates.is_empty(), spilled)
+	var had: int = craft.cargo.drops.size()
+	craft.sync.hear({"op": Sync.OP, "id": "airfield", "crate": 77, "p": Vehicles.pack(craft.global_position + p.zone.frame, 0.01)})
+	var theirs: Node3D = craft.cargo.last_drop()
+	ok("a friend's crate falls here too", craft.cargo.drops.size() == had + 1 and not theirs.own)
+	waited = 0
+	while not theirs.landed and waited < 900:
+		await ticks(1)
+		waited += 1
+	ok("with its smoke, and nothing of its own", theirs.landed and theirs.flare_lit and p.loot.loose.size() == lying and spilled.size() == 1)
+	desk.hear(ME, p.player.global_position + p.zone.frame, true, {"id": "airfield", "do": "drop", "p": Vehicles.pack(craft.global_position + p.zone.frame, 0.01), "rows": [["medkit", 1], ["gold", 5], 7]}, time)
+	ok("made up things are not in it", desk.crates.size() == 1 and desk.crates.values()[0]["rows"] == [["medkit", 1]], desk.crates)
+	desk._wait = 0.0
+	for news: Array in desk.tick(1.1, [] as Array, time + Desk.CRATE_WAIT + 1.0):
+		deliver(news)
+	ok("one that nobody speaks of again lies there all the same", spilled.size() == 2 and desk.crates.is_empty())
+	craft.leave()
+	craft.autopilot = []
+	waited = 0
+	while not craft.parked() and waited < 1500:
+		await ticks(1)
+		waited += 1
+	await ticks(10)
+	air.put_down()
 
 
 func _check_lost() -> void:

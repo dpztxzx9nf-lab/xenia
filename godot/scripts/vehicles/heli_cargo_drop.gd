@@ -33,15 +33,26 @@ func drop() -> Node3D:
 		if craft.hud:
 			craft.hud.note("THE CARGO BAY IS EMPTY")
 		return null
-	var crate := _make_crate(pack)
-	var host := craft.get_parent()
-	if host == null:
-		host = craft
-	host.add_child(crate)
-	crate.global_position = craft.global_position + Vector3.DOWN * 0.85
-	drops.append(crate)
+	var crate := _let_go(pack, craft.global_position + Vector3.DOWN * 0.85)
+	if craft.sync.shared:
+		craft.sync.crate_dropped(crate)
 	if craft.hud:
 		craft.hud.note("CARGO AWAY")
+	return crate
+
+
+## One that fell out in another game.
+func show_drop(at: Vector3) -> Node3D:
+	var crate := _let_go([] as Array[Dictionary], at)
+	crate.own = false
+	return crate
+
+
+func _let_go(pack: Array[Dictionary], at: Vector3) -> Node3D:
+	var crate := _make_crate(pack)
+	craft.get_parent().add_child(crate)
+	crate.global_position = at
+	drops.append(crate)
 	return crate
 
 

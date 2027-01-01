@@ -3190,6 +3190,17 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 		Net.send_to(_keeper, {"t": "ow_road", "id": zombie_id, "vehicle": vehicle, "s": snappedf(speed, 0.01)})
 
 
+## A friend's vehicle runs into an infected. Their game and the server reckon what that does. Here it is
+## heard, felt by whoever rides along, and throws the body the way the vehicle went.
+func _on_buggy_brushed(body: Node3D, speed: float, vehicle: String) -> void:
+	if not is_instance_valid(body) or body.get("arena_id") == null or float(Highway.roadkill(speed, int(body.kind), Highway.class_of(vehicle))["damage"]) <= 0.0:
+		return
+	body.hit_from = buggies[vehicle].global_position
+	body.rammed(buggies[vehicle].velocity)
+	buggies[vehicle].feel_body(speed)
+	WorldSfx.play_impact("flesh", body.global_position)
+
+
 func _accept_roadkill(from: int, data: Dictionary) -> void:
 	var zombie_id := int(data.get("id", 0))
 	var vehicle := String(data.get("vehicle", ""))

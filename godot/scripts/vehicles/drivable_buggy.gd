@@ -20,6 +20,7 @@ signal left(player: Node3D, seat: int)
 ## A person or zombie was knocked aside. The map decides what that does to them.
 signal bumped(body: Node3D, speed: float)
 signal crashed(speed: float)
+signal brushed(body: Node3D, speed: float)  # As bumped, by one that is driven in another game.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
@@ -86,6 +87,8 @@ const SOIL := {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": 
 const DENT_FROM := 5.0  # Metres a second into something solid.
 const DENT := 2.2  # Percent for each metre a second above that.
 const HEALTH_LEAST := Condition.HEALTH_LEAST
+const CRASH_LOST := 4.5  # m/s within 0.2 s.
+const AHEAD := 0.16
 const SHOT_DENT := 0.8  # Percent for each point of a bullet's damage.
 const CARGO_REACH := 1.45  # How far behind the tail someone can stand and work the trunk.
 
@@ -199,6 +202,9 @@ var _drawn := Transform3D()
 var _boost_ready := true  # The button has been let go since the last burst.
 var _horn_left := 0.0
 var _horn_heard := false
+var _pace_then := Vector3.ZERO  # How it went between 0.1 and 0.2 s ago, in another game.
+var _pace_since := Vector3.ZERO
+var _pace_wait := 0.0
 var _crash_left := 0.0
 var _blocked := 0  # Ticks in a row that something has held it still.
 var _stalled := false  # It ran dry, and starts by itself once there is fuel.
@@ -1550,8 +1556,10 @@ func _ease_wheels(delta: float) -> void:
 
 
 ## World zombies sit on another layer, so the slide never sees them. Strike anyone the hunt lists.
-func _strike_prey() -> void:
-	if following or not hunt.is_valid():
+## One that is driven elsewhere only shows it. Word of who died comes before the car is seen to get
+## there, so it looks `ahead` by some seconds.
+func _strike_prey(ahead := 0.0) -> void:
+	if not hunt.is_valid():
 		return
 	var pace := velocity.length()
 	if pace < 1.2:
@@ -1564,7 +1572,11 @@ func _strike_prey() -> void:
 		if prey == null or not is_instance_valid(prey) or _spared.has(prey) or prey.get("dead") == true:
 			continue
 		var local: Vector3 = global_transform.affine_inverse() * prey.global_position
-		if absf(local.x) > float(profile["half_width"]) + 0.44 or local.y < -0.5 or local.y > 2.3 or local.z > float(profile["tail"]) - 0.17 or local.z < -float(profile["nose"]) - 0.51:
+		if absf(local.x) > float(profile["half_width"]) + 0.44 or local.y < -0.5 or local.y > 2.3 or local.z > float(profile["tail"]) - 0.17 or local.z < -float(profile["nose"]) - 0.51 - pace * ahead:
+			continue
+		if following:
+			_spare(prey)
+			brushed.emit(prey, pace)
 			continue
 		bumped.emit(prey, pace)
 		velocity *= float(profile["plough"])
@@ -1583,6 +1595,22 @@ func feel_body(pace: float) -> void:
 func _spare(other: Node3D) -> void:
 	add_collision_exception_with(other)
 	_spared[other] = 1.0
+
+
+## A car loses this much speed at once only against something solid. The brakes take a fifth of it.
+func _hear_crash(delta: float) -> void:
+	_pace_wait -= delta
+	var lost := _pace_then.slide(up_way()).length() - velocity.slide(up_way()).length()
+	if lost > CRASH_LOST and _crash_left <= 0.0:
+		_crash_left = 1.2
+		_sound.crash(lost)
+		if view:
+			view.jolt(lost)
+		_pace_wait = 0.0
+	if _pace_wait <= 0.0:
+		_pace_wait = 0.1
+		_pace_then = _pace_since
+		_pace_since = velocity
 
 
 func _tick_spared(delta: float) -> void:
@@ -1677,6 +1705,12 @@ func _follow(delta: float) -> void:
 		var turned := 0.0 if handbrake and i * 2 >= body.count else speed / float(profile["wheels"][i].y)
 		_spins[i] = wrapf(_spins[i] + turned * delta, 0.0, TAU * 20.0)
 	_tick_bob()
+	if int(sync.driver()) != 0:
+		_strike_prey(AHEAD)
+		_hear_crash(delta)
+	else:
+		_pace_then = Vector3.ZERO
+		_pace_since = Vector3.ZERO
 
 
 ## The idle of the engine through the frame.

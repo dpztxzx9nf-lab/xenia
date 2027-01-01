@@ -51,6 +51,8 @@ func _ready() -> void:
 	await _check_dying()
 	await _check_copies()
 	await _check_toughness()
+	await _check_pile()
+	await _check_crowd()
 	print("ZOMBIE BALANCE: %d passed, %d failed, %d checks" % [passed, failed, passed + failed])
 	get_tree().quit(1 if failed > 0 or passed == 0 else 0)
 
@@ -333,6 +335,80 @@ func _check_copies() -> void:
 	one.show_state(1)
 	await ticks(40)
 	ok("one that lost its legs crawls on from where it fell", one.humanoid.crawling and not one.humanoid.is_falling() and one.humanoid.head_position().y < 0.9)
+	await _clear()
+
+
+func _check_pile() -> void:
+	# Five die on the same spot, one after the other.
+	seed(4)
+	var dead: Array = []
+	for i in 5:
+		var one := _add(Vector3(0.05 * i, 0, 0.1 * i))
+		one._spent = true
+		await ticks(5)
+		one.health = 0.5
+		_hit(one, "ak", 2.1, Zombie.Zone.HEAD)
+		dead.append(one)
+		await ticks(100)
+		for lies: CharacterBody3D in dead:
+			lies._die_t = 7.0  # For as long as it takes.
+	var heights := dead.map(func(z: CharacterBody3D) -> float: return z.lies_at().y)
+	ok("the dead lie on each other", heights.max() > heights.min() + 0.06 and heights.max() < 0.9, heights)
+	var lumps := dead.filter(func(z: CharacterBody3D) -> bool: return is_instance_valid(z.humanoid._ragdoll) and is_instance_valid(z.humanoid._ragdoll._lump)).size()
+	ok("also once they have come to rest", lumps > 0, lumps)
+	var walker := _add(Vector3(0, 0, 3))
+	var prey := Node3D.new()
+	add_child(prey)
+	prey.position = Vector3(0, 0, -40)
+	walker.player = prey
+	walker.arena_speed = 1.5
+	var most := 0.0
+	var jump := 0.0
+	var was := 0.0
+	for i in 300:
+		await ticks(1)
+		most = maxf(most, walker.humanoid.position.y)
+		jump = maxf(jump, absf(walker.humanoid.position.y - was))
+		was = walker.humanoid.position.y
+	ok("whoever comes that way goes over them", most > 0.12 and jump < 0.04 and walker.position.z < -1.0, [most, jump, walker.position.z])
+	ok("and is down on the ground again behind them", walker.humanoid.position.y == 0.0)
+	for i in dead.size():
+		if is_instance_valid(dead[i]):
+			dead[i]._die_t = minf(dead[i]._die_t, 1.3)
+		await ticks(90)
+	ok("they leave nothing behind", get_tree().root.find_children("*", "StaticBody3D", true, false).filter(func(b: StaticBody3D) -> bool: return b.collision_layer == Ragdoll.BODIES).is_empty())
+	prey.queue_free()
+	await _clear()
+
+
+func _check_crowd() -> void:
+	var prey := Node3D.new()
+	add_child(prey)
+	prey.position = Vector3(0, 0, -60)
+	var slow := _add(Vector3(0.1, 0, 0))
+	slow.player = prey
+	slow.arena_speed = 1.0
+	# Most get past it, so there are a few of them.
+	for i in 4:
+		var quick := _add(Vector3(0.1 * i, 0, 5 + 3 * i), Zombie.Kind.RUNNER)
+		quick.player = prey
+		quick.arena_speed = 5.0
+	var shaken := 0.0
+	for i in 220:
+		await ticks(1)
+		shaken = maxf(shaken, maxf(slow.balance.strain(), float(slow.humanoid.felled)))
+	ok("a runner that hits another one shoves it", shaken > 0.1, shaken)
+	await _clear()
+	prey.queue_free()
+	# What one game sees of somebody else's shots.
+	var real := _add()
+	var copy := _add(Vector3(5, 0, 0), 0, true)
+	await ticks(10)
+	_hit(real, "ak", 1.9)
+	await ticks(1)
+	copy.show_state(real.pack_state())
+	await ticks(3)
+	ok("somebody else's hit is seen on the copy", real.pack_state() & Variants.REELS != 0 and copy.balance.strain() > 0.1, copy.balance.strain())
 	await _clear()
 
 

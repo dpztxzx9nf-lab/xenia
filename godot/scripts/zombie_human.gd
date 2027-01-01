@@ -532,6 +532,19 @@ func perk() -> void:
 
 
 ## A foot catches on something, and the next one has to save it.
+## How high it stands on somebody who lies there, in metres. The body follows in a step's time.
+var on_top := 0.0
+var _raised := 0.0
+
+
+func _step_over(delta: float) -> void:
+	if _raised == 0.0 and on_top == 0.0:
+		return
+	_raised = move_toward(_raised, on_top if not (dead or lying or is_falling()) else 0.0, delta * 1.3)
+	if not dead and _astray == Transform3D.IDENTITY:
+		position.y = _raised
+
+
 func trip() -> void:
 	if dead or crawling or lying or _stumble > 0.0:
 		return
@@ -922,6 +935,7 @@ func shock_ragdoll(at: Vector3, radius: float, power: float) -> void:
 	if not has_ragdoll():
 		return
 	if not _ragdoll.is_simulating():
+		_ragdoll.clear_lump()
 		var again: Node = Ragdoll.activate(_dst, {
 			"head_gone": _head_gone, "lost": lost(), "heavy": gait >= Gait.BRUTE, "owner_root": get_parent(), "resting": true,
 		})
@@ -930,6 +944,11 @@ func shock_ragdoll(at: Vector3, radius: float, power: float) -> void:
 		_ragdoll.queue_free()
 		_ragdoll = again
 	_ragdoll.shock(at, radius, power)
+
+
+## It stops being something that others lie on.
+func leave_pile() -> bool:
+	return has_ragdoll() and _ragdoll.clear_lump()
 
 
 func has_ragdoll() -> bool:
@@ -1048,6 +1067,7 @@ func _process(delta: float) -> void:
 		_anim.advance(delta)
 	_unposed = 0.0
 	_drift_home()
+	_step_over(delta)
 	# One that plays dead does not stir at all, so it is posed until it lies as it will and then left alone.
 	var stiff := lying and not dead and _down >= 1.0 and _posture >= 1.0 and _crawl <= 0.0 and _attack_left <= 0.0 and _howl < 0.0 and _buckle <= 0.0 and _stumble <= 0.0 and _at_rest()
 	_stiff_for = _stiff_for + 1 if stiff and _stiff == slope else 0

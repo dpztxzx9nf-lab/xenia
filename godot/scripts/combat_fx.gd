@@ -234,7 +234,7 @@ static func shift_world(host: Node, by: Vector3) -> void:
 static func surface_at(host: Node, at: Vector3, normal: Vector3, collider: Object = null) -> String:
 	if collider == null and is_instance_valid(host) and host.is_inside_tree() and normal.length_squared() > 0.5:
 		var world := host.get_viewport().find_world_3d()
-		var query := PhysicsRayQueryParameters3D.create(at + normal * 0.05, at - normal * 0.08)
+		var query := PhysicsRayQueryParameters3D.create(at + normal * 0.05, at - normal * 0.08, 0xFFFFFFFF & ~(1 << 12))
 		collider = world.direct_space_state.intersect_ray(query).get("collider") if world else null
 	var up := _up(at)
 	var found := Surface.read(collider, normal, up)

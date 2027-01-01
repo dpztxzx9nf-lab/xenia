@@ -151,6 +151,11 @@ const BODY_FLIES := 3.2  # Metres a second at which one gets to the next.
 const DROPS_NEAR := 9.0  # Metres at which it turns its head to another one that falls.
 const STARES := 1.6
 const WATCHES_FROM := 40.0
+const BODY_HIGH := 0.19  # Metres that a body on the ground is high, for whoever walks over it,
+const BODY_WIDE := 0.42  # from how far off it goes up that,
+const BODY_SLOWS := 0.62  # and what is left of its pace on top.
+const JOSTLES := 2.4  # Metres a second at which one that runs into another shoves it along.
+const JOSTLE := 0.20
 const TREADS := 0.45  # Metres from the middle of a body on the ground that it stumbles over.
 const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
 const BEAM_HOLD := 1.5
@@ -370,6 +375,10 @@ var _reeled_ms := -10000
 var _ram := Vector3.ZERO  # How the vehicle that hit it last was going...
 var _ram_ms := -10000  # ...and when.
 
+static var _sprawled: Array[Node3D] = []  # Alive, and off their feet.
+var _on_body := false
+var _jostle_wait := 0.0
+var _reeled := false  # As another game last told it.
 static var _corpses: Array[Node3D] = []  # Oldest first.
 ## Nobody looks at a dedicated server, so its dead leave at once.
 static var _unseen := OS.has_feature("dedicated_server") or "--dedicated" in OS.get_cmdline_user_args()
@@ -499,7 +508,8 @@ func pack_state() -> int:
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
 			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
 			| int(feeding) * Variants.FEEDS | int(humanoid.climbing) * Variants.CLIMBS | int(humanoid.felled) * Variants.FLOORED \
-			| int(on_fire()) * Variants.BURNS | int(_spent) * Variants.PLAYS_DEAD
+			| int(on_fire()) * Variants.BURNS | int(_spent) * Variants.PLAYS_DEAD \
+			| int(balance.strain() > 0.35) * Variants.REELS
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -530,6 +540,12 @@ func show_state(flags: int, quietly: bool = false) -> void:
 		_knock_flat(0.8, Vector3.ZERO, quietly)
 	elif humanoid.felled and Time.get_ticks_msec() - _felled_ms > (GUESS_COUNTS if not humanoid.is_falling() else 250):
 		_get_up()
+	var reels := flags & Variants.REELS != 0
+	if reels and not _reeled and not quietly and balance.is_still() and not _low():
+		# Somebody else hit it. Who and from where is not said, but most come from ahead.
+		balance.push(global_basis.z * 1.1 * balance.firm)
+		humanoid.react_hit(false, global_basis.z, 0.9)
+	_reeled = reels
 	# Whoever takes over running it must know that it had its second chance.
 	_spent = _spent or flags & Variants.PLAYS_DEAD != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
@@ -632,6 +648,7 @@ func _knock_flat(seconds: float, going := Vector3.ZERO, quietly := false) -> voi
 		return
 	_felled_ms = Time.get_ticks_msec()
 	humanoid.felled = true
+	_sprawled.append(self)
 	_felled_way = _away()
 	_down_extra = 0.0
 	_swing_in = -1.0
@@ -658,6 +675,7 @@ func _knock_flat(seconds: float, going := Vector3.ZERO, quietly := false) -> voi
 
 
 func _get_up() -> void:
+	_sprawled.erase(self)
 	_floored = 0.0
 	humanoid.felled = false
 	humanoid.lying = false
@@ -932,6 +950,7 @@ func _bowl(speed: Vector3) -> void:
 # One step of staying on its feet. What the world does about it is in _physics_process.
 func _tick_balance(delta: float) -> void:
 	_wary = maxf(_wary - delta, 0.0)
+	_jostle_wait = maxf(_jostle_wait - delta, 0.0)
 	if not _knocks.is_empty():
 		for row in _knocks:
 			row[0] -= delta
@@ -1552,6 +1571,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		queue_free()
 		return
 	_die_t = CORPSE_TIME
+	_sprawled.erase(self)
 	_corpses.append(self)
 	add_to_group(&"fallen_zombies")
 	if _corpses.size() > MAX_CORPSES:
@@ -1638,6 +1658,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 
 func _exit_tree() -> void:
 	_corpses.erase(self)
+	_sprawled.erase(self)
 
 
 # How steeply the killing shot came down, from -1 straight down to 1 straight up. A blow by hand
@@ -1689,6 +1710,17 @@ static func fallen_near(at: Vector3, reach: float) -> Node3D:
 	return best
 
 
+# Those that lie on it come down when it goes.
+func _lets_down() -> void:
+	var here := lies_at()
+	for other in _corpses:
+		if other == self or not is_instance_valid(other) or other._die_t < SINK_TIME:
+			continue
+		var gap: Vector3 = other.lies_at() - here
+		if gap.length_squared() < 1.4 and gap.dot(_movement_up()) > 0.08:
+			other.humanoid.shock_ragdoll(here, 0.01, 0.0)
+
+
 func lies_at() -> Vector3:
 	return humanoid.ragdoll_ground_spot() if is_instance_valid(humanoid) else global_position
 
@@ -1726,6 +1758,8 @@ func _tick_corpse(delta: float) -> void:
 			FX.stain(get_parent(), stain_pos, randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
 		if _die_t < SINK_TIME:
 			humanoid.freeze_ragdoll()
+			if humanoid.leave_pile():
+				_lets_down()
 			humanoid.position.y -= delta * 1.05 * (1.0 - maxf(_die_t, 0.0) / SINK_TIME)
 		if _die_t <= 0.0:
 			queue_free()
@@ -1945,7 +1979,7 @@ func _physics_process(delta: float) -> void:
 	elif humanoid.is_falling():
 		tangent = ((humanoid.hips_position() - global_position).slide(up) / delta).limit_length(8.0)
 	else:
-		tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
+		tangent = tangent.move_toward(wish * speed * (BODY_SLOWS if _on_body else 1.0), ACCEL * (4.0 if _lunging() else 1.0) * delta)
 	velocity = (_kept_off(tangent, up, delta) + up * radial) * _strides
 	move_and_slide()
 	velocity /= _strides
@@ -2049,8 +2083,10 @@ func _watch(delta: float, pace: float) -> void:
 		_watched = _nearest_in_view() if _watches else null
 		if not replica and player != null and (_chasing or not _goes_by_wits() or wits.suspects(player)):
 			_watched = player
-		if pace > 0.8 and not crawling:
-			_tread(pace)
+		if not (_corpses.is_empty() and _sprawled.is_empty()) or humanoid.on_top > 0.0:
+			_clamber()
+			if pace > 0.8 and not crawling:
+				_tread(pace)
 	if is_instance_valid(_watched):
 		humanoid.watch = _watched.global_position + _movement_up() * (0.5 if Variants.creeping(_watched) else 1.45)
 	elif _stares > 0.0:
@@ -2085,9 +2121,26 @@ func _drops_near(at: Vector3) -> void:
 
 
 # It does not look where it puts its feet.
+# Over whoever lies in the way, and not through them.
+func _clamber() -> void:
+	_on_body = false
+	humanoid.on_top = 0.0
+	if _low() or humanoid.felled or climbing():
+		return
+	for body: Node3D in _corpses + _sprawled:
+		if body == self or not is_instance_valid(body) or global_position.distance_squared_to(body.global_position) > 4.0:
+			continue
+		var gap: Vector3 = body.lies_at() - global_position
+		var flat := gap.slide(_movement_up()).length()
+		if flat < BODY_WIDE and absf(gap.dot(_movement_up())) < 0.9:
+			# In a pile, as high as that is.
+			humanoid.on_top = maxf(humanoid.on_top, minf(BODY_HIGH + maxf(gap.dot(_movement_up()) - 0.12, 0.0), 0.45))
+			_on_body = true
+
+
 func _tread(pace: float) -> void:
-	for body: Node3D in get_tree().get_nodes_in_group(&"fallen_zombies"):
-		if global_position.distance_squared_to(body.global_position) > 9.0 or body.get_instance_id() == _tripped_on:
+	for body: Node3D in _corpses + _sprawled:
+		if body == self or global_position.distance_squared_to(body.global_position) > 9.0 or body.get_instance_id() == _tripped_on:
 			continue
 		var gap: Vector3 = body.lies_at() - global_position
 		if gap.length_squared() > 1.0 or gap.slide(_movement_up()).length() > TREADS:
@@ -2380,6 +2433,14 @@ func _spacing(up: Vector3) -> Vector3:
 		gap = gap.slide(up)
 		var dist := maxf(gap.length(), 0.05)
 		push += gap / dist * (1.0 - dist / 0.85)
+		if dist < 0.55 and _jostle_wait <= 0.0 and other.has_method(&"bumped") and not other.replica:
+			var into: float = ((other.velocity as Vector3) - velocity).dot(gap / dist)
+			if into > JOSTLES:
+				# It runs into one that is slower, and neither comes off well.
+				_jostle_wait = 0.7
+				other._jostle_wait = 0.7
+				other.bumped(-gap / dist * into * JOSTLE, 0.0)
+				bumped(gap / dist * into * JOSTLE * 0.7, 0.0)
 	return push
 
 

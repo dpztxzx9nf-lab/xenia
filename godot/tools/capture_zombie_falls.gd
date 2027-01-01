@@ -143,3 +143,24 @@ func _run() -> void:
 			if i == 20:
 				one.health = 1.0
 				hit(one, "mossberg", 4.2, "spine_03", 0))
+	if _wants("pile"):
+		# Six come through a gap one after the other, and are shot on the same spot.
+		var prey := Node3D.new()
+		add_child(prey)
+		prey.position = Vector3(0, 0, 40)
+		var mark := await _fresh()
+		mark.process_mode = Node.PROCESS_MODE_DISABLED
+		mark.visible = false
+		mark.remove_from_group("zombies")
+		mark.position = Vector3(0, 0, 0.3)
+		var all: Array = []
+		for k in 7:
+			var one := zombie(Vector3(0.12 * (k % 3 - 1), 0, -1.5 - 1.3 * k))
+			one.player = prey
+			one.arena_speed = 1.9
+			all.append(one)
+		await strip("pile", mark, 40, 12, func(_i: int) -> void:
+			for k in 5:
+				if not all[k].dead and all[k].position.z > 0.0:
+					all[k].health = 0.5
+					hit(all[k], "ak", 2.1, "Head", 1))

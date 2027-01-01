@@ -564,12 +564,17 @@ func _parcels() -> void:
 	ok("and they hear of it", Standing.of(&"chapel") < before - 10.0 and Standing.deeds(&"chapel")[-1][0] == "opened" and not Parcels.recalls(2, "opened").is_empty(), Standing.of(&"chapel") - before)
 	# Fish does not keep.
 	_wipe()
-	Standing.set_errand(&"crew", Parcels.now() - 3000.0, 0.0)
-	pack.add("town_fish")
+	pack.put({"id": "town_fish", "n": 1, "since": Parcels.now() - 3000.0})
+	p.logistics.pack.load_rows(JSON.parse_string(JSON.stringify(pack.pack_rows())))
+	ok("when it was sent is saved with it", absf(pack.slots[0]["since"] - Parcels.now() + 3000.0) < 30.0, pack.slots)
+	var box: Node3D = p.logistics.supplies.leave("town_fish", 1, p.player.global_position)
+	box.since = pack.slots[0]["since"]
+	pack.slots.clear()
+	ok("and stays with it on the ground", p.logistics.collect(box) and pack.slots[0].get("since", 0.0) == box.since, pack.slots)
 	put(at(Vector3(2.6, 0.2, 3.9)))
 	await ticks(420)
 	homes.rules.rows[0]["stores"] = [50.0, 50.0, 10.0]
-	ok("late fish is not worth much", homes.parcels.hand_over(1) and homes.rules.rows[0]["stores"][2] < 30.0 and Standing.of(WHO) < 2.0, [homes.rules.rows[0]["stores"], Standing.of(WHO)])
+	ok("late fish is not worth much, whoever brings it", homes.parcels.hand_over(1) and homes.rules.rows[0]["stores"][2] < 30.0 and Standing.of(WHO) < 2.0, [homes.rules.rows[0]["stores"], Standing.of(WHO)])
 	_wipe()
 	Standing.did(&"crew", &"gave_water", 20.0)
 	Standing.set_errand(&"crew", Parcels.now() - 4000.0, 0.0)

@@ -90,7 +90,7 @@ func look() -> void:
 			var goal := to_of(n)
 			var told := {"title": "For %s" % _title(goal), "line": "Take %s to %s" % [LOADS[n]["label"], Town.GROUPS[goal]["place"]], "at": Town.spot(goal, "table"), "tint": town.TINT, "waits": true}
 			var left := _left_of(n)
-			if left > 0.0:
+			if left > 0.0 and is_finite(left):
 				told["ends"] = left
 			News.tell(news_id(n), told)
 
@@ -100,10 +100,14 @@ func forget() -> void:
 		News.forget(news_id(n))
 
 
-## For how long it still keeps, or 0. Somebody else's may have been on its way for any time at all.
+## For how long the one in this pack still keeps: INF if it always does. When it was sent goes with
+## the thing itself, so it is the same for whoever carries it.
 func _left_of(n: int) -> float:
-	var errand := Standing.errand(LOADS[n]["from"])
-	return maxf(0.0, float(LOADS[n]["keeps"]) - (now() - errand["sent"])) if LOADS[n].has("keeps") and errand["sent"] > 0.0 else 0.0
+	var pack: Variant = town.world.logistics.pack
+	var at: int = pack.find(LOADS[n]["item"])
+	if at < 0 or not LOADS[n].has("keeps"):
+		return INF
+	return float(LOADS[n]["keeps"]) - (now() - float(pack.slots[at].get("since", 0.0)))
 
 
 # Whoever sends it
@@ -154,7 +158,7 @@ func offer(i: int, each: Variant, key: String, pressed: bool) -> bool:
 
 
 func take(n: int, each: Variant) -> bool:
-	if not is_ready(n) or town.world.logistics.pack.add(LOADS[n]["item"]) < 1:
+	if not is_ready(n) or town.world.logistics.pack.put({"id": LOADS[n]["item"], "n": 1, "since": now()}) < 1:
 		return false
 	_out.erase(n)
 	town.player.act("loot")
@@ -191,11 +195,10 @@ func offer_table(i: int, key: String, pressed: bool) -> bool:
 
 func hand_over(n: int) -> bool:
 	var i := to_of(n)
+	var late := _left_of(n) < 0.0
 	if not town.lives.has(i) or not _out_of_pack(n):
 		return false
 	var row := LOADS[n]
-	var errand := Standing.errand(row["from"])
-	var late: bool = row.has("keeps") and errand["sent"] > 0.0 and now() - errand["sent"] > float(row["keeps"])
 	town.player.act("loot")
 	town.fill(i, [[_store_of(n), row["what"], ceili(row["n"] * LATE) if late else row["n"]]])
 	town.lives[i].says(row["late_says"] if late else row["got"], Town.GROUPS[i]["people"][0])

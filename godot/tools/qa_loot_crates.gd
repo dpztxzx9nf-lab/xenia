@@ -61,13 +61,15 @@ func _check_plan() -> void:
 func _check_sizes() -> void:
 	const Display := preload("res://scripts/weapon_display.gd")
 	var off: Array[String] = []
+	var pickup := Pickup.new()
 	for kind: String in Weapons.ORDER:
 		if kind == "":
 			continue
-		var pivot := Pickup._gun(kind)
+		var pivot := pickup._gun(kind)
 		if not is_equal_approx((pivot.get_child(0) as Node3D).scale.x, Avatar.WEAPON_SCALE.get(kind, 1.0)):
 			off.append(kind)
 		pivot.free()
+	pickup.free()
 	ok("every dropped weapon is life size", off.is_empty(), off)
 	for row: Array in [["ak", 0.8, 1.0], ["glock", 0.18, 0.28], ["cal50", 1.0, 1.35], ["mpx", 0.5, 0.75]]:
 		var gun := Display.model(row[0])

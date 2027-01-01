@@ -311,7 +311,7 @@ func _commit_weapon(kind: String) -> void:
 # and some long guns were too big. Scale is uniform about the grip (the node origin), so
 # the silhouette stays the same and the grip/support metas scale with it.
 const WEAPON_SCALE := {
-	"glock": 0.50, "m18": 0.50, "deagle": 0.52, "revolver": 1.0,
+	"glock": 0.50, "m18": 0.50, "m1911": 0.50, "deagle": 0.52, "revolver": 1.0,
 	"uzi": 0.85, "mpx": 0.82, "tavor": 0.80,
 	"scar": 0.94,
 	"rpg": 0.80,
@@ -324,7 +324,7 @@ var _hand_attach: BoneAttachment3D
 var burden: Callable
 ## Somebody carries this body, and poses it too. See coop/lift_pose.gd.
 var lifted := false
-const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "m18": 0.044, "deagle": 0.052, "revolver": 0.048}
+const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "m18": 0.044, "m1911": 0.042, "deagle": 0.052, "revolver": 0.048}
 
 func _apply_weapon_scale() -> void:
 	var f: float = WEAPON_SCALE.get(_weapon, 1.0)
@@ -640,6 +640,9 @@ const LONG_GUNS := {
 	"crossbow": [Vector2(-0.312, 0.055), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"svch": [Vector2(-0.243, 0.070), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"bolt": [Vector2(-0.348, -0.025), Vector2(-0.055, -0.005), Vector2(0.170, -0.023), 0.70],
+	"ruger22": [Vector2(-0.342, -0.032), Vector2(-0.050, -0.004), Vector2(0.255, -0.008), 0.68],
+	"mini14": [Vector2(-0.328, -0.036), Vector2(-0.052, -0.006), Vector2(0.255, -0.008), 0.68],
+	"lever3030": [Vector2(-0.328, -0.038), Vector2(-0.046, -0.004), Vector2(0.245, 0.006), 0.68],
 	"lmg_tan": [Vector2(-0.345, 0.090), Vector2(0.000, 0.000), Vector2(0.270, 0.050), 0.90],
 	"cal50": [Vector2(-0.272, 0.060), Vector2(-0.005, 0.012), Vector2(0.235, 0.018), 0.66],
 	"mossberg": [Vector2(-0.415, -0.065), Vector2(-0.120, -0.018), Vector2(0.200, -0.036), 0.72],
@@ -764,9 +767,11 @@ func _pose_long_gun(delta: float) -> void:
 	var fingers_r := HandPose.from_curls(PISTOL_FINGERS_R)
 	var fingers_l := HandPose.from_curls(PISTOL_FINGERS_L if launcher or foregrip or saw else CRADLE_FINGERS)
 	var reaching: float = _rifle.bolt_reach()
-	if _reload_phase >= 0.0 or reaching > 0.0:
+	var levered: Transform3D = _rifle.lever_swing()
+	if _reload_phase >= 0.0 or reaching > 0.0 or levered != Transform3D.IDENTITY:
 		var frame := _gun_frame()
 		var firing := _grip_from(frame, right_basis, right_wrist, fingers_r)
+		firing.at = levered * firing.at
 		if _reload_phase >= 0.0:
 			var now := _work_reload(frame, _grip_from(frame, left_basis, left_wrist, fingers_l), firing)
 			left_wrist = frame * now.left.origin
@@ -774,7 +779,7 @@ func _pose_long_gun(delta: float) -> void:
 			fingers_l = now.left_fingers
 			firing.at = now.right
 			firing.fingers = now.right_fingers
-		else:
+		elif reaching > 0.0:
 			var bolt := ReloadMotion.grip(_weapon, "bolt")
 			firing.at = firing.at.interpolate_with(_rifle.part_places()["action"] * bolt.at, reaching)
 			firing.fingers = HandPose.mix(firing.fingers, bolt.fingers, reaching)
@@ -2819,6 +2824,7 @@ const PISTOL_HAND_BASIS := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-1,
 const PISTOL_GRIP_R := {
 	"glock": Vector3(-0.029, 0.090, 0.010),
 	"m18": Vector3(-0.029, 0.090, 0.010),
+	"m1911": Vector3(-0.029, 0.090, 0.010),
 	"deagle": Vector3(-0.032, 0.094, 0.012),
 	"revolver": Vector3(-0.031, 0.093, 0.010),
 }

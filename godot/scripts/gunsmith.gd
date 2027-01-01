@@ -147,7 +147,8 @@ func _ready() -> void:
 		WeaponBuild.reset_drafts()
 	_build_world()
 	_build_ui()
-	_show_weapon(WeaponBuild.bench if WeaponBuild.bench in _weapons() else _weapons()[0])
+	# In the world it opens with the gun in hand, which comes first.
+	_show_weapon(WeaponBuild.bench if pack == null and WeaponBuild.bench in _weapons() else _weapons()[0])
 	MENU_FEEDBACK.install($HUD/Root)
 	(_weapon_buttons[_kind] as Button).grab_focus()
 

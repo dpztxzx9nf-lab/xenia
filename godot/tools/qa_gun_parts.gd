@@ -250,6 +250,10 @@ func _check_bench() -> void:
 	for i in 3:
 		await get_tree().process_frame
 	ok("a hit closes it", not bench.is_open() and not p.player.overlay_locked)
+	WeaponBuild.bench = "m4"
+	p.player.equip_weapon("scar")
+	ok("it opens with the gun in hand, whatever was last open in the menu", bench.open_for(p.player) and bench.kind == "scar", bench.kind)
+	bench.close()
 	p.player.equip_weapon("crowbar")
 	p.player.owned_weapons.assign(["crowbar"])
 	ok("without a gun it stays shut", not bench.open_for(p.player))

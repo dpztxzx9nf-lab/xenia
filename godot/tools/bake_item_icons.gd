@@ -1,7 +1,7 @@
 extends Node
 ## Takes the pictures of weapons and items that the HUD and the backpack show, from the real models.
 ## Needs a screen: godot --path godot res://tools/bake_item_icons.tscn
-## With -- --only=drone,grapple it takes these alone. They land in assets/icons/items. Run it again when a model changes or a weapon is added.
+## With -- --only=drone,part_ it takes only those whose names begin like that. They land in assets/icons/items. Run it again when a model changes or a weapon is added.
 
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
@@ -9,10 +9,12 @@ const Throwables := preload("res://scripts/throwables/throwables_meshes.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Pick := preload("res://scripts/world_gen/loot_pickup.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const Attachments := preload("res://scripts/weapon_attachments.gd")
 const INTO := "res://assets/icons/items/"
 const GUN := Vector2i(384, 144)
 const THING := Vector2i(160, 160)
 const TILT := Vector3(20, 30, 0)
+const PART := Vector2i(192, 120)
 const OVER := 3  # Drawn this much larger, then shrunk, for clean edges.
 
 var _view := SubViewport.new()
@@ -61,6 +63,8 @@ func _ready() -> void:
 		await _snap(Goods.make(id), id, Vector3(12, 12, 42) if id == "fishing_rod" else TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
+	for part in GunParts.all():
+		await _snap(Attachments.alone(part), GunParts.item_of(part), Vector3(16, 24, 0), PART)
 	print("bake_item_icons  DONE")
 	get_tree().quit()
 
@@ -87,7 +91,7 @@ static func _bounds(node: Node3D, by: Transform3D) -> AABB:
 
 func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--only=") and id not in arg.get_slice("=", 1).split(","):
+		if arg.begins_with("--only=") and not Array(arg.get_slice("=", 1).split(",")).any(func(start: String) -> bool: return id.begins_with(start)):
 			what.free()
 			return
 	_view.size = size * OVER
@@ -99,7 +103,7 @@ func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
 	_camera.position = box.get_center() + Vector3(0, 0, 4)
 	_camera.size = maxf(box.size.y, box.size.x * size.y / size.x) * 1.04
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	for i in 3:
+	for i in 8:  # The first with a new paint comes out empty while its shader is built.
 		await RenderingServer.frame_post_draw
 	var picture := _view.get_texture().get_image()
 	picture.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)

@@ -258,7 +258,7 @@ func _check_looks() -> void:
 	await eyes(true)
 	await ticks(90)
 	await turn_to(gun.global_position)
-	ok("the card says that it is too heavy", p.hud.get_tree().root.find_children("*", "", true, false).any(func(node: Node) -> bool: return node.get("_found") is Array and node._found.size() == 6 and String(node._found[5]).begins_with("Too heavy")))
+	ok("the card says that it is too heavy", p.hud.get_tree().root.find_children("*", "", true, false).any(func(node: Node) -> bool: return node.get("_found") is Array and node._found.size() == 7 and String(node._found[6]).begins_with("Too heavy")))
 	if shots != "":
 		await shot("too_heavy")
 	p.loot.loose.erase(gun)

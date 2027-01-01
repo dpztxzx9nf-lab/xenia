@@ -29,9 +29,9 @@ const OWN := {
 }
 ## What is fitted there names the piece better than the place does.
 const FITTED := {
-	"muzzle": {"suppressor": "SUPPRESSOR", "compensator": "COMPENSATOR"},
+	"muzzle": {"suppressor": "SUPPRESSOR", "short_can": "SUPPRESSOR", "heavy_can": "SUPPRESSOR", "compensator": "COMPENSATOR", "brake": "MUZZLE BRAKE", "choke": "CHOKE"},
 	"under": {"bare": "", "bipod": "BIPOD"},
-	"side": {"none": "", "laser": "LASER", "light": "FLASHLIGHT"},
+	"side": {"none": "", "laser": "LASER", "red_laser": "LASER", "light": "FLASHLIGHT", "mini_light": "FLASHLIGHT", "search_light": "SEARCHLIGHT"},
 }
 const SLOT := {"muzzle": "muzzle", "under": "underbarrel", "side": "side"}
 ## Pieces named in the row under the weapon. The rest are named above it.

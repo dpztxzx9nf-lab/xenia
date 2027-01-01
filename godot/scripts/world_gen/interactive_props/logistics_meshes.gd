@@ -37,6 +37,8 @@ static func paint() -> ShaderMaterial:
 static func mesh_of(item: String) -> Mesh:
 	if CarParts.is_item(item):
 		return CarMeshes.loose(CarParts.of_item(item))
+	if GunParts.is_item(item):
+		return WeaponBuild.Attachments.loose(GunParts.part_of(item))
 	if not _meshes.has(item):
 		var kit := Kit.new()
 		kit.ground_shade = false
@@ -77,7 +79,8 @@ static func mesh_of(item: String) -> Mesh:
 static func make(item: String) -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = mesh_of(item)
-	shown.material_override = CarMeshes.coat() if CarParts.is_item(item) else paint()
+	if not GunParts.is_item(item):  # Those have their paint with them.
+		shown.material_override = CarMeshes.coat() if CarParts.is_item(item) else paint()
 	return shown
 
 

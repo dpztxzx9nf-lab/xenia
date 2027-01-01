@@ -62,6 +62,7 @@ var dirt := 0.0  # How dirty that one is, see gun_wear.gd.
 ## How much of it there is: dollars, scrap, points of armor, rounds. 0 is the usual amount.
 var count := 0
 var which := ""  # Of food.
+var fitted := []  # The Gunsmith parts that are on a gun.
 var why := "Loot"  # What the wallet writes down for money.
 var passing := false  # Out of something that was opened. It is tidied away after a while.
 ## In a shared world a thing goes to one player only, so whoever wants it has to ask first. This asks.
@@ -88,9 +89,10 @@ static var _pools: Dictionary[Color, StandardMaterial3D] = {}
 
 ## Out of the crate at `from`, to hover at `to`. The ring lies `drop` metres under that.
 ## It lands with its broad side the way `facing` looks. All of it is in the parent's space.
-func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, facing: float, tier := -1) -> void:
+func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, facing: float, tier := -1, parts := []) -> void:
 	kind = what
 	weapon = gun
+	fitted = GunParts.clean(gun, parts)
 	rarity = _tier_for(what, gun, tier)
 	add_to_group("loot")
 	_from = from
@@ -98,7 +100,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	_facing = facing
 	position = from
 	if kind == Kind.WEAPON:
-		_model = _gun(gun)
+		_model = _gun(gun, fitted)
 		_shown.worn = Wear.look(rarity, 0.0)
 		Glow.dress(_model, rarity)
 		var size := Display.bounds(_model, Transform3D.IDENTITY).size
@@ -242,9 +244,9 @@ func _lie(part: float) -> void:
 # Models, all of them life size and centred
 
 ## The real weapon, as big as it is in the hand.
-func _gun(gun: String) -> Node3D:
+func _gun(gun: String, parts := []) -> Node3D:
 	var pivot := Node3D.new()
-	var shown := Display.model(gun)
+	var shown := Display.model(gun, false, parts)
 	pivot.add_child(shown)
 	_shown = shown
 	var box := Display.bounds(shown, Transform3D.IDENTITY)

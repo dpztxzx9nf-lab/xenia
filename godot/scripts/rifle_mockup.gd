@@ -89,7 +89,7 @@ const SCULPT := {
 	"lmg_tan": ["body", "muzzle", "mag"], "glock": ["body", "action", "muzzle", "mag"], "deagle": ["body", "action", "mag"],
 }
 # The Gunsmith choice that leaves each of these groups in place.
-const SCULPT_STOCK := {"muzzle": ["muzzle", "flash_hider"], "stock": ["stock", "standard"], "mag": ["magazine", "standard"]}
+const SCULPT_STOCK := {"muzzle": ["muzzle", "flash_hider"], "stock": ["stock", "standard"], "mag": ["magazine", "standard", "quick", "coupled"]}
 # Past this many metres the raised parts are smaller than a pixel or two, so they are not drawn.
 const SCULPT_RANGE := 28.0
 # How far the revolver's cylinder rolls out, how far back its hammer goes, and how far its
@@ -271,7 +271,7 @@ func _fit_sculpt(model: Node3D, kind: String, build: Dictionary) -> void:
 	for group: String in SCULPT.get(kind, []):
 		if not build.is_empty() and SCULPT_STOCK.has(group):
 			var need: Array = SCULPT_STOCK[group]
-			if String(build[need[0]]) != need[1]:
+			if String(build[need[0]]) not in need.slice(1):
 				continue
 		var piece := MeshInstance3D.new()
 		piece.name = "Sculpt" + group.capitalize()
@@ -294,8 +294,9 @@ func _fit_sight(model: Node3D, kind: String, build: Dictionary) -> void:
 		seat = gun["optic"][1]
 		var optic := MeshInstance3D.new()
 		optic.name = "Optic"
-		optic.mesh = load(FOLDER + String(gun["optic"][0]) + ".res") as Mesh
-		optic.material_override = material_for(gun["optic"][0])
+		var file := String(gun["optic"][0])
+		optic.mesh = Attachments.sight_mesh(file) if file.begins_with("made_") else load(FOLDER + file + ".res") as Mesh
+		optic.material_override = Attachments.material() if file.begins_with("made_") else material_for(file)
 		optic.position = Vector3(seat.x, seat.y, 0.0)
 		optic.scale = Vector3.ONE * fit
 		on.add_child(optic)

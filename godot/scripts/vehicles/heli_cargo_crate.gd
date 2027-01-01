@@ -112,7 +112,7 @@ func _spill() -> void:
 	for row in pack:
 		var n := maxi(1, int(row.get("n", 1)))
 		match String(row.get("id", "")):
-			"weapon": rows.append(["gun", 1, row["weapon"], int(row.get("rarity", 0))])
+			"weapon": rows.append(["gun", 1, row["weapon"], int(row.get("rarity", 0)), GunParts.in_row(row["weapon"], row)])
 			"ammo": rows.append(["rounds", n, row.get("weapon", "")])
 			"armor":
 				for i in n:

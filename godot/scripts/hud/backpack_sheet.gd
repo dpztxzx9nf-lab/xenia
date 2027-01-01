@@ -42,6 +42,7 @@ const ABOUT := {
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"dog_tags": "Adair, Thomas. For Wren, at the farm", "vet_kit": "For Wren, at the farm north of Main Town", "headset": "It was Henry Okafor's. For Ada",
+	"town_corn": "From the Hales, for the church in Silver Gulch", "town_fish": "From the crew in Gull Cove, for the Hales. It keeps for half an hour", "town_water": "From the church in Silver Gulch, for the crew in Gull Cove",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",
 	"duct_tape": "Holds a flat tire, a leaking tank or a cracked plate", "poncho": "Smear it over a dead infected and the others walk past. Rain or a shot ends it",
 	"banknotes": "Nobody takes them any more. A wad lights a fire where you stand",
@@ -52,7 +53,8 @@ const ABOUT := {
 const MAKES := {"armor": "Three of them patch your armor", "rounds": "Three of them make a magazine"}
 const USES := {"book_guns": "Read", "book_cars": "Read", "book_locks": "Read", "weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
 	"drone": "Launch", "drone_wreck": "Mend", "handset": "Switch on or off", "fishing_rod": "Take out", "siege_kit": "Take out", "road_flare": "Throw", "noisemaker": "Throw",
-	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood", "banknotes": "Light a fire"}
+	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood", "banknotes": "Light a fire",
+	"town_corn": "Open it yourself", "town_fish": "Open it yourself", "town_water": "Open it yourself"}
 const GEAR: Array[String] = ["drone", "drone_wreck", "handset", "fishing_rod", "siege_kit", "road_flare", "noisemaker"]
 
 var world: Node
@@ -339,6 +341,10 @@ func _use_tile(index: int) -> void:
 	if id in ["painkillers", "adrenaline", "duct_tape", "poncho", "banknotes"]:
 		closed.emit()
 		bag.use(index)
+		return
+	if id.begins_with("town_"):
+		closed.emit()
+		world.settlements.parcels.open(id)
 		return
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.

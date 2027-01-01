@@ -56,6 +56,12 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_propeller(kit)
 		elif item == "parcel":
 			_draw_parcel(kit)
+		elif item == "town_corn":
+			_draw_sack(kit)
+		elif item == "town_fish":
+			_draw_fish_box(kit)
+		elif item == "town_water":
+			_draw_milk_can(kit)
 		elif item == "medicine":
 			_draw_medicine(kit)
 		elif item == "keepsake":
@@ -263,6 +269,54 @@ static func _draw_keepsake(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.066, 0), Vector3(0.25, 0.024, 0.17), red, Basis.IDENTITY, 0.012)
 	kit.box(Vector3(0, 0.079, 0), Vector3(0.16, 0.003, 0.09), Color("D9C48F"), Basis.IDENTITY, 0.0)
 	kit.box(Vector3(0.05, 0.042, 0), Vector3(0.008, 0.083, 0.176), Color("CDBE98"), Basis.IDENTITY, 0.0)
+
+
+## A burlap sack tied at the neck, with a few ears that did not fit.
+static func _draw_sack(kit: Kit) -> void:
+	var burlap := Color("B59A6A")
+	kit.tube(Vector3(0, 0.0, 0), Vector3(0, 0.07, 0), 0.15, burlap.darkened(0.12), 14)
+	kit.tube(Vector3(0, 0.05, 0), Vector3(0, 0.27, 0), 0.165, burlap, 14)
+	kit.tube(Vector3(0, 0.26, 0), Vector3(0, 0.33, 0), 0.125, burlap.darkened(0.06), 14)
+	kit.tube(Vector3(0, 0.32, 0), Vector3(0, 0.36, 0), 0.075, Color("6E4A2C"), 12)
+	kit.tube(Vector3(0, 0.35, 0), Vector3(0, 0.4, 0), 0.105, burlap.lightened(0.05), 12)
+	for k in 4:
+		var way := Vector3(cos(k * 1.6), 0, sin(k * 1.6))
+		var foot := way * 0.04 + Vector3.UP * 0.38
+		kit.tube(foot, foot + way * 0.05 + Vector3.UP * 0.07, 0.03, Color("6E8F45"), 8)
+		kit.tube(foot + way * 0.03 + Vector3.UP * 0.05, foot + way * 0.075 + Vector3.UP * 0.13, 0.024, Color("E0B940"), 8)
+
+
+## One of the crew's blue boxes, with what they caught on top.
+static func _draw_fish_box(kit: Kit) -> void:
+	var blue := Color("5B7F93")
+	kit.box(Vector3(0, 0.015, 0), Vector3(0.5, 0.03, 0.32), blue.darkened(0.1), Basis.IDENTITY, 0.0)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.24, 0.1, 0), Vector3(0.02, 0.2, 0.32), blue, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, 0.1, side * 0.15), Vector3(0.5, 0.2, 0.02), blue, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, 0.2, side * 0.155), Vector3(0.53, 0.025, 0.035), blue.lightened(0.1), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(side * 0.25, 0.2, 0), Vector3(0.035, 0.025, 0.3), blue.lightened(0.1), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.13, 0), Vector3(0.45, 0.02, 0.27), Color("DCE6E8"), Basis.IDENTITY, 0.0)
+	for k in 4:
+		var z := -0.09 + 0.06 * k
+		var tint := [Color("8FA3A8"), Color("A7B4B2"), Color("7C9299"), Color("B2A894")][k] as Color
+		var way := 1.0 if k % 2 else -1.0
+		kit.tube(Vector3(-0.1 * way, 0.17, z), Vector3(0.09 * way, 0.17, z), 0.028, tint, 8)
+		kit.tube(Vector3(0.09 * way, 0.17, z), Vector3(0.15 * way, 0.17, z), 0.02, tint.darkened(0.12), 8)
+		kit.box(Vector3(-0.145 * way, 0.17, z), Vector3(0.05, 0.012, 0.055), tint.darkened(0.2), Basis(Vector3.UP, PI * 0.25), 0.0)
+
+
+## A milk can, which is what there was for carrying water.
+static func _draw_milk_can(kit: Kit) -> void:
+	var tin := Color("AEB6B8")
+	kit.tube(Vector3(0, 0, 0), Vector3(0, 0.03, 0), 0.135, tin.darkened(0.25), 16)
+	kit.tube(Vector3(0, 0.02, 0), Vector3(0, 0.28, 0), 0.13, tin, 16)
+	kit.tube(Vector3(0, 0.27, 0), Vector3(0, 0.33, 0), 0.105, tin.darkened(0.08), 16)
+	kit.tube(Vector3(0, 0.32, 0), Vector3(0, 0.38, 0), 0.075, tin, 16)
+	kit.tube(Vector3(0, 0.375, 0), Vector3(0, 0.41, 0), 0.092, tin.lightened(0.12), 16)
+	kit.tube(Vector3(0, 0.14, 0), Vector3(0, 0.17, 0), 0.1325, Color("3D5F86"), 16)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.13, 0.29, 0), Vector3(0.05, 0.016, 0.05), tin.darkened(0.3), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(side * 0.152, 0.25, 0), Vector3(0.014, 0.09, 0.05), tin.darkened(0.3), Basis.IDENTITY, 0.0)
 
 
 ## A hard cold box with a lid, two catches and a green cross.

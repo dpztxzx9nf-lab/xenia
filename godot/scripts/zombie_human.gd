@@ -23,6 +23,7 @@ const Eyes := preload("res://scripts/zombie_eyes.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const Wounds := preload("res://scripts/zombie_wounds.gd")
 const Limbs := preload("res://scripts/zombie_limbs.gd")
+const Balance := preload("res://scripts/zombie_balance.gd")
 const Nature := preload("res://scripts/zombie_nature.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
@@ -112,6 +113,13 @@ const TIP_DONE := 1.55  # Radians: flat on its back.
 const STILL_AFTER := 2.4  # Seconds after death by when nothing moves any more.
 const RISE_TIME := 0.95
 const FELLED_TIME := 0.34  # Down, when it is knocked down.
+const ROLL_TIME := 0.5  # From however it landed onto its belly, before it can get up.
+const UP_FROM := 0.7  # How far into lying down it is then. It does not rest first.
+const FALLS_MOST := 14  # More than this at once, and the rest just lie down.
+const TIP_LEAN := 0.95  # Radians of lean for each metre that its weight is off its feet.
+const TIP_HIPS := 0.34  # And how far the hips go along.
+const ARM_SWAY := Vector2(62.0, 6.5)  # How a loose arm hangs: what pulls it back, and what slows it.
+const ARM_MOST := 1.5
 const SPRING_TIME := 0.42  # Up from a crouch.
 const LYING_AT := 1.2  # How far into the fall a sleeper lies.
 
@@ -232,6 +240,20 @@ var _stiff_for := 0  # and for how many poses nothing about it has moved.
 var _down := 0.0
 ## It did not lie down by itself.
 var felled := false
+## The weight of it against its feet: to its left and ahead, in metres, from zombie_balance.gd.
+var off_feet := Vector2.ZERO
+var _off := Vector2.ZERO
+## It goes backwards, and its legs with it.
+var backs := false
+var _rolls := 0.0
+var _was: Array[Quaternion] = []  # How every bone lay when physics let go of it,
+var _was_hips := Vector3.ZERO
+var _since := 1.0  # and how far it has come from there, 0 to 1.
+var _astray := Transform3D.IDENTITY  # Where its body lay, as seen from where the zombie is.
+# Loose arms, left and right: how far each hangs off its usual place, sideways and ahead.
+var _hang: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var _hang_speed: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+var _went := Vector3.ZERO  # How fast it went when that was last asked.
 var _sneak := 0.0
 var _fed := 0.0
 var _haul := 0.0  # How far it has taken hold of a wall,
@@ -546,6 +568,10 @@ func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 
 	if gait >= Gait.BRUTE:
 		shove *= 0.45
 	_jolt_speed = (_jolt_speed + shove * (7.5 if head or legs else 10.5)).limit_length(14.0)
+	if not legs and not crawling:
+		# The arm on that side is flung after the shoulder.
+		var arm := 0 if side > 0.0 else 1
+		_hang_speed[arm] = (_hang_speed[arm] + push * (3.0 if head else 8.0) * power * stout).limit_length(13.0)
 	if gait < Gait.BRUTE and _dst and not crawling and not lying:
 		var struck := _dst.global_transform.affine_inverse() * (at if at != Vector3.ZERO else chest_position() - away * 0.15)
 		wounds.take(_dst, struck, power, head, legs, side)
@@ -602,7 +628,9 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 		_slam_due = false
 		slammed.emit()
 	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / CRAWL_TIME)
-	_down = move_toward(_down, 1.0 if lying else 0.0, delta / (FELLED_TIME if lying and felled else rise_time()))
+	_rolls = maxf(_rolls - delta, 0.0)
+	if _rolls <= 0.0 or lying:
+		_down = move_toward(_down, 1.0 if lying else 0.0, delta / (FELLED_TIME if lying and felled else (SPRING_TIME if huddled else RISE_TIME)))
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
 	_fed = move_toward(_fed, 1.0 if feeding and not crawling else 0.0, delta / 0.8)
 	_haul = move_toward(_haul, 1.0 if climbing else 0.0, delta / 0.3)
@@ -630,7 +658,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 	if want != _clip:
 		_play_clip(want)
 	# Whoever plays dead does not breathe.
-	_anim.speed_scale = 0.0 if lying else pace
+	_anim.speed_scale = 0.0 if lying else (-pace if backs else pace)
 	_follow_gait()
 
 
@@ -652,7 +680,7 @@ func bent_low() -> bool:
 
 
 func rise_time() -> float:
-	return SPRING_TIME if huddled else RISE_TIME
+	return SPRING_TIME if huddled else (RISE_TIME * _down + _rolls if _rolls > 0.0 else RISE_TIME)
 
 
 func attack() -> void:
@@ -752,8 +780,140 @@ func start_ragdoll(params: Dictionary) -> bool:
 	rag_params["heavy"] = gait >= Gait.BRUTE
 	rag_params["low"] = crawling or _down > 0.3 or bent_low()
 	rag_params["owner_root"] = get_parent()
+	_since = 1.0
+	_astray = Transform3D.IDENTITY
+	if is_falling():
+		if _ragdoll.is_simulating():
+			_ragdoll.let_die(rag_params)
+			return true
+		_ragdoll.queue_free()
+		rag_params["low"] = true
 	_ragdoll = Ragdoll.activate(_dst, rag_params)
 	return _ragdoll != null
+
+
+## Knocked off its feet, and alive. It falls by physics and lies there, until get_back takes it up.
+## False when it has to make do with lying down.
+func start_fall(params: Dictionary) -> bool:
+	if _dst == null or dead or has_ragdoll() or lying or climbing or pose_every > 1 or not Ragdoll.can_simulate() or Ragdoll.active_count() >= FALLS_MOST:
+		return false
+	_howl = -1.0
+	_attack_left = 0.0
+	_slam_due = false
+	var all := params.duplicate()
+	all["alive"] = true
+	all["head_gone"] = false
+	all["lost"] = lost()
+	all["heavy"] = gait >= Gait.BRUTE
+	all["low"] = false
+	all["owner_root"] = get_parent()
+	_ragdoll = Ragdoll.activate(_dst, all)
+	if _ragdoll == null:
+		return false
+	_since = 1.0
+	wounds.forget()
+	set_process(true)
+	return true
+
+
+## On the ground or on the way there, and alive.
+func is_falling() -> bool:
+	return _ragdoll != null and is_instance_valid(_ragdoll) and _ragdoll.is_alive()
+
+
+## How fast its weight still goes, whatever its arms and legs are up to.
+func fall_pace() -> float:
+	return _ragdoll.trunk_pace if is_falling() and _ragdoll.is_simulating() else 0.0
+
+
+func tether_fall(at: Vector3) -> void:
+	if is_falling():
+		_ragdoll.tether = at
+
+
+func jerk_fall(at: Vector3, speed: Vector3) -> void:
+	if is_falling():
+		_ragdoll.jerk(at, speed)
+
+
+## Which way its head lies from its hips, along the ground.
+func lies_along(up: Vector3) -> Vector3:
+	var hips := _dst.global_transform * _dst.get_bone_global_pose(_to[0]).origin
+	var along := (head_position() - hips).slide(up)
+	return along.normalized() if along.length() > 0.05 else -global_basis.z.slide(up).normalized()
+
+
+## Physics lets go of it and it has its muscles back: it rolls over and gets up from there, or crawls
+## on. Call `between` to move the zombie to where its body lies, if this game runs it.
+func get_back(between := Callable()) -> void:
+	if not is_falling():
+		return
+	_ragdoll.freeze()
+	var old := _dst.global_transform.orthonormalized()
+	_was.clear()
+	for bone in _to:
+		_was.append(_dst.get_bone_pose_rotation(bone))
+	_was_hips = _dst.get_bone_pose_position(_to[0])
+	var up: Vector3 = get_parent_node_3d().global_basis.y.normalized()
+	var along := lies_along(up)
+	var hips := old * _dst.get_bone_global_pose(_to[0]).origin
+	_ragdoll.queue_free()
+	_ragdoll = null
+	transform = Transform3D.IDENTITY
+	if between.is_valid():
+		between.call(hips, along)
+	_dst.transform.basis = Basis.IDENTITY
+	# Whoever only shows it finds the body a little off, and lets it drift back as it gets up.
+	var root: Node3D = get_parent_node_3d()
+	var spot := hips - up * (hips - root.global_position).dot(up)
+	_astray = root.global_transform.affine_inverse() * Transform3D(Basis.looking_at(along, up), spot)
+	_astray.origin = _astray.origin.limit_length(2.5)
+	transform = _astray
+	var turn := _dst.global_transform.orthonormalized().affine_inverse() * old
+	_was[0] = (turn.basis.get_rotation_quaternion() * _was[0]).normalized()
+	_was_hips = turn * _was_hips
+	_since = 0.0
+	for i in _to.size():
+		_dst.set_bone_pose_rotation(_to[i], _was[i])
+	_dst.set_bone_pose_position(_to[0], _was_hips)
+	_rolls = ROLL_TIME
+	_crawl = 1.0 if crawling else 0.0
+	_down = 0.0 if crawling else UP_FROM
+	_jolt = Vector2.ZERO
+	_jolt_speed = Vector2.ZERO
+	_snap = Vector2.ZERO
+	_snap_speed = Vector2.ZERO
+	_stumble = 0.0
+	_buckle = 0.0
+	if _feet:
+		_feet.reset()
+	set_process(true)
+
+
+# From how it lay to how it means to be.
+func _come_back(delta: float) -> void:
+	if _since >= 1.0:
+		return
+	_since = minf(_since + delta / (ROLL_TIME * 1.15), 1.0)
+	var on := smoothstep(0.0, 1.0, _since)
+	for i in _to.size():
+		# The hips turn over first and the limbs come after.
+		var mine := on if i > 0 else smoothstep(0.0, 0.85, _since)
+		_dst.set_bone_pose_rotation(_to[i], _was[i].slerp(_dst.get_bone_pose_rotation(_to[i]), mine))
+	# Over its own side, which is thicker than it is flat.
+	var lift := 0.13 * sin(on * PI)
+	_dst.set_bone_pose_position(_to[0], _was_hips.lerp(_dst.get_bone_pose_position(_to[0]), on) + Vector3.UP * lift)
+
+
+# The body goes back to where the zombie is, once it can take a step.
+func _drift_home() -> void:
+	if _astray == Transform3D.IDENTITY:
+		return
+	var left := clampf(_down / UP_FROM if not crawling else 1.0 - _since, 0.0, 1.0)
+	left = smoothstep(0.0, 1.0, left)
+	if left <= 0.0:
+		_astray = Transform3D.IDENTITY
+	transform = Transform3D.IDENTITY.interpolate_with(_astray, left)
 
 
 ## A blast on a body that is already down. One that has come to rest gets up its physics again,
@@ -799,6 +959,13 @@ func head_position() -> Vector3:
 	var idx := _dst.find_bone("Head")
 	var pose := _dst.get_bone_global_pose(idx)
 	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
+
+
+func hips_position() -> Vector3:
+	if is_falling():
+		# Where physics has them. What is drawn of a fall is drawn between two steps.
+		return _ragdoll.pelvis_world_position()
+	return _dst.global_transform * _dst.get_bone_global_pose(_to[0]).origin
 
 
 func chest_position() -> Vector3:
@@ -880,6 +1047,7 @@ func _process(delta: float) -> void:
 		delta = _unposed
 		_anim.advance(delta)
 	_unposed = 0.0
+	_drift_home()
 	# One that plays dead does not stir at all, so it is posed until it lies as it will and then left alone.
 	var stiff := lying and not dead and _down >= 1.0 and _posture >= 1.0 and _crawl <= 0.0 and _attack_left <= 0.0 and _howl < 0.0 and _buckle <= 0.0 and _stumble <= 0.0 and _at_rest()
 	_stiff_for = _stiff_for + 1 if stiff and _stiff == slope else 0
@@ -915,6 +1083,9 @@ func _process(delta: float) -> void:
 		_fall += step
 	if not dead:
 		_look_round(delta)
+		_off = _off.lerp(off_feet, 1.0 - exp(-delta / 0.035))
+		if pose_every == 1:
+			_dangle(delta)
 	_apply_pose(delta)
 	_stiff = slope
 	if dead:
@@ -1091,6 +1262,8 @@ func _apply_pose(delta: float) -> void:
 	var leap := _leap()
 	if leap <= 0.0:
 		_leap_from = lerpf(_leap_from, hips.y, 1.0 - exp(-delta / 0.15)) if _leap_from > 0.0 else hips.y
+	if not dead and _crawl <= 0.0 and _down <= 0.0 and _off != Vector2.ZERO:
+		hips += Vector3(_off.x, 0.0, _off.y) * TIP_HIPS
 	if not dead and _crawl <= 0.0 and _down <= 0.0:
 		# The hips go with the blow while the feet still stand where they stood.
 		var shove := (_jolt * HIP_SHOVE + _stumble_way * (sin(_stumble * PI) * STEP_SHOVE)).limit_length(MOST_SHOVE)
@@ -1098,6 +1271,7 @@ func _apply_pose(delta: float) -> void:
 	hips.y = lerpf(hips.y, _leap_from, smoothstep(0.0, 1.0, leap)) + leap * LEAP_HEIGHT
 	_dst.set_bone_pose_position(_to[0], hips)
 	_plant(delta)
+	_come_back(delta)
 	if not dead and _crawl <= 0.0 and _fed <= 0.0 and pose_every == 1:
 		wounds.hold(_dst, delta)
 	if _hair >= 0:
@@ -1532,8 +1706,64 @@ func _suffer(w: float) -> void:
 	_lean("Head", Vector3(0.0, 0.0, _reels * 0.12), 1.0)
 
 
+# What hangs from the shoulders goes on when the body stops, and stays behind when it is thrown.
+func _dangle(delta: float) -> void:
+	var body := get_parent() as CharacterBody3D
+	# A copy of one that runs elsewhere has no speed of its own, only what it is said to go at.
+	var goes := body.velocity if body and not body.get(&"replica") else -global_basis.z * _speed
+	var change := global_basis.inverse() * (goes - _went)
+	_went = goes
+	var loose := not crawling and not lying and _attack_left <= 0.0
+	if change.length() > 0.02 and change.length() < 12.0 and loose:
+		var kick := Vector2(change.x, change.z) * 1.15
+		for i in 2:
+			_hang_speed[i] = (_hang_speed[i] + kick * (1.0 if i == 0 else 0.8)).limit_length(13.0)
+	for i in 2:
+		if _hang[i] == Vector2.ZERO and _hang_speed[i] == Vector2.ZERO:
+			continue
+		var left := minf(delta, 0.1)
+		while left > 0.0:
+			var step := minf(left, 0.02)
+			_hang_speed[i] += (-_hang[i] * ARM_SWAY.x - _hang_speed[i] * ARM_SWAY.y) * step
+			_hang[i] = (_hang[i] + _hang_speed[i] * step).limit_length(ARM_MOST)
+			left -= step
+		if _hang[i].length_squared() + _hang_speed[i].length_squared() < 0.0004 or not loose:
+			_hang[i] = Vector2.ZERO
+			_hang_speed[i] = Vector2.ZERO
+
+
+# Its weight is not over its feet: all of it leans that way, the head tries to stay up, and the arms
+# go round for something to hold.
+func _overbalance(w: float) -> void:
+	for i in 2:
+		if _hang[i] != Vector2.ZERO:
+			var tag := "_l" if i == 0 else "_r"
+			for row: Array in [["upperarm", 0.55], ["lowerarm", 0.85]]:
+				var bone: int = _slot[row[0] + tag]
+				if _aim_weight[bone] > 0.0:
+					_aim[bone] = _aim[bone].normalized() + Vector3(_hang[i].x, 0.0, _hang[i].y) * float(row[1]) * w
+	var far := _off.length()
+	if far < 0.01:
+		return
+	var tip := Vector3(_off.y, 0.0, -_off.x) * TIP_LEAN
+	_lean("pelvis", tip, 0.55 * w)
+	_lean("spine_01", tip, 0.30 * w)
+	_lean("spine_03", tip, 0.20 * w)
+	_lean("Head", tip, -0.55 * w)
+	var wild := smoothstep(0.10, 0.42, far) * w
+	if wild <= 0.0 or _attack_left > 0.0:
+		return
+	_crouch(0.16 * wild, 0.0)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var round := _clock * 9.0 + side * 1.1
+		_pull("upperarm" + tag, Vector3(side * 0.95, 0.10 + 0.45 * sin(round), 0.45 * cos(round) - _off.y * 1.2), 0.8 * wild)
+		_pull("lowerarm" + tag, Vector3(side * 0.60, 0.25 + 0.4 * sin(round - 0.7), 0.55), 0.7 * wild)
+
+
 # The last hit throws the chest and head, and the arms fly out for balance.
 func _sway(w: float) -> void:
+	_overbalance(w)
 	if _buckle > 0.0:
 		# In fast and out slowly.
 		var give := smoothstep(0.0, 0.7, _buckle) * (1.0 - smoothstep(0.82, 1.0, _buckle)) * w

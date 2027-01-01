@@ -91,4 +91,6 @@ func _measure(what: String) -> void:
 		last = now
 	times.sort()
 	var sum: float = times.reduce(func(all: float, each: float) -> float: return all + each, 0.0)
-	print("%s: %d fps, slowest hundredth %.1f ms, %d zombies up" % [what, times.size() * 1000.0 / sum, times[times.size() * 99 / 100], p._zombies.size()])
+	# The horde's middle says little: by then its first ones may stand right before the player.
+	var gaps: Array = p._zombies.values().map(func(each: Node3D) -> float: return each.global_position.distance_to(p.player.global_position))
+	print("%s: %d fps, slowest hundredth %.1f ms, longest %.1f ms, %d zombies up, the nearest %.0f m off" % [what, times.size() * 1000.0 / sum, times[times.size() * 99 / 100], times[-1], p._zombies.size(), gaps.min() if gaps else 0.0])

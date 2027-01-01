@@ -19,6 +19,7 @@ const Wits := preload("res://scripts/zombie_wits.gd")
 const Way := preload("res://scripts/zombie_way.gd")
 const Limbs := preload("res://scripts/zombie_limbs.gd")
 const Nature := preload("res://scripts/zombie_nature.gd")
+const Balance := preload("res://scripts/zombie_balance.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 # VEST and HELMET mean the shot met gear there. The numbers are sent, so add only at the end.
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
@@ -120,6 +121,33 @@ const PANIC_PACE := 4.4  # What fire makes even a slow one run.
 const PANIC_TURN := Vector2(0.35, 0.95)  # Seconds that it keeps to one way.
 const FLOORED_FOR := 1.7  # Seconds on the ground after a sledgehammer.
 const FED_STAYS := 0.9
+## What a small hole in dead flesh is worth, for a pistol or a rifle, against the same round in a living
+## one. It has no blood to lose and no breath to take, so only the head is worth what it always was.
+static var FLESH_TAKES := 0.78
+## Of a hundred that bullets to the body have brought down, so many were not finished.
+static var NOT_DONE := 20.0
+const NOT_DONE_LEFT := 0.34  # Of its health, when it gets up again.
+const NOT_DONE_LIES := Vector2(2.4, 4.6)  # Seconds for which it could be taken for dead.
+## How hard each is to push over, by kind and by what it is. See zombie_balance.gd.
+const FIRM := {Kind.WALKER: 1.0, Kind.RUNNER: 0.92, Kind.BRUTE: 3.4, Kind.BOSS: 5.0}
+const FIRM_BY_NATURE := {Nature.Sort.RECENT: 1.18, Nature.Sort.RIGID: 0.90, Nature.Sort.LAME: 0.84, Nature.Sort.SLACK: 0.84, Nature.Sort.FRAIL: 0.72, Nature.Sort.GUTTED: 0.90}
+const HEAD_LEVER := 0.55  # A round to the head turns the head, more than it moves the body.
+const PIN_PRICKS := ["bow", "crossbow"]  # They go in and shove nothing.
+const BLOW_SHOVES := 0.17  # Of what a hand weapon knocks it back at, what goes into its balance,
+const BLAST_SHOVES := 3.4  # and what any blast does.
+const LEG_GONE := 0.55  # Metres a second it is tipped to the side of a leg that was shot,
+const LEG_MOMENTUM := 0.56  # and the share of its own speed that it goes on over it with.
+const TRIPS_FROM := 3.4  # Metres a second from which a body on the ground can bring it down.
+const TRIP := 0.34
+const DOWN_FOR := Vector2(0.9, 1.9)  # Seconds on the ground before it gets its limbs under it.
+const DOWN_MOST := 1.6  # And how much longer it is given when it still rolls.
+const WARY_FOR := 3.5  # Seconds after that in which it stands wider and is that much harder to fell.
+const WARY := 1.8
+# Whoever is thrown takes those behind along.
+const BOWLS_FROM := 0.95
+const BOWLS_WITHIN := 1.5
+const BOWLS_SHARE := 0.62
+const BODY_FLIES := 3.2  # Metres a second at which one gets to the next.
 const DROPS_NEAR := 9.0  # Metres at which it turns its head to another one that falls.
 const STARES := 1.6
 const WATCHES_FROM := 40.0
@@ -255,6 +283,7 @@ var lost := 0
 var _ruin := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])  # How torn each part of each limb is.
 var _told_lost := 0  # The last word from the game that runs it,
 var _guess_ms := -10000  # and when this one last went ahead of that.
+var _rest_hit := Vector3.ZERO  # Where the last hit met the skin.
 var _rest_at := Vector3.INF  # The place of this hit on the resting body.
 ## One of Variants, and the packed state to begin in. Both are set before it enters the tree.
 var variant := Variants.PLAIN
@@ -313,6 +342,14 @@ var died_hard := false
 var _enter_from := Vector3.ZERO
 var _enter_left := 0.0
 var _leg_damage := 0.0
+var balance := Balance.new()
+## A copy that is only led about, in the motion gym. What hits it is still settled here.
+var led := false
+var _wary := 0.0
+var _down_extra := 0.0
+var _spent := false  # It has been taken for dead once already.
+var _plays_dead := false
+var _knocks: Array[Array] = []  # [seconds until it comes, how fast], from others that were thrown at it.
 var _cripple := 0.0  # Seconds left of a limp after a leg shot that did not drop them.
 var _wander_dir := Vector3.FORWARD
 var _wander_t := 0.0
@@ -390,6 +427,7 @@ func _ready() -> void:
 	humanoid.setup(look_for(kind, number, variant), number, arena_id >= 0, Kind.RUNNER if variant == Variants.FLANKER else kind)
 	nature = Nature.new(Nature.of(number, kind, variant) if born_as < 0 else born_as)
 	humanoid.take_nature(nature)
+	balance.firm = float(FIRM[kind]) * float(FIRM_BY_NATURE.get(nature.sort, 1.0))
 	humanoid.slammed.connect(_on_slam)
 	humanoid.stomped.connect(_on_stomp)
 
@@ -461,7 +499,7 @@ func pack_state() -> int:
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
 			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
 			| int(feeding) * Variants.FEEDS | int(humanoid.climbing) * Variants.CLIMBS | int(humanoid.felled) * Variants.FLOORED \
-			| int(on_fire()) * Variants.BURNS
+			| int(on_fire()) * Variants.BURNS | int(_spent) * Variants.PLAYS_DEAD
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -488,9 +526,12 @@ func show_state(flags: int, quietly: bool = false) -> void:
 	if flags & Variants.BURNS != 0:
 		catch_fire(1.0)
 	if flags & Variants.FLOORED != 0:
-		_knock_flat(0.8)
-	elif humanoid.felled and Time.get_ticks_msec() - _felled_ms > GUESS_COUNTS:
+		_plays_dead = _plays_dead or flags & Variants.PLAYS_DEAD != 0 and not _spent
+		_knock_flat(0.8, Vector3.ZERO, quietly)
+	elif humanoid.felled and Time.get_ticks_msec() - _felled_ms > (GUESS_COUNTS if not humanoid.is_falling() else 250):
 		_get_up()
+	# Whoever takes over running it must know that it had its second chance.
+	_spent = _spent or flags & Variants.PLAYS_DEAD != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:
@@ -544,6 +585,11 @@ func _tick_entrance(delta: float) -> void:
 
 func set_crawling() -> void:
 	crawling = true
+	if humanoid and humanoid.is_falling():
+		# It is on the ground already, and crawls on from how it lies there.
+		humanoid.wound_legs(1.0)
+		_set_height(0.66)
+		return
 	if humanoid and humanoid.felled:
 		_floored = 0.0
 		humanoid.felled = false
@@ -578,8 +624,8 @@ func _fall_asleep() -> void:
 
 
 ## Off its feet and flat on the ground, until it gets up by itself.
-func _knock_flat(seconds: float) -> void:
-	if dead or crawling or asleep or kind >= Kind.BRUTE:
+func _knock_flat(seconds: float, going := Vector3.ZERO, quietly := false) -> void:
+	if dead or asleep or kind >= Kind.BRUTE or crawling and not humanoid.is_falling() and going == Vector3.ZERO:
 		return
 	_floored = maxf(_floored, seconds)
 	if humanoid.felled:
@@ -587,9 +633,27 @@ func _knock_flat(seconds: float) -> void:
 	_felled_ms = Time.get_ticks_msec()
 	humanoid.felled = true
 	_felled_way = _away()
-	humanoid.lying = true
-	humanoid.huddled = false
+	_down_extra = 0.0
 	_swing_in = -1.0
+	_ambush_left = 0.0
+	_burst_left = 0.0
+	balance.clear()
+	humanoid.huddled = false
+	if going == Vector3.ZERO:
+		going = _felled_way * 2.4
+	var falls: bool = not quietly and not _unseen and humanoid.start_fall({
+		"going": going + velocity.slide(_movement_up()) * 0.6, "up": _movement_up(), "hit_at": _rest_hit,
+		"hurt": ("l" if humanoid._buckle_side > 0.0 else "r") if humanoid._buckle > 0.3 or crawling else "",
+		"limp": _plays_dead, "sweep": -velocity.slide(_movement_up()) * 0.5 + _felled_way * 1.2,
+	})
+	if _unseen:
+		velocity += going
+	elif not falls and crawling:
+		humanoid.felled = false
+		_floored = 0.0
+		return
+	if not falls:
+		humanoid.lying = true
 	_set_height(0.66)
 
 
@@ -597,8 +661,29 @@ func _get_up() -> void:
 	_floored = 0.0
 	humanoid.felled = false
 	humanoid.lying = false
+	_plays_dead = false
+	_wary = WARY_FOR
+	if humanoid.is_falling():
+		humanoid.get_back(_stand_over if not replica else Callable())
+	if crawling:
+		_rising = maxf(_rising, 0.45)
+		if humanoid and not humanoid.crawling:
+			humanoid.crawling = true
+			humanoid._crawl = 1.0
+		return
 	_rising = maxf(_rising, humanoid.rise_time())
 	_set_height(1.8 * BUILD[kind].y)
+
+
+# The zombie itself goes to where its body came to lie, and faces the way that does.
+func _stand_over(hips: Vector3, along: Vector3) -> void:
+	var up := _movement_up()
+	var by := (hips - global_position).slide(up)
+	if not test_move(global_transform.translated(up * 0.05), by):
+		global_position += by
+	Boot.face_direction(self, up, along)
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
 
 
 ## What it struck was a shield. It goes back a step.
@@ -687,7 +772,7 @@ func awareness() -> int:
 
 ## Middle of the body, used for aiming.
 func aim_center() -> Vector3:
-	if _kneels():
+	if _kneels() or humanoid.is_falling():
 		return humanoid.chest_position()
 	return global_position + _movement_up() * (0.28 if _low() else (0.5 if asleep else 1.0 * BUILD[kind].y))
 
@@ -704,7 +789,10 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var up := _movement_up()
 	var low := global_position
 	var high := head
-	if _low():
+	if humanoid.is_falling():
+		# It lies as it fell, so the line goes along the body itself.
+		low = humanoid.hips_position()
+	elif _low():
 		low = global_position + global_basis.z * 1.0 + up * 0.2
 	elif _kneels():
 		# Bent over a meal, its back is where the legs of the others are.
@@ -735,6 +823,7 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 	if zone == Zone.LEGS and limb > 0 and Limbs.is_arm(Limbs.limb_in(limb)):
 		zone = Zone.BODY  # A hand that hung down there.
 	var force := Limbs.tear(amount, hit_by, struck_how)
+	var raw := amount
 	amount = _wear_down(amount, zone)
 	if asleep:
 		wake(player)
@@ -746,7 +835,16 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 		_leg_damage = full_health
 	if gone != lost and health > 0.0:
 		_lose(gone)
+	if health <= 0.0 and _only_looks_dead(zone, amount):
+		health = full_health * NOT_DONE_LEFT
+		_spent = true
+		show_hit(zone)
+		_plays_dead = true
+		_go_down(randf_range(NOT_DONE_LIES.x, NOT_DONE_LIES.y), _shoved_by(raw, zone) + _away() * 0.3)
+		hit_dir = Vector3.ZERO
+		return false
 	if health <= 0.0:
+		_bowl(_away() * minf(_shoved_by(raw, zone).length() * 1.25, 3.5))
 		show_lost(gone)
 		_die(zone, health <= -0.45 * amount or zone == Zone.BLAST)
 		hit_dir = Vector3.ZERO
@@ -759,6 +857,7 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 			_stunned = maxf(_stunned, KNOCK_DOWN)
 			_swing_in = -1.0
 			_cripple = 0.0
+			_go_down(KNOCK_DOWN, _shoved_by(raw, zone) + velocity.slide(_movement_up()) * 0.9 + _away() * 0.2)
 			if _pulls() == 0:
 				# It had no arms left to crawl with.
 				health = 0.0
@@ -767,11 +866,137 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 				return true
 		elif zone == Zone.LEGS:
 			_cripple_leg()
-	if climbing() and _climb < CLIMB_TIME * CLIMB_UP and (amount >= 0.8 or crawling):
+	if climbing() and _climb < CLIMB_TIME * CLIMB_UP and (amount >= 0.6 or crawling):
 		_lose_grip()
+	var ran := velocity
 	_flinch(zone)
+	_unsettle(raw, zone, 1.0, ran)
 	hit_dir = Vector3.ZERO
 	return false
+
+
+# Balance
+
+# How fast this hit sends it off, all in all. Pellets and rounds that come in one message add up.
+func _shoved_by(amount: float, zone: int) -> Vector3:
+	var away := _away()
+	if zone == Zone.BLAST:
+		return away * BLAST_SHOVES
+	var blow := _blow(zone)
+	if not blow.is_empty():
+		return away * float(blow.get("knock", 0.0)) * BLOW_SHOVES * (1.6 if struck_how == Melee.How.SMASH else 1.0)
+	var gun := Weapons.spec(hit_by)
+	if zone == Zone.MELEE or gun.is_empty() or String(gun["mode"]) in PIN_PRICKS:
+		return Vector3.ZERO
+	return away * minf(amount * (HEAD_LEVER * 0.5 if zone == Zone.HEAD else 1.0) * Balance.PUSH, 3.4)
+
+
+# A hit gets at its balance. `share` is less than 1 for one that may not count in full.
+func _unsettle(amount: float, zone: int, share: float, ran: Vector3) -> void:
+	if dead or asleep or _low() or climbing() or _rising > 0.0 or struck_how == Melee.How.BURN or Time.get_ticks_msec() - _ram_ms < 60 and zone != Zone.BLAST:
+		return
+	var push := _shoved_by(amount, zone) * share
+	if zone == Zone.LEGS and kind < Kind.BRUTE:
+		# One foot less to stand on, and whatever speed it had goes on without it.
+		var side := global_basis.x * (-1.0 if humanoid and humanoid._buckle_side > 0.0 else 1.0)
+		push = push * 0.4 + (side * LEG_GONE + ran.slide(_movement_up()) * LEG_MOMENTUM) * clampf(amount, 0.4, 1.3)
+	balance.push(push / (WARY if _wary > 0.0 else 1.0))
+	if push.length() > BOWLS_FROM * 1.4:
+		_bowl(push * 0.8)
+
+
+## Someone else was thrown against it, and gets here in this many seconds.
+func bumped(speed: Vector3, later: float) -> void:
+	if not dead and not asleep and not replica and not _low():
+		_knocks.append([later, speed])
+
+
+# Those who stand close behind one that is thrown get what is left of it.
+func _bowl(speed: Vector3) -> void:
+	if replica or not is_inside_tree() or speed.length() < BOWLS_FROM:
+		return
+	var way := speed.normalized()
+	for other in get_tree().get_nodes_in_group(&"zombies"):
+		if other == self or not other.has_method(&"bumped"):
+			continue
+		var gap: Vector3 = (other.global_position - global_position)
+		if gap.length_squared() > BOWLS_WITHIN * BOWLS_WITHIN:
+			continue
+		var along := gap.normalized().dot(way)
+		if along < 0.5:
+			continue
+		var left := 1.0 - 0.55 * gap.length() / BOWLS_WITHIN
+		other.bumped((way * 0.7 + gap.normalized() * 0.3) * speed.length() * BOWLS_SHARE * left * along, gap.length() / BODY_FLIES)
+
+
+# One step of staying on its feet. What the world does about it is in _physics_process.
+func _tick_balance(delta: float) -> void:
+	_wary = maxf(_wary - delta, 0.0)
+	if not _knocks.is_empty():
+		for row in _knocks:
+			row[0] -= delta
+		for row in _knocks.filter(func(one: Array) -> bool: return one[0] <= 0.0):
+			hit_from = global_position - (row[1] as Vector3)
+			hit_dir = Vector3.ZERO
+			balance.push(row[1] / (WARY if _wary > 0.0 else 1.0))
+			if not _unseen:
+				humanoid.react_hit(false, (row[1] as Vector3).normalized(), clampf((row[1] as Vector3).length() * 0.7, 0.5, 1.4))
+		_knocks = _knocks.filter(func(one: Array) -> bool: return one[0] > 0.0)
+	if balance.is_still() or _low():
+		if not balance.is_still():
+			balance.clear()
+		humanoid.off_feet = Vector2.ZERO
+		return
+	var steps := balance.steps
+	var falls := balance.tick(delta)
+	var local := global_basis.inverse() * balance.off
+	humanoid.off_feet = Vector2(-local.x, -local.z)
+	if balance.steps > steps and balance.steps % 2 == 1 and balance.strain() > 0.35:
+		humanoid.stumble()
+	if not falls:
+		return
+	var going := balance.speed
+	balance.clear()
+	if replica and not led or kind >= Kind.BRUTE:
+		return  # Whoever runs it says when it is down. The heavy ones never are.
+	_go_down(randf_range(DOWN_FOR.x, DOWN_FOR.y), going)
+
+
+# Down by its own weight, and for how long.
+func _go_down(seconds: float, going: Vector3) -> void:
+	_bowl(going)
+	_knock_flat(seconds, going)
+
+
+# One that still rolls is given a little longer.
+func _lie_there(delta: float) -> void:
+	_floored -= delta
+	if _floored > 0.0:
+		return
+	if humanoid.fall_pace() > 1.1 and _down_extra < DOWN_MOST:
+		_down_extra += delta
+	else:
+		_get_up()
+
+
+# Shot in the body until it dropped, and it is not over. Never twice, and never for what leaves no doubt.
+func _only_looks_dead(zone: int, amount: float) -> bool:
+	if _spent or kind >= Kind.BRUTE or crawling or asleep or _low() or climbing() or on_fire() or zone != Zone.BODY and zone != Zone.VEST or health <= -0.45 * amount or amount >= full_health or _pulls() < 2:
+		return false
+	var gun := Weapons.spec(hit_by)
+	if gun.is_empty() or not String(gun["mode"]) in ["auto", "semi", "pump", "bolt"] or FX.tracer_class(hit_by) not in ["light", "rifle"]:
+		return false
+	return float(posmod(hash(arena_id * 3571 + 7), 1000)) * 0.1 < NOT_DONE
+
+
+## The share of a round that counts there. A vest has its own say, in _through.
+func flesh_takes(zone: int) -> float:
+	if zone != Zone.BODY or hit_by == "":
+		return 1.0
+	var gun := Weapons.spec(hit_by)
+	if gun.is_empty() or not String(gun["mode"]) in ["auto", "semi", "pump", "bolt"]:
+		return 1.0
+	return FLESH_TAKES if FX.tracer_class(hit_by) in ["light", "rifle"] else 1.0
 
 
 # Fire
@@ -998,6 +1223,7 @@ func _lose(bits: int) -> void:
 				WorldSfx.zombie_cue("leg_cripple", global_position)
 				_stunned = maxf(_stunned, KNOCK_DOWN)
 				_cripple = 0.0
+				_go_down(KNOCK_DOWN, velocity.slide(_movement_up()) * 0.9 + _away() * 0.8)
 	if crawling and _pulls() == 0:
 		health = 0.0  # It bleeds out where it lies.
 
@@ -1063,6 +1289,7 @@ func _wounds(zone: int) -> bool:
 ## from a long rifle or a shotgun. Those only find the gear in worse shape afterwards.
 func after_armor(amount: float, zone: int) -> float:
 	var part := _covering(zone)
+	amount *= flesh_takes(zone)
 	if part < 0 or _pierced(zone):
 		return amount
 	var through := _through(part)
@@ -1093,7 +1320,7 @@ func _covering(zone: int) -> int:
 func _wear_down(amount: float, zone: int) -> float:
 	var part := _covering(zone)
 	if part < 0:
-		return amount
+		return amount * flesh_takes(zone)
 	var left := after_armor(amount, zone)
 	_armor[part] = maxf(0.0, _armor[part] - amount * (Melee.cracks(hit_by, struck_how) if zone == Zone.MELEE else 1.0))
 	var whole: float = Gear.HOLDS[humanoid.gear.outfit][part]
@@ -1134,12 +1361,18 @@ func show_hit(zone: int) -> void:
 	var up := _movement_up()
 	var away := _away()
 	var met := hit_at
+	_rest_hit = met
 	hit_at = Vector3.ZERO
 	var rest := _rest_at
 	_rest_at = Vector3.INF
 	if _unseen:
 		return
 	var shove := _shove_of(zone)
+	if humanoid.is_falling():
+		humanoid.jerk_fall(met, away * float(shove["add"]) * 0.8)
+	elif replica and not led:
+		# Only to be seen here. Whether it goes down is for the game that runs it to say.
+		_unsettle(float(Weapons.spec(hit_by).get("damage", 1.0)), zone, 0.8, -global_basis.z * target_speed)
 	var bleeds := _bleeds(zone)
 	var heavy: bool = shove["stop"] > 0.2 and kind < Kind.BRUTE
 	if zone >= Zone.VEST:
@@ -1375,8 +1608,9 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	velocity = Vector3.ZERO
 	if _flames:
 		_flames.dies_down()
-	humanoid.position = Vector3.ZERO
-	humanoid.rotation.x = 0.0
+	if not humanoid.is_falling():
+		humanoid.position = Vector3.ZERO
+		humanoid.rotation.x = 0.0
 	var weapon_class := "rifle"
 	if not Weapons.spec(hit_by).is_empty():
 		weapon_class = FX.tracer_class(hit_by)
@@ -1549,7 +1783,7 @@ func truly() -> Vector3:
 
 
 func _saunters() -> bool:
-	if not far_off or on_fire() or siege != null or _lunging() or _howl_left > 0.0:
+	if not far_off or not balance.is_still() or on_fire() or siege != null or _lunging() or _howl_left > 0.0:
 		return false
 	if replica:
 		return target_speed < SAUNTER
@@ -1571,6 +1805,8 @@ func _physics_process(delta: float) -> void:
 	_owed = 0.0
 	_tick_entrance(delta)
 	_tick_fire(delta)
+	_tick_balance(delta)
+	_rising = maxf(_rising - delta, 0.0)
 	if replica:
 		if global_position.distance_squared_to(target_position) > REPLICA_JUMP * REPLICA_JUMP:
 			# It came in again somewhere else. It did not run there.
@@ -1580,6 +1816,10 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		_tick_howl(delta)
 		_watch(delta, target_speed)
+		if humanoid.is_falling():
+			humanoid.tether_fall(target_position)
+		if led and humanoid.felled:
+			_lie_there(delta)
 		humanoid.animate(delta, target_speed, _runs() or target_speed > 4.2, true)
 		_tick_voice(delta, target_speed)
 		return
@@ -1592,12 +1832,9 @@ func _physics_process(delta: float) -> void:
 	_cripple = maxf(_cripple - delta, 0.0)
 	_stagger_wait = maxf(_stagger_wait - delta, 0.0)
 	_called_left = maxf(_called_left - delta, 0.0)
-	_rising = maxf(_rising - delta, 0.0)
 	if humanoid.felled:
-		_floored -= delta
 		_stunned = maxf(_stunned, 0.1)
-		if _floored <= 0.0:
-			_get_up()
+		_lie_there(delta)
 	_aback = maxf(_aback - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
 	breaking = maxf(breaking - delta, 0.0)
@@ -1699,7 +1936,16 @@ func _physics_process(delta: float) -> void:
 	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0 or wits != null and wits.marches()):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
-	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
+	if balance.reels() and not _lunging():
+		# Its feet go where they have to.
+		var step := balance.step_speed()
+		tangent = tangent.move_toward(step, ACCEL * 2.0 * delta)
+	elif humanoid.felled and not humanoid.is_falling():
+		tangent = tangent.move_toward(Vector3.ZERO, 6.0 * delta)
+	elif humanoid.is_falling():
+		tangent = ((humanoid.hips_position() - global_position).slide(up) / delta).limit_length(8.0)
+	else:
+		tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
 	velocity = (_kept_off(tangent, up, delta) + up * radial) * _strides
 	move_and_slide()
 	velocity /= _strides
@@ -1708,7 +1954,10 @@ func _physics_process(delta: float) -> void:
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
-	if humanoid.felled:
+	humanoid.backs = balance.reels() and planar.dot(-global_basis.z) < -0.2 * planar.length()
+	if humanoid.is_falling():
+		pass  # Its body turns by itself.
+	elif humanoid.felled:
 		# Spun round by the blow, so that it goes down away from it.
 		_come_round(_felled_way, up, delta * 2.0)
 	elif (_swing_in >= 0.0 or _howl_left > 0.0 or _aback > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
@@ -1801,7 +2050,7 @@ func _watch(delta: float, pace: float) -> void:
 		if not replica and player != null and (_chasing or not _goes_by_wits() or wits.suspects(player)):
 			_watched = player
 		if pace > 0.8 and not crawling:
-			_tread()
+			_tread(pace)
 	if is_instance_valid(_watched):
 		humanoid.watch = _watched.global_position + _movement_up() * (0.5 if Variants.creeping(_watched) else 1.45)
 	elif _stares > 0.0:
@@ -1836,7 +2085,7 @@ func _drops_near(at: Vector3) -> void:
 
 
 # It does not look where it puts its feet.
-func _tread() -> void:
+func _tread(pace: float) -> void:
 	for body: Node3D in get_tree().get_nodes_in_group(&"fallen_zombies"):
 		if global_position.distance_squared_to(body.global_position) > 9.0 or body.get_instance_id() == _tripped_on:
 			continue
@@ -1845,6 +2094,8 @@ func _tread() -> void:
 			continue
 		_tripped_on = body.get_instance_id()
 		humanoid.trip()
+		if pace > TRIPS_FROM:
+			balance.push(velocity.slide(_movement_up()) * TRIP)
 		if not replica:
 			velocity *= 0.35
 			_stunned = maxf(_stunned, 0.22)
@@ -2485,7 +2736,7 @@ func _tick_voice(delta: float, pace: float) -> void:
 	_was_chasing = _chasing
 	if not (dead or asleep or WorldSfx.silent):
 		_tick_moves(delta, pace)
-	if dead or _groan_wait > 0.0:
+	if dead or _groan_wait > 0.0 or _plays_dead:
 		return
 	if feeding:
 		_groan_wait = randf_range(1.2, 2.6)

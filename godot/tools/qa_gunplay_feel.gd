@@ -384,7 +384,8 @@ func _check_zombies() -> void:
 		await get_tree().physics_frame
 		held += int(z._stunned > 0.0)
 	ok("a stream of them does not freeze it", held < 25, "%d of 60 ticks" % held)
-	ok("and it takes the damage it always did", is_equal_approx(z.full_health, 500.0) and is_equal_approx(z.health, 500.0 - 0.1 * 13.0), z.health)
+	var took := 0.1 * (11.0 + 2.0 * Zombie.FLESH_TAKES)
+	ok("and it takes the damage it always did, and a little less to the body", is_equal_approx(z.full_health, 500.0) and is_equal_approx(z.health, 500.0 - took), z.health)
 	var heavy := infected(-7.0, 2.0)
 	heavy.kind = Zombie.Kind.BRUTE
 	heavy.hit_by = "glock"

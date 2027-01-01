@@ -2,7 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## The ranch family: what is in the barn, what they say to whom, the table, what they remember, a gun
 ## in hand, taking what is theirs, shooting at them, and a night when infected come.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_settlements.tscn -- --no-signin
-## Add --only=trust, place, people, table, gun or night for one part.
+## Add --only=trust, place, people, table, gun, night or crew for one part.
 
 const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const Rules := preload("res://scripts/settlements/settlement_rules.gd")
@@ -29,7 +29,7 @@ func _ready() -> void:
 	clear_all()
 	homes = p.settlements
 	p.zone.atmosphere.set_time_of_day(14.0)
-	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["gun", _gun], ["night", _night]]:
+	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["gun", _gun], ["night", _night], ["crew", _crew]]:
 		if only in ["", part[0]]:
 			await part[1].call()
 	_wipe()
@@ -79,7 +79,12 @@ func _place() -> void:
 	for row: Array in [["the big gap is shut, chest high", Vector3(-1.2, 1.0, 8.0), Vector3(-1.2, 1.0, 3.0), true], ["and open over that", Vector3(-1.2, 1.5, 8.0), Vector3(-1.2, 1.5, 3.0), false], ["the table is solid", Vector3(2.6, 0.5, 4.0), Vector3(2.6, 0.5, 1.0), true]]:
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p.zone.to_global(at(row[1])), p.zone.to_global(at(row[2])), 1))
 		ok(row[0], hit.is_empty() != row[3], hit.get("collider"))
-	# Everybody can get to where they stand without going through anything.
+	_ways(0)
+
+
+## Everybody can get to where they stand without going through anything.
+func _ways(i: int) -> void:
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
 	var body := CapsuleShape3D.new()
 	body.radius = 0.2
 	body.height = 1.3
@@ -88,15 +93,18 @@ func _place() -> void:
 	ask.collision_mask = 1
 	ask.exclude = [p.player.get_rid()]
 	var bad: Array = []
-	var ways: Array = Life.SPOTS.values().map(func(row: Array) -> Array: return [Life.HUB, row[0]])
-	ways.append_array([[Life.HUB, Life.ROUND], [Life.ROUND, Life.stand_of(0, "bed")], [Life.HUB, Life.stand_of(1, "bed")], [Life.HUB, Life.stand_of(2, "bed")]])
+	var group := Town.GROUPS[i]
+	var ways: Array = group["spots"].values().map(func(row: Array) -> Array: return [group["hub"], row[0]])
+	ways.append([group["hub"], group["round"]])
+	for k in group["people"].size():
+		ways.append([group["round"] if k in group["rounds"] else group["hub"], Life.stand_of(i, k, "bed")])
 	for goal: Array in ways:
 		for k in 21:
 			var spot: Vector3 = (goal[0] as Vector3).lerp(goal[1], k / 20.0)
-			ask.transform = Transform3D(Basis.IDENTITY, p.zone.to_global(at(spot)) + Vector3.UP * 0.95)
+			ask.transform = Transform3D(Basis.IDENTITY, p.zone.to_global(Town.frame_of(i) * spot) + Vector3.UP * 0.95)
 			for hit: Dictionary in space.intersect_shape(ask, 1):
 				bad.append([goal, spot.snapped(Vector3.ONE * 0.1), hit["collider"].name])
-	ok("their ways are clear", bad.is_empty(), bad.slice(0, 6))
+	ok("the ways of %s are clear" % group["name"], bad.is_empty(), bad.slice(0, 6))
 
 
 func _people() -> void:
@@ -195,7 +203,7 @@ func _gun() -> void:
 	await ticks(200)
 	ok("a stranger with a gun out is told to stop", homes._halted.get(0) == true and life.people[1].folk.said in Town.LINES[WHO]["halt"] and life.people[1].spot == "post0", [homes._halted, life.people[1].folk.said, p.player.weapon])
 	await ticks(240)
-	ok("with a rifle on them", life.people[1].folk._gun == Life.GUN)
+	ok("with a rifle on them", life.people[1].folk._gun == Town.GROUPS[0]["gun"])
 	_disarm()
 	await ticks(60)
 	ok("put away, all is well", homes._halted.get(0) == false and life.people[1].folk.said in Town.LINES[WHO]["eased"], life.people[1].folk.said)
@@ -287,3 +295,54 @@ func _night() -> void:
 	await ticks(300)
 	await go(Vector3(300, 0, 300), 120)
 	ok("with nobody near, nothing goes on there", not homes.rules.rows[0]["trouble"] and homes.rules.rows[0]["stand"] == null and homes.lives.is_empty(), homes.rules.rows[0]["trouble"])
+
+
+## The crew on the quay in Gull Cove: the same rules at another place.
+func _crew() -> void:
+	_wipe()
+	_disarm()
+	p.zone.atmosphere.set_time_of_day(14.0)
+	var frame := Town.frame_of(1)
+	put(frame * Vector3(2.6, 0.2, 4.0))
+	await ticks(600)
+	var crew: Life = homes.lives.get(1)
+	ok("the crew is on the quay", crew != null and crew.people.size() == 3)
+	if crew == null:
+		return
+	_ways(1)
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	for row: Array in [["boxes shut off the quay, chest high", Vector3(-1.2, 1.0, 9.0), Vector3(-1.2, 1.0, 5.9), true], ["and open over that", Vector3(1.3, 1.5, 9.0), Vector3(1.3, 1.5, 3.0), false], ["the side is open", Vector3(7.0, 0.9, 4.6), Vector3(3.9, 0.9, 4.6), false], ["the way to the float is free", Vector3(0.0, 1.0, 3.0), Vector3(0.0, 1.0, -8.0), false]]:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p.zone.to_global(frame * (row[1] as Vector3)), p.zone.to_global(frame * (row[2] as Vector3)), 1))
+		ok(row[0], hit.is_empty() != row[3], hit.get("collider"))
+	ok("one stands on the stones there", absf(homes.here().y - frame.origin.y) < 0.3, homes.here().y - frame.origin.y)
+	ok("Hester comes to the table", crew.people[0].spot == "table" and crew.people[0].there, crew.people[0].spot)
+	homes.rules.rows[1]["stores"] = [10.0, 50.0, 60.0]
+	p.survival.satchel.clear()
+	p.survival.satchel.add("corn", 2)
+	await ticks(60)
+	ok("they want what grows", homes.best_gift(1) == [0, "corn"], homes.best_gift(1))
+	var lying: int = p.loot.loose.size()
+	ok("corn for fish", homes.leave(1, 0, "corn") and p.survival.satchel.count("corn") == 1 and p.loot.loose.size() > lying, p.loot.loose.size() - lying)
+	ok("they remember, and the Hales know nothing of it", Standing.of(&"crew") > 2.0 and Standing.of(WHO) == 0.0, [Standing.of(&"crew"), Standing.of(WHO)])
+	for who: int in Town.GROUPS[1]["people"]:
+		_wipe()
+		homes.talk(1, crew.find(who))
+		ok("%s says who they are" % crew.find(who).folk.person["name"], crew.find(who).folk.said == Town.LINES[&"crew"]["talk"][who][0], crew.find(who).folk.said)
+	for group: Dictionary in Town.GROUPS:
+		var said: Dictionary = Town.LINES[group["id"]]
+		ok("%s have words for all of it" % group["name"], said.keys().size() == Town.LINES[WHO].keys().size() and group["stores"].all(func(row: Dictionary) -> bool: return said["need"].has(row["id"]) and said["recall"].has("gave_%s" % row["id"])) and group["people"].all(func(who: int) -> bool: return said["talk"].has(who) and said["night"].has(who)))
+	p.zone.atmosphere.set_time_of_day(23.0)
+	put(frame * Vector3(0.0, 0.2, 2.6))
+	await ticks(120)
+	homes.rules.start(1, 1)
+	var most := 0
+	var least := 100.0
+	for i in 60 * 110:
+		await ticks(1)
+		p.player.health = p.player.max_health
+		most = maxi(most, homes.rules.rows[1]["foes"].size())
+		least = minf(least, homes.rules.rows[1]["wall"])
+		if not homes.rules.rows[1]["trouble"]:
+			break
+	ok("infected come along the quay", most >= 3 and least < 100.0, [most, least, homes.rules.rows[1]["won"], homes.rules.rows[1]["lost"]])
+	ok("and it ends", not homes.rules.rows[1]["trouble"], homes.rules.rows[1]["left"])

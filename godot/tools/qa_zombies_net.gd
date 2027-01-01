@@ -116,7 +116,7 @@ func _ready() -> void:
 	ok("a plain zombie is sent as before", _a.flags(z) == 0)
 	_a.hit(z.arena_id, 4.6, Zombie.Zone.LEGS)
 	await news()
-	ok("both see a leg shot turn it into a crawler", z.crawling and not z.dead and agree(z) and _a.flags(z) == 1, "%.2f health" % z.health)
+	ok("both see a leg shot turn it into a crawler", z.crawling and not z.dead and agree(z) and _a.flags(z) & ~Variants.FLOORED == 1, "%.2f health" % z.health)
 	_b.hit(z.arena_id, 4.6, Zombie.Zone.HEAD)
 	await news()
 	ok("both see it die", not _server._zombies.has(z.arena_id) and _a.died.has(z.arena_id) and _b.died.has(z.arena_id))

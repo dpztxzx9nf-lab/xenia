@@ -159,8 +159,8 @@ func _check_weapons() -> void:
 		ok("%s is never pale enough to bloom" % kind, top < 0.70, top)
 		ok("%s is a hand weapon with a smash" % kind, String(gun["mode"]) == "melee" and Melee.of(kind).has("heavy") and (Melee.of(kind)["swings"] as Array).size() == 2)
 		p.player.equip_weapon(kind)
-		await ticks(4)
-		ok("%s can be taken in hand" % kind, p.player.weapon == kind and p.player.humanoid._weapon == kind and p.player.ammo_text() == "")
+		await ticks(40)  # The hands put the last one away first.
+		ok("%s can be taken in hand" % kind, p.player.weapon == kind and p.player.humanoid._weapon == kind and p.player.ammo_text() == "", [p.player.weapon, p.player.humanoid._weapon, p.player.ammo_text()])
 		var drop: Pickup = p.loot.drop_weapon(p.loot.to_local(p.player.global_position + Vector3(6, 0, 0)), kind, 0)
 		ok("%s can lie in the world" % kind, drop._model != null and drop.pickup_card().contains(String(gun["label"])), drop.pickup_card())
 		p.player.equip_weapon("")

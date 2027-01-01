@@ -14,6 +14,7 @@ const Suburb := preload("res://scripts/world_gen/poi/poi_kit_suburb.gd")
 const Farm := preload("res://scripts/world_gen/poi/poi_kit_farm.gd")
 const Harbor := preload("res://scripts/world_gen/poi/poi_kit_harbor.gd")
 const Props := preload("res://scripts/world_gen/poi/poi_props.gd")
+const Crew := preload("res://scripts/settlements/quay_place.gd")
 
 const FLOOR := 0.16
 const UP := 3.0  # The upper floor of a house.
@@ -197,7 +198,7 @@ static func _quay(b: PoiBuilder) -> void:
 	Harbor.crane(b)
 	b.pop()
 	Props.net_rack(b, 5.0, 142.0, 0.0, 0.05, 6.0)
-	Props.net_rack(b, 72.0, 142.0, 20.0, 0.05, 5.0)
+	Props.net_rack(b, 73.0, 138.0, 20.0, 0.05, 5.0)
 	Props.fish_rack(b, -8.0, 138.0, 0.0, 0.05)
 	Props.fish_rack(b, -4.0, 138.0, 0.0, 0.05)
 	Props.anchor(b, 30.0, 122.0, -50.0, 0.05)
@@ -222,6 +223,11 @@ static func _quay(b: PoiBuilder) -> void:
 		Vector3(FLOAT_X - 1.0, 0.05, z - 0.4), Vector3(FLOAT_X + 1.0, 0.05, z - 0.4), Vector3(FLOAT_X + 1.0, top + 0.02, 163.0), Vector3(FLOAT_X - 1.0, top + 0.02, 163.0)], P.TIMBER)
 	for side: float in [-1.0, 1.0]:
 		Parts.rail(b, Vector3(FLOAT_X + side * 1.0, 0.05, z), Vector3(FLOAT_X + side * 1.0, top, 162.6), P.TIMBER_DARK, 1.0, 2)
+	# The people who live where the float begins.
+	b.push(FLOAT_X, 0.05, z, 180.0)
+	Crew.furnish(b)
+	b.pop()
+	b.use(Tier.SHELL)
 	b.group(&"Mole")
 	b.footing(MOLE, 0.05, P.STONE)
 	b.block(Vector3(MOLE.end.x - 0.4, 0.55, MOLE.get_center().y), Vector3(0.8, 1.1, MOLE.size.y), P.STONE_LIGHT)

@@ -54,6 +54,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_medicine(kit)
 		elif item == "keepsake":
 			_draw_keepsake(kit)
+		elif item.begins_with("book_"):
+			_draw_book(kit, item)
 		elif item in Gadgets.IDS:
 			Gadgets.draw(kit, item)
 		elif item == "envelopes":
@@ -148,6 +150,36 @@ static func _draw_bundle(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.172, 0.05), Vector3(0.12, 0.045, 0.085), CREAM, Basis.IDENTITY, 0.012)
 	kit.box(Vector3(0, 0.196, 0.05), Vector3(0.05, 0.004, 0.016), RED, Basis.IDENTITY, 0.0)
 	kit.box(Vector3(0, 0.196, 0.05), Vector3(0.016, 0.004, 0.05), RED, Basis.IDENTITY, 0.0)
+
+
+## A book lying on its back cover, a little askew in its boards. Each has its own look from a few steps away.
+static func _draw_book(kit: Kit, item: String) -> void:
+	var cover: Color = {"book_guns": Color("7A2E22"), "book_cars": Color("2F5C77"), "book_locks": Color("2B2A2E")}[item]
+	var tall := 0.05 if item == "book_guns" else 0.034
+	var size := Vector2(0.2, 0.28) if item != "book_locks" else Vector2(0.15, 0.22)
+	kit.box(Vector3(0, 0.004, 0), Vector3(size.x, 0.008, size.y), cover, Basis.IDENTITY, 0.003)
+	kit.box(Vector3(0.004, tall * 0.5 + 0.004, 0), Vector3(size.x - 0.016, tall - 0.004, size.y - 0.014), CREAM.darkened(0.06), Basis.IDENTITY, 0.002)
+	var lid := Basis(Vector3.BACK, 0.03)
+	kit.box(Vector3(0, tall + 0.008, 0), Vector3(size.x, 0.008, size.y), cover.lightened(0.05), lid, 0.003)
+	kit.box(Vector3(-size.x * 0.5, tall * 0.5 + 0.005, 0), Vector3(0.012, tall + 0.008, size.y), cover.darkened(0.2), Basis.IDENTITY, 0.005)
+	var top := tall + 0.0125
+	match item:
+		"book_guns":
+			for z: float in [-0.085, 0.085]:
+				kit.box(Vector3(0.0, top, z), Vector3(0.15, 0.002, 0.008), YELLOW, lid, 0.0)
+			kit.box(Vector3(0.0, top, -0.03), Vector3(0.12, 0.002, 0.03), YELLOW, lid, 0.0)
+			kit.box(Vector3(0.0, top, 0.03), Vector3(0.05, 0.002, 0.05), YELLOW.darkened(0.2), lid, 0.0)
+		"book_cars":
+			kit.box(Vector3(0.0, top, -0.07), Vector3(0.15, 0.002, 0.06), CREAM, lid, 0.0)
+			kit.box(Vector3(0.0, top, 0.05), Vector3(0.13, 0.002, 0.035), RED_LIGHT, lid, 0.0)
+			kit.box(Vector3(0.01, top, 0.022), Vector3(0.07, 0.002, 0.022), RED_LIGHT, lid, 0.0)
+			for x: float in [-0.04, 0.04]:
+				kit.tube(Vector3(x, top - 0.001, 0.072), Vector3(x, top + 0.002, 0.072), 0.014, INK, 12)
+		_:
+			# A pencil under a rubber band.
+			kit.box(Vector3(0.045, top - 0.002, 0), Vector3(0.007, 0.006, size.y + 0.004), RED_DARK, lid, 0.0)
+			kit.tube(Vector3(-0.02, top + 0.004, -0.08), Vector3(0.0, top + 0.005, 0.07), 0.004, YELLOW, 6)
+			kit.box(Vector3(-0.01, top, 0.0), Vector3(0.07, 0.002, 0.045), CREAM, lid, 0.0)
 
 
 ## A ship's propeller of bronze lying on its hub.

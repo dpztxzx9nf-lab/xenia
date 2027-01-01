@@ -2073,11 +2073,6 @@ func empty_rig() -> void:
 		trade.add_cash(cash, "Tycoon rig")
 	if scrap > 0:
 		trade.add_scrap(scrap, "Tycoon rig")
-	var skills := SkillTrees.live()
-	if skills:
-		var xp := int(SkillTrees.XP["payout"] * rig_minutes + 0.01)
-		rig_minutes = maxf(0.0, rig_minutes - xp / float(SkillTrees.XP["payout"]))
-		skills.award_xp(xp, "payout")
 	save_state()
 
 
@@ -2178,9 +2173,7 @@ func _clan_of_player() -> String:
 
 
 func _award_build() -> void:
-	var skills := SkillTrees.live()
-	if skills:
-		skills.award("build")
+	SkillTrees.practise("build")
 
 
 # In a shared world

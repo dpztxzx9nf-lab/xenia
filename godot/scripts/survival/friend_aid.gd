@@ -107,6 +107,7 @@ func _finish() -> void:
 	if not player.survival.pay(_what):
 		return
 	_paid.append([_who, _what])
+	SkillTrees.practise("treat", 1.5)
 	if _paid.size() > 8:
 		_paid.pop_front()
 	Net.send_to(_who, {"op": OP, "t": OP, "id": _who, "what": _what})

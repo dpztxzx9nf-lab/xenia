@@ -81,6 +81,7 @@ func _burn(gun: Dictionary) -> void:
 	var wall: Dictionary = _player._world_hit(from, way, reach)
 	var landed := false
 	_player._how = Melee.How.BURN
+	BurningInfected.ensure(_player)
 	for node: Node in _player.combat_targets():
 		if not is_instance_valid(node) or node.get("dead") == true or node is not Node3D:
 			continue

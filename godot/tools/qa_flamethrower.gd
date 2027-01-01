@@ -108,6 +108,33 @@ func _check_burn() -> void:
 	BurningInfected.set_alight(crowd[0], 3.0)
 	await until(func() -> bool: return not is_instance_valid(crowd[0]) or crowd[0].dead, 3.0)
 	ok("one that burns to death is taken off the list", p._zombies.values().all(func(each: Variant) -> bool: return is_instance_valid(each) and not each.dead))
+	clear_zombies()
+	await ticks(5)
+	# Not through a wall.
+	var one_side := dummy(6.0)
+	var other_side := dummy(7.1)
+	for each: CharacterBody3D in [one_side, other_side]:
+		each._stunned = 9.0
+		each.health = 30.0
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(0.12, 2.4, 6.0)
+	wall.add_child(shape)
+	p.add_child(wall)
+	wall.global_position = (one_side.global_position + other_side.global_position) * 0.5 + Vector3.UP * 1.2
+	await ticks(3)
+	var fire: BurningInfected = BurningInfected._here
+	ok("a wall keeps it from the next room", fire._walled(one_side, other_side))
+	wall.free()
+	await ticks(3)
+	ok("and nothing else does", not fire._walled(one_side, other_side))
+	# A mode without one, such as the gym, gets it with the first flame.
+	fire.free()
+	attack(true)
+	await ticks(20)
+	attack(false)
+	ok("every mode has burning infected", is_instance_valid(BurningInfected._here) and BurningInfected.is_alight(one_side), is_instance_valid(BurningInfected._here))
 
 
 func _check_bottle() -> void:

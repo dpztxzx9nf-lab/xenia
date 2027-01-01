@@ -33,6 +33,12 @@ static func boot(player: CharacterBody3D) -> BurningInfected:
 	return made
 
 
+## The open world always has one. The gym and the local modes get theirs with the first flame.
+static func ensure(player: CharacterBody3D) -> void:
+	if not is_instance_valid(_here):
+		player.add_child(boot(player))
+
+
 func _enter_tree() -> void:
 	_here = self
 
@@ -89,8 +95,18 @@ func _physics_process(delta: float) -> void:
 
 func _spread(from: CharacterBody3D, row: Array) -> void:
 	for other in get_tree().get_nodes_in_group(&"zombies"):
-		if other != from and other is Node3D and not _burning.has(other.get_instance_id()) and other.global_position.distance_to(from.global_position) < CATCHES and randf() < ODDS:
+		if other != from and other is Node3D and not _burning.has(other.get_instance_id()) and other.global_position.distance_to(from.global_position) < CATCHES and randf() < ODDS and not _walled(from, other):
 			_light(other, maxf(float(row[0]) * FADES, 2.0), int(row[1]) + 1)
+
+
+## Whether a wall or a shut door stands between two of them.
+func _walled(from: CharacterBody3D, other: Node3D) -> bool:
+	var chest := Boot.surface_up(from.global_position) * 0.9
+	var skip: Array[RID] = [from.get_rid()]
+	if other is CollisionObject3D:
+		skip.append((other as CollisionObject3D).get_rid())
+	var query := PhysicsRayQueryParameters3D.create(from.global_position + chest, other.global_position + chest, 1, skip)
+	return not from.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## One bite of a fire that this player lit.

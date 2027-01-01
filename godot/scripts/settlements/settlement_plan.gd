@@ -11,6 +11,9 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const JUNE := 900002
 const COLE := 900003
 const WREN := 900004
+const HESTER := 900005
+const AMOS := 900006
+const JORY := 900007
 
 const FULL := 88.0  # They take nothing more of what they have so much of.
 const SHORT := 45.0  # Under this they ask for it.
@@ -23,16 +26,68 @@ const GROUPS: Array[Dictionary] = [
 		"posts": [Vector3(-2.2, 0, 4.1), Vector3(-0.2, 0, 4.1)],
 		"front": Vector3(-1.2, 0, 6.35),  # Where infected claw at what keeps them out.
 		"table": Vector3(2.6, 0, 2.4), "board": Vector3(2.35, 1.55, 5.72), "guest": Vector3(4.7, 0, -1.9),
-		"yard": Rect2(-17.0, -13.0, 34.0, 24.4),  # In the space of the stop. What can be opened in there is theirs.
+		"yard": Rect2(-8.6, -8.2, 34.0, 24.4),  # What can be opened in there is theirs.
+		"gun": "bolt", "gift": "bolt",
+		# Where they stand, what they look at, and what they do there.
+		"spots": {
+			"table": [Vector3(2.5, 0, 1.45), Vector3(2.6, 0, 9.0), ""],
+			"behind": [Vector3(3.3, 0, 1.3), Vector3(2.2, 0, 9.0), "Idle_FoldArms_Loop"],
+			"bench": [Vector3(4.55, 0, 1.3), Vector3(-4.0, 0, 1.3), "Sitting_Idle_Loop"],
+			"wheel": [Vector3(-3.35, 0, 1.45), Vector3(-3.5, 0, 2.6), "Fixing_Kneeling"],
+			"post0": [Vector3(-2.2, 0, 4.1), Vector3(-2.2, 0, 40.0), "Idle_FoldArms_Loop"],
+			"post1": [Vector3(-0.2, 0, 4.1), Vector3(-0.2, 0, 40.0), "Idle_FoldArms_Loop"],
+			"low": [Vector3(3.1, 0, 1.45), Vector3(2.6, 0, 9.0), "Crouch_Idle_Loop"],
+		},
+		"seat": Vector3(4.95, 0, 1.3),
+		# What each of them is at by day: a spot and up to where the dice go for it.
+		"days": [[["table", 0.7], ["bench", 1.0]], [["post0", 0.8], ["post1", 1.0]], [["wheel", 0.5], ["behind", 0.7], ["bench", 0.85], ["wheel", 1.0]]],
+		"hub": Vector3(0.75, 0, 1.0),  # The open middle that every way goes through,
+		"round": Vector3(-1.4, 0, 0.5), "rounds": [0],  # and a corner on the way to the beds of these.
+		"beds": [Vector3(-1.3, 0, -2.8), Vector3(0.15, 0, -2.85), Vector3(1.55, 0, -2.75)],
+		"words": {"seen": "Smoke from a barn", "door": "GUNS AWAY. USE THE DOOR", "way": "The door is on the right. Put the gun away first",
+			"night": "Infected at the barn", "held": "The barn held", "lost": "They got into the barn"},
 		"stores": [
-			{"id": "medicine", "title": "Medicine", "takes": {"bandage": 12.0, "antibiotics": 30.0}, "gives": [["food", 2, "corn"], ["food", 1, "potato"]]},
-			{"id": "scrap", "title": "Scrap metal", "takes": {"scrap": 16.0}, "gives": [["food", 1, "bottled_water"], ["food", 1, "tomato"]]},
-			{"id": "food", "title": "Meat and tins", "takes": {"canned_food": 12.0, "cooked_meat": 14.0, "raw_meat": 10.0, "fish": 8.0}, "gives": [["scrap", 12]]},
+			{"id": "medicine", "title": "Medicine", "heap": "medicine", "takes": {"bandage": 12.0, "antibiotics": 30.0}, "gives": [["food", 2, "corn"], ["food", 1, "potato"]]},
+			{"id": "scrap", "title": "Scrap metal", "heap": "metal", "takes": {"scrap": 16.0}, "gives": [["food", 1, "bottled_water"], ["food", 1, "tomato"]]},
+			{"id": "food", "title": "Meat and tins", "heap": "tins", "takes": {"canned_food": 12.0, "cooked_meat": 14.0, "raw_meat": 10.0, "fish": 8.0}, "gives": [["scrap", 12]]},
+		],
+	},
+	{
+		"id": &"crew", "pad": &"gull_cove", "room": Vector3(62.0, 0.05, 150.0), "yaw": 180.0, "name": "The Hester Ann", "place": "the quay in Gull Cove",
+		"people": [HESTER, AMOS, JORY],
+		"guns": [AMOS, JORY],
+		"posts": [Vector3(-3.6, 0, 5.35), Vector3(1.3, 0, 5.35)],
+		"front": Vector3(-1.2, 0, 7.5),
+		"table": Vector3(2.6, 0, 2.6), "board": Vector3(3.6, 1.55, 6.78), "guest": Vector3(-3.5, 0, 1.75),
+		"yard": Rect2(-9.6, -0.5, 14.6, 7.3),
+		"gun": "mossberg", "gift": "lever3030",
+		"spots": {
+			"table": [Vector3(2.5, 0, 1.65), Vector3(2.6, 0, 9.0), ""],
+			"behind": [Vector3(1.6, 0, 1.6), Vector3(2.4, 0, 9.0), "Idle_FoldArms_Loop"],
+			"bench": [Vector3(3.6, 0, 1.3), Vector3(-4.0, 0, 1.3), "Sitting_Idle_Loop"],
+			"wheel": [Vector3(-1.2, 0, 4.3), Vector3(-1.2, 0, 5.4), "Fixing_Kneeling"],
+			"sea": [Vector3(-1.7, 0, 0.7), Vector3(-1.7, 0, -30.0), "Idle_FoldArms_Loop"],
+			"post0": [Vector3(-3.6, 0, 5.35), Vector3(-3.6, 0, 40.0), "Idle_FoldArms_Loop"],
+			"post1": [Vector3(1.3, 0, 5.35), Vector3(1.3, 0, 40.0), "Idle_FoldArms_Loop"],
+			"low": [Vector3(3.0, 0, 1.65), Vector3(2.6, 0, 9.0), "Crouch_Idle_Loop"],
+		},
+		"seat": Vector3(4.0, 0, 1.3),
+		"days": [[["table", 0.5], ["sea", 0.8], ["bench", 1.0]], [["wheel", 0.5], ["post0", 0.8], ["wheel", 1.0]], [["post1", 0.5], ["sea", 0.7], ["behind", 1.0]]],
+		"hub": Vector3(0.2, 0, 2.2),
+		"round": Vector3(-1.9, 0, 3.3), "rounds": [0, 1, 2],
+		"beds": [Vector3(-7.9, 0, 1.75), Vector3(-6.45, 0, 1.7), Vector3(-4.95, 0, 1.8)],
+		"words": {"seen": "People on the quay", "door": "GUNS AWAY. USE THE SIDE", "way": "The way in is round the right side. Put the gun away first",
+			"night": "Infected on the quay", "held": "The quay held", "lost": "They got over the boxes"},
+		"stores": [
+			{"id": "greens", "title": "Anything green", "heap": "greens", "takes": {"corn": 9.0, "tomato": 9.0, "potato": 9.0}, "gives": [["food", 1, "fish"], ["food", 2, "fish"]]},
+			{"id": "water", "title": "Clean water", "heap": "water", "takes": {"bottled_water": 14.0}, "gives": [["food", 2, "fish"]]},
+			{"id": "medicine", "title": "Medicine", "heap": "medicine", "takes": {"bandage": 12.0, "antibiotics": 30.0}, "gives": [["food", 3, "fish"], ["scrap", 14]]},
 		],
 	},
 ]
 const LOT := {"scrap": 20}  # How much of it goes on the table at once, where that is not one.
-const THINGS := {"bandage": "a bandage", "antibiotics": "antibiotics", "scrap": "20 scrap", "canned_food": "a tin of beans", "cooked_meat": "cooked meat", "raw_meat": "raw meat", "fish": "a fish"}
+const THINGS := {"bandage": "a bandage", "antibiotics": "antibiotics", "scrap": "20 scrap", "canned_food": "a tin of beans", "cooked_meat": "cooked meat", "raw_meat": "raw meat", "fish": "a fish",
+	"corn": "corn", "tomato": "a tomato", "potato": "a potato", "bottled_water": "a bottle of water"}
 
 # What they say. {n} is the store they are shortest of.
 
@@ -77,6 +132,46 @@ const LINES := {
 			WREN: ["Can't sleep. I keep counting the bales."],
 		},
 	},
+	&"crew": {
+		"halt": ["Put it away, or go back the way you came.", "No guns on my quay but ours.", "Hands where I can see them, and nothing in them."],
+		"eased": ["Better. Come round the side.", "Good. Sit, if you want."],
+		"shut": ["You're not welcome on this quay.", "Walk away. The tide's the only thing that comes back here."],
+		"shut_gift": ["I'll take it. It doesn't square us."],
+		"alarm": ["They're on the stones! Get behind the boxes!", "Not now! Shoot!"],
+		"hit": ["Man down! Get behind the boxes!"],
+		"held": ["That's all of them. Hose down the stones before the gulls come."],
+		"lost": ["They got over. Half the stores are in the harbor."],
+		"stole": ["Put that back!", "Saw that. So did everybody else."],
+		"took": ["Good. Here, this was swimming this morning.", "You have no idea how tired I am of fish.", "Fair trade. Come back."],
+		"enough": ["We have plenty of that. Keep it."],
+		"none": ["We're short of {n}. Put it on the hatch there."],
+		"full": ["Nothing we need today. Strange thing to say."],
+		"need": {"greens": "My gums are bleeding. We need something that grew in the ground. Corn, tomatoes, anything.", "water": "Water all around and none of it to drink. Bring bottles, if you find them.", "medicine": "A hook through the hand used to be nothing. Now it can kill you. We need dressings."},
+		"rise": {2: "You again. Good. You can come along this quay without anybody reaching for anything.", 3: "There's a dry bed under the sail. Nobody will touch you there.", 4: "If we ever cast off for good, there's a place for you aboard."},
+		"fall": {0: "Get off my quay."},
+		"sleep": ["Sleep. You'll hear the water, and then nothing."],
+		"rifle": ["My husband shot seals with this, and lied to me about it. Take it. It never jammed on him."],
+		"tip": ["You sleep out there? Try the {p}, over in {q}. I put a mark on your map."],
+		"recall": {
+			"stood": ["You stood on the stones with us that night. That counts for more than money ever did.", "Amos still talks about the night you helped."],
+			"gave_greens": ["Those greens you brought? First time in a month my teeth feel like mine."],
+			"gave_water": ["We made coffee with your water. Real coffee."],
+			"gave_medicine": ["Jory still has all his fingers. That was your dressing."],
+			"stole": ["I know what was in our boxes. I counted it, after you."],
+			"shot": ["You put a bullet in one of mine. I haven't decided about you."],
+			"watched": ["You stood there and watched them come at us."],
+		},
+		"talk": {
+			HESTER: ["Hester Quill. The Hester Ann is mine. What's left of the village is nobody's.", "They can't swim. Took us a winter to be sure of it.", "If it goes bad here, we cut the lines. That's the whole plan.", "There's a boat called Marguerite off the long pier. Ada Okafor keeps to it. We leave fish on her rail.", "There's a family in a barn north of Main Town. They grow corn, and they'd kill for a fish. You see where I'm going."],
+			AMOS: ["I used to mend pots for lobster. Now I stack them against dead people.", "Sleeping on stone does nothing for your back. Waking up does plenty for your mood.", "The cannery whistle went once, in the first week. They came from everywhere. Don't make noise here.", "I've buried most of this village. They were good people."],
+			JORY: ["I was supposed to go to college in September. Which September, I couldn't tell you.", "Hester says I shoot like I'm apologizing.", "I sleep best on the boat. Hester says we sleep where we stand watch.", "You came over land? All that way?"],
+		},
+		"night": {
+			HESTER: ["Listen. When the gulls go quiet, something's walking."],
+			AMOS: ["They come down the street by the market. They always do."],
+			JORY: ["I can hear them in the cannery, some nights."],
+		},
+	},
 }
 
 
@@ -92,7 +187,10 @@ static var _frames: Dictionary[int, Transform3D] = {}
 
 ## The space of its room, in world metres.
 static func frame_of(i: int) -> Transform3D:
-	if not _frames.has(i):
+	if not _frames.has(i) and GROUPS[i].has("pad"):
+		var pad: Dictionary = Places.field().poi(GROUPS[i]["pad"])
+		_frames[i] = Transform3D(Basis(Vector3.UP, deg_to_rad(GROUPS[i]["yaw"])), Vector3(pad["x"], pad["height"], pad["z"]) + (GROUPS[i]["room"] as Vector3))
+	elif not _frames.has(i):
 		for row: Dictionary in Plan.of(Places.field()).stops:
 			if row["id"] == GROUPS[i]["stop"]:
 				_frames[i] = (row["frame"] as Transform3D) * Transform3D(Basis.IDENTITY, GROUPS[i]["room"])

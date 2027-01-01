@@ -19,7 +19,7 @@ var _words: Label3D
 var _rows: Array[MeshInstance3D] = []
 var _shown: Array[int] = []
 
-static var _made: Dictionary[int, ArrayMesh] = {}
+static var _made: Dictionary[String, ArrayMesh] = {}
 
 
 func setup(i: int) -> void:
@@ -54,17 +54,17 @@ func show_all(stores: Array) -> void:
 		var step := clampi(ceili(float(stores[k]) / 100.0 * STEPS), 0, STEPS)
 		if step != _shown[k]:
 			_shown[k] = step
-			_rows[k].mesh = _heap(k, step)
+			_rows[k].mesh = _heap(Town.GROUPS[index]["stores"][k]["heap"], step)
 		if stores[k] < Town.SHORT:
 			short.append(String(Town.GROUPS[index]["stores"][k]["title"]).to_upper())
-	var said := "LIVING PEOPLE HERE\nGUNS AWAY. USE THE DOOR\n" + ("WE NEED\n%s" % "\n".join(short) if not short.is_empty() else "WE HAVE ENOUGH FOR NOW\nTHANK YOU")
+	var said := "LIVING PEOPLE HERE\n%s\n" % Town.GROUPS[index]["words"]["door"] + ("WE NEED\n%s" % "\n".join(short) if not short.is_empty() else "WE HAVE ENOUGH FOR NOW\nTHANK YOU")
 	if _words.text != said:
 		_words.text = said
 
 
-## `step` things of the store with this number, in the space of the table.
-static func _heap(k: int, step: int) -> ArrayMesh:
-	var key := k * 10 + step
+## `step` things of a store, in the space of the table.
+static func _heap(what: String, step: int) -> ArrayMesh:
+	var key := "%s%d" % [what, step]
 	if step == 0:
 		return null
 	if _made.has(key):
@@ -72,8 +72,8 @@ static func _heap(k: int, step: int) -> ArrayMesh:
 	var kit := Kit.new()
 	kit.ground_shade = false
 	for n in step:
-		match k:
-			0:  # Boxes of dressings and brown bottles.
+		match what:
+			"medicine":  # Boxes of dressings and brown bottles.
 				var at := Vector3(-0.82 + 0.13 * n, 0.835, -0.16 + 0.1 * (n % 2))
 				if n % 2:
 					kit.tube(at, at + Vector3.UP * 0.1, 0.03, Color("6B3F1E"), 10)
@@ -82,10 +82,10 @@ static func _heap(k: int, step: int) -> ArrayMesh:
 					kit.box(at + Vector3.UP * 0.045, Vector3(0.16, 0.09, 0.11), PALE, Basis(Vector3.UP, 0.2 * (n - 2)), 0.004)
 					kit.box(at + Vector3(0, 0.0915, 0), Vector3(0.06, 0.002, 0.018), RED, Basis(Vector3.UP, 0.2 * (n - 2)), 0.0)
 					kit.box(at + Vector3(0, 0.0915, 0), Vector3(0.018, 0.002, 0.06), RED, Basis(Vector3.UP, 0.2 * (n - 2)), 0.0)
-			1:  # Sheet and bar, leaned in front of the table.
+			"metal":  # Sheet and bar, leaned in front of the table.
 				var turn := Basis(Vector3.RIGHT, -0.28)
 				kit.box(Vector3(-0.55 + 0.09 * n, 0.34, 0.53 + 0.022 * n), Vector3(0.34 - 0.03 * (n % 3), 0.66 - 0.06 * (n % 2), 0.012), STEEL.darkened(0.08 * (n % 3)), turn * Basis(Vector3.BACK, 0.06 * (n % 3 - 1)), 0.0)
-			2:  # Tins, two high.
+			"tins":  # Tins, two high.
 				for j in 2:
 					var at := Vector3(0.28 + 0.115 * n, 0.835 + 0.0, -0.18 + 0.12 * j)
 					kit.tube(at, at + Vector3.UP * 0.11, 0.042, TIN, 12)
@@ -94,6 +94,24 @@ static func _heap(k: int, step: int) -> ArrayMesh:
 					var high := Vector3(0.28 + 0.115 * (n - 1.5), 0.947, -0.12)
 					kit.tube(high, high + Vector3.UP * 0.11, 0.042, TIN, 12)
 					kit.tube(high + Vector3.UP * 0.014, high + Vector3.UP * 0.096, 0.0432, LABELS[(n + 2) % 4], 12, -1.0, false)
+			"greens":  # Corn, tomatoes and potatoes, in a fish box.
+				if n == 0:
+					kit.box(Vector3(0.62, 0.845, 0.0), Vector3(0.6, 0.02, 0.42), Color("5b7f93"), Basis.IDENTITY, 0.0)
+					for side: float in [-1.0, 1.0]:
+						kit.box(Vector3(0.62 + side * 0.29, 0.895, 0.0), Vector3(0.02, 0.12, 0.42), Color("5b7f93"), Basis.IDENTITY, 0.0)
+						kit.box(Vector3(0.62, 0.895, side * 0.2), Vector3(0.6, 0.12, 0.02), Color("5b7f93"), Basis.IDENTITY, 0.0)
+				for j in 3:
+					var at := Vector3(0.42 + 0.1 * n, 0.9, -0.12 + 0.12 * j)
+					if (n + j) % 3 == 0:
+						kit.tube(at - Vector3(0, 0, 0.08), at + Vector3(0.02, 0.01, 0.08), 0.024, Color("E0B940"), 8)
+						kit.tube(at - Vector3(0, 0, 0.1), at + Vector3(0, 0, 0.0), 0.027, Color("6E8F45"), 8)
+					else:
+						kit.tube(at, at + Vector3.UP * 0.055, 0.036, Color("B8402C") if (n + j) % 3 == 1 else Color("A98455"), 10)
+			"water":  # Bottles, and a can for what they boil.
+				var at := Vector3(-0.28 + 0.115 * n, 0.835, -0.14 + 0.12 * (n % 2))
+				kit.tube(at, at + Vector3.UP * 0.17, 0.034, Color("9CC6D6"), 10)
+				kit.tube(at + Vector3.UP * 0.06, at + Vector3.UP * 0.12, 0.0345, Color("E8ECEA"), 10, -1.0, false)
+				kit.tube(at + Vector3.UP * 0.17, at + Vector3.UP * 0.2, 0.014, Color("3D5F86"), 8)
 	var root := Node3D.new()
 	kit.commit(root, null)
 	_made[key] = (root.get_child(0) as MeshInstance3D).mesh

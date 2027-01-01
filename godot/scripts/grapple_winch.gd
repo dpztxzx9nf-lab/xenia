@@ -306,7 +306,7 @@ func _refuse(why: String) -> Dictionary:
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~(FOOTING_LAYER | CAMERA_LAYER), [player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~(FOOTING_LAYER | CAMERA_LAYER | 1 << 12), [player.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 

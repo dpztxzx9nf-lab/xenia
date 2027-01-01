@@ -723,7 +723,7 @@ func _aimed_spot() -> Vector3:
 	var ahead := Basis(heading.cross(_up).normalized(), pitch) * heading
 	# Start level with the character, so nothing between the camera and them counts.
 	var skip := maxf(0.0, (target.global_position - from).dot(ahead)) + 0.4
-	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0, 0xFFFFFFFF & ~(PLAYER_ONLY_LAYER | CAMERA_ONLY_LAYER))
+	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0, 0xFFFFFFFF & ~(PLAYER_ONLY_LAYER | CAMERA_ONLY_LAYER | 1 << 12))
 	query.exclude = [target.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit["position"] if not hit.is_empty() else from + ahead * 60.0

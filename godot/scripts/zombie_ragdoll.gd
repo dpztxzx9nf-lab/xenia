@@ -50,6 +50,11 @@ const TETHER := 0.45
 const TETHER_PULL := 3.2
 const WORLD_MOVED := 5.0  # Metres in one step that nobody tumbles.
 
+## The layer on which bodies lie on each other. Nothing else is on it, and no shot, view or foot asks for it.
+const BODIES := 1 << 12
+const PILES_ON: Array[String] = ["pelvis", "spine_02"]  # What holds others up,
+const PILES_UP: Array[String] = ["pelvis", "spine_02", "Head", "thigh_l", "thigh_r"]  # and what comes to rest on it.
+
 const DROPS := 1.6  # Metres a second a trunk comes down at before anyone hears it land.
 const TRUNK: Array[String] = ["pelvis", "spine_02"]
 
@@ -157,6 +162,7 @@ var _stood := Vector3.ZERO  # Where the skeleton is. It only moves when the whol
 var _slack: Array[Array] = []  # [bone, turn at death, turn at rest]
 var _slack_done := false
 var _alive := false
+var _lump: StaticBody3D  # What is left for others to lie on, once it has come to rest.
 var _limp := false  # Alive, and it does not show.
 var _moves_in := 0.0  # Until it tries something else.
 ## Where the one that runs it says it lies, or INF.
@@ -422,9 +428,9 @@ func _add_part(spec: Dictionary, space: RID, shapes: Dictionary, place: Transfor
 	server.body_set_param(part.rid, PhysicsServer3D.BODY_PARAM_GRAVITY_SCALE, 1.0 if _thrown else FALL_PULL)
 	server.body_set_param(part.rid, PhysicsServer3D.BODY_PARAM_LINEAR_DAMP, LINEAR_DAMP)
 	server.body_set_param(part.rid, PhysicsServer3D.BODY_PARAM_ANGULAR_DAMP, ANGULAR_DAMP)
-	# It meets the world and nothing else: players, zombies and bullets pass through.
-	server.body_set_collision_layer(part.rid, 0)
-	server.body_set_collision_mask(part.rid, 1)
+	# It meets the world and other bodies that lie there: players, zombies and bullets pass through.
+	server.body_set_collision_layer(part.rid, BODIES if spec["name"] in PILES_ON else 0)
+	server.body_set_collision_mask(part.rid, 1 | (BODIES if spec["name"] in PILES_UP else 0))
 	server.body_set_space(part.rid, space)
 	part.state = server.body_get_direct_state(part.rid)
 	_bones[spec["name"]] = part
@@ -445,6 +451,12 @@ func _add_part(spec: Dictionary, space: RID, shapes: Dictionary, place: Transfor
 		var whole := _skeleton.get_bone_pose_rotation(part.bend) * _skeleton.get_bone_pose_rotation(part.bone)
 		part.bend_off = _half_bend(part, whole).inverse() * _skeleton.get_bone_pose_rotation(part.bend)
 	_add_joint(part, turns_on)
+	if spec["name"] in ["thigh_l", "thigh_r"]:
+		# Never in the way of its own chest, however it is folded.
+		server.body_add_collision_exception(part.rid, _bones["spine_02"].rid)
+	elif spec["name"] == "Head":
+		server.body_add_collision_exception(part.rid, _bones["pelvis"].rid)
+
 
 
 func _add_joint(part: Part, turns_on: Vector3) -> void:
@@ -865,6 +877,10 @@ func freeze() -> void:
 	_slack_done = false
 	_draw(1.0)
 	var hips := _parts[0].now
+	var lies := {}
+	if not _alive:
+		for title in PILES_ON:
+			lies[title] = _bones[title].now
 	_let_go()
 	if _alive or not is_instance_valid(_owner_root) or not _skeleton.is_inside_tree():
 		return
@@ -877,6 +893,32 @@ func freeze() -> void:
 	_owner_root.global_position = spot
 	_owner_root.reset_physics_interpolation()
 	_skeleton.set_bone_pose_position(_skeleton.find_bone("pelvis"), _skeleton.global_transform.affine_inverse() * hips.origin)
+	_leave_lump(lies)
+
+
+# Physics is over for it, and others can still fall on it.
+func _leave_lump(lies: Dictionary) -> void:
+	_lump = StaticBody3D.new()
+	_lump.collision_layer = BODIES
+	_lump.collision_mask = 0
+	var shapes := _shapes_of(_skeleton)
+	_owner_root.add_child(_lump)
+	_lump.global_transform = Transform3D.IDENTITY
+	for title: String in lies:
+		for row: Array in shapes[title]:
+			var hull := CollisionShape3D.new()
+			hull.shape = row[0]
+			hull.transform = (lies[title] as Transform3D) * (row[1] as Transform3D)
+			_lump.add_child(hull)
+
+
+## It goes under, or gets up its physics again. True if there was something to lie on until now.
+func clear_lump() -> bool:
+	if not is_instance_valid(_lump):
+		return false
+	_lump.queue_free()
+	_lump = null
+	return true
 
 
 func _let_go() -> void:
@@ -895,5 +937,6 @@ func _let_go() -> void:
 
 
 func _exit_tree() -> void:
+	clear_lump()
 	if _simulating:
 		_let_go()

@@ -1472,6 +1472,12 @@ func _broadcast_snapshots() -> void:
 		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / maxf(zombie.full_health, 0.01), 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
+	# Who is held, as pairs: one of the infected and a player.
+	var held: Array = []
+	for id: int in _zombies:
+		var body: Node3D = _zombies[id].held()
+		if body:
+			held.append_array([id, int(_record_for_body(body).get("id", -1))])
 	var run := _run.pack()
 	var pods: Array = tunnel_transit.desk.pack()
 	var packs: Array = []
@@ -1509,7 +1515,7 @@ func _broadcast_snapshots() -> void:
 			"tick": _tick,
 			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1), "lf": rec.get("lifting", 0)}.merged(Mends.told_by(rec)),
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "cal": Climate.calendar(), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "held": held, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "cal": Climate.calendar(), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
 		}, false)
 
 

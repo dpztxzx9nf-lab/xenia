@@ -151,6 +151,26 @@ const BODY_FLIES := 3.2  # Metres a second at which one gets to the next.
 const DROPS_NEAR := 9.0  # Metres at which it turns its head to another one that falls.
 const STARES := 1.6
 const WATCHES_FROM := 40.0
+const BODY_HIGH := 0.19  # Metres that a body on the ground is high, for whoever walks over it,
+const BODY_WIDE := 0.42  # from how far off it goes up that,
+## How often one on foot takes hold of somebody instead of hitting them, in percent,
+static var GRABS := 30.0
+## what is left of their pace while it does, and how many metres they have to pull before it slips off.
+static var HELD_PACE := 0.42
+static var PULLS_FREE := 2.8
+const GRABS_BY_NATURE := {Nature.Sort.STARVED: 1.6, Nature.Sort.CLOUDED: 1.6, Nature.Sort.GUTTED: 0.5}
+const GRABS_AGAIN := 4500  # Milliseconds that somebody who got away is left alone.
+const BITES_AFTER := 0.85  # Seconds from the hold to the first bite,
+const BITES_EVERY := 1.10  # and from each to the next.
+const HOLDS_AT := 0.74  # How close it pulls itself,
+const HOLDS_TO := 1.65  # and how far off its hands come loose whatever it wants.
+const HOLDS_PACE := 3.6
+const SHAKEN_BY := 0.30  # As much out of balance as this, and it has to let go.
+const TORN_OFF := 0.62  # Of the pace at which somebody tears away, what drags it after them.
+const SWINGS_PAST := 1.25  # Metres a second that a blow at nothing takes it along.
+const BODY_SLOWS := 0.62  # and what is left of its pace on top.
+const JOSTLES := 2.4  # Metres a second at which one that runs into another shoves it along.
+const JOSTLE := 0.20
 const TREADS := 0.45  # Metres from the middle of a body on the ground that it stumbles over.
 const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
 const BEAM_HOLD := 1.5
@@ -356,6 +376,13 @@ var _wander_t := 0.0
 var _chasing := false
 var _hit_cd := 0.0
 var _swing_in := -1.0
+var _grabbing := false  # The blow on its way is a pair of hands.
+var _held: Node3D  # Whom it has hold of,
+var _held_from := Vector3.ZERO  # where they were a step ago,
+var _grip := 0.0  # how much of its hold is left, from 1,
+var _bite_in := 0.0  # and how long until it bites.
+var _grips := false  # Another game says that it has somebody,
+var _grips_on: Node3D  # and whom, if that one is here.
 var _die_t := 0.0
 var _flinch_t := 0.0
 var _path := PackedVector3Array()
@@ -370,6 +397,10 @@ var _reeled_ms := -10000
 var _ram := Vector3.ZERO  # How the vehicle that hit it last was going...
 var _ram_ms := -10000  # ...and when.
 
+static var _sprawled: Array[Node3D] = []  # Alive, and off their feet.
+var _on_body := false
+var _jostle_wait := 0.0
+var _reeled := false  # As another game last told it.
 static var _corpses: Array[Node3D] = []  # Oldest first.
 ## Nobody looks at a dedicated server, so its dead leave at once.
 static var _unseen := OS.has_feature("dedicated_server") or "--dedicated" in OS.get_cmdline_user_args()
@@ -499,7 +530,8 @@ func pack_state() -> int:
 			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
 			| lost << Variants.LIMB_SHIFT | int(_watches if replica else _watched != null) * Variants.WATCHES \
 			| int(feeding) * Variants.FEEDS | int(humanoid.climbing) * Variants.CLIMBS | int(humanoid.felled) * Variants.FLOORED \
-			| int(on_fire()) * Variants.BURNS | int(_spent) * Variants.PLAYS_DEAD
+			| int(on_fire()) * Variants.BURNS | int(_spent) * Variants.PLAYS_DEAD \
+			| int(balance.strain() > 0.35) * Variants.REELS | int(grips()) * Variants.GRIPS
 
 
 ## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
@@ -530,6 +562,13 @@ func show_state(flags: int, quietly: bool = false) -> void:
 		_knock_flat(0.8, Vector3.ZERO, quietly)
 	elif humanoid.felled and Time.get_ticks_msec() - _felled_ms > (GUESS_COUNTS if not humanoid.is_falling() else 250):
 		_get_up()
+	var reels := flags & Variants.REELS != 0
+	if reels and not _reeled and not quietly and balance.is_still() and not _low():
+		# Somebody else hit it. Who and from where is not said, but most come from ahead.
+		balance.push(global_basis.z * 1.1 * balance.firm)
+		humanoid.react_hit(false, global_basis.z, 0.9)
+	_reeled = reels
+	_grips = flags & Variants.GRIPS != 0
 	# Whoever takes over running it must know that it had its second chance.
 	_spent = _spent or flags & Variants.PLAYS_DEAD != 0
 	if variant == Variants.PLAIN and flags & 1 == 0:
@@ -631,7 +670,9 @@ func _knock_flat(seconds: float, going := Vector3.ZERO, quietly := false) -> voi
 	if humanoid.felled:
 		return
 	_felled_ms = Time.get_ticks_msec()
+	let_go()
 	humanoid.felled = true
+	_sprawled.append(self)
 	_felled_way = _away()
 	_down_extra = 0.0
 	_swing_in = -1.0
@@ -658,12 +699,14 @@ func _knock_flat(seconds: float, going := Vector3.ZERO, quietly := false) -> voi
 
 
 func _get_up() -> void:
+	_sprawled.erase(self)
 	_floored = 0.0
 	humanoid.felled = false
 	humanoid.lying = false
 	_plays_dead = false
 	_wary = WARY_FOR
 	if humanoid.is_falling():
+		_lets_down()
 		humanoid.get_back(_stand_over if not replica else Callable())
 	if crawling:
 		_rising = maxf(_rising, 0.45)
@@ -932,6 +975,7 @@ func _bowl(speed: Vector3) -> void:
 # One step of staying on its feet. What the world does about it is in _physics_process.
 func _tick_balance(delta: float) -> void:
 	_wary = maxf(_wary - delta, 0.0)
+	_jostle_wait = maxf(_jostle_wait - delta, 0.0)
 	if not _knocks.is_empty():
 		for row in _knocks:
 			row[0] -= delta
@@ -1552,6 +1596,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		queue_free()
 		return
 	_die_t = CORPSE_TIME
+	_sprawled.erase(self)
 	_corpses.append(self)
 	add_to_group(&"fallen_zombies")
 	if _corpses.size() > MAX_CORPSES:
@@ -1638,6 +1683,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 
 func _exit_tree() -> void:
 	_corpses.erase(self)
+	_sprawled.erase(self)
 
 
 # How steeply the killing shot came down, from -1 straight down to 1 straight up. A blow by hand
@@ -1689,12 +1735,27 @@ static func fallen_near(at: Vector3, reach: float) -> Node3D:
 	return best
 
 
+# Those that lie on it come down when it goes, or gets up.
+func _lets_down() -> void:
+	var here := lies_at()
+	for other in _corpses:
+		if other == self or not is_instance_valid(other) or other._die_t < SINK_TIME:
+			continue
+		var gap: Vector3 = other.lies_at() - here
+		if gap.length_squared() < 1.4 and gap.dot(_movement_up()) > 0.03 and other.humanoid.leave_pile():
+			other.humanoid.shock_ragdoll(here, 0.01, 0.0)
+			other._lets_down()
+
+
 func lies_at() -> Vector3:
 	return humanoid.ragdoll_ground_spot() if is_instance_valid(humanoid) else global_position
 
 
 func thrown_by_blast(at: Vector3, radius: float, power: float) -> void:
+	var bore: bool = humanoid.leave_pile()
 	humanoid.shock_ragdoll(at, radius, power)
+	if bore:
+		_lets_down()
 
 
 # How high the ground is under the body, and which way it slopes.
@@ -1726,6 +1787,8 @@ func _tick_corpse(delta: float) -> void:
 			FX.stain(get_parent(), stain_pos, randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
 		if _die_t < SINK_TIME:
 			humanoid.freeze_ragdoll()
+			if humanoid.leave_pile():
+				_lets_down()
 			humanoid.position.y -= delta * 1.05 * (1.0 - maxf(_die_t, 0.0) / SINK_TIME)
 		if _die_t <= 0.0:
 			queue_free()
@@ -1816,6 +1879,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		_tick_howl(delta)
 		_watch(delta, target_speed)
+		_show_hold()
 		if humanoid.is_falling():
 			humanoid.tether_fall(target_position)
 		if led and humanoid.felled:
@@ -1915,6 +1979,11 @@ func _physics_process(delta: float) -> void:
 			wish = _step_round((_next_waypoint(delta, wits.march_to) - global_position).slide(up), delta)
 	else:
 		wish = _wander_dir.slide(up)
+	if is_instance_valid(_held):
+		# It hangs on, and goes wherever they go.
+		wish = (_held.global_position - global_position).slide(up)
+		speed = clampf((wish.length() - HOLDS_AT) * 7.0, 0.0, HOLDS_PACE if not crawling else HOLDS_PACE * 0.6)
+		beside = true
 	if panics():
 		feeds = false
 		beside = false
@@ -1945,7 +2014,7 @@ func _physics_process(delta: float) -> void:
 	elif humanoid.is_falling():
 		tangent = ((humanoid.hips_position() - global_position).slide(up) / delta).limit_length(8.0)
 	else:
-		tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
+		tangent = tangent.move_toward(wish * speed * (BODY_SLOWS if _on_body else 1.0), ACCEL * (4.0 if _lunging() else 1.0) * delta)
 	velocity = (_kept_off(tangent, up, delta) + up * radial) * _strides
 	move_and_slide()
 	velocity /= _strides
@@ -1960,7 +2029,7 @@ func _physics_process(delta: float) -> void:
 	elif humanoid.felled:
 		# Spun round by the blow, so that it goes down away from it.
 		_come_round(_felled_way, up, delta * 2.0)
-	elif (_swing_in >= 0.0 or _howl_left > 0.0 or _aback > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
+	elif (_swing_in >= 0.0 or is_instance_valid(_held) or _howl_left > 0.0 or _aback > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
 		# Also when a hit drives it back: it staggers, it does not turn round.
 		_come_round(_goal() - global_position, up, delta)
 	elif wish != Vector3.ZERO and goes or planar.length() > 0.15:
@@ -2049,8 +2118,10 @@ func _watch(delta: float, pace: float) -> void:
 		_watched = _nearest_in_view() if _watches else null
 		if not replica and player != null and (_chasing or not _goes_by_wits() or wits.suspects(player)):
 			_watched = player
-		if pace > 0.8 and not crawling:
-			_tread(pace)
+		if not (_corpses.is_empty() and _sprawled.is_empty()) or humanoid.on_top > 0.0:
+			_clamber()
+			if pace > 0.8 and not crawling:
+				_tread(pace)
 	if is_instance_valid(_watched):
 		humanoid.watch = _watched.global_position + _movement_up() * (0.5 if Variants.creeping(_watched) else 1.45)
 	elif _stares > 0.0:
@@ -2085,9 +2156,26 @@ func _drops_near(at: Vector3) -> void:
 
 
 # It does not look where it puts its feet.
+# Over whoever lies in the way, and not through them.
+func _clamber() -> void:
+	_on_body = false
+	humanoid.on_top = 0.0
+	if _low() or humanoid.felled or climbing():
+		return
+	for body: Node3D in _corpses + _sprawled:
+		if body == self or not is_instance_valid(body) or global_position.distance_squared_to(body.global_position) > 4.0:
+			continue
+		var gap: Vector3 = body.lies_at() - global_position
+		var flat := gap.slide(_movement_up()).length()
+		if flat < BODY_WIDE and absf(gap.dot(_movement_up())) < 0.9:
+			# In a pile, as high as that is.
+			humanoid.on_top = maxf(humanoid.on_top, minf(BODY_HIGH + maxf(gap.dot(_movement_up()) - 0.12, 0.0), 0.45))
+			_on_body = true
+
+
 func _tread(pace: float) -> void:
-	for body: Node3D in get_tree().get_nodes_in_group(&"fallen_zombies"):
-		if global_position.distance_squared_to(body.global_position) > 9.0 or body.get_instance_id() == _tripped_on:
+	for body: Node3D in _corpses + _sprawled:
+		if body == self or global_position.distance_squared_to(body.global_position) > 9.0 or body.get_instance_id() == _tripped_on:
 			continue
 		var gap: Vector3 = body.lies_at() - global_position
 		if gap.length_squared() > 1.0 or gap.slide(_movement_up()).length() > TREADS:
@@ -2380,6 +2468,14 @@ func _spacing(up: Vector3) -> Vector3:
 		gap = gap.slide(up)
 		var dist := maxf(gap.length(), 0.05)
 		push += gap / dist * (1.0 - dist / 0.85)
+		if dist < 0.55 and _jostle_wait <= 0.0 and other.has_method(&"bumped") and not other.replica:
+			var into: float = ((other.velocity as Vector3) - velocity).dot(gap / dist)
+			if into > JOSTLES:
+				# It runs into one that is slower, and neither comes off well.
+				_jostle_wait = 0.7
+				other._jostle_wait = 0.7
+				other.bumped(-gap / dist * into * JOSTLE, 0.0)
+				bumped(gap / dist * into * JOSTLE * 0.7, 0.0)
 	return push
 
 
@@ -2505,6 +2601,9 @@ func _strike_range() -> float:
 
 
 func _try_hit_player(delta: float) -> void:
+	if _held != null:
+		_hang_on(delta)
+		return
 	if player == null or panics():
 		_swing_in = -1.0
 		return
@@ -2525,18 +2624,17 @@ func _try_hit_player(delta: float) -> void:
 				else:
 					wall.hurt(_harm())
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
-			if player.has_method("note_attacker"):
-				player.note_attacker(global_position)
-			Shield.striker = self
-			if arena_attack.is_valid():
-				arena_attack.call(player, _harm())
-			elif player.has_method("take_damage") and not (player.has_method("holds_off") and player.holds_off(_harm())):
-				player.take_damage(_harm())
-			Shield.striker = null
+			if _grabbing and _may_hold(player):
+				_take_hold()
+			else:
+				_land_on(player, _harm())
 		elif variant == Variants.FRESH and not crawling:
 			_winded_left = WINDED_TIME
 			_reeling = false
 			_hit_cd = maxf(_hit_cd, WINDED_TIME + 0.2)
+		elif kind < Kind.BRUTE and not crawling:
+			# It threw its weight at somebody who is not there any more.
+			balance.push(-global_basis.z.slide(_movement_up()).normalized() * SWINGS_PAST * (1.35 if kind == Kind.RUNNER else 1.0))
 		return
 	if _hit_cd > 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		return
@@ -2549,8 +2647,119 @@ func _try_hit_player(delta: float) -> void:
 	_hit_cd = HIT_COOLDOWN[kind]
 	_swing_in = Humanoid.ATTACK_LANDS[kind]
 	_bashing = _lure_left > 0.0
+	_grabbing = knows and _may_hold(player) and randf() * 100.0 < GRABS * float(GRABS_BY_NATURE.get(nature.sort, 1.0))
 	swing_out()
 	swung.emit()
+
+
+# What it does to somebody gets to them: a shield may still be in the way.
+func _land_on(body: Node3D, harm: float) -> void:
+	if body.has_method("note_attacker"):
+		body.note_attacker(global_position)
+	Shield.striker = self
+	if arena_attack.is_valid():
+		arena_attack.call(body, harm)
+	elif body.has_method("take_damage") and not (body.has_method("holds_off") and body.holds_off(harm)):
+		body.take_damage(harm)
+	Shield.striker = null
+
+
+# One at a time, never a machine, and not again right after they got away.
+func _may_hold(body: Node3D) -> bool:
+	if kind != Kind.WALKER or _hands() == 0 or variant == Variants.FRESH or _ambush_left > 0.0 or holds or body == null or body.has_method("take_bite") or body.get("health") != null and not body.has_method("gripped"):
+		return false
+	var other: Variant = body.get_meta(&"gripped_by") if body.has_meta(&"gripped_by") else null
+	if is_instance_valid(other) and other != self and other.grips():
+		return false
+	return Time.get_ticks_msec() >= int(body.get_meta(&"gripped_again", 0))
+
+
+## It has somebody.
+func grips() -> bool:
+	return not dead and (_grips if replica else is_instance_valid(_held))
+
+
+## Whom it has, for the game that runs it.
+func held() -> Node3D:
+	return _held if is_instance_valid(_held) else null
+
+
+## Another game says whom it has.
+func show_held(body: Node3D) -> void:
+	_grips_on = body
+
+
+func _take_hold() -> void:
+	_held = player
+	_held.set_meta(&"gripped_by", self)
+	_held_from = _held.global_position
+	_grip = 1.0
+	_bite_in = BITES_AFTER
+	if _held.has_method("note_attacker"):
+		_held.note_attacker(global_position)
+	_show_hold()
+
+
+## Its hands come off. `torn` is the way and the pace at which somebody got away from it.
+func let_go(torn := Vector3.ZERO) -> void:
+	if _held == null:
+		return
+	if is_instance_valid(_held):
+		_held.set_meta(&"gripped_again", Time.get_ticks_msec() + GRABS_AGAIN)
+	_held = null
+	_hit_cd = maxf(_hit_cd, 0.9)
+	humanoid.hold_at = Vector3.INF
+	if torn != Vector3.ZERO and not _low():
+		balance.push(torn)
+
+
+# Every step with somebody in its hands. They pull, it hangs on and bites, until it is hit
+# hard enough, they have pulled for long enough, or one of the two is down.
+func _hang_on(delta: float) -> void:
+	if not is_instance_valid(_held) or player == null or _is_down(_held) \
+			or humanoid.felled or _hands() == 0 or panics() or _stunned > 0.0 or balance.strain() > SHAKEN_BY:
+		let_go()
+		return
+	player = _held  # Whoever else comes near has to wait.
+	if not _clear_reach():
+		let_go()  # A door has shut between them.
+		return
+	var up := _movement_up()
+	var gap := (_held.global_position - global_position).slide(up)
+	var went := (_held.global_position - _held_from).slide(up).dot(gap.normalized())
+	_held_from = _held.global_position
+	_grip -= clampf(went, 0.0, 0.4) / maxf(PULLS_FREE, 0.05)
+	if _grip <= 0.0 or gap.length() > HOLDS_TO or absf((_held.global_position - global_position).dot(up)) > HIT_HEIGHT:
+		# It was leaning on them.
+		var pace := clampf(went / maxf(delta, 0.001), 1.2, 4.0)
+		let_go(gap.normalized() * pace * TORN_OFF * randf_range(0.8, 1.35))
+		return
+	_show_hold()
+	_bite_in -= delta
+	if _bite_in <= 0.0:
+		_bite_in = BITES_EVERY
+		humanoid.bite()
+		WorldSfx.zombie_cue("zombie_lunge", humanoid.head_position())
+		_land_on(_held, _harm())
+
+
+static func _is_down(body: Node3D) -> bool:
+	return body.get("health") != null and float(body.health) <= 0.0 or body.get_meta("downed", false) == true or body.has_method("is_down") and body.is_down()
+
+
+# Where its hands are, in every game. Whoever plays here feels it when they are the one.
+func _show_hold() -> void:
+	if not grips():
+		humanoid.hold_at = Vector3.INF
+		return
+	var body := _held if not replica else _grips_on if is_instance_valid(_grips_on) else null
+	if body == null or global_position.distance_squared_to(body.global_position) > 4.0:
+		humanoid.hold_at = Vector3.INF
+		return
+	humanoid.hold_at = body.global_position
+	humanoid.hold_low = Variants.creeping(body)
+	if body.has_method("gripped") and balance.strain() < SHAKEN_BY:
+		body.gripped(self)
 
 
 ## The blow starts, here and on every other screen: the arm goes back, and it can be heard.

@@ -1191,7 +1191,7 @@ func _under_roof() -> bool:
 		return false
 	var up: Vector3 = player.up_direction if player.up_direction.length() > 0.1 else Vector3.UP
 	var from := player.global_position + up * 1.7
-	var query := PhysicsRayQueryParameters3D.create(from, from + up * 8.0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + up * 8.0, 0xFFFFFFFF & ~(1 << 12))
 	query.exclude = [player.get_rid()]
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty()

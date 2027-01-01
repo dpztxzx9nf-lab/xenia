@@ -104,6 +104,9 @@ const GROUPS := {
 		["Lean before they fall", "zombie_balance.gd", "FALLS_AT", 0.2, 2.0, 0.02, "m"],
 		["Bullets to the body count", "zombie.gd", "FLESH_TAKES", 0.3, 1.0, 0.01, "x"],
 		["Get up again once", "zombie.gd", "NOT_DONE", 0.0, 100.0, 1.0, "%"],
+		["Grab instead of hit", "zombie.gd", "GRABS", 0.0, 100.0, 1.0, "%"],
+		["Your pace while held", "zombie.gd", "HELD_PACE", 0.1, 1.0, 0.01, "x"],
+		["Pull this far to get loose", "zombie.gd", "PULLS_FREE", 0.3, 8.0, 0.1, "m"],
 	],
 	"Cars": [
 		["Steering at speed", "vehicle_physics.gd", "STEER_BITE", 0.5, 1.6, 0.01, "x"],
@@ -139,6 +142,7 @@ const GROUPS := {
 const HINTS := {
 	"PUSH": "What one point of damage does to their balance. Higher staggers and drops them sooner.",
 	"FALLS_AT": "Higher lets them catch themselves from further off their feet.",
+	"GRABS": "Hitting, kicking or shooting it hard enough breaks the hold. So does pulling away.",
 	"FLESH_TAKES": "Lower takes more pistol and rifle rounds to the body. The head stays the same.",
 	"NOT_DONE": "How many of those you drop with shots to the body were not finished yet.",
 	"ACCEL": "Higher gets to full speed sooner. Lower feels heavier.",

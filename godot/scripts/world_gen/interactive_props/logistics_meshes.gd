@@ -33,6 +33,8 @@ static func paint() -> ShaderMaterial:
 
 
 static func mesh_of(item: String) -> Mesh:
+	if GunParts.is_item(item):
+		return WeaponBuild.Attachments.loose(GunParts.part_of(item))
 	if not _meshes.has(item):
 		var kit := Kit.new()
 		kit.ground_shade = false
@@ -64,6 +66,10 @@ static func mesh_of(item: String) -> Mesh:
 			preload("res://scripts/missions/coast_props.gd").draw_reed(kit)
 		elif item == "marble":
 			preload("res://scripts/missions/den_props.gd").draw_envelope(kit)
+		elif item == "dog_tags":
+			preload("res://scripts/missions/gate_props.gd").draw_tags(kit)
+		elif item == "vet_kit":
+			preload("res://scripts/missions/gate_props.gd").draw_bag(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -75,7 +81,8 @@ static func mesh_of(item: String) -> Mesh:
 static func make(item: String) -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = mesh_of(item)
-	shown.material_override = paint()
+	if not GunParts.is_item(item):  # Those have their paint with them.
+		shown.material_override = paint()
 	return shown
 
 

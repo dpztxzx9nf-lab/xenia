@@ -32,32 +32,59 @@ const PARTS := {
 		{"id": "holo2", "label": "2X TACTICAL HOLO", "blurb": "Holo glass with a 2x raise."},
 		{"id": "magnifier", "label": "HOLO + MAGNIFIER", "blurb": "Swings in when you aim."},
 		{"id": "scope", "label": "TACTICAL SCOPE", "blurb": "Strong zoom, slower raise."},
-		{"id": "marksman", "label": "MARKSMAN SCOPE", "blurb": "Longest zoom, slowest raise."},
+		{"id": "marksman", "label": "MARKSMAN SCOPE", "blurb": "Long zoom, slow raise."},
+		{"id": "micro", "label": "MICRO DOT", "blurb": "Tiny dot, fastest raise."},
+		{"id": "green_dot", "label": "GREEN DOT", "blurb": "Tube sight, green dot."},
+		{"id": "prism", "label": "2.5X PRISM", "blurb": "Short scope, clear view."},
+		{"id": "lpvo", "label": "3X LOW POWER SCOPE", "blurb": "Wide tube for middle range."},
+		{"id": "long_range", "label": "8X LONG RANGE SCOPE", "blurb": "Longest zoom, slowest raise."},
 	],
 	"muzzle": [
 		{"id": "flash_hider", "label": "STANDARD", "blurb": "The muzzle it ships with."},
 		{"id": "suppressor", "label": "SUPPRESSOR", "blurb": "Quiet shot, small flash."},
 		{"id": "compensator", "label": "COMPENSATOR", "blurb": "Flatter recoil, big flash."},
+		{"id": "short_can", "label": "SHORT SUPPRESSOR", "blurb": "Light can, cuts some noise."},
+		{"id": "heavy_can", "label": "HEAVY SUPPRESSOR", "blurb": "Quietest can, slower raise."},
+		{"id": "brake", "label": "MUZZLE BRAKE", "blurb": "Least kick, loudest blast."},
+		{"id": "flash_cone", "label": "FLASH CONE", "blurb": "Hides most of the flash."},
+		{"id": "linear", "label": "BLAST CAN", "blurb": "Throws the noise forward."},
+		{"id": "choke", "label": "CHOKE TUBE", "blurb": "Tighter pellets."},
+		{"id": "breacher", "label": "BREACHER", "blurb": "Toothed end, less kick."},
 	],
 	"underbarrel": [
 		{"id": "bare", "label": "NO GRIP", "blurb": "Clean handguard."},
 		{"id": "angled", "label": "ANGLED GRIP", "blurb": "Quicker to the shoulder."},
 		{"id": "vertical", "label": "VERTICAL GRIP", "blurb": "Steadier spray."},
 		{"id": "bipod", "label": "FOLDING BIPOD", "blurb": "Front weight, less kick."},
+		{"id": "stubby", "label": "STUBBY GRIP", "blurb": "Short grip, a bit of both."},
+		{"id": "handstop", "label": "HAND STOP", "blurb": "Almost no weight, quick raise."},
+		{"id": "skeleton_grip", "label": "SKELETON GRIP", "blurb": "Cut out frame, quick and steady."},
+		{"id": "grip_pod", "label": "GRIP POD", "blurb": "Grip with feet. Steady, heavy."},
 	],
 	"side": [
 		{"id": "none", "label": "NONE", "blurb": "Nothing fitted."},
 		{"id": "laser", "label": "LASER MODULE", "blurb": "Green beam and dot."},
 		{"id": "light", "label": "FLASHLIGHT", "blurb": "White weapon light."},
+		{"id": "red_laser", "label": "RED LASER", "blurb": "Small box, red beam."},
+		{"id": "mini_light", "label": "MINI LIGHT", "blurb": "Tiny light, quicker raise."},
+		{"id": "search_light", "label": "SEARCHLIGHT", "blurb": "Far, narrow beam. Heavy."},
 	],
 	"magazine": [
 		{"id": "standard", "label": "STANDARD MAG", "blurb": "%d rounds."},
 		{"id": "window", "label": "WINDOW MAG", "blurb": "%d rounds you can see."},
 		{"id": "extended", "label": "EXTENDED MAG", "blurb": "%d rounds, slower reload."},
+		{"id": "quick", "label": "QUICK PULL MAG", "blurb": "%d rounds, faster reload."},
+		{"id": "short_mag", "label": "SHORT MAG", "blurb": "%d rounds, light and quick."},
+		{"id": "coupled", "label": "COUPLED MAGS", "blurb": "%d rounds, fastest reload."},
+		{"id": "drum", "label": "DRUM MAG", "blurb": "%d rounds, slow and heavy."},
 	],
 	"stock": [
 		{"id": "standard", "label": "STANDARD", "blurb": "The stock it ships with."},
 		{"id": "tactical", "label": "TACTICAL", "blurb": "Cheek pad, less kick."},
+		{"id": "light_stock", "label": "LIGHT STOCK", "blurb": "Cut out frame, quick raise."},
+		{"id": "marksman_stock", "label": "MARKSMAN STOCK", "blurb": "Heavy and steady."},
+		{"id": "wire_stock", "label": "WIRE STOCK", "blurb": "Bent steel rod, quicker still."},
+		{"id": "end_cap", "label": "NO STOCK", "blurb": "Quickest raise, hard kick."},
 	],
 	"finish": [
 		{"id": "standard", "label": "DEFAULT TACTICAL", "blurb": "Grounded charcoal, gunmetal, FDE, and steel."},
@@ -88,7 +115,51 @@ const EXTENDED := {
 	"glock": 33, "m18": 32, "m1911": 10, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
 }
 const WINDOWED := ["m4", "ak", "scar", "rattler", "mpx", "svch", "mp5", "aug"]
-const BIPODS := ["svch", "bolt"]
+const BIPODS := ["svch", "bolt", "cal50", "lmg_tan"]
+const DRUMS := ["m4", "ak", "scar", "rattler", "mpx", "mp5"]
+const COUPLED := ["m4", "ak", "rattler", "mpx", "mp5"]
+const SHORT_MAGS := ["m4", "ak", "rattler", "mpx", "mp5"]
+## Ends that only a smoothbore takes, and ends that it does not.
+const SHOTGUN_ENDS := ["choke", "breacher"]
+const RIFLE_ENDS := ["flash_cone", "linear", "heavy_can"]
+## Silencers of every size. The shot sounds and looks quiet with any of them.
+const QUIET := ["suppressor", "short_can", "heavy_can"]
+const LOUD := ["compensator", "brake"]
+
+## What each part does, as shares of what the weapon does without it. `aim` is the time to bring
+## the sights up, `noise` how far the shot is heard, `size` the rounds in the magazine.
+const EFFECTS := {
+	"suppressor": {"recoil": 0.94, "flash": 0.16, "noise": 0.40},
+	"compensator": {"recoil": 0.82, "flash": 1.18, "noise": 1.18},
+	"short_can": {"recoil": 0.97, "flash": 0.35, "noise": 0.58},
+	"heavy_can": {"recoil": 0.90, "flash": 0.10, "noise": 0.30, "aim": 1.12},
+	"brake": {"recoil": 0.75, "flash": 1.35, "noise": 1.32},
+	"flash_cone": {"recoil": 0.97, "flash": 0.30},
+	"linear": {"recoil": 0.93, "noise": 0.85},
+	"choke": {"spread": 0.80, "recoil": 1.05},
+	"breacher": {"recoil": 0.90, "flash": 1.10},
+	"vertical": {"recoil": 0.88, "spread": 0.88, "aim": 0.94},
+	"angled": {"recoil": 0.94, "spread": 0.96, "aim": 0.88},
+	"bipod": {"recoil": 0.86},
+	"stubby": {"recoil": 0.92, "spread": 0.93, "aim": 0.92},
+	"handstop": {"recoil": 0.98, "aim": 0.85},
+	"skeleton_grip": {"recoil": 0.93, "spread": 0.94, "aim": 0.90},
+	"grip_pod": {"recoil": 0.84, "spread": 0.86, "aim": 1.06},
+	"laser": {"spread": 0.94},
+	"red_laser": {"spread": 0.96, "aim": 0.98},
+	"mini_light": {"aim": 0.97},
+	"search_light": {"aim": 1.05},
+	"extended": {"size": 1.40, "reload": 1.08},
+	"quick": {"reload": 0.90},
+	"short_mag": {"size": 0.67, "reload": 0.88, "aim": 0.90},
+	"coupled": {"reload": 0.80, "aim": 1.08},
+	"drum": {"size": 1.80, "reload": 1.35, "aim": 1.16},
+	"tactical": {"recoil": 0.92, "aim": 0.94},
+	"light_stock": {"recoil": 1.03, "aim": 0.87},
+	"marksman_stock": {"recoil": 0.86, "spread": 0.94, "aim": 1.08},
+	"wire_stock": {"recoil": 1.08, "aim": 0.83},
+	"end_cap": {"recoil": 1.20, "spread": 1.10, "aim": 0.76},
+}
 
 # How far a fitted sight is above its rail, where the eye looks in and out along the rail,
 # and how it behaves. The glass and the mark are drawn like the ones in WeaponSights.
@@ -107,6 +178,14 @@ const OPTICS := {
 	# Only the Black Market sells this one, so it is not among the parts of the bench.
 	"acog": {"model": "optic_hunt", "line": 0.0285, "span": Vector2(-0.057, 0.078), "eye": 0.090, "zoom": 3.5, "time": 0.28, "type": "scope", "scope": "horseshoe"},
 	"marksman": {"model": "optic_long", "line": 0.0345, "span": Vector2(-0.045, 0.345), "eye": 0.090, "zoom": 6.0, "time": 0.42, "type": "scope", "scope": "fine"},
+	"long_range": {"model": "optic_long", "line": 0.0345, "span": Vector2(-0.045, 0.345), "eye": 0.090, "zoom": 8.0, "time": 0.48, "type": "scope", "scope": "tree"},
+	"green_dot": {"model": "optic_tube", "line": 0.0360, "span": Vector2(0.000, 0.370), "eye": 0.110, "zoom": 1.28, "time": 0.21, "type": "dot",
+		"glass": [Vector2(0.0120, 0.0360), 0.0300, 0.0300, 0.0150], "mark": ["dot", 0.0044, Color(0.20, 1.0, 0.25)]},
+	# These three are built in weapon_attachments.gd, like the other parts.
+	"micro": {"model": "made_micro", "line": 0.0250, "span": Vector2(0.000, 0.330), "eye": 0.115, "zoom": 1.18, "time": 0.17, "type": "dot",
+		"glass": [Vector2(0.0060, 0.0250), 0.0200, 0.0176, 0.0060], "mark": ["dot", 0.0052, Color(1.0, 0.06, 0.03)]},
+	"prism": {"model": "made_prism", "line": 0.0300, "span": Vector2(-0.046, 0.046), "eye": 0.090, "zoom": 2.5, "time": 0.25, "type": "scope", "scope": "dots"},
+	"lpvo": {"model": "made_lpvo", "line": 0.0330, "span": Vector2(-0.105, 0.110), "eye": 0.090, "zoom": 3.0, "time": 0.30, "type": "scope", "scope": "hash"},
 }
 
 var revision := 0
@@ -116,6 +195,17 @@ var bench := PRIMARY
 var _saved := {}
 var _drafts := {}
 var _sights := {}
+## The open world's own builds: what is really bolted to each gun the player carries there, as
+## weapon -> part ids. None of it comes from `_saved`, except the finish. See gun_parts.gd.
+var field: Dictionary = {}
+## Set while the player is out in the open world with their own guns. Matches, the range and
+## every other mode use the builds of the menu's Gunsmith.
+var in_field := false:
+	set(on):
+		if in_field != on:
+			in_field = on
+			_field_changed()
+var _field_builds := {}
 ## Finish-only records for live weapons that never go on the Gunsmith bench.
 var _loose := {}
 var _path := PATH
@@ -187,9 +277,25 @@ func parts(kind: String, category: String) -> Array[Dictionary]:
 func _takes(kind: String, category: String, part: String) -> bool:
 	match category:
 		"optic":
-			return part in Sockets.of(kind)["optics"]
+			var takes: Array = Sockets.of(kind)["optics"]
+			return part in takes or Sockets.SEAT_LIKE.get(part, "") in takes
+		"muzzle":
+			if Sockets.of(kind)["slots"] == Sockets.SHOTGUN and not Sockets.of(kind).get("pistol", false):
+				return part not in RIFLE_ENDS
+			# On a pistol a long can would be longer than the gun.
+			return part not in SHOTGUN_ENDS and (part != "heavy_can" or "underbarrel" in slots(kind))
 		"magazine":
-			return part == "standard" or (part == "extended" and EXTENDED.has(kind)) or (part == "window" and kind in WINDOWED)
+			match part:
+				"extended", "quick":
+					return EXTENDED.has(kind)
+				"window":
+					return kind in WINDOWED
+				"drum":
+					return kind in DRUMS
+				"coupled":
+					return kind in COUPLED
+				"short_mag":
+					return kind in SHORT_MAGS
 		"underbarrel":
 			return part != "bipod" or kind in BIPODS
 	return true
@@ -202,18 +308,80 @@ func defaults(kind: String) -> Dictionary:
 	return made
 
 
+## What is on the weapon: the parts it carries out in the open world, and the menu's own build
+## of it everywhere else.
 func current(kind: String) -> Dictionary:
+	return _now(kind).duplicate()
+
+
+## The build saved in the menu's Gunsmith.
+func saved(kind: String) -> Dictionary:
 	return (_saved.get(kind, defaults(kind)) as Dictionary).duplicate()
 
 
+func _now(kind: String) -> Dictionary:
+	if not in_field or not supports(kind):
+		return _saved[kind] if _saved.has(kind) else defaults(kind)
+	if not _field_builds.has(kind):
+		_field_builds[kind] = build_with(kind, field.get(kind, []))
+	return _field_builds[kind]
+
+
+## A whole build out of a list of part ids, with the finish saved for the weapon. Whatever does
+## not fit is left out.
+func build_with(kind: String, ids: Array) -> Dictionary:
+	var made := bare(kind)
+	for category: String in slots(kind):
+		if category != "finish":
+			for id: Variant in ids:
+				if id is String and _listed(category, id) and _takes(kind, category, id):
+					made[category] = id
+	var menu := saved(kind)
+	made["finish"] = menu["finish"]
+	made["side_slot"] = menu["side_slot"]
+	return made
+
+
+## The weapon with nothing bolted on. Where it has irons of its own, those are its sight.
+func bare(kind: String) -> Dictionary:
+	var made := defaults(kind)
+	if "iron" in Sockets.of(kind)["optics"]:
+		made["optic"] = "iron"
+	return made
+
+
+func _listed(category: String, id: String) -> bool:
+	return PARTS[category].any(func(part: Dictionary) -> bool: return part["id"] == id)
+
+
+## Another set of parts on a gun in the open world. An empty list leaves it bare.
+func set_field(kind: String, ids: Array) -> void:
+	if field.has(kind) and field[kind] == ids:
+		return
+	field[kind] = ids.duplicate()
+	_field_changed()
+
+
+func drop_field(kind: String) -> void:
+	if field.erase(kind):
+		_field_changed()
+
+
+func _field_changed() -> void:
+	_field_builds.clear()
+	_sights.clear()
+	revision += 1
+	changed.emit()
+
+
 func working(kind: String) -> Dictionary:
-	return (_drafts.get(kind, current(kind)) as Dictionary).duplicate()
+	return (_drafts.get(kind, saved(kind)) as Dictionary).duplicate()
 
 
 ## A weapon whose bench build differs from its saved one, or any weapon.
 func unsaved(kind := "") -> bool:
 	if kind != "":
-		return working(kind) != current(kind)
+		return working(kind) != saved(kind)
 	for one: String in _drafts:
 		if unsaved(one):
 			return true
@@ -223,7 +391,7 @@ func unsaved(kind := "") -> bool:
 func part_id(kind: String, category: String) -> String:
 	if not supports(kind):
 		return ""
-	return String((_saved[kind] if _saved.has(kind) else defaults(kind))[category])
+	return String(_now(kind)[category])
 
 
 ## The saved build with any blueprint mods in place of the parts they cover. The mods are the
@@ -274,9 +442,7 @@ func save_drafts() -> bool:
 	if not _write_saved():
 		return false
 	_drafts.clear()
-	_sights.clear()
-	revision += 1
-	changed.emit()
+	_field_changed()
 	return true
 
 
@@ -304,76 +470,71 @@ func extended_size(base: int) -> int:
 	return maxi(base + 1, int(round(float(base) * 1.40)))
 
 
+## Rounds in a magazine of this sort on this weapon.
+func size_with(part: String, base: int) -> int:
+	if part == "extended":
+		return extended_size(base)
+	var size := float((EFFECTS.get(part, {}) as Dictionary).get("size", 1.0))
+	return base if size == 1.0 else maxi(2, roundi(base * size))
+
+
 func mag_size(kind: String, base: int) -> int:
 	if Mods.has(kind, Mods.LONG_MAG):
 		return maxi(base + 2, roundi(base * Mods.LONG_MAG_SIZE))
-	if worn_id(kind, "magazine") != "extended" and not Mods.has(kind, Mods.DRUM):
-		return base
-	return extended_size(base)
+	if Mods.has(kind, Mods.DRUM):
+		return extended_size(base)
+	return size_with(worn_id(kind, "magazine"), base)
 
 
 func reload_scale(kind: String) -> float:
 	if Mods.has(kind, Mods.LONG_MAG):
 		return Mods.LONG_MAG_RELOAD
-	return 1.08 if worn_id(kind, "magazine") == "extended" else 1.0
+	return effect(kind, "reload", ["magazine"])
+
+
+const HANDLING := ["muzzle", "underbarrel", "side", "magazine", "stock"]
+
+
+## One number of EFFECTS over all the parts on the weapon, or over those of the build given.
+func effect(kind: String, what: String, places: Array = HANDLING, build: Dictionary = {}) -> float:
+	var scale := 1.0
+	if build.is_empty() and not supports(kind):
+		return scale
+	for category: String in places:
+		var part := String(build.get(category, "")) if not build.is_empty() else worn_id(kind, category)
+		scale *= float((EFFECTS.get(part, {}) as Dictionary).get(what, 1.0))
+	return scale
 
 
 func recoil_scale(kind: String) -> float:
-	var scale := Mods.recoil_scale(kind)
-	match worn_id(kind, "muzzle"):
-		"suppressor":
-			scale *= 0.94
-		"compensator":
-			scale *= 0.82
-	match part_id(kind, "underbarrel"):
-		"vertical":
-			scale *= 0.88
-		"angled":
-			scale *= 0.94
-		"bipod":
-			scale *= 0.86
-	if part_id(kind, "stock") == "tactical":
-		scale *= 0.92
-	return scale
+	return Mods.recoil_scale(kind) * effect(kind, "recoil")
 
 
 func spread_scale(kind: String) -> float:
-	var scale := 1.0
-	match part_id(kind, "underbarrel"):
-		"vertical":
-			scale *= 0.88
-		"angled":
-			scale *= 0.96
-	if worn_id(kind, "side") == "laser":
-		scale *= 0.94
-	return scale
+	return effect(kind, "spread")
 
 
 ## For the saved build, or for the one given.
 func flash_scale(kind: String, build: Dictionary = {}) -> float:
-	match String(build.get("muzzle", worn_id(kind, "muzzle"))):
-		"suppressor":
-			return 0.16
-		"compensator":
-			return 1.18
-	return 1.0
+	return effect(kind, "flash", ["muzzle"], build)
 
 
 func suppressed(kind: String, build: Dictionary = {}) -> bool:
-	return String(build.get("muzzle", worn_id(kind, "muzzle"))) == "suppressor"
+	return String(build.get("muzzle", worn_id(kind, "muzzle"))) in QUIET
 
 
 func compensated(kind: String, build: Dictionary = {}) -> bool:
-	return String(build.get("muzzle", worn_id(kind, "muzzle"))) == "compensator"
+	return String(build.get("muzzle", worn_id(kind, "muzzle"))) in LOUD
 
 
 ## Share of the bare gunshot radius zombies hear. A suppressor cuts it by about 60%.
 func stimuli_scale(kind: String, build: Dictionary = {}) -> float:
-	if suppressed(kind, build):
-		return 0.40 * Mods.hush(kind)
-	if compensated(kind, build):
-		return 1.18
-	return 1.0
+	return effect(kind, "noise", ["muzzle"], build) * (Mods.hush(kind) if suppressed(kind, build) else 1.0)
+
+
+## What is left to multiply once WorldStimuli has counted the shot as quiet, loud or neither.
+func hush(kind: String) -> float:
+	return stimuli_scale(kind) / (0.40 if suppressed(kind) else (1.18 if compensated(kind) else 1.0))
 
 
 ## Shot loudness shift in dB. Compensators bark; suppressors already swap takes.
@@ -402,7 +563,7 @@ func apply_finish(kind: String, finish: String) -> bool:
 
 ## Save a finish from the bench at once. Other parts that are not saved yet stay as they are.
 func equip_finish(kind: String, finish: String) -> bool:
-	var before := current(kind)
+	var before := saved(kind)
 	var draft := working(kind)
 	var drafted := _drafts.has(kind)
 	var done := apply_finish(kind, finish)
@@ -412,7 +573,7 @@ func equip_finish(kind: String, finish: String) -> bool:
 		draft["finish"] = finish
 	else:
 		_saved[kind] = before
-	if drafted and draft != current(kind):
+	if drafted and draft != saved(kind):
 		_drafts[kind] = draft
 		changed.emit()
 	return done
@@ -428,10 +589,11 @@ func apply_part(kind: String, category: String, value: String) -> bool:
 			break
 	if not ok:
 		return false
-	var build := current(kind)
+	var build := saved(kind)
 	build[category] = value
 	_saved[kind] = _validated(kind, build)
 	_drafts.erase(kind)
+	_field_builds.erase(kind)
 	_sights.erase(kind)
 	if not _write_saved():
 		return false
@@ -481,12 +643,7 @@ func _sight(kind: String, base: Dictionary, build: Dictionary) -> Dictionary:
 					gun[key] = look[key]
 			if socket.get("slide", false):
 				gun["on"] = "action"
-	if String(build["underbarrel"]) == "angled":
-		gun["time"] = float(gun["time"]) * 0.88
-	elif String(build["underbarrel"]) == "vertical":
-		gun["time"] = float(gun["time"]) * 0.94
-	if String(build["stock"]) == "tactical":
-		gun["time"] = float(gun["time"]) * 0.94
+	gun["time"] = float(gun["time"]) * effect(kind, "aim", HANDLING, build)
 	if Mods.OPTIC in build.get("mods", []):
 		gun["time"] = float(gun["time"]) * Mods.AIM_TIME
 		if gun.has("mark"):
@@ -498,8 +655,7 @@ func _sight(kind: String, base: Dictionary, build: Dictionary) -> Dictionary:
 
 func reload_saved() -> void:
 	_load()
-	revision += 1
-	changed.emit()
+	_field_changed()
 
 
 func _load() -> void:

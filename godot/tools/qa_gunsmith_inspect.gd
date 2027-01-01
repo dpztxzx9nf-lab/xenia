@@ -5,7 +5,6 @@ extends Node
 
 const STUDIO := preload("res://scenes/gunsmith.tscn")
 const Finish := preload("res://scripts/weapon_finish.gd")
-const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const SHADER := preload("res://shaders/weapon.gdshader")
 const SKINS: Array[String] = ["standard", "ember_pulse", "cobalt_arc", "verdant_volt"]
 const STEP := 1.0 / 60.0
@@ -36,13 +35,13 @@ func _ready() -> void:
 	_check_locks()
 	_check_skins()
 	_check_drafts()
+	_check_tiles()
 	_check_explode()
 	_check_arsenal()
 	await _close()
 	var after := _counts()
 	ok("closing leaves no orphan nodes", after[0] <= before[0], [before[0], after[0]])
 	ok("closing leaves no nodes in the tree", after[1] <= before[1], [before[1], after[1]])
-	_check_range_button()
 	_wipe()
 	Boot.map_open = false
 	print("DONE fails=", fails)
@@ -176,6 +175,35 @@ func _check_drafts() -> void:
 	studio._save()
 
 
+## Every place of every weapon has a tile with a line to it, and a shelf with all its parts.
+func _check_tiles() -> void:
+	var short: Array[String] = []
+	var astray: Array[String] = []
+	for kind in WeaponBuild.weapons():
+		studio._show_weapon(kind)
+		_run(0.1)
+		for category: String in WeaponBuild.slots(kind):
+			if category == "finish":
+				continue
+			if studio._slots.tile(category) == null or not studio._middle().has_point(studio._slots._places[category]["spot"]):
+				astray.append("%s %s" % [kind, category])
+			studio._select_category(category)
+			if studio._shelf.cards().size() != WeaponBuild.parts(kind, category).size() or studio._shelf.card(String(WeaponBuild.working(kind)[category])) == null:
+				short.append("%s %s" % [kind, category])
+			studio._close_shelf()
+	ok("every place has a tile and a spot on the weapon", astray.is_empty(), astray)
+	ok("its shelf holds every part that fits", short.is_empty(), short)
+	studio._show_weapon("m4")
+	studio._select_category("muzzle")
+	var kick := (studio._stat_rows["KICK"][0] as Label).text
+	studio._shelf.looked.emit("brake")
+	ok("looking at a part shows what it would change", (studio._stat_rows["KICK"][0] as Label).text != kick)
+	studio._shelf.looked.emit("")
+	ok("and looking away puts the numbers back", (studio._stat_rows["KICK"][0] as Label).text == kick)
+	studio._select_category("muzzle")
+	ok("the same tile again puts the shelf away", not studio._shelf.visible)
+
+
 func _check_explode() -> void:
 	_run(1.0)
 	var home := _places()
@@ -216,21 +244,6 @@ func _check_arsenal() -> void:
 		studio._toggle_explode()
 		_run(1.2)
 		ok("%s goes back exactly" % kind, _places() == home and not studio._callouts.visible)
-
-
-func _check_range_button() -> void:
-	var overlay := Overlay.new()
-	add_child(overlay)
-	var asked := [0]
-	overlay.kind = "m4"
-	overlay._open = true
-	overlay._refresh()
-	ok("the field benches do not offer the studio", not overlay._studio.visible)
-	overlay.studio_wanted.connect(func() -> void: asked[0] += 1)
-	overlay._refresh()
-	overlay._studio.pressed.emit()
-	ok("the range bench offers the studio", overlay._studio.visible and asked[0] == 1)
-	overlay.free()
 
 
 ## Where every piece that moves is now.

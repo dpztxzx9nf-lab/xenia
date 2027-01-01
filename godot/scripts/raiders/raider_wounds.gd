@@ -31,6 +31,7 @@ var bleed := 0.0
 var arm_left := 0.0
 var daze := 0.0
 var fell := false  # Nobody gets up twice.
+var seen_to := false  # A friend has done what can be done for them.
 var down_for := 0.0
 var bandage := 0.0
 var last_by: Node3D  # Who gets the credit if they bleed out.
@@ -105,6 +106,7 @@ func go_down() -> void:
 
 ## A friend has seen to them. They walk, but not as they did.
 func mend(whole: float) -> void:
+	seen_to = true
 	legs = minf(legs, whole * (LAME_AT + 0.05))
 	bleed = 0.0
 	daze = 0.0

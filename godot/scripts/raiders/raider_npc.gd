@@ -303,8 +303,13 @@ func is_up() -> bool:
 	return not dead and state == State.UP
 
 
-func can_be_helped() -> bool:
+func is_lying() -> bool:
 	return not dead and state in [State.DOWN, State.HELD]
+
+
+## Once each: whoever goes down again, however it came about, stays there.
+func can_be_helped() -> bool:
+	return is_lying() and not wounds.seen_to
 
 
 func limps() -> bool:

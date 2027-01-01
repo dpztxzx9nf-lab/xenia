@@ -402,7 +402,7 @@ func _take_over() -> void:
 			continue
 		_serial = maxi(_serial, raider.raider_id / squads.size())
 		raider.set_replica(false)
-		if raider.can_be_helped():
+		if raider.is_lying():
 			raider.put_down()
 			raider.wounds.fell = true
 			raider.squad.fallen.append(raider)

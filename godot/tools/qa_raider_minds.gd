@@ -188,6 +188,12 @@ func _check_wounded() -> void:
 	ok("drags them out of the open and sees to them", hurt.is_up() and squad.members.has(hurt) and hurt.global_position.distance_to(start) > 1.5, "%.1f m, at most %.1f apart, state %d" % [hurt.global_position.distance_to(start), apart, hurt.state])
 	ok("with no hand free to shoot", friend.shots == shots and apart < 2.0)
 	ok("one who got up is not what they were", hurt.health < hurt.max_health * 0.6 and hurt.wounds.fell)
+	# A leg that gives way again leaves them lying, and so does bleeding: nobody comes a second time.
+	hurt.wounds.legs = hurt.max_health * 0.25
+	hit(hurt, hurt.health * 0.7, Zombie.Zone.LEGS)
+	squad.tactics._help_wait = 0.0
+	ok("their legs can fail them again", hurt.is_lying() and not hurt.can_be_helped(), [hurt.health, hurt.wounds.legs])
+	ok("but nobody goes to them a second time", not await while_hale(func() -> bool: return squad.tactics.patient == hurt, 6.0))
 	hit(hurt, 30.0, Zombie.Zone.BODY)
 	ok("and does not get up twice", hurt.dead)
 	# Shot down themselves, they let go.

@@ -99,7 +99,7 @@ const LESSONS := {
 	"fine_tuning": {"book": "book_guns", "how": "Read The Gunsmith's Handbook. Look in weapon crates and armory cases."},
 	"limp_home": {"book": "book_cars", "how": "Read Roadside Repairs. Look in wrecks, toolboxes and tool chests."},
 	"lock_picks": {"book": "book_locks", "how": "Read A Locksmith's Notebook. Look in lockers."},
-	"apex_hunter": {"feat": "bear", "how": "Bring down a bear."},
+	"apex_hunter": {"feat": "bear", "how": "Bring down a bear and dress it."},
 	"silent_kill": {"feat": "ten_past", "times": 10, "how": "Creep past ten infected in a row without being noticed."},
 	"sure_feet": {"feat": "leg", "how": "Break a leg, and live until it carries you again."},
 	"hard_shove": {"feat": "surrounded", "how": "Kill five with hand weapons inside half a minute."},

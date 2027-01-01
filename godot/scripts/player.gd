@@ -1607,7 +1607,7 @@ func _update_modal_release_gate() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or (dying or health <= 0.0) and not last_stand:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
 	if event.is_action_pressed("reload") and not fortify_lock:

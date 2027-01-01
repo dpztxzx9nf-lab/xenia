@@ -317,6 +317,10 @@ func _check_books() -> void:
 
 
 func _check_body() -> void:
+	var bear: Node3D = p.get_node(^"Wildlife").add_bear(p.player.global_position + Vector3(30, 0, 0))
+	bear.dead = true
+	p.get_node(^"Wildlife").dress(bear)
+	ok("a bear teaches Apex hunter", "apex_hunter" in skills.lessons, skills.lessons)
 	var kit: Node = p.survival
 	p.player.health = 100.0
 	kit.bleeding = true
@@ -365,6 +369,13 @@ func _check_stand() -> void:
 	ok("a kill gets them up", not who.dying and is_equal_approx(who.health, p.REVIVE_HEALTH), who.health)
 	who.go_down()
 	await ticks(10)
+	who.health = 0.0
+	who._ammo["glock"] = {"mag": 0, "reserve": 12}
+	var press := InputEventAction.new()
+	press.action = "reload"
+	press.pressed = true
+	who._unhandled_input(press)
+	ok("they can reload while down", who._reloading)
 	ok("but not twice in a row", who.last_stand and p._bleed_left <= 5.0, p._bleed_left)
 	who.revive(60.0)
 	await ticks(60)

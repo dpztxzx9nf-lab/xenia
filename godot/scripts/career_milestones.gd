@@ -42,7 +42,6 @@ var night_seconds := 0.0
 var events_completed := 0
 var extract_xp := 0
 var dawns_held := 0
-var locks_picked := 0  # A harder one counts as its grade.
 var dawn_xp := 0
 var bounty_xp := 0  # From the old bounty board. Kept in the save, though nothing adds to it now.
 var foot_m := 0.0
@@ -173,14 +172,6 @@ func note_loot(kind: String) -> void:
 		wrecks_looted += 1
 	else:
 		loot_crates += 1
-	_touch()
-
-
-## Opened with a pick. A lock that was forced teaches nobody anything.
-func note_lock(grade: int) -> void:
-	if practice:
-		return
-	locks_picked += maxi(1, grade)
 	_touch()
 
 
@@ -461,7 +452,6 @@ func _blank() -> void:
 	events_completed = 0
 	extract_xp = 0
 	dawns_held = 0
-	locks_picked = 0
 	dawn_xp = 0
 	bounty_xp = 0
 	foot_m = 0.0
@@ -489,7 +479,6 @@ func _pack() -> Dictionary:
 		"events_completed": events_completed,
 		"extract_xp": extract_xp,
 		"dawns_held": dawns_held,
-		"locks_picked": locks_picked,
 		"dawn_xp": dawn_xp,
 		"bounty_xp": bounty_xp,
 		"foot_m": foot_m,
@@ -511,7 +500,6 @@ func _read(data: Dictionary) -> void:
 	events_completed = maxi(0, int(data.get("events_completed", 0)))
 	extract_xp = maxi(0, int(data.get("extract_xp", 0)))
 	dawns_held = maxi(0, int(data.get("dawns_held", 0)))
-	locks_picked = maxi(0, int(data.get("locks_picked", 0)))
 	dawn_xp = maxi(0, int(data.get("dawn_xp", 0)))
 	bounty_xp = maxi(0, int(data.get("bounty_xp", 0)))
 	foot_m = maxf(0.0, float(data.get("foot_m", 0.0)))

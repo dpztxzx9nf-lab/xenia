@@ -16,7 +16,6 @@ const ITEMS := {
 	"armor": {"label": "Armor Plate", "stack": 10},
 	"barricade": {"label": "Wood Barricade", "stack": 2},
 	"roadblock": {"label": "Metal Roadblock", "stack": 2},
-	"lockpick": {"label": "Lock Pick", "stack": 10},
 	"road_flare": {"label": "Road Flare", "stack": 6},
 	# The gadgets, see field_gear/field_gear.gd.
 	"grapple": {"label": "Grapple", "stack": 1},

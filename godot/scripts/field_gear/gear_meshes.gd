@@ -4,7 +4,7 @@ extends RefCounted
 
 const Kit := preload("res://scripts/map_kit.gd")
 
-const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker", "lockpick"]
+const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker"]
 
 const INK := Color("23262D")
 const IRON := Color("4A525C")
@@ -30,7 +30,6 @@ static func draw(kit: Kit, id: String) -> void:
 		"siege_kit": _siege(kit)
 		"road_flare": _flares(kit)
 		"noisemaker": _noisemaker(kit)
-		"lockpick": _picks(kit)
 
 
 ## Winds a line round an axis that lies along x or stands up.
@@ -175,16 +174,3 @@ static func _noisemaker(kit: Kit) -> void:
 	for side: float in [-1.0, 1.0]:
 		kit.tube(Vector3(side * 0.032, 0.167, 0), Vector3(side * 0.032, 0.2, 0), 0.028, YELLOW, 14, 0.012)
 	kit.box(Vector3(0, 0.1, 0.012), Vector3(0.136, 0.022, 0.136), IRON, Basis.IDENTITY, 0.03)
-
-
-## A leather roll laid open, with picks and a bent wrench in its loops.
-static func _picks(kit: Kit) -> void:
-	kit.box(Vector3(0, 0.012, 0), Vector3(0.36, 0.024, 0.24), CORK.darkened(0.35), Basis.IDENTITY, 0.01)
-	kit.tube(Vector3(-0.19, 0.03, -0.12), Vector3(-0.19, 0.03, 0.12), 0.034, CORK.darkened(0.25), 14)
-	kit.box(Vector3(0, 0.032, 0.045), Vector3(0.35, 0.02, 0.04), CORK, Basis.IDENTITY, 0.006)
-	for i in 4:
-		var x := -0.11 + i * 0.07
-		var end := Vector3(x, 0.036, -0.085)
-		kit.box(Vector3(x, 0.036, 0.06), Vector3(0.026, 0.016, 0.1), INK, Basis.IDENTITY, 0.005)
-		kit.tube(Vector3(x, 0.036, 0.02), end, 0.0075, STEEL, 7)
-		kit.tube(end, end + Vector3([0.014, -0.012, 0.018, 0.034][i], 0, -0.014), 0.0075, STEEL, 7)

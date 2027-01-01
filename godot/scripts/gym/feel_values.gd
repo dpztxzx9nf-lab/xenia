@@ -25,8 +25,6 @@ const FILES := {
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 	"melee.gd": preload("res://scripts/melee.gd"),
-	"lock_cylinder.gd": preload("res://scripts/locks/lock_cylinder.gd"),
-	"lock_work.gd": preload("res://scripts/locks/lock_work.gd"),
 }
 
 ## [what it is called, file, name there, least, most, step, unit]
@@ -116,15 +114,6 @@ const GROUPS := {
 		["Dirt bike: rider steadies it", "vehicle_physics.gd", "RIDER_HOLD", 0.0, 1.0, 0.01, "x"],
 		["Dirt bike: countersteers itself", "vehicle_physics.gd", "RIDER_COUNTER", 0.0, 1.0, 0.01, "x"],
 	],
-	"Locks": [
-		["Room for the right spot", "lock_cylinder.gd", "SPOT", 3.0, 30.0, 0.5, "°"],
-		["Gives near the spot", "lock_cylinder.gd", "GIVES", 10.0, 90.0, 1.0, "°"],
-		["Clicks tell from", "lock_cylinder.gd", "HEARD", 4.0, 60.0, 1.0, "°"],
-		["Time to turn", "lock_cylinder.gd", "TURN_TIME", 0.1, 1.5, 0.02, "s"],
-		["Pick lasts while it shakes", "lock_cylinder.gd", "PICK_LASTS", 0.2, 4.0, 0.05, "s"],
-		["Pick speed, mouse", "lock_work.gd", "MOUSE", 0.05, 1.0, 0.01, "°"],
-		["Pick speed, stick", "lock_work.gd", "STICK", 40.0, 400.0, 5.0, "°/s"],
-	],
 }
 
 ## What moving a slider does, where its name alone does not say it.
@@ -180,13 +169,6 @@ const HINTS := {
 	"WET_GRIP": "Lower slides more in the rain. Pick Rain above to feel it.",
 	"SNOW_GRIP": "Lower slides more in the snow. Pick Snow above to feel it.",
 	"SWING_CALM": "Higher settles the car sooner after a slide.",
-	"SPOT": "Higher is easier. A harder lock and less practice make it smaller.",
-	"GIVES": "Higher lets the lock turn a little from further off.",
-	"HEARD": "Higher clicks differently from further off, so the spot is found sooner.",
-	"TURN_TIME": "Lower opens faster once the pick is right.",
-	"PICK_LASTS": "Higher gives you longer to let go when it shakes.",
-	"MOUSE": "Higher moves the pick faster with the mouse.",
-	"STICK": "Higher moves the pick faster with the stick.",
 	"SMASH_PUSH": "Higher throws infected further with a fully charged smash.",
 }
 

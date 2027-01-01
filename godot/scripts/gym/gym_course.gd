@@ -25,7 +25,6 @@ const DROPS: Array[float] = [1.0, 2.0, 3.0, 5.0, 8.0]
 const GAP_TOP := 1.2
 const RAMP_RISE := 3.0
 const HILL_TOP := 6.0
-const LOCKS := Vector3(21.5, 0, 13.0)
 
 ## Where each part is entered: [name, place, the way to face in degrees].
 const STATIONS := [
@@ -42,7 +41,6 @@ const STATIONS := [
 	["Slide hill", Vector3(46, HILL_TOP, 0), 0.0],
 	["Target range", Vector3(-10, 0, -9), 90.0],
 	["Recoil wall", Vector3(-10, 0, 3), 90.0],
-	["Locks", LOCKS + Vector3(1.3, 0, -1.5), 180.0],
 	["Car track", Vector3(150.5, 0, -172), 0.0],
 	["Drift area", Vector3(107, 0, -322), 90.0],
 ]
@@ -66,7 +64,6 @@ func _ready() -> void:
 	_tunnels()
 	_hill()
 	_range()
-	_lock_board()
 	add_child(track)
 
 
@@ -259,14 +256,6 @@ func _hill() -> void:
 	_stand(Vector3(x, 0, 0), Vector3(8.0, HILL_TOP, 4.0), SLOPE)
 	_sign("25° up", Vector3(x, 0.02, 15.6), 0.0, true, 0.6)
 	_sign("15° down: slide", Vector3(x, HILL_TOP + 0.02, -1.2), 0.0, true, 0.6)
-
-
-## What hangs on it is gym_locks.gd.
-func _lock_board() -> void:
-	_stand(LOCKS + Vector3(0, 0, 0.15), Vector3(4.2, 2.3, 0.3), PLAIN)
-	var names: Array[String] = ["Simple", "Good", "Safe"]
-	for i in 3:
-		_sign(names[i], LOCKS + Vector3((1 - i) * 1.3, 1.95, -0.02), 180.0, false, 0.24)
 
 
 func _range() -> void:

@@ -8,6 +8,7 @@ signal opened
 signal closed(how: String)
 
 const Canopy := preload("res://scripts/aerial_gear/parachute_mesh.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Sounds := preload("res://scripts/aerial_gear/aerial_gear_audio.gd")
 
 const MIN_HEIGHT := 8.0
@@ -84,7 +85,8 @@ func _hands_free() -> bool:
 ## Free, high enough and on the way down.
 func can_open() -> bool:
 	return not is_open and _repack <= 0.0 and player.traversal == null and _hands_free() and not player.is_on_floor() \
-			and not player.movement_tech.climbing() and player.velocity.dot(player.up_direction) < -FALLING and height > MIN_HEIGHT
+			and not player.movement_tech.climbing() and player.velocity.dot(player.up_direction) < -FALLING and height > MIN_HEIGHT \
+			and Gear.has(_manager.get("world"), Gear.CHUTE)
 
 
 func prompt() -> String:

@@ -61,6 +61,7 @@ func _check_pills() -> void:
 	_light().on = true
 	await ticks(4)
 	ok("the light's plate is up when it is switched", _pills().size() == 1, _pills())
+	preload("res://scripts/field_gear/field_gear.gd").give(p, "grapple")
 	p.player.grapple.wait = 2.0
 	await ticks(4)
 	var up := _pills()

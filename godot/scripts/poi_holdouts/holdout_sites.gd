@@ -53,7 +53,7 @@ const RACKS: Dictionary[StringName, Array] = {
 	&"timber_lodge": [0.0, -24.5, 0.0],
 	&"fire_lookout": [-21.0, 0.0, 90.0],
 	&"desert_rose_motel": [21.0, 6.0, 270.0],
-	&"airfield": [-19.5, 8.0, 90.0],
+	&"airfield": [-19.3, 8.0, 90.0],
 	&"kelp_bay_port": [14.5, -14.0, 270.0],
 	&"lighthouse": [0.0, -21.0, 0.0],
 	&"kelp_bay_city": [-7.5, -19.5, 0.0],

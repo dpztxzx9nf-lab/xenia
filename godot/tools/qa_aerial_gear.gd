@@ -7,6 +7,7 @@ const Gear := preload("res://scripts/aerial_gear/aerial_gear_manager.gd")
 const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
 const Chute := preload("res://scripts/aerial_gear/parachute_controller.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Flare := preload("res://scripts/road_flare.gd")
 const Awareness := preload("res://scripts/stealth/stealth_awareness.gd")
 
 const FAST := 3  # Times real time. Each physics step stays as long as it is in the game.
@@ -84,6 +85,9 @@ func tidy() -> void:
 		squad.rest = 9999.0
 	if is_instance_valid(g.drone):
 		g._pack()
+	for flare: Node in p.find_children("*", "Node3D", false, false):
+		if flare is Flare:
+			flare.free()  # It burns on, and is heard before anything else.
 	g.tags.clear()
 	g.battery = 1.0
 	g.chassis = Drone.HEALTH
@@ -182,7 +186,7 @@ func _check_keys() -> bool:
 	ok("holding X brings the gadget wheel up", await until(func() -> bool: return wheel.visible, 1.0) and wheel.is_open)
 	wheel.at = wheel.items.find("flare")
 	key(KEY_X, false)
-	await ticks(3)
+	await until(func() -> bool: return kit.flare_wait > 0.0, 1.5)  # The arm swings first.
 	ok("letting go throws the flare that was chosen, and sends up no drone", not wheel.visible and not wheel.is_open and kit.flare_wait > 0.0 and g.drone == null)
 	key(KEY_X, true)
 	await until(func() -> bool: return wheel.visible, 1.0)
@@ -352,7 +356,7 @@ func _check_drone() -> bool:
 	ok("low down it is heard", noise != null and noise.kind == WorldStimuli.Kind.HUM and noise.radius >= Drone.BUZZ_RADIUS.y, d.above_ground)
 	var near := infected(p.player.global_position + Vector3(6, 0.1, 6))
 	var ear := WorldStimuli.strongest(near.global_position)
-	ok("and that is what an infected under it hears", ear != null and ear.source == d.get_instance_id())
+	ok("and that is what an infected under it hears", ear != null and ear.source == d.get_instance_id(), [ear.kind, ear.radius, ear.position.distance_to(near.global_position), instance_from_id(ear.source)] if ear else [])
 	p._retire(near)  # Or it would have the pilot before the flight is over.
 	p._zombies.clear()
 	# Battery.

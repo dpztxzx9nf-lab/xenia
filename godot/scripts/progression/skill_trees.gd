@@ -507,10 +507,10 @@ func _tick_hunt() -> void:
 				wildlife.raw_meat = int(wildlife.raw_meat) + bonus_meat
 				meat += bonus_meat
 			var trade: Variant = _world.get("trading")
-			if trade != null and trade.has_method("add_scrap"):
+			if trade != null and trade.has_method("pay_scrap"):
 				var scrap_bonus := int(round(float(gained) * extra * 2.0))
 				if scrap_bonus > 0:
-					trade.add_scrap(scrap_bonus, "Hunt yield")
+					trade.pay_scrap(scrap_bonus, "Hunt yield")
 	_hides = hides
 	_meat = meat
 

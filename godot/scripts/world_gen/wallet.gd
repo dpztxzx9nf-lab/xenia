@@ -9,6 +9,9 @@ extends Node3D
 ## drops all of it with their kit: see dropped_kit_system.gd. What is in the bank down in the
 ## Vault Hub is safe there. The vault of a player base is a third place, and the base's own: see
 ## player_bases_manager.gd. What is bought is paid with what is in reach where the player stands.
+##
+## Scrap is heavy: with CARRY of it on them, a player takes no more along until they have stored
+## some. Nobody loses any that way. Whoever has more keeps it, and what they are paid lies at their feet.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Save := preload("res://scripts/world_gen/wallet_save.gd")
@@ -31,6 +34,9 @@ const SAFE_MAX := 320
 ## For whatever is opened and searched, on top of what was in it.
 const LOOT_CASH := 18
 const LOOT_SCRAP := 6
+## The Scrap that fits on a player. No single price may be higher than this.
+const CARRY := 300
+const FULL_WORDS := "You carry all the scrap you can"
 const SAVE_EVERY := 8.0
 const CASH_TINT := Color("3DDC97")
 const SCRAP_TINT := Color("D4A054")
@@ -62,6 +68,7 @@ var _dice := RandomNumberGenerator.new()
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _till_wait := 0.0
+var _full_told := false
 var _moved := Vector2i.ZERO  # Went into the bank with the first start since there is one.
 
 
@@ -146,7 +153,29 @@ func spend(amount: int) -> bool:
 	return spend_scrap(amount)
 
 
-## `quiet` for what is told in another way.
+## Whether no more Scrap is taken along. Ask before it is offered or picked up. What comes last may
+## go a little over, so no heap has to be split.
+func scrap_full() -> bool:
+	return scrap >= CARRY
+
+
+## How much of what can be counted out still fits on the player.
+func scrap_fits() -> int:
+	return maxi(0, CARRY - scrap)
+
+
+## Pay that comes by itself. Whoever carries all they can finds it at their feet.
+func pay_scrap(amount: int, why := "") -> void:
+	if amount <= 0:
+		return
+	if scrap_full() and player and world and not Spill.burst(world, player.global_position + Vector3.UP * 0.6, [["scrap", amount]], why).is_empty():
+		prompt.toast("%s. %d lies at your feet" % [FULL_WORDS, amount], SCRAP_TINT)
+		return
+	add_scrap(amount, why)
+
+
+## This much for certain, whatever is carried already: what was the player's own, or what they have
+## taken. `quiet` for what is told in another way.
 func add_scrap(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
 		return scrap
@@ -231,9 +260,9 @@ func bank_all() -> Vector2i:
 	return money
 
 
-## As much of this as there is, back into the player's pockets.
+## As much of this as there is, and as fits, back into the player's pockets.
 func take_from_bank(cash_wanted: int, scrap_wanted: int) -> Vector2i:
-	var money := Vector2i(clampi(cash_wanted, 0, banked_cash), clampi(scrap_wanted, 0, banked_scrap))
+	var money := Vector2i(clampi(cash_wanted, 0, banked_cash), clampi(scrap_wanted, 0, mini(banked_scrap, scrap_fits())))
 	banked_cash -= money.x
 	banked_scrap -= money.y
 	cash += money.x
@@ -265,6 +294,12 @@ func note_kill(variant: int, night: bool) -> void:
 		pay += 3
 	if night:
 		pay += 2
+	if scrap_full():
+		if not _full_told:
+			prompt.toast(FULL_WORDS, SCRAP_TINT)
+		_full_told = true
+		return
+	_full_told = false
 	earn(pay, "Infected")
 
 
@@ -285,7 +320,7 @@ func worth_here(amount: int) -> int:
 
 
 func note_extract() -> void:
-	earn(25, "Extraction")
+	pay_scrap(25, "Extraction")
 
 
 # On disk

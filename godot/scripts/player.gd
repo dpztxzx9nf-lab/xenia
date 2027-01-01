@@ -135,6 +135,8 @@ var world_shield := 0.0
 var owned_weapons: Array[String] = []
 ## Open world: picking up or equipping a gun adds it to the carried loadout.
 var collect_weapons := false
+## What they have on them by weight, in the open world. Null where nobody counts it.
+var carry: Carry
 var damage_scale := 1.0
 var reload_scale := 1.0
 ## The condition of each carried gun in the open world, see loot_rarity.gd. Missing guns are beat up.
@@ -1202,6 +1204,8 @@ func drop_weapon(kind: String) -> void:
 		_shared.erase(caliber)
 	if owned_weapons.has(kind):
 		owned_weapons.erase(kind)
+		if collect_weapons:
+			DevMode.forget(kind)  # Or it would be back with the next start, and lie there as well.
 	if weapon != kind:
 		return
 	var next := ""

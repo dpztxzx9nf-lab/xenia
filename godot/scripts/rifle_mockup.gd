@@ -49,7 +49,7 @@ const POINTS := {
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
-	"revolver": [Vector3(0.222, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"revolver": [Vector3(0.192, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"crossbow": [Vector3(0.480, Guns.GROOVE, 0.0), Vector3(0.250, 0.040, 0.03), LONG_GRIP],
 	"flamethrower": [Vector3(0.580, 0.090, 0.0), Vector3(0.330, 0.060, 0.03), LONG_GRIP],
 	# Hand weapons only have a tip.

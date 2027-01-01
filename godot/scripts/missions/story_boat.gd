@@ -1,7 +1,7 @@
 extends Node3D
 ## The Marguerite, the boat of "Low Water". She lies off the lighthouse and blinks until somebody
 ## answers with the lamp, then says over and over where to meet. At Gull Cove she waits off the end
-## of the pier, and leaves once her crate is open. In "Night Watch" she comes back there. Every game shows her as its own player has it.
+## of the pier, and leaves once her crate is open. In "Night Watch" she comes back there, and in "The Horn" she comes out of the fog off the lighthouse. Every game shows her as its own player has it.
 
 const Plan := preload("res://scripts/missions/story_plan.gd")
 
@@ -15,10 +15,14 @@ const REST := 3.4  # and before she says it again.
 const CALLS := 5.2  # From one blink to the next while nobody has answered.
 const AWAY := 3.4  # Metres a second.
 const GONE := 420.0
+const HEARS := 50.0  # Seconds that the horn still has to sound when she is first seen.
+const LEAVES := 700.0
 
 var stories: Node3D
 var mission := -1
 var later := -1  # Night Watch, in which she comes back.
+var horn := -1  # The leg of the horn that brings her in.
+var past := false  # She has heard it, and is off the light.
 var lit := false
 
 var _glow: MeshInstance3D
@@ -35,6 +39,7 @@ func setup(owner_of: Node3D) -> void:
 	stories = owner_of
 	mission = Plan.MISSIONS.find_custom(func(row: Dictionary) -> bool: return row["id"] == &"low_water")
 	later = Plan.MISSIONS.find_custom(func(row: Dictionary) -> bool: return row["id"] == &"night_watch")
+	horn = Plan.leg_of(Plan.MISSIONS.find_custom(func(row: Dictionary) -> bool: return row["id"] == &"fog_horn"), 4)
 	visible = false
 
 
@@ -50,7 +55,12 @@ func back() -> bool:
 
 ## Every now and then: whether she is to be seen from here, and where.
 func mind(here: Vector3) -> void:
-	if not stories.is_started(mission):
+	var blown: Array = stories.boards.get(horn, [])
+	if not blown.is_empty() and blown[1] > 0.0 and blown[1] < HEARS:
+		past = true
+	elif Vector2(here.x, here.z).distance_to(Vector2(Plan.at_of(horn).origin.x, Plan.at_of(horn).origin.z)) > LEAVES:
+		past = false
+	if not stories.is_started(mission) and not past:
 		visible = false
 		return
 	var step: int = stories.step_at(mission)
@@ -64,6 +74,9 @@ func mind(here: Vector3) -> void:
 	elif step > 2 and not back() and _where == OFF_PIER and _way == 0.0:
 		spot = OFF_PIER
 		_way = 0.01
+	if past:
+		spot = OFF_LIGHT
+		_way = 0.0
 	var seen := spot.is_finite() and here.distance_to(spot) < SEEN
 	if seen and get_child_count() == 0:
 		_build()
@@ -103,6 +116,8 @@ func _lie(gone: float) -> void:
 
 ## Whether her lamp is lit at this second of her message.
 func _says(now: float) -> bool:
+	if past:
+		return true
 	if stories.step_at(mission) < 2:
 		return fmod(now, CALLS) < LONG
 	return is_lit(Plan.BOAT_ANSWER, now)

@@ -13,6 +13,7 @@ const WORTH_IT := 0.1  # Less dirt than this is not worth the time.
 const SAVE_EVERY := 0.1
 ## Magazines through a gun from spotless to as dirty as it gets, by condition. A better one stays clean longer.
 const MAGAZINES: Array[float] = [18.0, 22.0, 26.0, 30.0, 34.0, 40.0]
+const ROUGH := 4.0  # Times as fast: a length of pipe with a shell in it.
 const LEAST_MAGAZINE := 8.0  # So that a bolt gun is not dirty after a box of rounds.
 ## One shot in this many jams when the gun is as dirty as it gets, by condition.
 const JAMS: Array[float] = [70.0, 90.0, 120.0, 160.0, 220.0, 300.0]
@@ -37,7 +38,7 @@ static func can_jam(kind: String) -> bool:
 
 
 static func per_shot(kind: String, tier: int) -> float:
-	return 1.0 / (maxf(float(Weapons.spec(kind).get("mag", 1)), LEAST_MAGAZINE) * MAGAZINES[Condition.clamp_tier(tier)])
+	return (ROUGH if kind == Homemade.PIPE_GUN else 1.0) / (maxf(float(Weapons.spec(kind).get("mag", 1)), LEAST_MAGAZINE) * MAGAZINES[Condition.clamp_tier(tier)])
 
 
 static func jam_chance(kind: String, tier: int, dirty: float) -> float:

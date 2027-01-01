@@ -54,7 +54,7 @@ const GUNS := {
 	"scar": ["battle", 0.97], "mcx_spear": ["battle", 0.90], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
 	"lmg_tan": ["lmg", 1.0],
 	"truck_gun": ["lmg", 0.80],  # On a pickup, see vehicles/gun_mount.gd.
-	"mossberg": ["shotgun", 1.0], "ksg": ["shotgun", 0.94], "mac1014": ["shotgun", 1.07], "spas12": ["shotgun", 0.96], "sawed_off": ["shotgun", 0.90],
+	"mossberg": ["shotgun", 1.0], "ksg": ["shotgun", 0.94], "mac1014": ["shotgun", 1.07], "spas12": ["shotgun", 0.96], "sawed_off": ["shotgun", 0.90], "pipe_shotgun": ["shotgun", 0.83],
 	"svch": ["marksman", 1.0], "mini14": ["rifle", 0.94], "ruger22": ["rimfire", 1.0], "lever3030": ["marksman", 0.90], "bolt": ["sniper", 1.07], "cal50": ["sniper", 0.86],
 }
 

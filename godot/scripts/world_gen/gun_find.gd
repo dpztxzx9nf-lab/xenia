@@ -9,7 +9,7 @@ const BARE := 0.42  # So many guns have nothing on them.
 const COUNTS := [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4]
 ## The good ones are rarer. Everything that is not here counts 1.
 const ODDS := {
-	"heavy_can": 0.30, "suppressor": 0.60, "brake": 0.60, "drum": 0.25, "coupled": 0.45, "long_range": 0.25, "marksman": 0.35,
+	"bottle": 0.0, "heavy_can": 0.30, "suppressor": 0.60, "brake": 0.60, "drum": 0.25, "coupled": 0.45, "long_range": 0.25, "marksman": 0.35,
 	"scope": 0.60, "lpvo": 0.60, "magnifier": 0.50, "holo2": 0.60, "grip_pod": 0.50, "marksman_stock": 0.45, "search_light": 0.50,
 }
 ## The chance of a loose part in whatever is opened, by what it is.
@@ -35,7 +35,7 @@ static func roll(kind: String, dice: RandomNumberGenerator = null) -> Array:
 		return []
 	var places := {}
 	for part in GunParts.all():
-		if GunParts.fits(kind, part):
+		if part != Homemade.BOTTLE and GunParts.fits(kind, part):
 			(places.get_or_add(GunParts.place_of(part), []) as Array).append(part)
 	var open: Array = places.keys()
 	var made := []

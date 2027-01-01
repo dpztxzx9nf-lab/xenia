@@ -956,13 +956,13 @@ func begin(id: String, seconds: float, motion: String) -> void:
 	aid = id
 	aid_time = seconds
 	wrap_left = seconds
-	quick._play(QuickItems.SOUNDS[id])
+	quick._play(QuickItems.sound_of(id))
 	if player.has_method("act"):
 		player.act(motion, seconds)
 
 
 func aid_words() -> String:
-	return AID_WORDS.get(aid, QuickItems.WORDS.get(aid, ""))
+	return AID_WORDS.get(aid, QuickItems.words_of(aid))
 
 
 func cancel_wrap() -> void:
@@ -970,7 +970,7 @@ func cancel_wrap() -> void:
 		return
 	wrap_left = 0.0
 	if player and player.get("humanoid") and player.humanoid.get("actions"):
-		player.humanoid.actions.cancel("consume" if aid == "pills" else QuickItems.ACTS.get(aid, "wrap"))
+		player.humanoid.actions.cancel("consume" if aid == "pills" else QuickItems.act_of(aid))
 	_play(Sounds.deny())
 
 
@@ -1020,6 +1020,7 @@ func _tick_wrap(delta: float) -> void:
 		return
 	wrap_left = maxf(wrap_left - delta, 0.0)
 	if wrap_left > 0.0:
+		quick.work(aid, delta)
 		return
 	if QuickItems.is_one(aid):
 		quick.done(aid)

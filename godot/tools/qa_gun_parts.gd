@@ -50,7 +50,7 @@ func _ready() -> void:
 
 func _check_list() -> void:
 	var parts := GunParts.all()
-	ok("there are forty-four loose parts", parts.size() == 44, parts.size())
+	ok("there are forty-five loose parts", parts.size() == 45, parts.size())
 	ok("each is an item with a name", parts.all(func(part: String) -> bool: return Trunk.ITEMS.has(GunParts.item_of(part))))
 	var items: Array = Trunk.ITEMS.keys().filter(func(id: String) -> bool: return id.begins_with(GunParts.PREFIX))
 	ok("and there is no item for a part that is gone", items.all(GunParts.is_item), items.size())

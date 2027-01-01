@@ -84,6 +84,37 @@ static func heavy_can(m: PartMesh, barrel: float, wide: float, long: float) -> v
 	_bore(m, long, wide * 0.90, maxf(barrel * 0.60, 0.0060))
 
 
+## A soda bottle with its neck pushed over the barrel and taped down, and a hole in its foot.
+static func bottle(m: PartMesh, barrel: float, wide: float, long: float) -> void:
+	var tape := Color(0.300, 0.310, 0.325, 5.5 / 16.0)
+	var green := Color(0.085, 0.400, 0.170, 0.5 / 16.0)
+	var neck := minf(barrel + 0.0030, wide * 0.62)
+	# Torn tape, wound further back on one turn than on the next.
+	m.paint = tape
+	m.lathe([Vector2(-0.0260, barrel - 0.0004), Vector2(-0.0260, neck), Vector2(-0.0150, neck + 0.0006), Vector2(-0.0146, neck + 0.0014), Vector2(0.0060, neck + 0.0016), Vector2(0.0064, neck + 0.0024), Vector2(long * 0.14, neck + 0.0026), Vector2(long * 0.15, neck + 0.0010)], 26)
+	# The shoulder, the waist with its grips pressed in, and the foot.
+	m.paint = green
+	m.lathe([Vector2(long * 0.10, neck), Vector2(long * 0.16, neck + 0.0012), Vector2(long * 0.22, lerpf(neck, wide, 0.45)), Vector2(long * 0.30, wide * 0.90), Vector2(long * 0.38, wide), Vector2(long * 0.42, wide)], 30)
+	var line := [Vector2(long * 0.42, wide)]
+	for i in 4:
+		var x := long * (0.70 + 0.045 * i)
+		line.append_array([Vector2(x, wide * 0.965), Vector2(x + long * 0.016, wide * 0.90), Vector2(x + long * 0.030, wide * 0.965)])
+	line.append_array([Vector2(long * 0.90, wide), Vector2(long * 0.96, wide * 0.97), Vector2(long * 0.99, wide * 0.84)])
+	m.lathe(line, 30)
+	# What is left of the label, and a band of tape against bursting.
+	m.paint = Color(0.515, 0.512, 0.500, 0.5 / 16.0)
+	m.lathe([Vector2(long * 0.43, wide * 0.98), Vector2(long * 0.431, wide + 0.0006), Vector2(long * 0.560, wide + 0.0006), Vector2(long * 0.561, wide * 0.97)], 30)
+	m.paint = PartMesh.RED
+	m.lathe([Vector2(long * 0.47, wide + 0.0004), Vector2(long * 0.471, wide + 0.0009), Vector2(long * 0.520, wide + 0.0009), Vector2(long * 0.521, wide + 0.0004)], 30)
+	m.paint = tape
+	m.lathe([Vector2(long * 0.575, wide * 0.96), Vector2(long * 0.576, wide + 0.0010), Vector2(long * 0.630, wide + 0.0012), Vector2(long * 0.632, wide + 0.0018), Vector2(long * 0.685, wide + 0.0016), Vector2(long * 0.686, wide * 0.95)], 30)
+	# Scorched round the hole.
+	var bore := maxf(barrel * 0.62, 0.0062)
+	m.paint = green.darkened(0.55)
+	m.lathe([Vector2(long * 0.99, wide * 0.84), Vector2(long, wide * 0.66), Vector2(long * 0.985, bore * 1.5)], 30)
+	_bore(m, long * 0.985, bore * 1.5, bore)
+
+
 ## Round baffles held apart by two ribs, with the gas going out to both sides.
 static func brake(m: PartMesh, barrel: float, half: float, long: float) -> void:
 	_collar(m, barrel, half)

@@ -35,12 +35,16 @@ const ABOUT := {
 	"road_flare": "Light that draws the infected", "salvage": "Break it up for scrap", "steel": "Break it up for scrap",
 	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town",
 	"lockpick": "Opens padlocks and safes without a sound",
+	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
+	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it",
 }
 const PATCHES := "Three of them patch your armor"
-const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up"}
+const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
+	"drone": "Launch", "drone_wreck": "Mend", "handset": "Switch on or off", "fishing_rod": "Take out", "siege_kit": "Take out", "road_flare": "Throw", "noisemaker": "Throw"}
+const GEAR: Array[String] = ["drone", "drone_wreck", "handset", "fishing_rod", "siege_kit", "road_flare", "noisemaker"]
 
 var world: Node
 var player: Node
@@ -280,12 +284,35 @@ func use(cell: int) -> void:
 
 func _use_tile(index: int) -> void:
 	var id := String(bag.tile(index).get("id", ""))
+	if id in GEAR:
+		closed.emit()
+		_work.call_deferred(id)  # Once the hands are free again.
+		return
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
 	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage", "steel"]:
 		bag.use(index)
 	else:
 		bag.equip(index)
+
+
+func _work(id: String) -> void:
+	var siege: Node = world.get_node_or_null(^"SiegeTactics")
+	match id:
+		"siege_kit":
+			if siege and siege.can_use():
+				siege.take_out(siege.ORDER[0])
+		"noisemaker":
+			world.stealth.decoys.selected = "noisemaker"
+			world.stealth.decoys.start_throw()
+		"road_flare":
+			world.field_kit.start_flare()
+		"fishing_rod":
+			world.fishing.wheel()
+		"handset":
+			world.radio._tap()
+		_:
+			world.get_node(^"AerialGear").press_drone()
 
 
 func drop(cell: int) -> void:

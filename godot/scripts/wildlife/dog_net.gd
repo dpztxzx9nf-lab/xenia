@@ -12,6 +12,7 @@ const ROW := 9
 const SEEN_FROM := 220.0
 const LEAST_MS := 100
 const STICK_BIT := 16
+const CAB_BIT := 32  # The place and the yaw are in the space of the pod that its person rides in.
 const LOAD_SHIFT := 8  # From here on up the bits say what it carries: one more than its Pickup.Kind.
 
 enum Ask { PET, THROW }

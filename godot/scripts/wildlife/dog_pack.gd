@@ -49,6 +49,7 @@ var still := 0.0  # Seconds since they last went anywhere.
 var sneaking := false
 var aiming := false
 var riding := false
+var cabin := {}  # The pod that they are in, see cabin_now() in tunnel_transit.gd.
 var quiet_for := 0.0  # Seconds without a foe near any of them.
 var howled := 0.0  # Seconds left in which a howl is still answered.
 var foes: Array[Node3D] = []
@@ -104,7 +105,14 @@ func tick(delta: float) -> void:
 
 func _mind_person(delta: float) -> void:
 	var here: Vector3 = life.here
-	if _was.is_finite() and delta > 0.0:
+	var pods: Variant = life.world.get("tunnel_transit")
+	cabin = pods.cabin_now() if is_instance_valid(pods) else {}
+	if cabin.get("moving", false):
+		# They stand in a room, however fast that is.
+		_was = here
+		pace = 0.0
+		still += delta
+	elif _was.is_finite() and delta > 0.0:
 		var step := (here - _was) * Vector3(1, 0, 1)
 		var fast := step.length() / delta
 		pace = lerpf(pace, fast if fast < 30.0 else 0.0, 1.0 - exp(-7.0 * delta))
@@ -115,7 +123,7 @@ func _mind_person(delta: float) -> void:
 	_was = here
 	sneaking = life.player.net_crouching == true
 	aiming = life.player.is_aiming()
-	riding = life.riding()
+	riding = life.riding() or cabin.get("moving", false)
 
 
 func _mind_weather() -> void:

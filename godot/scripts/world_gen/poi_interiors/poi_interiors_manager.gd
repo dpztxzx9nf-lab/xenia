@@ -18,6 +18,7 @@ const Lod := preload("res://scripts/world_gen/poi_interiors/world_lod_streamer.g
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Plans := preload("res://scripts/world_gen/poi_interiors/room_plans.gd")
+const FieldGear := preload("res://scripts/field_gear/field_gear.gd")
 const Loot := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
 const Switch := preload("res://scripts/world_gen/poi_interiors/light_switch.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
@@ -491,6 +492,8 @@ func search(box: Room.Box) -> bool:
 	var purse: Variant = world.get("trading")
 	var atmosphere: Variant = _zone.get("atmosphere") if _zone else null
 	var found := Loot.roll(box.style, dice)
+	var room := box.get_parent() as Room
+	found.append_array(FieldGear.roll(box.style, room.archetype if room else &"", dice))
 	for row in found:
 		if row[0] == "gun":
 			row.assign(["gun", 1] + Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position)))

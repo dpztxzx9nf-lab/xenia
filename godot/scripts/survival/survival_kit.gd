@@ -27,6 +27,7 @@ const Wounds := preload("res://scripts/survival/wounds.gd")
 const Fur := preload("res://scripts/survival/fur_lining.gd")
 const FULL_WORDS := "You carry all the food you can. Store some at home"
 const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
+const COOLING := 0.12  # Of the heat, for a proper drink.
 const HINT_FOR := 6.0  # Seconds that the line about food stays when nothing is needed.
 
 const EAT_KEY := KEY_F
@@ -370,6 +371,8 @@ func hint_words() -> String:
 		return "[F] Sew %s    %s" % [Fur.PIECES[lining]["label"], sew_words()]
 	var next := next_meal()
 	if next != "" and (_hint_left > 0.0 or needs.strength() < 1.0):
+		if not helps(next, satchel.picked):
+			return "%s  x%d    %s    hold for the next" % [Catalog.label(next), satchel.count(next), enough_words(next)] if satchel.picked and _hint_left > 0.0 else ""
 		return "[F] %s %s  x%d    hold for the next" % ["Drink" if Catalog.is_drink(next) else "Eat", Catalog.label(next), satchel.count(next)]
 	if next_aid() == "bandage":  # Anything else is said beside the wound.
 		return "%s Field Bandage  x%d" % [_aid_key(), satchel.bandages]
@@ -462,9 +465,9 @@ func break_leg() -> void:
 	save()
 
 
-func _tell(words: String) -> void:
+func _tell(words: String, seconds := NEWS_FOR) -> void:
 	_news = words
-	_news_left = NEWS_FOR
+	_news_left = seconds
 
 
 # Treating, for whoever does it: the player, a friend, a bed, or somebody at a base who knows how
@@ -633,7 +636,12 @@ func grant_antibiotics(n: int = 1) -> int:
 	return satchel.add_antibiotics(n)
 
 
+## Nothing is used up that would do nothing.
 func eat(id: String) -> bool:
+	if Catalog.is_food(id) and satchel.count(id) > 0 and not helps(id):
+		_play(Sounds.deny())
+		_tell(enough_words(id), 3.0)
+		return false
 	if not Catalog.is_food(id) or not satchel.take(id):
 		_play(Sounds.deny())
 		return false
@@ -645,6 +653,33 @@ func eat(id: String) -> bool:
 	return true
 
 
+## Whether it would do the player any good now. `asked` when they chose it themselves: then what it
+## does besides, such as to warm or to heal, is reason enough with a full stomach too.
+func helps(id: String, asked := true) -> bool:
+	if needs.hungry() and Catalog.feeds(id) or needs.thirsty() and Catalog.quenches(id):
+		return true
+	if not asked or not Catalog.is_food(id):
+		return false
+	if Catalog.FOOD[id].has("burst") and burst_left <= 0.0 and player and player.health < player.max_health - 1.0:
+		return true
+	if buffs.has(id) and Catalog.seconds(id) > 0.0 and buffs[id] <= 0.0:
+		return true
+	return chill >= _warms(id) and _warms(id) > 0.0 or body.heat >= COOLING and _cools(id)
+
+
+## Why it is not eaten.
+func enough_words(id: String) -> String:
+	return "You're not thirsty" if Catalog.is_drink(id) else "You're full"
+
+
+static func _warms(id: String) -> float:
+	return {"herbal_tea": 0.25, "hearty_stew": 0.15}.get(id, 0.0)
+
+
+static func _cools(id: String) -> bool:
+	return Catalog.fills(id).y >= 25.0 and id != "herbal_tea"
+
+
 ## For the gadget wheel, which has no hint to show first: [what it would do, whether it can].
 func wheel_state() -> Array:
 	if _near_campfire() and _can_cook_any():
@@ -654,6 +689,8 @@ func wheel_state() -> Array:
 	var next := next_meal()
 	if next == "":
 		return ["Nothing to eat or drink", false]
+	if not helps(next):
+		return [enough_words(next), false]
 	return ["Let go to %s %s" % ["drink" if Catalog.is_drink(next) else "eat", Catalog.label(next)], _hands_free()]
 
 
@@ -667,7 +704,13 @@ func eat_chosen() -> bool:
 
 ## What [F] is for now.
 func next_meal() -> String:
-	return satchel.suggest(Needs.FULL - needs.food, Needs.FULL - needs.water)
+	var next := satchel.suggest(Needs.FULL - needs.food, Needs.FULL - needs.water)
+	if next == "" or satchel.picked or helps(next, false):
+		return next
+	for id in satchel.have():
+		if helps(id, false):
+			return id
+	return next
 
 
 ## A long drink at a well, a barrel or a river, and the canteen filled. Says whether it did anything.
@@ -685,14 +728,18 @@ func drink_here() -> bool:
 
 ## How many drinks it takes until neither the player nor the canteen wants more.
 func drinks_wanted() -> int:
-	return ceili((Needs.FULL - needs.water) / Catalog.DRINK) + Catalog.most("canteen") - satchel.count("canteen")
+	return _gulps() + Catalog.most("canteen") - satchel.count("canteen")
+
+
+func _gulps() -> int:
+	return ceili((Needs.FULL - needs.water) / Catalog.DRINK) if needs.thirsty() else 0
 
 
 ## So many drinks out of a barrel: for the thirst first, and the rest into the canteen.
 func drink(count: int) -> void:
 	if count <= 0:
 		return
-	var now := mini(count, ceili((Needs.FULL - needs.water) / Catalog.DRINK))
+	var now := mini(count, _gulps())
 	needs.add(0.0, now * Catalog.DRINK)
 	satchel.add("canteen", count - now)
 	if player and player.has_method("act"):
@@ -720,7 +767,7 @@ func picked(where: String) -> void:
 
 
 func could_drink() -> bool:
-	return needs.water < Needs.FULL - 2.0 or satchel.count("canteen") < Catalog.most("canteen")
+	return needs.thirsty() or satchel.count("canteen") < Catalog.most("canteen")
 
 
 ## What a dog would be given: raw meat first, then raw fish, then what is worth least to a person, or "".
@@ -808,12 +855,9 @@ func _apply_food(id: String) -> void:
 	if plan.has("burst"):
 		burst_left = float(plan["burst_seconds"])
 		burst_rate = float(plan["burst"]) / burst_left
-	if id == "herbal_tea":
-		chill -= 0.25
-	elif id == "hearty_stew":
-		chill -= 0.15
-	if float(plan["water"]) >= 25.0 and id != "herbal_tea":
-		body.heat = maxf(0.0, body.heat - 0.12)
+	chill -= _warms(id)
+	if _cools(id):
+		body.heat = maxf(0.0, body.heat - COOLING)
 
 
 func _tick_buffs(delta: float) -> void:

@@ -23,6 +23,7 @@ const MOST_PARTS := 4
 const NEAR := 1.15  # Metres from where it came out.
 const STEP := 0.38
 const APART := 0.42
+const THICK := 0.24  # Half of the room that one thing needs for itself.
 const WIDE := deg_to_rad(82.0)  # To either side of the way to the player.
 const FALLS := 6.0
 const SMALL_CHANGE := 60  # For a blueprint that everybody knows by now.
@@ -96,6 +97,8 @@ static func landing(loot: Node3D, from: Vector3, way: Vector3, i: int, count: in
 		# Behind what it came out of, nobody could reach for it.
 		if eye.distance_to(from) < 5.0 and not loot._clear(eye, ground + Vector3.UP * 0.2, [] as Array[RID]):
 			gap -= 10.0
+		if not _stands_free(loot, ground):
+			gap -= 5.0
 		if gap > room:
 			room = gap
 			best = ground
@@ -110,11 +113,27 @@ static func landing(loot: Node3D, from: Vector3, way: Vector3, i: int, count: in
 
 ## Where something that is said to lie at `at` can lie: there, or as far that way as it could fly.
 static func settle(loot: Node3D, from: Vector3, at: Vector3, water := -INF) -> Vector3:
+	var tight := Vector3.INF
 	for part: float in [1.0, 0.8, 0.6, 0.4]:
 		var ground := _ground(loot, from, from.lerp(at, part), water)
-		if ground.is_finite():
+		if not ground.is_finite():
+			continue
+		if _stands_free(loot, ground):
 			return ground
-	return Vector3.INF
+		if not tight.is_finite():
+			tight = ground
+	return tight
+
+
+## With nothing solid at its sides: what flies along a wall could end up halfway in it.
+static func _stands_free(loot: Node3D, ground: Vector3) -> bool:
+	var ask := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = THICK
+	ask.shape = ball
+	ask.transform.origin = ground + Vector3.UP * (THICK + 0.12)
+	ask.collision_mask = 1
+	return loot.get_world_3d().direct_space_state.intersect_shape(ask, 1).is_empty()
 
 
 static func _ground(loot: Node3D, from: Vector3, to: Vector3, water: float) -> Vector3:

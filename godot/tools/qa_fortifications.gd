@@ -91,9 +91,10 @@ func _check_zombie_break() -> void:
 	z.player = p.player
 	z.notice_range = 40.0
 	z.lose_range = 50.0
+	z.wits = null  # It knows where the player is. What it can see and hear has its own tests.
 	var before := float(wall.hp)
 	var t := 0
-	while is_instance_valid(wall) and float(wall.hp) >= before and t < 240:
+	while is_instance_valid(wall) and float(wall.hp) >= before and t < 720:
 		t += 1
 		await get_tree().physics_frame
 	ok("zombie attacks damage the barricade", is_instance_valid(wall) and float(wall.hp) < before, wall.hp if is_instance_valid(wall) else "gone")

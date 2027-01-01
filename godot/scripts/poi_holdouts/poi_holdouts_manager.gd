@@ -1228,7 +1228,7 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if owns(node):
 		if node.get("dead") == true:
 			return false
-		if player.dying:
+		if player.dying and not player.last_stand:
 			return false
 		if zone_hit != Zombie.Zone.BLAST:
 			node.hit_from = player.global_position
@@ -1238,7 +1238,7 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 			WorldSfx.headshot_tick()
 		if node.take_hit(amount, zone_hit):
 			# Worth the same as any other infected.
-			host._count_kill(zone_hit, int(node.variant))
+			host._count_kill(zone_hit, int(node.variant), node)
 		_watch_wave()
 		return true
 	if _world_hit.is_valid():

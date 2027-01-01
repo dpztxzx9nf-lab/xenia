@@ -63,4 +63,5 @@ static func improve(player: Node, bay: int, purse: Node) -> String:
 	if purse == null or not purse.pay(cost.x, cost.y):
 		return "Need %d hardware and %d scrap" % [cost.x, cost.y]
 	player.set_loot_rarity(kind, next)
+	SkillTrees.practise("tune")
 	return ""

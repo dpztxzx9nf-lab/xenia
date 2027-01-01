@@ -19,6 +19,7 @@ var _cover_at := Vector3.INF
 var player: CharacterBody3D
 var stance: Stance
 var last := 1.0
+var hidden := 1.0
 
 
 func setup(body: CharacterBody3D, pose: Stance) -> void:
@@ -51,7 +52,19 @@ func factor() -> float:
 		see *= LIGHT_GIVE
 	if _in_cover():
 		see *= COVER_SEE
-	return clampf(see, 0.28, 1.2)
+	return clampf(see, 0.28, 1.2) * unseen(lit)
+
+
+## What the Stealth skills take off it. Other games hear of it with the pose.
+func unseen(lit: bool) -> float:
+	var share := SkillTrees.modifier("seen_mult")
+	if not lit:
+		share *= lerpf(1.0, SkillTrees.modifier("seen_dark_mult"), WorldStimuli.darkness)
+	if player.get("net_crouching") == true or player.get("net_prone") == true:
+		if player.velocity.length_squared() < 0.04:
+			share *= SkillTrees.modifier("seen_still_mult")
+	hidden = share
+	return share
 
 
 func noise_share() -> float:

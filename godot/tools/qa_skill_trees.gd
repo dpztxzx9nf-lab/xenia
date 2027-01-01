@@ -1,18 +1,13 @@
 extends Node
-## XP, the three paths of the skill tree, real modifiers, save/load, and Cash respec.
+## The skill tree: how branches grow, forks, lessons, what each skill does, save and load, and its screen.
 ## godot --headless --path godot res://tools/qa_skill_trees.tscn -- --no-signin
 
 const Trees := preload("res://scripts/progression/skill_trees.gd")
 const SkillUi := preload("res://scripts/progression/skill_panel.gd")
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const SAVE := "user://qa_skill_trees.json"
 
-const BODY: Array[String] = ["iron_lungs", "grit", "parkour_flow", "field_medic", "second_wind"]
-const OTHERS: Array[Array] = [
-	["steady_ads", "bench_hand", "iron_grip", "fine_tuning", "steady_aim"], ["field_repair", "master_smith", "grease_monkey", "nest_optics", "cheap_frames"],
-	["salvage_eye", "deep_search", "scavenger", "lock_picks", "deep_pockets"], ["tracker", "trail_pack", "keen_harvest", "quiet_step", "apex_hunter"],
-	["quick_reload", "heavy_hitter", "crowd_fighter", "quick_hands", "demolitionist"],
-]
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const Mods := preload("res://scripts/weapon_mods/weapon_mod_system.gd")
 
@@ -44,11 +39,14 @@ func _ready() -> void:
 	add_child(body)
 	await get_tree().process_frame
 	_check_start()
-	_check_xp_and_level()
-	_check_unlocks()
+	_check_growing()
+	_check_forks()
+	_check_lessons()
+	_check_places()
+	_everything()
 	_check_modifiers()
 	_check_save_load()
-	_check_respec()
+	_check_plain()
 	_check_panel()
 	trees.free()
 	_wipe()
@@ -63,49 +61,101 @@ func _wipe() -> void:
 
 
 func _check_start() -> void:
-	ok("starts at level 1 with no points", trees.level == 1 and trees.xp == 0 and trees.points == 0 and trees.unlocked.is_empty())
+	ok("starts with nothing", trees.unlocked.is_empty() and trees.practice.is_empty() and trees.path() == "")
 	var perks := {}
-	for tree: Dictionary in Trees.TREES:
-		for lane: Dictionary in tree["lanes"]:
-			ok("%s has five perks" % lane["title"], lane["perks"].size() == 5)
-			for perk: Dictionary in lane["perks"]:
-				perks[perk["id"]] = true
-	ok("three paths, thirty perks, each with an effect", Trees.TREES.map(func(tree: Dictionary) -> String: return tree["id"]) == ["gunsmith", "scavenger", "fighter"] and perks.size() == 30 and perks.keys().all(func(id: String) -> bool: return Trees.PERK_MODS.has(id)), perks.size())
+	for branch in Trees.Branches.branches():
+		var steps: Array = branch["steps"]
+		ok("%s has a fork, and one skill at the top" % branch["title"], steps.size() <= Trees.Branches.NEEDS.size() and steps.any(func(step: Array) -> bool: return step.size() == 2) and steps[-1].size() == 1 and Trees.LESSONS.has(steps[-1][0]))
+		for step: Array in steps:
+			for id: String in step:
+				perks[id] = true
+	ok("three paths, nine branches, each skill with words, a picture and an effect", Trees.PATHS.size() == 3 and Trees.Branches.branches().size() == 9 and perks.size() == Trees.PERKS.size() \
+			and perks.keys().all(func(id: String) -> bool: return Trees.PERK_MODS.has(id) and Trees.PERKS.has(id) and ResourceLoader.exists(SkillUi.ICONS + Trees.PERKS[id]["icon"] + ".svg")), perks.size())
+	ok("every skill there was before is still in the tree", Trees.PATHS_BEFORE.values().all(func(ids: Array) -> bool: return ids.all(func(id: String) -> bool: return perks.has(id))))
 	ok("nine old perks still do what they did, and are in no path", Trees.KEPT.size() == 9 and Trees.KEPT.keys().all(func(id: String) -> bool: return Trees.PERK_MODS.has(id) and not perks.has(id)))
 	ok("every effect has a default", Trees.PERK_MODS.values().all(func(mods: Dictionary) -> bool: return mods.keys().all(func(key: String) -> bool: return Trees.DEFAULTS.has(key))))
+	ok("every branch has something that teaches it", Trees.Branches.branches().all(func(branch: Dictionary) -> bool: return Trees.DEEDS.values().any(func(deed: Array) -> bool: return deed[0] == branch["id"])))
+	ok("every book is an item", Trees.LESSONS.values().all(func(one: Dictionary) -> bool: return not one.has("book") or Trunk.ITEMS.has(one["book"])))
 	ok("default reload modifier is 1", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.0))
 	ok("query API matches the static helper", is_equal_approx(Trees.modifier("reload_speed_mult"), trees.get_modifier("reload_speed_mult")))
 
 
-func _check_xp_and_level() -> void:
-	ok("a zombie kill pays XP", trees.award("kill") == 0 and trees.xp == 15, trees.xp)
-	ok("a search pays XP", trees.award("loot") == 0 and trees.xp == 25, trees.xp)
-	ok("crafting pays XP", trees.award("craft") == 0 and trees.xp == 43, trees.xp)
-	ok("a POI raid pays XP and levels up", trees.award("raid") == 1 and trees.level == 2 and trees.points == 1 and trees.xp == 41, [trees.level, trees.points, trees.xp])
-	var before := trees.level
-	var gained := trees.award("vault") + trees.award("siege")
-	ok("a vault breach and a night siege can level again", gained >= 1 and trees.level > before and trees.points >= 2, [trees.level, trees.points, trees.xp, gained])
-	while trees.points < 30:
-		trees.award_xp(trees.xp_to_next(), "qa")
-	ok("thirty skill points are ready for every perk", trees.points == 30, trees.points)
+func _check_growing() -> void:
+	var heard: Array[String] = []
+	var hear := func(id: String) -> void: heard.append(id)
+	trees.learned_skill.connect(hear)
+	trees.award("gun_kill", 9)
+	ok("nine kills are not enough for the first skill", trees.unlocked.is_empty() and is_equal_approx(trees.share_of("shooting", 0), 0.9), trees.practice)
+	trees.award("gun_kill")
+	ok("the tenth teaches it, and nothing else grew", trees.unlocked == ["steady_ads"] and heard == ["steady_ads"] and trees.practice.keys() == ["shooting"], trees.practice)
+	ok("an unknown deed teaches nothing", trees.award("nap") == 0.0)
+	trees.learned_skill.disconnect(hear)
 
 
-func _check_unlocks() -> void:
-	ok("later Body perks stay locked", not trees.can_unlock("grit") and not trees.unlock("grit"))
-	ok("an old perk cannot be learned any more", not trees.can_unlock("snap_shot") and not trees.unlock("snap_shot"))
-	ok("Iron Lungs unlocks first", trees.unlock("iron_lungs") and trees.has_perk("iron_lungs"))
-	ok("Grit opens after Iron Lungs", trees.unlock("grit"))
-	ok("two perks are the first rank of a path", trees.learned("fighter") == 2 and trees.rank("fighter") == 1 and trees.path() == "fighter", [trees.learned("fighter"), trees.rank("fighter"), trees.path()])
-	for id in BODY:
-		if not trees.has_perk(id):
-			ok("unlock %s" % id, trees.unlock(id), trees.points)
-	ok("five are the second", trees.rank("fighter") == 2)
-	for lane in OTHERS:
-		for id: String in lane:
-			ok("unlock %s" % id, trees.unlock(id), trees.points)
-	ok("a whole path is the third, and the player says which one they bring", trees.rank("scavenger") == 3 and trees.choose("scavenger") and trees.path() == "scavenger" and not trees.choose("nothing"), trees.path())
-	ok("all thirty perks are owned", trees.unlocked.size() == 30, trees.unlocked.size())
-	ok("spent points are gone", trees.points == 0, trees.points)
+func _check_forks() -> void:
+	var forks: Array[String] = []
+	trees.fork_reached.connect(func(branch: String) -> void: forks.append(branch))
+	trees.award("gun_kill", 250)
+	ok("practice goes on, but the branch waits at the fork", trees.unlocked == ["steady_ads", "quick_reload"] and forks == ["shooting"] and trees.reached("shooting") == 5, [trees.unlocked, forks])
+	ok("only the two sides can be picked", trees.can_pick("iron_grip") and trees.can_pick("quick_hands") and not trees.can_pick("steady_aim") and not trees.can_pick("lungs") and not trees.pick("grit"))
+	ok("the one that is picked is known, and what comes after it", trees.pick("iron_grip") and trees.has_perk("iron_grip") and trees.has_perk("steady_aim") and not trees.has_perk("quick_hands") and not trees.can_pick("quick_hands"), trees.unlocked)
+	ok("the top waits for its lesson", not trees.has_perk("one_breath"))
+	ok("the other side can be learned in its place", trees.can_turn("quick_hands") and trees.pick("quick_hands") and trees.has_perk("iron_grip") and not trees.has_perk("quick_hands"))
+	trees.award("gun_kill", 20)
+	ok("which takes practice", trees.has_perk("iron_grip") and trees.turning.has("shooting"), trees.turning)
+	trees.award("gun_kill", 20)
+	ok("and then it is swapped", trees.has_perk("quick_hands") and not trees.has_perk("iron_grip") and trees.turning.is_empty(), trees.unlocked)
+
+
+func _check_lessons() -> void:
+	Trees.went_through("long_shot")
+	ok("with the lesson the top is learned at once", trees.has_perk("one_breath"))
+	Trees.went_through("nearly_dead")
+	Trees.went_through("nearly_dead")
+	ok("some take more than one go", "last_stand" not in trees.lessons and trees.tries["last_stand"] == 2)
+	Trees.start_over("nearly_dead")
+	Trees.went_through("nearly_dead")
+	ok("and can start over", trees.tries["last_stand"] == 1)
+	ok("a lesson can come before the practice", trees.read_book("book_cars") and trees.has_read("book_cars") and not trees.read_book("book_cars") and not trees.has_perk("limp_home"))
+	var looks := 0
+	while not trees.looks_for("book_locks") and looks < 500:
+		looks += 1
+	ok("a book turns up before long", looks < 200, looks)
+	ok("one that was read does not", not range(500).any(func(_i: int) -> bool: return trees.looks_for("book_cars")))
+
+
+var zone: Node3D
+
+
+func _check_places() -> void:
+	trees.wipe()
+	zone = Node3D.new()
+	add_child(zone)
+	trees._world = self
+	trees.award("hand_kill", 40, Vector3.ZERO)
+	var here: float = trees.practice["brawling"]
+	ok("one corner has only so much to teach", here > Trees.PLACE_TEACHES and here < Trees.PLACE_TEACHES * 1.3, here)
+	trees.award("hand_kill", 10, Vector3(500, 0, 0))
+	ok("somewhere else it goes on as before", is_equal_approx(trees.practice["brawling"] - here, 60.0), trees.practice["brawling"] - here)
+	trees.award("loot", 2, Vector3.ZERO)
+	ok("and so does anything else in that corner", is_equal_approx(trees.practice["searching"], 10.0))
+	trees._world = null
+
+
+# Every skill there is, both sides of each fork too.
+func _everything() -> void:
+	trees.wipe()
+	for branch in Trees.Branches.branches():
+		trees.practice[branch["id"]] = Trees.most(branch["id"])
+		trees._grow(branch["id"])
+	for id: String in Trees.PERKS:
+		trees.teach(id)
+		trees.pick(id)
+	ok("with all practice, every lesson and every choice a branch is done", Trees.Branches.branches().all(func(branch: Dictionary) -> bool: return branch["steps"].all(func(step: Array) -> bool: return step.filter(trees.has_perk).size() == 1)), trees.unlocked.size())
+	trees.turning.clear()
+	ok("a whole path is the third rank, and the player says which one they bring", trees.rank("scavenger") == 3 and trees.choose("scavenger") and trees.path() == "scavenger" and not trees.choose("nothing"), trees.path())
+	trees._learn(Trees.PERKS.keys())
+	trees._rebuild_mods()
 
 
 func _check_modifiers() -> void:
@@ -159,10 +209,10 @@ func _check_modifiers() -> void:
 		add_child(one)
 		one.global_position = body.global_position + Vector3(2.0 + i, 0, 0)
 		crowd.append(one)
-	ok("four infected close by are a crowd", body._in_a_crowd())
+	ok("four infected close by are a crowd", body._close_infected() == 4)
 	crowd[0].global_position += Vector3(40, 0, 0)
 	body._crowd_until = 0
-	ok("three are not", not body._in_a_crowd())
+	ok("and then there are three", body._close_infected() == 3)
 	for one in crowd:
 		one.free()
 	Trees.even_fight = true
@@ -174,35 +224,26 @@ func _check_modifiers() -> void:
 
 
 func _check_save_load() -> void:
+	trees.practice["shooting"] = 612.0
+	trees.tries["last_stand"] = 2
+	trees.lessons.erase("last_stand")
 	ok("save writes the QA file", trees.save() and FileAccess.file_exists(SAVE))
-	var kept_level := trees.level
-	var kept_xp := trees.xp
-	var kept_respecs := trees.respecs
-	trees.level = 1
-	trees.xp = 0
-	trees.points = 0
-	trees.unlocked.clear()
+	var lessons := trees.lessons.duplicate()
+	trees._blank()
 	trees.reload()
-	ok("reload restores level and XP", trees.level == kept_level and trees.xp == kept_xp, [trees.level, trees.xp])
-	ok("reload restores every unlocked perk", trees.unlocked.size() == 30 and trees.has_perk("demolitionist") and trees.has_perk("grit"))
-	ok("reload restores the path they chose", trees.path() == "scavenger", trees.path())
-	ok("reload restores respec count", trees.respecs == kept_respecs, trees.respecs)
-	ok("reload restores what they do", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
+	ok("reload restores the practice", is_equal_approx(trees.practice["shooting"], 612.0) and is_equal_approx(trees.practice["survival"], Trees.most("survival")), trees.practice)
+	ok("every skill, lesson and try", trees.unlocked.size() == Trees.PERKS.size() and lessons.all(func(id: String) -> bool: return id in trees.lessons) and trees.tries["last_stand"] == 2, trees.unlocked.size())
+	ok("the path they chose", trees.path() == "scavenger", trees.path())
+	ok("and what they do", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
 
 
-func _check_respec() -> void:
-	shop.goods.clear()
-	shop.add_goods("coffee", 11)
-	ok("a cheap purse cannot respec", not trees.respec(shop) and trees.unlocked.size() == 30 and shop.goods["coffee"] == 11)
-	shop.add_goods("coffee", 1)
-	ok("Respec costs twelve tins of coffee and refunds every point", trees.respec(shop) and shop.goods.is_empty() and trees.unlocked.is_empty() and trees.points == 30, [shop.goods, trees.points, trees.unlocked.size()])
-	ok("and no path is any good to a base", trees.path() == "" and trees.chosen == "")
-	ok("respec count is saved", trees.respecs >= 1, trees.respecs)
-	ok("modifiers return to default after respec", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.0) and is_equal_approx(trees.get_modifier("max_hp_bonus"), 0.0))
+func _check_plain() -> void:
+	trees.wipe()
+	ok("without skills every number is the plain one", Trees.DEFAULTS.keys().all(func(key: String) -> bool: return is_equal_approx(trees.get_modifier(key), Trees.DEFAULTS[key])))
 	trees.apply_to_player(body)
-	ok("Max HP returns to 100 after respec", is_equal_approx(body.max_health, 100.0), body.max_health)
+	ok("Max HP is 100 again", is_equal_approx(body.max_health, 100.0), body.max_health)
 	var change: Array = shop.loose_change()
-	ok("a search finds the base 6 Scrap and 18 worth of goods after respec", change == [["swap", 18], ["scrap", 6]], change)
+	ok("a search finds the base 6 Scrap and 18 worth of goods", change == [["swap", 18], ["scrap", 6]], change)
 
 
 func _check_panel() -> void:
@@ -211,11 +252,21 @@ func _check_panel() -> void:
 	add_child(panel)
 	ok("the skills panel starts closed", not panel.ui_open())
 	panel.show_skills()
-	ok("the skills panel opens", panel.ui_open())
-	ok("with a button for every perk", panel._perk_buttons.size() == 30)
-	ok("nothing is kept from an old tree here", not panel._kept.visible)
+	ok("the skills panel opens, with a place for every skill and path", panel.ui_open() and panel._spots.size() == Trees.PERKS.size() + 3, panel._spots.size())
+	var boxes: Array = panel._spots.values().map(func(spot: Button) -> Rect2: return Rect2(spot.position, spot.size))
+	ok("none of them on top of another, all on the screen", range(boxes.size()).all(func(i: int) -> bool: return Rect2(Vector2.ZERO, SkillUi.STAGE).encloses(boxes[i]) and range(i).all(func(k: int) -> bool: return not boxes[i].intersects(boxes[k]))))
+	trees.practice["running"] = 300.0
+	trees._grow("running")
+	ok("each says how it stands", panel.state("iron_lungs") == "known" and panel.state("second_wind") == "pick" and panel.state("sure_feet") == "far" and panel.state("steady_ads") == "next" and panel.state("grit") == "far")
+	panel._press("second_wind")
+	ok("a press picks a side", trees.has_perk("second_wind") and panel.state("long_legs") == "other" and panel.state("sure_feet") == "next")
+	panel._press("sure_feet")
+	panel._press("steady_ads")
+	ok("and does nothing where there is nothing to pick", not trees.has_perk("sure_feet") and not trees.has_perk("steady_ads"))
+	ok("every one of them has words", panel._spots.keys().all(func(id: String) -> bool:
+		var words: Dictionary = panel._path_words(id.trim_prefix("@")) if id.begins_with("@") else panel._skill_words(id)
+		return ["title", "small", "tip", "head", "how"].all(func(key: String) -> bool: return String(words.get(key, "")) != "")))
 	trees.unlocked.append("snap_shot")
-	trees.changed.emit()
-	ok("an old perk is named", panel._kept.visible and "Snap Shot" in panel._kept.text, panel._kept.text)
+	ok("an old perk is named", "Snap Shot" in panel._path_words("gunsmith")["tip"])
 	panel.close()
 	ok("the skills panel closes", not panel.ui_open())

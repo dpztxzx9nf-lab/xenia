@@ -3,12 +3,12 @@ extends RefCounted
 ## How much a player has on them. Weapons and armor plates go by weight alone, so anybody may take
 ## as many of them as they can lift. Everything else has a limit of its own.
 ##
-## Playing raises the limit: every level adds to it, and so do the perks with "carry_bonus" in the
-## skill tree. Who is over the limit keeps everything and only cannot take more.
+## Playing raises the limit: every skill that is learned adds to it, and those with "carry_bonus"
+## add more. Who is over the limit keeps everything and only cannot take more.
 
 const BASE := 80.0  # Pounds.
-const PER_LEVEL := 2.0
-const MOST_LEVELS := 30  # Levels that still add to it.
+const PER_SKILL := 2.0
+const MOST_SKILLS := 30  # Skills that still add to it.
 const PLATE := 6.0
 const UNKNOWN := 8.0
 ## Loaded, as the real ones weigh.
@@ -39,13 +39,13 @@ static func weight_of(kind: String) -> float:
 	return POUNDS.get(kind, UNKNOWN)
 
 
-static func limit_at(level: int) -> float:
-	return BASE + PER_LEVEL * clampi(level - 1, 0, MOST_LEVELS)
+static func limit_at(known: int) -> float:
+	return BASE + PER_SKILL * clampi(known, 0, MOST_SKILLS)
 
 
 static func limit() -> float:
 	var skills := SkillTrees.live()
-	return roundf((limit_at(skills.level if skills else 1) + SkillTrees.modifier("carry_bonus")) * SkillTrees.modifier("carry_mult"))
+	return roundf((limit_at(skills.unlocked.size() if skills else 0) + SkillTrees.modifier("carry_bonus")) * SkillTrees.modifier("carry_mult"))
 
 
 ## "7.5", but "80".

@@ -1,113 +1,86 @@
 class_name SkillTrees
 extends Node
-## The open world's one skill tree: XP, skill points, and the Gunsmith, Scavenger and Fighter
-## paths, with two lanes of five perks in each. A player's strongest path, or the one they choose,
-## is also what they bring to the base they live at: see player_bases/base_talents.gd.
+## The open world's one skill tree: the Gunsmith, Scavenger and Fighter paths, with three branches
+## in each, as skill_branches.gd draws them. Nothing in it is bought. A branch grows by doing what it
+## is about, and each step that it reaches teaches a skill. Where it forks the player picks one of
+## two, and the last skill also needs a lesson out of the world. A player's strongest path, or the one
+## they choose, is what they bring to the base they live at: see player_bases/base_talents.gd.
 ##
-## Gameplay systems read modifiers through `SkillTrees.modifier("reload_speed_mult")` or
-## `get_modifier`. Missing trees leave every key at its default, so practice and local
-## modes stay unchanged.
+## Whoever sees the player do something says so with `SkillTrees.practise("lock")`. Gameplay systems
+## read what was learned with `SkillTrees.modifier("reload_speed_mult")`. Missing trees leave every key
+## at its default, so practice and local modes stay unchanged.
 ##
-## There were two trees once, each with its own level, points and file. The first start brings both
-## over: see _read_old_saves(). The old files stay where they are.
+## Players who had points and levels before this keep every skill they had learned, and what they had
+## not spent yet has become practice: see _read_points(). Older still are two trees with a file
+## each: see _read_old_saves(). Those files stay where they are.
 
 signal changed
-signal leveled_up(level: int, points: int)
+## A skill is known from now on.
+signal learned_skill(id: String)
+## A branch has come to a fork, and the player can pick.
+signal fork_reached(branch: String)
+## Something in the world has taught what the last step of a branch needs.
+signal lesson_learned(id: String)
 
 const QuietSave := preload("res://scripts/quiet_save.gd")
+const Branches := preload("res://scripts/progression/skill_branches.gd")
 
 const LOCAL_ACCOUNT := "local"
 const SAVE_WAIT := 1.2
-const RESPEC_COFFEE := 12  # Long nights of thinking it all over.
-const BASE_LEVEL_XP := 52
-const LEVEL_XP_STEP := 15
-const RANKS: Array[int] = [2, 5, 8]  # Perks in a path for what it brings to a base: I, II and III.
+const RANKS: Array[int] = [2, 5, 8]  # Skills in a path for what it brings to a base: I, II and III.
 const PACK_BASE := 24  # As vehicle_logistics.gd has it.
-const MOST_SCORE := 40  # More than this at once is a score the server gave back, not play.
+const PATHS := Branches.PATHS
+const PERKS := Branches.PERKS
+const LESSONS := Branches.LESSONS
 
-## A kill used to pay both trees, and pays "kill" and "score" now. Everything else paid one.
-## Together with the level costs that brings points as fast as the two trees did side by side.
-const XP := {
-	"kill": 15,
-	"score": 14,
-	"loot": 10,
-	"vault": 40,
-	"craft": 18,
-	"raid": 50,
-	"siege": 80,
-	"hunt": 19,
-	"build": 24,
-	"payout": 5,
+## What the player did: which branch it teaches, and how much.
+const DEEDS := {
+	"gun_kill": ["shooting", 3.0],
+	"head_kill": ["shooting", 3.0],  # On top of the kill,
+	"far_kill": ["shooting", 3.0],  # and so is this.
+	"craft": ["bench", 30.0],
+	"tune": ["bench", 25.0],
+	"load": ["bench", 3.0],
+	"blast_kill": ["bench", 2.0],
+	"build": ["mechanic", 25.0],
+	"mend": ["mechanic", 0.4],  # For each percent of a vehicle.
+	"patch": ["mechanic", 8.0],
+	"fort": ["mechanic", 5.0],
+	"loot": ["searching", 5.0],
+	"lock": ["searching", 12.0],
+	"vault": ["searching", 25.0],
+	"hunt": ["hunting", 14.0],
+	"fish": ["hunting", 8.0],
+	"legend": ["hunting", 50.0],
+	"slip": ["stealth", 6.0],
+	"quiet_kill": ["stealth", 10.0],
+	"ground": ["running", 2.0],
+	"climb": ["running", 2.0],
+	"hand_kill": ["brawling", 6.0],
+	"treat": ["survival", 15.0],
+	"revive": ["survival", 30.0],
+	"raid": ["survival", 25.0],
+	"siege": ["survival", 70.0],
+}
+## The same place has only so much to teach: so much of each branch, and after that only a share of
+## it until some time has passed. Nobody gets good at anything by repeating it in a corner.
+const PLACE := 80.0  # Metres.
+const PLACE_TEACHES := 120.0
+const PLACE_FORGETS := 6.0  # Each minute.
+const WORN_OUT := 0.15
+const BOOK_LEAST := 0.02  # That a book is where one might be, the first time,
+const BOOK_MORE := 0.003  # and how much likelier each time after.
+const SWITCHING := 70.0  # Practice until a fork has been learned the other way.
+
+## Which skills were in which path while they were bought with points.
+const PATHS_BEFORE := {
+	"gunsmith": ["steady_ads", "bench_hand", "iron_grip", "fine_tuning", "steady_aim", "field_repair", "master_smith", "grease_monkey", "nest_optics", "cheap_frames"],
+	"scavenger": ["salvage_eye", "deep_search", "scavenger", "lock_picks", "deep_pockets", "tracker", "trail_pack", "keen_harvest", "quiet_step", "apex_hunter"],
+	"fighter": ["iron_lungs", "grit", "parkour_flow", "field_medic", "second_wind", "quick_reload", "heavy_hitter", "crowd_fighter", "quick_hands", "demolitionist"],
 }
 
-const TREES: Array[Dictionary] = [
-	{
-		"id": "gunsmith",
-		"title": "GUNSMITH",
-		"blurb": "Better guns, cheaper parts, mended gear.",
-		"lanes": [
-			{"title": "WEAPONS", "perks": [
-				{"id": "steady_ads", "title": "Steady ADS", "tip": "-18% aim sway and recoil."},
-				{"id": "bench_hand", "title": "Bench Hand", "tip": "-25% cost of making attachments."},
-				{"id": "iron_grip", "title": "Iron Grip", "tip": "-12% recoil."},
-				{"id": "fine_tuning", "title": "Fine Tuning", "tip": "Tune guns one step past your bay, for 20% less."},
-				{"id": "steady_aim", "title": "Steady Aim", "tip": "A further -20% recoil and aim sway."},
-			]},
-			{"title": "WORKSHOP", "perks": [
-				{"id": "field_repair", "title": "Field Repair", "tip": "Patch your armor with Raw Salvage from the backpack."},
-				{"id": "master_smith", "title": "Master Smith", "tip": "-20% crafting Scrap cost."},
-				{"id": "grease_monkey", "title": "Grease Monkey", "tip": "+25% fuel economy and vehicle repair."},
-				{"id": "nest_optics", "title": "Nest Optics", "tip": "+20% turret damage and range."},
-				{"id": "cheap_frames", "title": "Cheap Frames", "tip": "-15% base station Hardware and Scrap cost."},
-			]},
-		],
-	},
-	{
-		"id": "scavenger",
-		"title": "SCAVENGER",
-		"blurb": "Find more, carry more, open what is locked.",
-		"lanes": [
-			{"title": "FINDER", "perks": [
-				{"id": "salvage_eye", "title": "Salvage Eye", "tip": "Unsearched containers and wrecks nearby pulse."},
-				{"id": "deep_search", "title": "Deep Search", "tip": "One container in three also holds a Supply Bundle."},
-				{"id": "scavenger", "title": "Scavenger", "tip": "+25% Scrap and Hardware from containers and wrecks."},
-				{"id": "lock_picks", "title": "Lock Picks", "tip": "Open padlocks in a second, without a sound."},
-				{"id": "deep_pockets", "title": "Deep Pockets", "tip": "Carry 30% more spare rounds."},
-			]},
-			{"title": "HUNTER", "perks": [
-				{"id": "tracker", "title": "Tracker", "tip": "See the tracks that animals leave."},
-				{"id": "trail_pack", "title": "Trail Pack", "tip": "+6 backpack slots, carry 20 lb more."},
-				{"id": "keen_harvest", "title": "Keen Harvest", "tip": "+25% hunting yield."},
-				{"id": "quiet_step", "title": "Quiet Step", "tip": "-25% footstep noise."},
-				{"id": "apex_hunter", "title": "Apex Hunter", "tip": "+6 backpack slots, carry 30 lb more, +15% hunting yield."},
-			]},
-		],
-	},
-	{
-		"id": "fighter",
-		"title": "FIGHTER",
-		"blurb": "Take more, hit harder, stand against a horde.",
-		"lanes": [
-			{"title": "BODY", "perks": [
-				{"id": "iron_lungs", "title": "Iron Lungs", "tip": "+20% sprint stamina and faster regen."},
-				{"id": "grit", "title": "Grit", "tip": "+20 max health, and falls slow you less."},
-				{"id": "parkour_flow", "title": "Parkour Flow", "tip": "+15% faster slide recovery and mantling."},
-				{"id": "field_medic", "title": "Field Medic", "tip": "+30% healing, and faster bandages."},
-				{"id": "second_wind", "title": "Second Wind", "tip": "Every kill gives back stamina."},
-			]},
-			{"title": "HORDE", "perks": [
-				{"id": "quick_reload", "title": "Quick Reload", "tip": "+18% faster weapon reload."},
-				{"id": "heavy_hitter", "title": "Heavy Hitter", "tip": "+25% melee damage and zombie stagger."},
-				{"id": "crowd_fighter", "title": "Crowd Fighter", "tip": "+15% damage with four or more infected close by."},
-				{"id": "quick_hands", "title": "Quick Hands", "tip": "A further +20% faster reload."},
-				{"id": "demolitionist", "title": "Demolitionist", "tip": "+20% throwable and trap blast size and damage."},
-			]},
-		],
-	},
-]
-
-## Perks that the three paths have no place for. Whoever had learned one keeps it and all it does,
-## until they respec. Nobody can learn them any more.
+## Perks that the three paths have no place for. Whoever had learned one keeps it and all it does.
+## Nobody can learn them any more.
 const KEPT: Dictionary[String, String] = {
 	"snap_shot": "Snap Shot",
 	"deadeye": "Deadeye",
@@ -160,6 +133,22 @@ const PERK_MODS := {
 	"tracker": {"tracker_bonus": 1.0},
 	"second_wind": {"kill_stamina_bonus": 14.0},
 	"crowd_fighter": {"crowd_damage_mult": 1.15},
+	"one_breath": {"one_breath_bonus": 1.0},
+	"hand_loader": {"hand_load_bonus": 1.0},
+	"limp_home": {"limp_home_bonus": 1.0},
+	"light_eater": {"appetite_mult": 0.70},
+	"cool_head": {"seen_mult": 0.85},
+	"night_owl": {"seen_dark_mult": 0.70},
+	"still_life": {"seen_still_mult": 0.60},
+	"silent_kill": {"silent_kill_bonus": 1.0},
+	"long_legs": {"tac_time_mult": 1.60},
+	"sure_feet": {"landing_mult": 1.22},
+	"steady_swing": {"swing_cost_mult": 0.70},
+	"duelist": {"duel_damage_mult": 1.30},
+	"hard_shove": {"shove_bonus": 1.0},
+	"thick_skin": {"bite_mult": 0.50},
+	"slow_bleed": {"bleed_mult": 0.50},
+	"last_stand": {"last_stand_bonus": 1.0},
 }
 
 const DEFAULTS := {
@@ -205,6 +194,23 @@ const DEFAULTS := {
 	"tracker_bonus": 0.0,
 	"kill_stamina_bonus": 0.0,
 	"crowd_damage_mult": 1.0,
+	"one_breath_bonus": 0.0,
+	"hand_load_bonus": 0.0,
+	"limp_home_bonus": 0.0,
+	"appetite_mult": 1.0,
+	"seen_mult": 1.0,
+	"seen_dark_mult": 1.0,
+	"seen_still_mult": 1.0,
+	"silent_kill_bonus": 0.0,
+	"tac_time_mult": 1.0,
+	"landing_mult": 1.0,
+	"swing_cost_mult": 1.0,
+	"duel_damage_mult": 1.0,
+	"shove_bonus": 0.0,
+	"bite_mult": 1.0,
+	"bleed_mult": 1.0,
+	"last_stand_bonus": 0.0,
+	"lock_feel": 0.0,  # 0 for a beginner and 1 for a master. See _rebuild_mods().
 }
 
 ## What helps in a fight. None of it counts in a match between players.
@@ -212,6 +218,7 @@ const FIGHTING: Array[String] = [
 	"sprint_stamina_mult", "sprint_regen_mult", "fall_slow_mult", "reload_speed_mult", "recoil_mult", "ads_sway_mult",
 	"melee_damage_mult", "melee_stagger_mult", "slide_recovery_mult", "mantle_speed_mult",
 	"kill_stamina_bonus", "crowd_damage_mult", "reserve_mult",
+	"one_breath_bonus", "tac_time_mult", "swing_cost_mult", "duel_damage_mult", "shove_bonus",
 ]
 
 static var current: SkillTrees
@@ -230,11 +237,11 @@ static var save_override := ""
 static var old_saves_override: Array[String] = []
 
 var account := LOCAL_ACCOUNT
-var level := 1
-var xp := 0
-var points := 0
-var respecs := 0
 var unlocked: Array[String] = []
+var practice: Dictionary[String, float] = {}  # By branch.
+var lessons: Array[String] = []  # The skills whose lesson has been learned.
+var tries: Dictionary[String, int] = {}  # How far along a lesson is that takes more than one go.
+var turning: Dictionary[String, Array] = {}  # Branch -> [the skill learned in place of the other, practice left].
 var chosen := ""  # The path the player wants to bring to a base. "" is whichever is strongest.
 
 var _qa_account := ""
@@ -243,7 +250,10 @@ var _loading := false
 var _mods: Dictionary = {}
 var _world: Node
 var _player: Node
-var _score := 0
+var practice_watch: Node  # Sees what nobody reports, see practice.gd.
+var _floors: Dictionary[String, int] = {}  # The rank a path had before skills moved between them.
+var _before := {}  # The points and levels from before, as they were. Only kept.
+var _places: Dictionary[String, Vector2] = {}  # Branch and place -> what was learned there, and when in minutes.
 var _hides := 0
 var _meat := 0
 var _hunt_seen := false
@@ -260,6 +270,9 @@ func _ready() -> void:
 	name = "SkillTrees"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	current = self
+	if _player is CharacterBody3D:
+		practice_watch = preload("res://scripts/progression/practice.gd").new(_world, _player)
+		add_child(practice_watch)
 	if Account:
 		Account.changed.connect(_on_account_changed)
 	reload()
@@ -353,46 +366,29 @@ func get_modifier(key: String) -> float:
 	return float(DEFAULTS.get(key, 1.0))
 
 
-func xp_to_next() -> int:
-	return BASE_LEVEL_XP + (level - 1) * LEVEL_XP_STEP
-
-
 func has_perk(id: String) -> bool:
 	return unlocked.has(id)
 
 
-## The lane of five that a perk is in, or [] when there is no such perk.
-func lane_of(id: String) -> Array:
-	for tree: Dictionary in TREES:
-		for lane: Dictionary in tree["lanes"]:
-			for perk: Dictionary in lane["perks"]:
-				if String(perk["id"]) == id:
-					return lane["perks"]
-	return []
+static func perk_of(id: String) -> Dictionary:
+	return PERKS.get(id, {})
 
 
-func perk_of(id: String) -> Dictionary:
-	for perk: Dictionary in lane_of(id):
-		if String(perk["id"]) == id:
-			return perk
-	return {}
-
-
-## How many perks of a path are known.
+## How many skills of a path are known.
 func learned(path: String) -> int:
 	var count := 0
-	for tree: Dictionary in TREES:
+	for tree: Dictionary in PATHS:
 		if tree["id"] == path:
-			for lane: Dictionary in tree["lanes"]:
-				for perk: Dictionary in lane["perks"]:
-					count += 1 if has_perk(String(perk["id"])) else 0
+			for branch: Dictionary in tree["branches"]:
+				for step: Array in branch["steps"]:
+					count += step.filter(has_perk).size()
 	return count
 
 
 ## 0 to 3: how much a path brings to a base.
 func rank(path: String) -> int:
 	var known := learned(path)
-	return RANKS.filter(func(need: int) -> bool: return known >= need).size()
+	return maxi(RANKS.filter(func(need: int) -> bool: return known >= need).size(), _floors.get(path, 0))
 
 
 ## The one path this player brings to a base, "" while no path has got that far.
@@ -400,7 +396,7 @@ func path() -> String:
 	if chosen != "" and rank(chosen) > 0:
 		return chosen
 	var best := ""
-	for tree: Dictionary in TREES:
+	for tree: Dictionary in PATHS:
 		if rank(tree["id"]) > 0 and (best == "" or learned(tree["id"]) > learned(best)):
 			best = tree["id"]
 	return best
@@ -424,62 +420,201 @@ func kept() -> Array[String]:
 	return names
 
 
-func can_unlock(id: String) -> bool:
-	if points < 1 or has_perk(id):
+# Growing
+
+## Somebody has done something that teaches. `at` is where, in the scene; without it, where the player
+## is. Returns how much was learned.
+static func practise(deed: String, times := 1.0, at := Vector3.INF) -> float:
+	return current.award(deed, times, at) if current != null else 0.0
+
+
+func award(deed: String, times := 1.0, at := Vector3.INF) -> float:
+	if not DEEDS.has(deed) or times <= 0.0:
+		return 0.0
+	var branch: String = DEEDS[deed][0]
+	var much := _fresh(branch, float(DEEDS[deed][1]) * times, at)
+	practice[branch] = minf(practice.get(branch, 0.0) + much, most(branch))
+	if turning.has(branch):
+		turning[branch][1] = float(turning[branch][1]) - much
+		if turning[branch][1] <= 0.0:
+			_turn(branch)
+	_grow(branch)
+	_touch()
+	changed.emit()
+	return much
+
+
+# What is left of a lesson in this place.
+func _fresh(branch: String, much: float, at: Vector3) -> float:
+	var zone: Variant = _world.get("zone") if _world != null else null
+	if not at.is_finite() and _player is Node3D and _player.is_inside_tree():
+		at = _player.global_position
+	if not at.is_finite() or not zone is Node3D:
+		return much
+	var here: Vector3 = (zone as Node3D).to_local(at)
+	var key := "%s %d %d" % [branch, floori(here.x / PLACE), floori(here.z / PLACE)]
+	var now := Time.get_ticks_msec() / 60000.0
+	var was: Vector2 = _places.get(key, Vector2(0.0, now))
+	var taught := maxf(0.0, was.x - (now - was.y) * PLACE_FORGETS)
+	var whole := clampf(PLACE_TEACHES - taught, 0.0, much)
+	_places[key] = Vector2(taught + whole, now)
+	return whole + (much - whole) * WORN_OUT
+
+
+## The practice that a whole branch takes.
+static func most(branch: String) -> float:
+	return float(Branches.NEEDS[(Branches.branch(branch)["steps"] as Array).size() - 1])
+
+
+## How many steps of a branch there has been enough practice for.
+func reached(branch: String) -> int:
+	var have: float = practice.get(branch, 0.0)
+	return mini(Branches.NEEDS.filter(func(need: int) -> bool: return have >= need).size(), (Branches.branch(branch)["steps"] as Array).size())
+
+
+## From 0 to 1, how far along the way from the step before to this one.
+func share_of(branch: String, step: int) -> float:
+	var from := float(Branches.NEEDS[step - 1]) if step > 0 else 0.0
+	return clampf((practice.get(branch, 0.0) - from) / (Branches.NEEDS[step] - from), 0.0, 1.0)
+
+
+# Learn what the practice is enough for, from the first step on, as far as nothing is missing.
+func _grow(branch: String, aloud := true) -> void:
+	var steps: Array = Branches.branch(branch)["steps"]
+	for i in reached(branch):
+		var step: Array = steps[i]
+		if step.any(has_perk):
+			continue
+		if step.size() > 1:
+			if aloud and not has_meta("fork_" + branch):
+				set_meta("fork_" + branch, true)
+				fork_reached.emit(branch)
+			return
+		if LESSONS.has(step[0]) and step[0] not in lessons:
+			return
+		_learn_one(step[0], aloud)
+
+
+func _learn_one(id: String, aloud := true) -> void:
+	unlocked.append(id)
+	_rebuild_mods()
+	_apply_pack()
+	_touch()
+	if aloud:
+		learned_skill.emit(id)
+		changed.emit()
+
+
+## Whether the branch stands at the fork that this skill is one side of.
+func can_pick(id: String) -> bool:
+	var at := Branches.place(id)
+	if at.is_empty() or has_perk(id):
 		return false
-	var before := ""
-	for perk: Dictionary in lane_of(id):
-		if String(perk["id"]) == id:
-			return before == "" or has_perk(before)
-		before = String(perk["id"])
+	var steps: Array = Branches.branch(at[0])["steps"]
+	return (steps[at[1]] as Array).size() > 1 and not (steps[at[1]] as Array).any(has_perk) and reached(at[0]) > at[1] and (at[1] == 0 or (steps[at[1] - 1] as Array).any(has_perk))
+
+
+## The other side of a fork that was taken already can still be learned, in place of the first.
+func can_turn(id: String) -> bool:
+	var at := Branches.place(id)
+	if at.is_empty() or has_perk(id):
+		return false
+	var step: Array = Branches.branch(at[0])["steps"][at[1]]
+	return step.size() > 1 and step.any(has_perk)
+
+
+func pick(id: String) -> bool:
+	if can_turn(id):
+		var branch: String = Branches.place(id)[0]
+		if turning.has(branch) and turning[branch][0] == id:
+			turning.erase(branch)  # They have thought better of it.
+		else:
+			turning[branch] = [id, SWITCHING]
+		_touch()
+		changed.emit()
+		return true
+	if not can_pick(id):
+		return false
+	_learn_one(id)
+	_grow(Branches.place(id)[0])
+	save()
+	return true
+
+
+func _turn(branch: String) -> void:
+	var id: String = turning[branch][0]
+	turning.erase(branch)
+	var at := Branches.place(id)
+	for other: String in Branches.branch(branch)["steps"][at[1]]:
+		unlocked.erase(other)
+	_learn_one(id)
+
+
+# Lessons
+
+## The player has read a book. True if there was something new in it.
+func read_book(item: String) -> bool:
+	for id: String in LESSONS:
+		if LESSONS[id].get("book", "") == item:
+			return teach(id)
 	return false
 
 
-func unlock(id: String) -> bool:
-	if not can_unlock(id):
+## One more place where a book might be. True if it is there.
+func looks_for(item: String) -> bool:
+	for id: String in LESSONS:
+		if LESSONS[id].get("book", "") == item and id not in lessons:
+			tries[id] = int(tries.get(id, 0)) + 1
+			_touch()
+			if randf() < BOOK_LEAST + BOOK_MORE * tries[id]:
+				tries[id] = 0
+				return true
+	return false
+
+
+func has_read(item: String) -> bool:
+	return lessons.any(func(id: String) -> bool: return LESSONS[id].get("book", "") == item)
+
+
+## The player has been through something, once more.
+static func went_through(feat: String) -> void:
+	if current == null:
+		return
+	for id: String in LESSONS:
+		if LESSONS[id].get("feat", "") != feat or id in current.lessons:
+			continue
+		var need := int(LESSONS[id].get("times", 1))
+		current.tries[id] = int(current.tries.get(id, 0)) + 1
+		current._touch()
+		if current.tries[id] >= need:
+			current.teach(id)
+		else:
+			current.changed.emit()
+
+
+## Back to the start with one that has to be done in a row.
+static func start_over(feat: String) -> void:
+	if current == null:
+		return
+	for id: String in LESSONS:
+		if LESSONS[id].get("feat", "") == feat and id not in current.lessons and current.tries.erase(id):
+			current.changed.emit()
+
+
+func teach(id: String) -> bool:
+	if not LESSONS.has(id) or id in lessons:
 		return false
-	unlocked.append(id)
-	points -= 1
-	_rebuild_mods()
-	_apply_pack()
+	lessons.append(id)
+	tries.erase(id)
+	lesson_learned.emit(id)
+	_grow(Branches.place(id)[0])
 	save()
 	changed.emit()
 	return true
 
 
-func award_xp(amount: int, _why := "") -> int:
-	if amount <= 0:
-		return 0
-	xp += amount
-	var gained := 0
-	while xp >= xp_to_next():
-		xp -= xp_to_next()
-		level += 1
-		points += 1
-		gained += 1
-		leveled_up.emit(level, points)
-	_touch()
-	changed.emit()
-	return gained
-
-
-func award(kind: String) -> int:
-	return award_xp(int(XP.get(kind, 0)), kind)
-
-
-func grant_points(n: int) -> void:
-	points += maxi(0, n)
-	_touch()
-	changed.emit()
-
-
-## A few times a second, for what nobody reports: the score, the hunt and the room in the backpack.
+## A few times a second, for what nobody reports: the hunt and the room in the backpack.
 func tick_world() -> void:
-	if _player != null:
-		var now := int(_player.kills)
-		if now > _score and now - _score <= MOST_SCORE:
-			award_xp(int(XP["score"]) * (now - _score), "score")
-		_score = now
 	_tick_hunt()
 	_apply_pack()
 
@@ -524,24 +659,6 @@ func _apply_pack() -> void:
 	var logistics: Variant = _world.get("logistics") if _world != null else null
 	if logistics != null and logistics.get("pack") != null:
 		logistics.pack.capacity = PACK_BASE + int(get_modifier("pack_slots_bonus")) + sewn_slots
-
-
-func respec(purse: Object) -> bool:
-	if unlocked.is_empty():
-		return false
-	if purse == null or not purse.has_method("spend_goods"):
-		return false
-	if not bool(purse.spend_goods("coffee", RESPEC_COFFEE)):
-		return false
-	points += unlocked.size()
-	unlocked.clear()
-	chosen = ""
-	respecs += 1
-	_rebuild_mods()
-	_apply_pack()
-	save()
-	changed.emit()
-	return true
 
 
 func apply_to_player(body: Node) -> void:
@@ -606,12 +723,15 @@ func reload() -> void:
 func save() -> bool:
 	_save_left = -1.0
 	return QuietSave.put(save_path(account), JSON.stringify({
-		"level": level,
-		"xp": xp,
-		"points": points,
-		"respecs": respecs,
+		"v": 2,
 		"unlocked": unlocked,
+		"practice": practice,
+		"lessons": lessons,
+		"tries": tries,
+		"turning": turning,
+		"floors": _floors,
 		"path": chosen,
+		"before": _before,
 	}))
 
 
@@ -622,41 +742,59 @@ static func _read_file(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## The two trees from before they were one: [the old K tree of this account, the old O tree of this
-## computer], each with what a level cost in it.
+## The two trees from before they were one: the old K tree of this account, and the old O tree of this
+## computer.
 func _old_saves() -> Array[Dictionary]:
 	var paths: Array[String] = ["user://xenia_skills_%s.json" % account, "user://xenia_run_skills.json"]
 	if save_override != "":
 		paths = old_saves_override
-	var costs: Array[Vector2i] = [Vector2i(60, 30), Vector2i(50, 25)]
 	var made: Array[Dictionary] = []
-	for i in paths.size():
-		var data := _read_file(paths[i])
+	for path in paths:
+		var data := _read_file(path)
 		if not data.is_empty():
-			made.append({"data": data, "first": costs[i].x, "step": costs[i].y})
+			made.append(data)
 	return made
 
 
-## Every perk and every point of both trees comes along, and every level that was earned in either.
-## What each had towards its next level counts for as large a part of this one.
+## Every skill and every point of both trees comes along.
 func _read_old_saves() -> void:
 	var perks: Array = []
-	var part := 0.0
-	for old in _old_saves():
-		var data: Dictionary = old["data"]
-		var was := maxi(1, int(data.get("level", 1)))
-		level += was - 1
+	var points := 0
+	var levels := 1
+	for data in _old_saves():
+		levels += maxi(1, int(data.get("level", 1))) - 1
 		points += maxi(0, int(data.get("points", 0)))
-		respecs += maxi(0, int(data.get("respecs", 0)))
-		part += clampf(float(data.get("xp", 0)) / float(old["first"] + (was - 1) * old["step"]), 0.0, 1.0)
 		if data.get("unlocked") is Array:
 			perks.append_array(data["unlocked"])
-	if part >= 1.0:
-		part -= 1.0
-		level += 1
-		points += 1
-	xp = mini(int(round(part * xp_to_next())), xp_to_next() - 1)
-	_learn(perks)
+	if not perks.is_empty() or points > 0:
+		_read_points({"level": levels, "points": points, "unlocked": perks})
+
+
+## A save from when skills were bought. All that was learned stays, and each branch is as far along as
+## what is known of it. Every point that was not spent is practice for one more step, where the
+## player had got furthest. It picks no side at a fork and is no lesson, so it stops there.
+func _read_points(data: Dictionary) -> void:
+	_before = data.duplicate(true)
+	if data.get("unlocked") is Array:
+		_learn(data["unlocked"])
+	for path: String in PATHS_BEFORE:
+		var known: int = (PATHS_BEFORE[path] as Array).filter(has_perk).size()
+		_floors[path] = RANKS.filter(func(need: int) -> bool: return known >= need).size()
+	var order := Branches.branches()
+	var known_of := {}
+	for branch in order:
+		var steps: Array = branch["steps"]
+		var known: int = steps.filter(func(step: Array) -> bool: return step.any(has_perk)).size()
+		known_of[branch["id"]] = known
+		practice[branch["id"]] = float(Branches.NEEDS[known - 1]) if known > 0 else 0.0
+		_grow(branch["id"], false)
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return known_of[a["id"]] > known_of[b["id"]])
+	var points := maxi(0, int(data.get("points", 0)))
+	for branch in order:
+		while points > 0 and reached(branch["id"]) < (branch["steps"] as Array).size() - 1:
+			points -= 1
+			practice[branch["id"]] = float(Branches.NEEDS[reached(branch["id"])])
+			_grow(branch["id"], false)
 
 
 func wipe() -> void:
@@ -669,24 +807,50 @@ func wipe() -> void:
 
 
 func _blank() -> void:
-	level = 1
-	xp = 0
-	points = 0
-	respecs = 0
+	practice.clear()
+	lessons.clear()
+	tries.clear()
+	turning.clear()
+	_floors.clear()
+	_before = {}
 	chosen = ""
 	unlocked.clear()
+	for branch in Branches.branches():
+		if has_meta("fork_" + branch["id"]):
+			remove_meta("fork_" + branch["id"])
 
 
 func _read(data: Dictionary) -> void:
-	level = maxi(1, int(data.get("level", 1)))
-	xp = maxi(0, int(data.get("xp", 0)))
-	points = maxi(0, int(data.get("points", 0)))
-	respecs = maxi(0, int(data.get("respecs", 0)))
 	var told := str(data.get("path", ""))
-	chosen = told if TREES.any(func(tree: Dictionary) -> bool: return tree["id"] == told) else ""
-	unlocked.clear()
+	chosen = told if PATHS.any(func(tree: Dictionary) -> bool: return tree["id"] == told) else ""
+	if int(data.get("v", 1)) < 2:
+		_read_points(data)
+		return
 	if data.get("unlocked") is Array:
 		_learn(data["unlocked"])
+	var of := func(key: String) -> Dictionary: return data[key] if data.get(key) is Dictionary else {}
+	_before = of.call("before")
+	var floors: Dictionary = of.call("floors")
+	for path: String in PATHS_BEFORE:
+		if ClanPass.number(floors.get(path)):
+			_floors[path] = clampi(int(floors[path]), 0, 3)
+	var had: Dictionary = of.call("practice")
+	var turns: Dictionary = of.call("turning")
+	for branch in Branches.branches():
+		var id: String = branch["id"]
+		if ClanPass.number(had.get(id)):
+			practice[id] = clampf(float(had[id]), 0.0, most(id))
+		var turn: Variant = turns.get(id)
+		if turn is Array and turn.size() == 2 and turn[0] is String and ClanPass.number(turn[1]) and can_turn(turn[0]) and Branches.place(turn[0])[0] == id:
+			turning[id] = [turn[0], clampf(float(turn[1]), 0.0, SWITCHING)]
+	var tried: Dictionary = of.call("tries")
+	for id: String in LESSONS:
+		if data.get("lessons") is Array and id in data["lessons"]:
+			lessons.append(id)
+		elif ClanPass.number(tried.get(id)):
+			tries[id] = maxi(0, int(tried[id]))
+	for branch in Branches.branches():
+		_grow(branch["id"], false)
 
 
 func _learn(perks: Array) -> void:
@@ -706,6 +870,8 @@ func _rebuild_mods() -> void:
 				_mods[key] = float(_mods.get(key, 0.0)) + value
 			else:
 				_mods[key] = float(_mods.get(key, 1.0)) * value
+	# Every step of Searching steadies the hand on a lock.
+	_mods["lock_feel"] = 1.0 if has_perk("lock_picks") else minf(0.2 * reached("searching"), 0.6)
 
 
 func _touch() -> void:

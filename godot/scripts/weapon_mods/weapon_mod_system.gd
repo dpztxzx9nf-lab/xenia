@@ -173,6 +173,7 @@ func craft(kind: String, id: String) -> bool:
 		crafted[kind] = [] as Array[String]
 	crafted[kind].append(id)
 	Sounds.play("build", _player.global_position)
+	SkillTrees.practise("craft")
 	return fit(kind, id)
 
 

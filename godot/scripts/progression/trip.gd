@@ -36,7 +36,7 @@ var records: Dictionary = {}  # "best": Hardware of the best trip, "trips": how 
 
 var _wait := 0.0
 var _kills := 0
-var _level := 0
+var _known := 0  # Skills.
 var _points := 0
 var _goal: Dictionary = {}
 var _told_goal := false
@@ -102,7 +102,7 @@ func _leave() -> void:
 	goods.clear()
 	finds.clear()
 	_kills = player.kills
-	_level = world.skill_trees.level if world.skill_trees else 0
+	_known = world.skill_trees.unlocked.size() if world.skill_trees else 0
 	_goal = Goals.next(world, player, purse)
 	_told_goal = _goal.is_empty() or Goals.missing(_goal, purse) == Vector2i.ZERO
 
@@ -127,8 +127,7 @@ func _arrive() -> void:
 	_save()
 	var told := {
 		"brought": brought, "goods": kept.values().reduce(func(sum: int, some: int) -> int: return sum + some, 0), "kills": kills, "find": _best_find(), "record": best and not first,
-		"levels": (world.skill_trees.level if world.skill_trees else _level) - _level,
-		"points": world.skill_trees.points if world.skill_trees else 0,
+		"skills": world.skill_trees.unlocked.slice(_known) if world.skill_trees else [],
 		"goal": Goals.next(world, player, purse), "store": _where_to_store(),
 	}
 	told["missing"] = Goals.missing(told["goal"], purse)

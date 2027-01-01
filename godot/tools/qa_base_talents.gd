@@ -68,12 +68,13 @@ func _wipe() -> void:
 
 func learn(path: String, count: int) -> void:
 	skills.unlocked.clear()
-	for tree: Dictionary in SkillTrees.TREES:
+	for tree: Dictionary in SkillTrees.PATHS:
 		if tree["id"] == path:
-			for lane: Dictionary in tree["lanes"]:
-				for perk: Dictionary in lane["perks"]:
-					if skills.unlocked.size() < count:
-						skills.unlocked.append(perk["id"])
+			for branch: Dictionary in tree["branches"]:
+				for step: Array in branch["steps"]:
+					for perk: String in step:
+						if skills.unlocked.size() < count:
+							skills.unlocked.append(perk)
 	skills._rebuild_mods()
 	skills.changed.emit()
 	await ticks(45)

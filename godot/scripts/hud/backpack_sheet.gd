@@ -11,6 +11,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const Bag := preload("res://scripts/hud/tactical_bag.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
+const Logistics := preload("res://scripts/vehicles/vehicle_logistics.gd")
 
 const WIDE := 542.0
 const PAD := 25.0
@@ -36,6 +37,7 @@ const ABOUT := {
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Break it up for scrap", "steel": "Break it up for scrap",
 	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town", "horn_reed": "For the horn beside Kelp Bay Light", "marble": "One marble. It is not yours to open",
+	"book_guns": "How to tune a gun past its limits", "book_cars": "How to keep a wrecked engine turning", "book_locks": "How a lock feels from the inside",
 	"lockpick": "Opens padlocks and safes without a sound",
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
@@ -45,8 +47,8 @@ const ABOUT := {
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it", "smoke": "Nobody sees through the cloud, for 20 seconds",
 }
-const PATCHES := "Three of them patch your armor"
-const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
+const MAKES := {"armor": "Three of them patch your armor", "rounds": "Three of them make a magazine"}
+const USES := {"book_guns": "Read", "book_cars": "Read", "book_locks": "Read", "weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
 	"drone": "Launch", "drone_wreck": "Mend", "handset": "Switch on or off", "fishing_rod": "Take out", "siege_kit": "Take out", "road_flare": "Throw", "noisemaker": "Throw",
 	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood"}
 const GEAR: Array[String] = ["drone", "drone_wreck", "handset", "fishing_rod", "siege_kit", "road_flare", "noisemaker"]
@@ -274,13 +276,21 @@ func use_words(cell: int) -> String:
 			return "Hold" if String(player.get("weapon")) != String(item["weapon"]) else ""
 		Kind.QUICK:
 			return USES.get(item["id"], "Hold" if int(_cells[cell]["index"]) == 4 else "")
-	if item["id"] == "salvage" and _patches():
-		return "Patch armor"
+	if item["id"] == "salvage":
+		match Logistics.salvage_makes(player):
+			"armor":
+				return "Patch armor"
+			"rounds":
+				return "Load rounds"
 	return USES.get(item["id"], "")
 
 
-func _patches() -> bool:
-	return SkillTrees.modifier("field_repair_bonus") > 0.5
+func _about(item: Dictionary) -> String:
+	var makes := Logistics.salvage_makes(player) if item["id"] == "salvage" else ""
+	if SkillTrees.live() and SkillTrees.live().has_read(item["id"]):
+		return "You have read it. A friend might want to"
+	var weighs := ". Each weighs %s lb" % Carry.said(Carry.PLATE) if item["id"] == "armor" else ""
+	return MAKES[makes] if makes != "" else String(ABOUT.get(item["id"], "")) + weighs
 
 
 func _can_drop(cell: int) -> bool:
@@ -330,7 +340,7 @@ func _use_tile(index: int) -> void:
 		return
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
-	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage", "steel"]:
+	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage", "steel"] or id.begins_with("book_"):
 		bag.use(index)
 	else:
 		bag.equip(index)
@@ -695,7 +705,7 @@ func _card_rows() -> Array[Array]:
 		if item["id"] == "ammo":
 			said = Glass.title(String(item["weapon"])) + " ammo"
 		rows.append([said, 25, Glass.INK, 700, ""])
-		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else (PATCHES if item["id"] == "salvage" and _patches() else String(ABOUT.get(item["id"], "")) + (". Each weighs %s lb" % Carry.said(Carry.PLATE) if item["id"] == "armor" else "")), 17, Glass.SOFT, 500, ""])
+		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else _about(item), 17, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))

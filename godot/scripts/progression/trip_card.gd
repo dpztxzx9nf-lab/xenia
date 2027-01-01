@@ -74,8 +74,8 @@ func welcome(told: Dictionary) -> void:
 	var more := PackedStringArray()
 	if told["kills"] > 0:
 		more.append("%d infected put down" % told["kills"])
-	if told["points"] > 0:
-		more.append("%d skill %s to spend" % [told["points"], "point" if told["points"] == 1 else "points"])
+	for skill: String in told["skills"]:
+		more.append("Learned %s" % SkillTrees.perk_of(skill)["title"])
 	if (brought != Vector2i.ZERO or goods > 0) and told["store"] != "":
 		more.append(told["store"])
 	_say(_more, "   ".join(more))

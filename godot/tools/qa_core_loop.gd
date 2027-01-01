@@ -311,11 +311,15 @@ func _check_skills() -> void:
 	skills.tick_world()
 	ok("the skill tree leaves the backpack its sixteen tiles", pack.capacity >= 16, pack.capacity)
 	var before: int = pack.capacity
-	skills.grant_points(3)
-	ok("a pack perk is learned", skills.unlock("tracker") and skills.unlock("trail_pack"))
+	skills.practice["hunting"] = 250.0
+	skills._grow("hunting")
+	ok("a pack perk is learned", skills.has_perk("tracker") and skills.pick("trail_pack"))
 	skills.tick_world()
-	ok("and adds to them", pack.capacity == before + 6 and _hud().bag.room() == before + 6, [pack.capacity, _hud().bag.room()])
-	ok("a steadier hand is learned", skills.unlock("steady_ads"))
+	var more := int(SkillTrees.PERK_MODS["trail_pack"]["pack_slots_bonus"])
+	ok("and adds to them", pack.capacity == before + more and _hud().bag.room() == before + more, [pack.capacity, _hud().bag.room()])
+	skills.practice["shooting"] = 40.0
+	skills._grow("shooting")
+	ok("a steadier hand is learned", skills.has_perk("steady_ads"))
 	ok("and the recoil that the player feels goes by it", SkillTrees.modifier("recoil_mult") < 0.9)
 
 
@@ -334,7 +338,7 @@ func _check_new_start() -> void:
 	p.get_node(^"BlackMarket")._mods().grant_built("m4", "holo")
 	var cash: int = p.trading.hardware
 	var scrap: int = p.trading.scrap
-	var xp: int = p.skill_trees.xp
+	var hunted: float = p.skill_trees.practice["hunting"]
 	var core: Vector3 = p.player_bases.core_at()
 	p.queue_free()
 	await ticks(5)
@@ -344,7 +348,7 @@ func _check_new_start() -> void:
 	ok("the base stands where it stood", p.player_bases.planted() and p.player_bases.core_at().distance_to(core) < 0.1 and p.player_bases.tier_of("vault") == 1, p.player_bases.core_at())
 	ok("the perks are still known", p.skill_trees.has_perk("trail_pack") and p.skill_trees.has_perk("steady_ads"), p.skill_trees.unlocked)
 	ok("nothing fell out of the pack", p.logistics.pack.used() == full, [full, p.logistics.pack.used()])
-	ok("the meat is what was saved, and is no new hunt", p.get_node(^"Wildlife").raw_meat == 4 and p.skill_trees.xp == xp, [p.get_node(^"Wildlife").raw_meat, xp, p.skill_trees.xp])
+	ok("the meat is what was saved, and is no new hunt", p.get_node(^"Wildlife").raw_meat == 4 and is_equal_approx(p.skill_trees.practice["hunting"], hunted), [p.get_node(^"Wildlife").raw_meat, hunted, p.skill_trees.practice])
 	ok("the money is all there", p.trading.hardware == cash and p.trading.scrap == scrap, [cash, p.trading.hardware, scrap, p.trading.scrap])
 
 

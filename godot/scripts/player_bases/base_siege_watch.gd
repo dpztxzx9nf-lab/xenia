@@ -319,9 +319,7 @@ func _near(base: Node3D) -> bool:
 
 
 func _learn() -> void:
-	var skills := SkillTrees.live()
-	if skills:
-		skills.award_xp(int(SkillTrees.XP[XP]), XP)
+	SkillTrees.practise(XP)
 
 
 ## What a night costs that was lost: part of what is stored, once. Everything that was built stays.

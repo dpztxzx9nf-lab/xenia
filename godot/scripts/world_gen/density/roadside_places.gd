@@ -7,6 +7,7 @@ const Stops := preload("res://scripts/world_gen/density/roadside_stops.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
+const Ranch := preload("res://scripts/settlements/ranch_place.gd")
 const Tier := PoiBuilder.Tier
 
 const LOCKER := Searchable.Kind.LOCKER
@@ -120,6 +121,8 @@ static func farm(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 	s._simready(b, &"crate", Vector3(-2.2, 0.02, -4.3), 8.0)
 	s._simready(b, &"crate", Vector3(2.8, 2.92, -4.2), -6.0)
 	b.lamp(Vector3(0, 3.6, 2.4), 8.0, 0.6)
+	if row["id"] == &"valley_farm":
+		Ranch.furnish(b, _bale)  # People live in this one.
 	b.pop()
 	b.group(&"Silo")
 	b.drum(Vector3(0.6, FLOOR, -10.0), 1.7, 8.2, P.STEEL, 20)

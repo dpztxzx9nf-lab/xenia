@@ -83,6 +83,7 @@ func _check_drop() -> void:
 	ok("landing raises WorldStimuli sound and light", events.drop.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
 	var heard := WorldStimuli.strongest(p.zone.to_global(events.drop.site) + Vector3(12, 0, 0))
 	ok("nearby zombies can be drawn to the drop", heard != null, heard.kind if heard else -1)
+	await ticks(8)  # They come one after the other.
 	ok("a contested zombie siege holds the drop", events.drop.guard_count() >= 4, events.drop.guard_count())
 	WorldStimuli.darkness = 1.0
 	events.drop.tick(0.05)
@@ -259,6 +260,7 @@ func _check_flare() -> void:
 	ok("the flare stash throws out Cash", events.flare.stash_open and Ground.amount(p, "swap") >= 35 and p.trading.hardware == cash_was, Ground.amount(p, "swap"))
 	Ground.clear(p)
 	events.force_flare(site + Vector3(22, 0, 8), true)
+	await ticks(8)  # They come one after the other.
 	ok("a distress flare can mark a zombie cluster", events.flare.kind == "cluster" and events.flare.guard_count() >= 3, events.flare.guard_count())
 
 
@@ -310,6 +312,7 @@ func _check_convoy() -> void:
 	ok("burning road flares are planted", events.convoy.flares.size() >= 3, events.convoy.flares.size())
 	ok("flare fire glows past 1.2", events.convoy.flare_energy() > 1.2, events.convoy.flare_energy())
 	ok("red fuel barrels stand at the wreck", events.convoy.barrels.size() >= 2 and events.convoy.barrels[0].grounded, events.convoy.barrels.size())
+	await ticks(8)  # They come one after the other.
 	ok("a guard pack of real zombies holds the site", events.convoy.guard_count() >= 4, events.convoy.guard_count())
 	ok("the wreckage draws zombies with WorldStimuli", events.convoy.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
 	ok("the convoy pin is live", events.convoy_map_spot().is_finite(), events.convoy_map_spot())

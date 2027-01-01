@@ -32,6 +32,10 @@ const SPLITS := {
 	"mini14": {"stock_box": AABB(Vector3(-1.0, -1.0, -1.0), Vector3(1.4130, 1.0420, 2.0)), "front": 0.2070, "muzzle": 0.5978},
 	"lever3030": {"stock": 0.0155, "front": 0.1725},
 	"m1911": {"front_box": AABB(Vector3(0.050, 0.1565, -1.0), Vector3(2.0, 1.0, 2.0))},
+	"honeybadger": {"stock": -0.0580, "front": 0.1930, "muzzle": 0.3530},
+	"galil": {"stock": -0.0850, "front": 0.2000, "muzzle": 0.5075},
+	"mp9": {"stock": -0.0860, "front": 0.1735, "muzzle": 0.2135},
+	"staccato": {"front_box": AABB(Vector3(0.050, 0.1560, -1.0), Vector3(2.0, 1.0, 2.0))},
 	"uzi": {"stock_box": AABB(Vector3(-1.0, -1.0, -1.0), Vector3(0.9155, 1.0985, 2.0)), "front": 0.3050},
 	"glock": {"front_box": AABB(Vector3(0.050, 0.1590, -1.0), Vector3(2.0, 1.0, 2.0))},
 	"deagle": {"front_box": AABB(Vector3(0.050, 0.1580, -1.0), Vector3(2.0, 1.0, 2.0))},
@@ -65,6 +69,7 @@ const OWN := {
 	"mini14": {"stock": Vector3(0.0, -0.085, 0.0), "mag": Vector3(0.0, -0.165, 0.0), "under": Vector3(0.0, -0.150, 0.0)},
 	"lever3030": {"lever": Vector3(-0.030, -0.095, 0.0), "hammer": Vector3(-0.055, 0.060, 0.0)},
 	"m1911": {"front": Vector3(0.030, 0.060, 0.0), "action": Vector3(0.0, 0.135, 0.0), "muzzle": Vector3(0.120, 0.060, 0.0), "side": Vector3(0.060, -0.070, 0.0), "mag": Vector3(-0.044, -0.165, 0.0)},
+	"staccato": {"front": Vector3(0.030, 0.060, 0.0), "action": Vector3(0.0, 0.135, 0.0), "muzzle": Vector3(0.120, 0.060, 0.0), "side": Vector3(0.060, -0.070, 0.0), "mag": Vector3(-0.037, -0.165, 0.0)},
 	"bolt": {"stock": Vector3(0.0, -0.085, 0.0), "mag": Vector3(0.0, -0.165, 0.0), "under": Vector3(0.0, -0.150, 0.0)},
 	"crossbow": {"round": Vector3(0.0, 0.060, 0.0)},
 }

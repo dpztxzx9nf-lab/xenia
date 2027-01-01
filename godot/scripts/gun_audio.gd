@@ -48,9 +48,9 @@ const CLASSES := {
 
 ## Roster id -> its class, and how high the shot sits within it.
 const GUNS := {
-	"glock": ["pistol", 1.03], "m18": ["pistol", 0.97], "m1911": ["magnum", 0.88], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
-	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "mp7": ["smg", 1.12], "uzi": ["smg", 0.91],
-	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "tavor": ["rifle", 1.03], "rattler": ["rifle", 0.90],
+	"glock": ["pistol", 1.03], "m18": ["pistol", 0.97], "staccato": ["pistol", 1.00], "m1911": ["magnum", 0.88], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
+	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "mp7": ["smg", 1.12], "mp9": ["smg", 1.08], "uzi": ["smg", 0.91],
+	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "tavor": ["rifle", 1.03], "rattler": ["rifle", 0.90], "honeybadger": ["rifle", 0.86], "galil": ["rifle", 0.96],
 	"scar": ["battle", 0.97], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
 	"lmg_tan": ["lmg", 1.0],
 	"truck_gun": ["lmg", 0.80],  # On a pickup, see vehicles/gun_mount.gd.

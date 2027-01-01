@@ -2421,6 +2421,7 @@ func _clear_control_latches() -> void:
 	_sprint_latched = false
 	_shift_tap_age = 99.0
 	tactical = false
+	_bow_draw = 0.0  # Or letting go under the map would shoot once it closes.
 
 
 ## The riot shield is up in front.

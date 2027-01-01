@@ -4,7 +4,7 @@ class_name Weapons
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
 const ORDER: Array[String] = [
-	"", "m4", "ak", "scar", "aug", "tavor", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "uzi", "glock", "m18", "m1911", "deagle",
+	"", "m4", "ak", "scar", "aug", "tavor", "galil", "honeybadger", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "mp9", "uzi", "glock", "m18", "staccato", "m1911", "deagle",
 	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
 	"crossbow", "bow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
@@ -144,6 +144,30 @@ static var DEFS := {
 		"aim": 0.76, "mag": 10, "reserve": 100, "reload": 2.30, "reload_dry": 2.90, "recoil": 0.010,
 		"recover": 11.5, "kick": 0.03, "sound": "pistol", "pellets": 1, "spread": 0.007,
 		"casing": true, "flash": 0.07,
+	},
+	"galil": {
+		"label": "GALIL ACE", "mode": "auto", "rpm": 680.0, "damage": 1.02, "range": 66.0,
+		"aim": 0.68, "mag": 35, "reserve": 105, "reload": 2.75, "reload_dry": 3.20, "recoil": 0.036,
+		"recover": 8.0, "kick": 0.12, "sound": "rifle", "pellets": 1, "spread": 0.012,
+		"casing": true, "flash": 0.13,
+	},
+	"honeybadger": {
+		"label": "HONEY BADGER", "mode": "auto", "rpm": 800.0, "damage": 0.86, "range": 44.0,
+		"aim": 0.73, "mag": 30, "reserve": 90, "reload": 2.30, "reload_dry": 2.45, "recoil": 0.027,
+		"recover": 8.8, "kick": 0.09, "sound": "rifle", "pellets": 1, "spread": 0.014,
+		"casing": true, "flash": 0.10,
+	},
+	"mp9": {
+		"label": "B&T MP9", "mode": "auto", "rpm": 900.0, "damage": 0.47, "range": 35.0,
+		"aim": 0.80, "mag": 30, "reserve": 90, "reload": 2.10, "reload_dry": 2.50, "recoil": 0.023,
+		"recover": 10.2, "kick": 0.08, "sound": "smg", "pellets": 1, "spread": 0.020,
+		"casing": true, "flash": 0.11,
+	},
+	"staccato": {
+		"label": "STACCATO 2011", "mode": "semi", "cycle": 0.14, "damage": 0.68, "range": 36.0,
+		"aim": 0.74, "mag": 20, "reserve": 60, "reload": 1.90, "reload_dry": 2.05, "recoil": 0.018,
+		"recover": 11.0, "kick": 0.06, "sound": "pistol", "pellets": 1, "spread": 0.011,
+		"casing": true, "flash": 0.12,
 	},
 	"glock": {
 		"label": "GLOCK", "mode": "semi", "cycle": 0.15, "damage": 0.62, "range": 32.0,

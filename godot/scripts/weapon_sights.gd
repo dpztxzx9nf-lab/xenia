@@ -31,6 +31,11 @@ const DEFS := {
 	"mini14": {"type": "iron", "rear": Vector2(0.0240, 0.0985), "front": Vector2(0.5720, 0.0985), "eye": 0.090, "zoom": 1.42, "time": 0.24},
 	"lever3030": {"type": "iron", "rear": Vector2(0.2245, 0.0862), "front": Vector2(0.6400, 0.0876), "eye": 0.340, "zoom": 1.38, "time": 0.24},
 	"m1911": {"type": "iron", "rear": Vector2(-0.056, 0.2145), "front": Vector2(0.264, 0.2130), "eye": 0.135, "zoom": 1.18, "time": 0.15},
+	"honeybadger": {"type": "dot", "rear": Vector2(0.100, 0.2370), "front": Vector2(0.490, 0.2370), "eye": 0.105, "zoom": 1.30, "time": 0.19,
+		"optic": ["optic_reflex", Vector2(0.090, 0.2045)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
+	"galil": {"type": "iron", "rear": Vector2(-0.0620, 0.1270), "front": Vector2(0.4310, 0.1270), "eye": 0.075, "zoom": 1.34, "time": 0.23},
+	"mp9": {"type": "iron", "rear": Vector2(-0.0640, 0.1330), "front": Vector2(0.1410, 0.1330), "eye": 0.090, "zoom": 1.22, "time": 0.14},
+	"staccato": {"type": "iron", "rear": Vector2(-0.066, 0.2150), "front": Vector2(0.265, 0.2130), "eye": 0.135, "zoom": 1.18, "time": 0.14},
 	# The ladder stands far out on the barrel, so the eye is well behind it.
 	"m79": {"type": "bead", "rear": Vector2(0.2922, 0.0985), "front": Vector2(0.4480, 0.0978), "eye": 0.360, "zoom": 1.20, "time": 0.25},
 	"mgl": {"type": "dot", "rear": Vector2(0.200, 0.2715), "front": Vector2(0.600, 0.2715), "eye": 0.215, "zoom": 1.25, "time": 0.31,

@@ -84,10 +84,12 @@ const DEFAULTS := {
 	"magazine": "standard", "stock": "standard", "finish": "standard",
 }
 const EXTENDED := {
-	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42, "tavor": 42, "mp7": 50, "ruger22": 25, "mini14": 30,
-	"glock": 33, "m18": 32, "m1911": 10, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
+	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42, "tavor": 42, "mp7": 50, "honeybadger": 40, "galil": 50, "mp9": 42, "ruger22": 25, "mini14": 30,
+	"glock": 33, "m18": 32, "staccato": 26, "m1911": 10, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
 }
 const WINDOWED := ["m4", "ak", "scar", "rattler", "mpx", "svch", "mp5", "aug"]
+## Built round a silencer that does not come off.
+const SILENCED := ["honeybadger"]
 const BIPODS := ["svch", "bolt"]
 
 # How far a fitted sight is above its rail, where the eye looks in and out along the rail,
@@ -351,6 +353,8 @@ func spread_scale(kind: String) -> float:
 
 ## For the saved build, or for the one given.
 func flash_scale(kind: String, build: Dictionary = {}) -> float:
+	if kind in SILENCED:
+		return 0.16
 	match String(build.get("muzzle", worn_id(kind, "muzzle"))):
 		"suppressor":
 			return 0.16
@@ -360,7 +364,7 @@ func flash_scale(kind: String, build: Dictionary = {}) -> float:
 
 
 func suppressed(kind: String, build: Dictionary = {}) -> bool:
-	return String(build.get("muzzle", worn_id(kind, "muzzle"))) == "suppressor"
+	return kind in SILENCED or String(build.get("muzzle", worn_id(kind, "muzzle"))) == "suppressor"
 
 
 func compensated(kind: String, build: Dictionary = {}) -> bool:

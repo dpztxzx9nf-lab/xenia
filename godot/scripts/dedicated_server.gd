@@ -66,6 +66,7 @@ const SLEEP_RANGE := 175.0
 const CLEAR_TIME := 60.0
 const CLEAR_RANGE := 55.0
 const MAX_HIT := 40.0
+const LAST_GUNS: Array[String] = ["deagle", "revolver", "glock"]  # What somebody who is down can still shoot, as in player.gd.
 const REVIVE_HEALTH := 40.0
 const DEATH_SENDS := 6  # Snapshots can get lost, so each death goes out this many times.
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
@@ -422,7 +423,8 @@ func _simulate(delta: float) -> void:
 func _tick_player(rec: Dictionary, delta: float) -> void:
 	if rec.get("downed", false):
 		if not _help_near(rec):
-			rec["down_left"] = minf(float(rec["down_left"]), TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0)
+			var alone := TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0
+			rec["down_left"] = minf(float(rec["down_left"]), WorldNet.LAST_STAND_TIME if _can_rise(rec) else alone)
 		if not rec.get("helped", false):
 			rec["down_left"] = float(rec["down_left"]) - delta * (WorldNet.LIFTED_BLEEDS if int(rec.get("lifted_by", 0)) != 0 else 1.0)
 		if float(rec["down_left"]) <= 0.0:
@@ -459,6 +461,25 @@ func _tick_revives(delta: float) -> void:
 		other["health"] = REVIVE_HEALTH
 		other["body"].set_meta("downed", false)
 		_link.broadcast({"op": "revived", "id": target, "health": REVIVE_HEALTH, "by": rec["id"], "tick": _tick}, true)
+
+
+## Last stand, with nobody near: whoever still has a pistol out gets up by a kill of their own.
+func _can_rise(rec: Dictionary) -> bool:
+	return _stands_last(rec) and Time.get_ticks_msec() >= int(rec.get("rise_ok", 0))
+
+
+func _stands_last(rec: Dictionary) -> bool:
+	return rec.get("downed", false) and rec.get("pose", {}).get("ls", false) == true and _gun_of(rec) in LAST_GUNS
+
+
+func _rise_by_kill(rec: Dictionary) -> void:
+	if not _can_rise(rec) or _help_near(rec):
+		return
+	rec["rise_ok"] = Time.get_ticks_msec() + int(WorldNet.LAST_STAND_REST * 1000.0)
+	rec["downed"] = false
+	rec["health"] = REVIVE_HEALTH
+	rec["body"].set_meta("downed", false)
+	_link.broadcast({"op": "revived", "id": rec["id"], "health": REVIVE_HEALTH, "by": rec["id"], "tick": _tick}, true)
 
 
 ## Whoever is carried is where their carrier is, until one of them is up, down, seated or gone.
@@ -1033,6 +1054,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_hits(rec, data)
 		"ow_raid_hit":
 			raiders.hear(rec, data)
+		"rise":  # Infected of a holdout die in the games of the players.
+			_rise_by_kill(rec)
 		"reviving", "revive", "ow_revive":
 			_handle_revive(rec, data)
 		"lift":
@@ -1351,6 +1374,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	body.set_meta("crouching", data.get("cr", false) == true)
 	body.set_meta("prone", data.get("pr", false) == true)
 	body.set_meta("lamp", data.get("lamp", false) == true)
+	body.set_meta(&"unseen", Zombie.Wits.heard_unseen(data.get("un")))
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 
 
@@ -1362,7 +1386,7 @@ func _hear_shot(rec: Dictionary, quiet: bool) -> void:
 
 
 func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
-	if rec.get("downed", false):
+	if rec.get("downed", false) and not _stands_last(rec):
 		return
 	var rows = data.get("h", [])
 	if typeof(rows) != TYPE_ARRAY:
@@ -1395,6 +1419,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0,
 	_deaths.append([[id, rec["id"], zone_hit, zombie.death_word()], DEATH_SENDS])
 	_link.send_to(rec["peer"], {"op": "kill", "kills": rec["kills"]}, true)
 	_feed("kill", {"id": rec["id"], "name": rec.get("name", "Survivor"), "what": "zombie"})
+	_rise_by_kill(rec)
 
 
 func _handle_revive(rec: Dictionary, data: Dictionary) -> void:
@@ -1467,7 +1492,7 @@ func _broadcast_snapshots() -> void:
 				"em": String(other.get("emote", "")),
 			})
 			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

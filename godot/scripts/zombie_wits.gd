@@ -424,9 +424,15 @@ static func _shows(body: Node3D) -> float:
 	if body.has_meta(&"exposure"):
 		return float(body.get_meta(&"exposure"))
 	var share := PRONE if body.get("net_prone") == true or body.get_meta("prone", false) == true else (CROUCHED if _creeps(body) else 1.0)
+	share *= float(body.get_meta(&"unseen", 1.0))  # By what its own game says it has learned.
 	if body.get_meta("lamp", false) == true or WorldStimuli.beam_on(body.global_position + Vector3.UP * 0.9) != null:
 		return share * LIT
 	return share * lerpf(1.0, DARK, WorldStimuli.darkness)
+
+
+## The share of its sight that a player's skills leave, as their own game sends it.
+static func heard_unseen(told: Variant) -> float:
+	return clampf(float(told), 0.35, 1.0) if typeof(told) in [TYPE_INT, TYPE_FLOAT] and is_finite(told) else 1.0
 
 
 static func _creeps(body: Node3D) -> bool:

@@ -20,6 +20,9 @@ const Supply := preload("res://scripts/world_gen/interactive_props/logistics_sup
 
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 
+const Box := preload("res://scripts/world_gen/poi_interiors/poi_container.gd")
+const BOOKS := {&"tool_chest": "book_cars", &"parts_crate": "book_cars", &"gear_locker": "book_locks", &"armory_case": "book_guns", &"supply_crate": "book_guns"}
+
 const LOOK_EVERY := 0.25
 const TURNS := 5  # So many looks go through all of them.
 const HOLDS := 3.0  # Seconds that a lid stays as this player left it, until there is an answer.
@@ -87,6 +90,10 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 	# Deep Search: there is a bundle at the back of it.
 	if change and (thing is Searchable or thing is Crate or thing is Dictionary and thing.has("searched")) and randf() < SkillTrees.modifier("bundle_bonus"):
 		full.append(["bundle", 1])
+	if change:
+		var book := _book_in(thing)
+		if book != "":
+			full.append([book, 1])
 	_held[key] = _now()
 	_undo[key] = undo
 	if _is_mine():
@@ -96,6 +103,24 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 		words["water"] = snappedf(zone.to_local(Vector3.UP * water).y, 0.01)
 	_send(words, _teller)
 	return [] as Array[Node3D]
+
+
+# A book that this player has not read, where such a book would lie. Every look that finds nothing
+# makes the next one a little likelier.
+func _book_in(thing: Variant) -> String:
+	var skills := SkillTrees.live()
+	if skills == null:
+		return ""
+	var book := ""
+	if thing is Searchable:
+		book = "book_cars" if thing.kind == Searchable.Kind.TOOLBOX else ("book_locks" if thing.kind == Searchable.Kind.LOCKER else "")
+	elif thing is Box:
+		book = String(BOOKS.get(thing.style, ""))
+	elif thing is Crate:
+		book = "book_guns"
+	elif thing is Dictionary and thing.has("searched"):
+		book = "book_cars"
+	return book if book != "" and skills.looks_for(book) else ""
 
 
 func _open_here(key: int, rows: Array, from: Vector3, why: String, water: float) -> Array[Node3D]:

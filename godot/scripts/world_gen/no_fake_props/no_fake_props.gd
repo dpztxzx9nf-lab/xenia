@@ -772,6 +772,7 @@ func search(container: Searchable) -> bool:
 	var names: Array[String] = ["gun", "ammo", "armor", "medkit"]
 	var rows: Array = found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]])
 	if container.lock:
+		SkillTrees.practise("lock")
 		rows.append_array(Searchable.Padlock.extra(_player, dice, to_local(container.global_position), _zone.atmosphere.is_night()))
 	get_parent().stock.open(container, mouth, rows)
 	return true

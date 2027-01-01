@@ -107,7 +107,9 @@ func _check_pack() -> void:
 	pack.slots.clear()
 	pack.add("salvage", 7)
 	p.player.armor = 0.0
-	ok("salvage is no armor to somebody who cannot patch", not p.logistics.use_item(pack, 0) and pack.count("salvage") == 7)
+	ok("salvage is only scrap to somebody who cannot patch", p.logistics.use_item(pack, 0) and p.player.armor == 0.0)
+	pack.slots.clear()
+	pack.add("salvage", 7)
 	learn(["field_repair"])
 	ok("Field Repair makes a quarter of armor of three", p.logistics.use_item(pack, 0) and is_equal_approx(p.player.armor, 25.0) and pack.count("salvage") == 4, [p.player.armor, pack.count("salvage")])
 	ok("and needs three", p.logistics.use_item(pack, 0) and not p.logistics.use_item(pack, 0) and pack.count("salvage") == 1 and is_equal_approx(p.player.armor, 50.0))
@@ -188,11 +190,10 @@ func _check_tracks() -> void:
 
 func _check_panel() -> void:
 	learn(["steady_ads", "bench_hand", "field_repair", "salvage_eye", "deep_search", "scavenger", "tracker", "trail_pack", "keen_harvest", "iron_lungs", "quick_reload", "heavy_hitter", "hot_rig", "thick_plate"])
-	skills.points = 3
 	p.skill_panel.show_skills()
 	await ticks(5)
-	var panel: PanelContainer = p.skill_panel._drawer
-	ok("the skill screen fits", panel.size.y <= 1080.0 and panel.size.x <= 1920.0, panel.size)
+	var panel: Control = p.skill_panel._stage
+	ok("the skill screen fits", panel.position.x >= 0.0 and panel.position.y >= 0.0, [panel.position, panel.size])
 	if shots != "":
 		await shot("panel")
 	p.skill_panel.close()

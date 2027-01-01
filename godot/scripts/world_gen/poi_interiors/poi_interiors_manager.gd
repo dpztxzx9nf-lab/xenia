@@ -481,6 +481,7 @@ func search(box: Room.Box) -> bool:
 		elif row[0] == "cash" and purse:
 			row[1] = purse.worth_here(row[1])
 	if box.lock:
+		SkillTrees.practise("lock")
 		found.append_array(Room.Box.Padlock.extra(_player, dice, to_local(box.global_position), atmosphere != null and atmosphere.is_night()))
 	world.stock.open(box, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
 	var skills: Variant = world.get("skill_trees")

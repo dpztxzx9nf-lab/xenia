@@ -1,20 +1,34 @@
 extends CanvasLayer
-## The skill tree's screen: the three paths of two lanes, XP, unlock clicks, and a Cash respec.
-## [O] opens and closes it.
+## The skill tree's screen: three trunks that grow up into nine branches. What is known is solid, what
+## is being learned fills up, and where a branch forks the two sides stand next to each other. The
+## plate at the bottom tells about whatever is pointed at. [O] opens and closes it. What was just
+## learned is said here as well.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Trees := preload("res://scripts/progression/skill_trees.gd")
+const Branches := preload("res://scripts/progression/skill_branches.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
 
-const CREAM := UiKit.INK
-const AMBER := UiKit.AMBER
-const MUTED := UiKit.MUTED
-const GOOD := UiKit.GOOD
-const LOCKED := Color(1, 1, 1, 0.52)
-const LINK := UiKit.LINE
-const SIZE := Vector2(1480.0, 850.0)
-const TOAST_LIFE := 2.6
+const TINTS := {"@gunsmith": Color("FFC46B"), "@scavenger": Color("9BE096"), "@fighter": Color("FF8D72")}
+const ICONS := "res://assets/icons/skills/"
+const ROOT_ICONS := {"@gunsmith": "tool", "@scavenger": "binoculars", "@fighter": "barbell"}
+const STAGE := Vector2(1600.0, 900.0)
+const ROOT_Y := 700.0
+const FIRST_Y := 562.0
+const TOPS: Array[float] = [212.0, 176.0, 212.0]  # The middle branch of each path stands highest.
+const TALL_TOP := 160.0  # For one with a step more.
+const SIDE := 44.0  # From the middle of a fork to either side.
+const PLAIN := 25.0
+const CAP := 37.0
+const ROOT := 31.0
+const AT_ROOT := "@"  # Before the id of a path, as one skill goes by the same name.
+const HOLD := 0.35  # The pointer picks nothing by lying where the screen opens.
+const NAME_ROOM := 22.0  # Under each one, for its name.
+const CARD := Rect2(210.0, 768.0, 1180.0, 112.0)
+const GROWS := 0.75  # Seconds for the tree to come up.
+const TOAST_LIFE := 4.5
+const HINT_LIFE := 2.2
 const KEY := KEY_O
 const PAD := JOY_BUTTON_MISC1
 
@@ -23,26 +37,25 @@ var trees: Trees
 var world: Node
 var player: Node
 
-var _dim: ColorRect
-var _drawer: PanelContainer
-var _xp_bar: ProgressBar
-var _xp_label: Label
-var _points_label: Label
-var _cash_label: Label
-var _respec: Button
-var _kept: Label
-var _counts: Dictionary[String, Label] = {}  # How far each path has come.
-var _brings: Dictionary[String, Button] = {}  # The path that is brought to a base.
-var _bases: Dictionary[String, Label] = {}
-var _toast: PanelContainer
-var _toast_title: Label
-var _toast_detail: Label
+var _drawer: Control
+var _stage: Control
+var _lines: Control
+var _card: Control
+var _toast: Control
+var _spots: Dictionary[String, Button] = {}  # By skill, and by path for the roots.
+var _path_of: Dictionary[String, String] = {}  # By branch.
+var _tips: Dictionary[String, PackedVector2Array] = {}  # The line that leads up to each skill,
+var _leads: Dictionary[String, String] = {}  # and the one that comes before it in the branch. "" at the foot.
+var _shown := ""
+var _with_pad := false
+var _age := 0.0
+var _told: Array[Dictionary] = []  # What is still to be said.
+var _saying := {}
 var _toast_left := 0.0
+var _quarters: Dictionary[String, int] = {}
 var _chime: AudioStreamPlayer
-var _perk_buttons: Dictionary[String, Button] = {}
-var _perk_titles: Dictionary[String, Label] = {}
-var _perk_tips: Dictionary[String, Label] = {}
-var _links: Dictionary[String, ColorRect] = {}  # The line down to each perk but the first ones.
+
+static var _art: Dictionary[String, Texture2D] = {}
 
 
 func setup(host: Node, skills: Trees, who: Node) -> void:
@@ -58,17 +71,22 @@ func _ready() -> void:
 	_build()
 	_build_chime()
 	if trees:
-		trees.changed.connect(_refresh)
-		trees.leveled_up.connect(_on_level)
-	_refresh()
+		trees.changed.connect(_on_changed)
+		trees.learned_skill.connect(_on_learned)
+		trees.fork_reached.connect(_on_fork)
+		trees.lesson_learned.connect(_on_lesson)
+		_note_quarters()
 
 
 func _process(delta: float) -> void:
-	if _toast_left > 0.0:
-		_toast_left = maxf(0.0, _toast_left - delta)
-		_toast.modulate.a = 1.0 if _toast_left > 0.35 else _toast_left / 0.35
-		_toast.visible = _toast_left > 0.0
-	if open and (Boot.map_open or player != null and (player.get("dying") == true or player.get("in_match") == true)):
+	_tick_toast(delta)
+	if not open:
+		return
+	_age += delta
+	_lines.queue_redraw()
+	for id in _spots:
+		_spots[id].queue_redraw()
+	if Boot.map_open or player != null and (player.get("dying") == true or player.get("in_match") == true):
 		close()
 
 
@@ -85,6 +103,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _input(event: InputEvent) -> void:
+	if open and (event is InputEventJoypadButton or event is InputEventJoypadMotion and absf(event.axis_value) > 0.5) != _with_pad and (not event is InputEventJoypadMotion or absf(event.axis_value) > 0.5):
+		_with_pad = not _with_pad
+		_card.queue_redraw()
+
+
 func toggle() -> void:
 	if open:
 		close()
@@ -94,11 +118,11 @@ func toggle() -> void:
 
 func show_skills() -> void:
 	open = true
-	_dim.visible = true
+	_age = 0.0
 	_drawer.visible = true
+	_lay_out()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_lock_player(true)
-	_refresh()
 	_focus_first()
 
 
@@ -106,7 +130,6 @@ func close() -> void:
 	if not open:
 		return
 	open = false
-	_dim.visible = false
 	_drawer.visible = false
 	_lock_player(false)
 	if _in_play() and not Boot.map_open:
@@ -134,302 +157,496 @@ func _in_play() -> bool:
 	return player != null
 
 
-## A controller needs a place to start from.
-func _focus_first() -> void:
-	for id in _perk_buttons:
-		if trees != null and trees.can_unlock(id):
-			_perk_buttons[id].grab_focus()
-			return
-	_perk_buttons.values()[0].grab_focus()
-
-
 func _lock_player(locked: bool) -> void:
 	if player != null and player.get("overlay_locked") != null:
 		player.overlay_locked = locked
 
 
-func _on_level(level: int, points: int) -> void:
-	_toast_title.text = "Level %d" % level
-	_toast_detail.text = "%d skill point%s to spend  ·  O" % [points, "" if points == 1 else "s"]
-	_toast.visible = true
-	_toast.modulate.a = 1.0
-	_toast_left = TOAST_LIFE
-	_play_chime()
-	_refresh()
+## It opens on what matters most now: a fork that waits, or else the skill that is nearest.
+func _focus_first() -> void:
+	var best := ""
+	var most := -1.0
+	for id: String in Trees.PERKS:
+		if trees == null or not _spots.has(id):
+			continue
+		var near := 2.0 if trees.can_pick(id) else (_progress(id) if state(id) == "next" else -1.0)
+		if near > most:
+			most = near
+			best = id
+	if best == "":
+		best = AT_ROOT + Trees.PATHS[0]["id"]
+	_spots[best].grab_focus()
+	_show(best)
 
 
-func _refresh() -> void:
-	if trees == null or not open:
-		return
-	var need := trees.xp_to_next()
-	_xp_label.text = "Level %d   ·   %d / %d XP" % [trees.level, trees.xp, need]
-	_points_label.text = "%d point%s to spend" % [trees.points, "" if trees.points == 1 else "s"]
-	_points_label.add_theme_color_override("font_color", AMBER if trees.points > 0 else MUTED)
-	var cash := _cash()
-	_cash_label.text = "Cash $%d" % cash
-	_respec.disabled = trees.unlocked.is_empty() or cash < Trees.RESPEC_CASH
-	_respec.text = "Respec  ·  $%d" % Trees.RESPEC_CASH
-	_xp_bar.max_value = need
-	_xp_bar.value = trees.xp
-	for path in _counts:
-		_counts[path].text = "%d / 10" % trees.learned(path)
-		_show_base(path)
-	var old := trees.kept()
-	_kept.visible = not old.is_empty()
-	_kept.text = "Kept from the old tree: %s. They work as before, until you respec." % ", ".join(old)
-	_paint_perks()
+## How a skill stands: "known", "pick" for one side of a fork that can be taken now, "next" while it
+## is being learned, "lesson" when only that is missing, "other" for the side of a fork that was not
+## taken, and "far".
+func state(id: String) -> String:
+	if trees.has_perk(id):
+		return "known"
+	if trees.can_pick(id):
+		return "pick"
+	if trees.can_turn(id):
+		return "other"
+	var at := Branches.place(id)
+	var steps: Array = Branches.branch(at[0])["steps"]
+	if at[1] > 0 and not (steps[at[1] - 1] as Array).any(trees.has_perk):
+		return "far"
+	return "lesson" if trees.reached(at[0]) > at[1] else "next"
 
 
-## What a path does at the base this player lives at, and whether it is the one they bring.
-func _show_base(path: String) -> void:
-	var rank := trees.rank(path)
-	var known := trees.learned(path)
-	var title: String = Talents.TITLES[path]
-	_bases[path].text = "%s %d at your base. %s." % [title, rank, Talents.words(path, rank)] if rank > 0 else "Learn %d more to bring a %s to your base." % [Trees.RANKS[0] - known, title]
-	if rank > 0 and rank < 3:
-		_bases[path].text += " Next at %d." % Trees.RANKS[rank]
-	var brings := trees.path() == path
-	_brings[path].visible = rank > 0
-	_brings[path].text = "You bring this  ✓" if brings else "Bring this"
-	_brings[path].add_theme_color_override("font_color", GOOD if brings else CREAM)
-	_bases[path].add_theme_color_override("font_color", CREAM if brings else MUTED)
+func _progress(id: String) -> float:
+	var at := Branches.place(id)
+	return trees.share_of(at[0], at[1])
 
 
-func _paint_perks() -> void:
-	for id in _perk_buttons:
-		var button := _perk_buttons[id]
-		var owned := trees.has_perk(id)
-		var ready := trees.can_unlock(id)
-		# Not disabled, so that a controller can still walk over it. A press on it does nothing.
-		var fill := Color(GOOD, 0.2) if owned else (Color(AMBER, 0.2) if ready else Glass.CELL_EMPTY)
-		var plain := Glass.pane(fill, 14, Vector2.ZERO)
-		var lit := Glass.pane(Color(fill, fill.a + (0.14 if ready else 0.04)), 14, Vector2.ZERO)
-		button.add_theme_stylebox_override("normal", plain)
-		button.add_theme_stylebox_override("hover", lit)
-		button.add_theme_stylebox_override("pressed", lit)
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if ready else Control.CURSOR_ARROW
-		_perk_titles[id].text = String(trees.perk_of(id)["title"]) + ("  ✓" if owned else "")
-		_perk_titles[id].add_theme_color_override("font_color", GOOD if owned else (AMBER if ready else LOCKED))
-		_perk_tips[id].add_theme_color_override("font_color", CREAM if owned or ready else LOCKED)
-		if _links.has(id):
-			_links[id].color = GOOD if owned else (AMBER if ready else LINK)
+func tint_of(id: String) -> Color:
+	return TINTS[id] if TINTS.has(id) else TINTS[_path_of[Branches.place(id)[0]]]
 
 
-func _cash() -> int:
-	if world == null:
-		return 0
-	var trading: Variant = world.get("trading")
-	return trading.within_reach().x if trading != null else 0
+static func art(id: String) -> Texture2D:
+	if not _art.has(id):
+		_art[id] = load(ICONS + id + ".svg")
+	return _art[id]
 
 
-func _try_unlock(id: String) -> void:
-	if trees and trees.unlock(id):
-		if player:
-			trees.apply_to_player(player)
-		_refresh()
-
-
-func _try_respec() -> void:
-	if trees == null or world == null:
-		return
-	var trading: Variant = world.get("trading")
-	if trees.respec(trading):
-		if player:
-			trees.apply_to_player(player)
-		_refresh()
-
+# Building
 
 func _build() -> void:
-	_dim = ColorRect.new()
-	_dim.color = Color(UiKit.NIGHT, 0.66)
-	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_dim.visible = false
-	_dim.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			close()
-	)
-	add_child(_dim)
-
-	_drawer = PanelContainer.new()
-	_drawer.set_anchors_preset(Control.PRESET_CENTER)
-	_drawer.offset_left = -SIZE.x * 0.5
-	_drawer.offset_right = SIZE.x * 0.5
-	_drawer.offset_top = -SIZE.y * 0.5
-	_drawer.offset_bottom = SIZE.y * 0.5
+	_drawer = Control.new()
+	_drawer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_drawer.mouse_filter = Control.MOUSE_FILTER_STOP
 	_drawer.visible = false
-	_drawer.add_theme_stylebox_override("panel", Glass.pane(Color(Glass.SHEET, 0.94), 30, Vector2(26, 22)))
 	add_child(_drawer)
-
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
-	_drawer.add_child(body)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 28)
-	body.add_child(head)
-	var title := _label("Skill tree", 28, CREAM)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	_points_label = _label("", 20, AMBER)
-	head.add_child(_points_label)
-	_cash_label = _label("", 16, MUTED)
-	head.add_child(_cash_label)
-	var close_btn := Button.new()
-	close_btn.text = "Close  ·  O"
-	_dress(close_btn)
-	close_btn.pressed.connect(close)
-	head.add_child(close_btn)
-
-	var progress := HBoxContainer.new()
-	progress.add_theme_constant_override("separation", 16)
-	body.add_child(progress)
-	_xp_label = _label("", 16, CREAM)
-	_xp_label.custom_minimum_size.x = 210.0
-	progress.add_child(_xp_label)
-	_xp_bar = ProgressBar.new()
-	_xp_bar.show_percentage = false
-	_xp_bar.custom_minimum_size.y = 10.0
-	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_xp_bar.add_theme_stylebox_override("background", Glass.pane(Glass.CELL, 5, Vector2.ZERO))
-	_xp_bar.add_theme_stylebox_override("fill", Glass.pane(AMBER, 5, Vector2.ZERO))
-	progress.add_child(_xp_bar)
-
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 16)
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(columns)
-	for tree: Dictionary in Trees.TREES:
-		columns.add_child(_make_branch(tree))
-
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 16)
-	body.add_child(foot)
-	_respec = Button.new()
-	_respec.text = "Respec  ·  $%d" % Trees.RESPEC_CASH
-	_dress(_respec)
-	_respec.pressed.connect(_try_respec)
-	foot.add_child(_respec)
-	foot.add_child(_label("Gives back every spent point. Perks unlock from the top of each lane down. You bring one path to a base, so a second player with another one makes it stronger.", 14, MUTED))
-
-	_kept = _label("", 14, AMBER)
-	_kept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(_kept)
-	body.move_child(_kept, foot.get_index())
-
-	_toast = PanelContainer.new()
-	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	# Under the list of what happened, left of the corner map.
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_toast.offset_left = -258
-	_toast.offset_right = -258
-	_toast.offset_top = 190
-	_toast.offset_bottom = 190
-	_toast.visible = false
+	var back := ColorRect.new()
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.material = Glass.frost(Color(0.055, 0.047, 0.07, 0.84), 0.0)
+	back.resized.connect(func() -> void: back.material.set_shader_parameter("size", back.size))
+	_drawer.add_child(back)
+	_stage = Control.new()
+	_stage.size = STAGE
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drawer.add_child(_stage)
+	_drawer.resized.connect(_lay_out)
+	_lines = Control.new()
+	_lines.size = STAGE
+	_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lines.draw.connect(_draw_lines)
+	_stage.add_child(_lines)
+	for p in Trees.PATHS.size():
+		_plant(p, Trees.PATHS[p])
+	_card = Control.new()
+	_card.position = CARD.position
+	_card.size = CARD.size
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.draw.connect(_draw_card)
+	_stage.add_child(_card)
+	_toast = Control.new()
+	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast.add_theme_stylebox_override("panel", Glass.pane())
+	_toast.visible = false
+	_toast.draw.connect(_draw_toast)
 	add_child(_toast)
-	var toast_col := VBoxContainer.new()
-	toast_col.add_theme_constant_override("separation", 2)
-	_toast.add_child(toast_col)
-	_toast_title = _label("Level up", 14, AMBER)
-	_toast_detail = _label("", 18, CREAM)
-	toast_col.add_child(_toast_title)
-	toast_col.add_child(_toast_detail)
 
 
-func _make_branch(tree: Dictionary) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", Glass.pane(Glass.CELL_EMPTY, 22, Vector2(16, 14)))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	card.add_child(col)
-	var top := HBoxContainer.new()
-	col.add_child(top)
-	var title := _label(Glass.calm(String(tree["title"])), 20, AMBER)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
-	var count := _label("", 16, MUTED)
-	top.add_child(count)
-	_counts[String(tree["id"])] = count
-	col.add_child(_label(String(tree["blurb"]), 13, MUTED))
-	var lanes := HBoxContainer.new()
-	lanes.add_theme_constant_override("separation", 12)
-	lanes.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(lanes)
-	for lane: Dictionary in tree["lanes"]:
-		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 0)
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lanes.add_child(column)
-		column.add_child(_label(Glass.calm(String(lane["title"])), 14, CREAM))
-		var first := true
-		for perk: Dictionary in lane["perks"]:
-			var link := ColorRect.new()
-			link.color = Color.TRANSPARENT if first else LINK
-			link.custom_minimum_size = Vector2(3, 6 if first else 12)
-			link.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			link.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			column.add_child(link)
-			column.add_child(_make_perk(perk))
-			if not first:
-				_links[String(perk["id"])] = link
-			first = false
-	var id := String(tree["id"])
-	var foot := HBoxContainer.new()
-	foot.custom_minimum_size.y = 62.0
-	foot.add_theme_constant_override("separation", 10)
-	col.add_child(foot)
-	_bases[id] = _label("", 13, MUTED)
-	_bases[id].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bases[id].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bases[id].size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	foot.add_child(_bases[id])
-	_brings[id] = Button.new()
-	_brings[id].size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_dress(_brings[id])
-	_brings[id].pressed.connect(func() -> void: trees.choose(id))
-	foot.add_child(_brings[id])
-	return card
+func _lay_out() -> void:
+	_stage.position = ((_drawer.size - STAGE) * 0.5).round()
 
 
-func _make_perk(perk: Dictionary) -> Button:
-	var id := String(perk["id"])
-	var button := Button.new()
-	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	button.pressed.connect(_try_unlock.bind(id))
-	var col := VBoxContainer.new()
-	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 1)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(col)
-	var title := _label("", 16, CREAM)
-	var tip := _label(String(perk["tip"]), 13, MUTED)
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(title)
-	col.add_child(tip)
-	_perk_buttons[id] = button
-	_perk_titles[id] = title
-	_perk_tips[id] = tip
-	return button
+func _plant(p: int, path: Dictionary) -> void:
+	var branches: Array = path["branches"]
+	var lane := STAGE.x / 9.0
+	var root := Vector2(lane * (p * 3 + 1.5), ROOT_Y)
+	_add_spot(AT_ROOT + path["id"], root, ROOT)
+	for b in branches.size():
+		var branch: Dictionary = branches[b]
+		_path_of[branch["id"]] = AT_ROOT + path["id"]
+		var steps: Array = branch["steps"]
+		var x := lane * (p * 3 + b + 0.5)
+		var top := TALL_TOP if steps.size() > 4 else TOPS[b]
+		var before: Array[String] = [""]
+		for i in steps.size():
+			var step: Array = steps[i]
+			var y := lerpf(FIRST_Y, top, i / float(steps.size() - 1))
+			var here: Array[String] = []
+			for s in step.size():
+				var id: String = step[s]
+				var spot := Vector2(x + (0.0 if step.size() == 1 else (s * 2 - 1) * SIDE), y)
+				_add_spot(id, spot, CAP if i == steps.size() - 1 else PLAIN)
+				here.append(id)
+				for from in before:
+					var start := root - Vector2(0, ROOT) if from == "" else _middle(from) - Vector2(0, _round(from))
+					var end := spot + Vector2(0, _round(id) + NAME_ROOM)
+					var key := from + ">" + id
+					_tips[key] = _bent(start, end)
+					_leads[key] = from
+			before = here
 
 
-## A button without a frame.
-func _dress(button: Button) -> void:
-	for row: Array in [["normal", Glass.CELL], ["hover", Glass.CELL_ON], ["pressed", Glass.CELL_ON], ["disabled", Glass.CELL_EMPTY]]:
-		button.add_theme_stylebox_override(row[0], Glass.pane(row[1], 16, Vector2(16, 6)))
+func _bent(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var line := PackedVector2Array()
+	if absf(from.x - to.x) < 1.0:
+		return PackedVector2Array([from, to])
+	var pull := Vector2(0, (to.y - from.y) * 0.62)
+	for i in 25:
+		line.append(from.bezier_interpolate(from + pull, to - pull, to, i / 24.0))
+	return line
 
 
-func _label(text: String, size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	return label
+func _round(id: String) -> float:
+	return _spots[id].size.x * 0.5
+
+
+func _middle(id: String) -> Vector2:
+	return _spots[id].position + _spots[id].size * 0.5
+
+
+func _add_spot(id: String, at: Vector2, radius: float) -> void:
+	var spot := Button.new()
+	spot.size = Vector2.ONE * radius * 2.0
+	spot.position = at - spot.size * 0.5
+	spot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for kind in ["normal", "hover", "pressed", "focus", "disabled"]:
+		spot.add_theme_stylebox_override(kind, StyleBoxEmpty.new())
+	spot.draw.connect(_draw_spot.bind(spot, id))
+	spot.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and not event.relative.is_zero_approx() and _age > HOLD and not spot.has_focus():
+			spot.grab_focus())
+	spot.focus_entered.connect(_show.bind(id))
+	spot.pressed.connect(_press.bind(id))
+	_stage.add_child(spot)
+	_spots[id] = spot
+
+
+func _show(id: String) -> void:
+	_shown = id
+	_card.queue_redraw()
+
+
+func _press(id: String) -> void:
+	_show(id)
+	if trees == null:
+		return
+	if TINTS.has(id):
+		trees.choose(id.trim_prefix(AT_ROOT))
+	elif trees.pick(id) and player:
+		trees.apply_to_player(player)
+
+
+# Drawing
+
+func _up(y: float) -> float:
+	# The tree comes up from its roots when the screen opens.
+	var share := clampf(_age / GROWS, 0.0, 1.0)
+	var height := lerpf(ROOT_Y + 60.0, 40.0, 1.0 - pow(1.0 - share, 2.4))
+	return clampf((y - height) / 60.0, 0.0, 1.0)
+
+
+func _stretch(line: PackedVector2Array, tint: Color, wide: float, until := 1.0) -> void:
+	var part := PackedVector2Array()
+	var left := until * (line.size() - 1)
+	for i in line.size():
+		if i > left:
+			part.append(line[i - 1].lerp(line[i], left - (i - 1)))
+			break
+		part.append(line[i])
+	if part.size() > 1 and part[0].distance_to(part[-1]) > 0.5:
+		var tints := PackedColorArray()
+		for spot in part:
+			tints.append(Color(tint, tint.a * _up(spot.y)))
+		_lines.draw_polyline_colors(part, tints, wide, true)
+
+
+func _draw_lines() -> void:
+	if trees == null:
+		return
+	Glass.write(_lines, Vector2(36, 58), "Skills", 30, Glass.INK, 0.0, 700, false)
+	Glass.write(_lines, Vector2(144, 57), "You get good at what you do", 15, Glass.SOFT, 0.0, 500, false)
+	var right := STAGE.x - 36.0
+	var wide := Glass.key_wide("O", 15)
+	Glass.key(_lines, Vector2(right - wide, 50), "O", 15)
+	Glass.write(_lines, Vector2(right - wide - 10.0, 55), "Close", 15, Glass.SOFT, 1.0, 500, false)
+	for path: Dictionary in Trees.PATHS:
+		var tint: Color = TINTS[AT_ROOT + path["id"]]
+		var root := _middle(AT_ROOT + path["id"])
+		var known := trees.learned(path["id"])
+		Glass.halo(_lines, Rect2(root - Vector2(250, 210), Vector2(500, 330)), Color(tint, (0.05 + 0.012 * known) * _up(ROOT_Y)))
+		Glass.write(_lines, root + Vector2(0, ROOT + 24.0), path["title"], 19, Glass.INK, 0.5, 700, false)
+	for branch in Branches.branches():
+		var top: String = branch["steps"][-1][0]
+		Glass.write(_lines, _middle(top) - Vector2(0, CAP + 16.0), branch["title"], 15, Color(Glass.INK, _up(_middle(top).y)), 0.5, 700, false)
+	for key in _tips:
+		var id := key.get_slice(">", 1)
+		var from := _leads[key]
+		var tint := tint_of(id)
+		_stretch(_tips[key], Color(1, 1, 1, 0.13), 2.5)
+		if from != "" and not trees.has_perk(from):
+			continue
+		if trees.has_perk(id):
+			_stretch(_tips[key], tint, 3.5)
+			_mote(_tips[key], tint, hash(key))
+		elif state(id) != "other":
+			_stretch(_tips[key], Color(tint, 0.9), 3.5, _progress(id))
+		elif trees.turning.has(Branches.place(id)[0]):
+			_stretch(_tips[key], Color(tint, 0.9), 3.5, 1.0 - float(trees.turning[Branches.place(id)[0]][1]) / Trees.SWITCHING)
+
+
+# Something small that travels up what has been learned.
+func _mote(line: PackedVector2Array, tint: Color, odd: int) -> void:
+	var share := fposmod(_age * 0.22 + (odd % 97) / 97.0, 1.0)
+	var at := share * (line.size() - 1)
+	var i := mini(int(at), line.size() - 2)
+	var spot := line[i].lerp(line[i + 1], at - i)
+	var bright := sin(share * PI) * _up(spot.y)
+	Glass.halo(_lines, Rect2(spot - Vector2.ONE * 8.0, Vector2.ONE * 16.0), Color(tint.lerp(Color.WHITE, 0.6), bright * 0.9))
+
+
+func _draw_spot(spot: Button, id: String) -> void:
+	if trees == null:
+		return
+	var half := spot.size * 0.5
+	var radius := half.x
+	var there := _up(_middle(id).y)
+	if there <= 0.0:
+		return
+	var here := spot.has_focus()
+	spot.draw_set_transform(half, 0.0, Vector2.ONE * (0.6 + 0.4 * there) * (1.07 if here else 1.0))
+	var tint := tint_of(id)
+	var root := TINTS.has(id)
+	var how := "known" if root else state(id)
+	var breath := 0.5 + 0.5 * sin(_age * 2.6)
+	var icon: String = ROOT_ICONS[id] if root else trees.perk_of(id)["icon"]
+	var ink := Color(1, 1, 1, 0.34)
+	match how:
+		"known":
+			if radius == CAP:
+				Glass.halo(spot, Rect2(Vector2.ONE * -radius * 2.3, Vector2.ONE * radius * 4.6), Color(tint, 0.34 + 0.12 * breath))
+			spot.draw_circle(Vector2.ZERO, radius, Color(tint, there), true, -1.0, true)
+			ink = Color(Glass.DARK, 0.95)
+		"pick":
+			Glass.halo(spot, Rect2(Vector2.ONE * -radius * 2.0, Vector2.ONE * radius * 4.0), Color(tint, 0.45 + 0.35 * breath))
+			spot.draw_circle(Vector2.ZERO, radius, Color(0.16, 0.145, 0.19, there), true, -1.0, true)
+			spot.draw_arc(Vector2.ZERO, radius - 1.5, 0.0, TAU, 64, Color(tint.lerp(Color.WHITE, 0.35), 0.8 + 0.2 * breath), 3.5, true)
+			ink = Color.WHITE
+		"next", "lesson":
+			spot.draw_circle(Vector2.ZERO, radius, Color(0.16, 0.145, 0.19, there), true, -1.0, true)
+			spot.draw_arc(Vector2.ZERO, radius - 1.5, 0.0, TAU, 64, Color(1, 1, 1, 0.16), 3.0, true)
+			var share := _progress(id)
+			if share > 0.01:
+				spot.draw_arc(Vector2.ZERO, radius - 1.5, -PI * 0.5, -PI * 0.5 + TAU * share, 64, tint, 3.0, true)
+			ink = Color(1, 1, 1, 0.92)
+		_:
+			spot.draw_circle(Vector2.ZERO, radius, Color(0.125, 0.112, 0.15, there), true, -1.0, true)
+			if radius == CAP:
+				spot.draw_arc(Vector2.ZERO, radius - 1.0, 0.0, TAU, 64, Color(1, 1, 1, 0.1), 2.0, true)
+	if here:
+		spot.draw_arc(Vector2.ZERO, radius + 5.0, 0.0, TAU, 64, Color(1, 1, 1, 0.85), 2.0, true)
+	var room := radius * 1.12
+	spot.draw_texture_rect(art(icon), Rect2(Vector2.ONE * -room * 0.5, Vector2.ONE * room), false, Color(ink, ink.a * there))
+	if not root:
+		_draw_name(spot, trees.perk_of(id)["title"], radius, Color(1, 1, 1, (0.95 if how in ["known", "pick", "next", "lesson"] else 0.5) * there))
+
+
+func _draw_name(spot: Button, title: String, radius: float, tint: Color) -> void:
+	Glass.write(spot, Vector2(0, radius + 16.0), title, 12, tint, 0.5, 600, false)
+
+
+func _draw_card() -> void:
+	if trees == null or _shown == "":
+		return
+	Glass.fill(_card, Rect2(Vector2.ZERO, CARD.size), Color(1, 1, 1, 0.075), 26.0)
+	var middle := Vector2(58, CARD.size.y * 0.5)
+	var tint := tint_of(_shown)
+	var root := TINTS.has(_shown)
+	_card.draw_circle(middle, 34.0, Color(tint, 0.18), true, -1.0, true)
+	var icon: String = ROOT_ICONS[_shown] if root else trees.perk_of(_shown)["icon"]
+	_card.draw_texture_rect(art(icon), Rect2(middle - Vector2.ONE * 20.0, Vector2.ONE * 40.0), false, tint)
+	var words := _path_words(_shown.trim_prefix(AT_ROOT)) if root else _skill_words(_shown)
+	var left := 112.0
+	var split := 640.0
+	var wide := Glass.write(_card, Vector2(left, 38), words["title"], 21, Glass.INK, 0.0, 700, false)
+	Glass.write(_card, Vector2(left + wide + 12.0, 38), words["small"], 14, Glass.SOFT, 0.0, 500, false)
+	_wrap(Vector2(left, 64), words["tip"], split - left - 40.0, 16, Color(1, 1, 1, 0.9))
+	_card.draw_rect(Rect2(split - 14.0, 22, 1, CARD.size.y - 44.0), Color(1, 1, 1, 0.1))
+	var room := CARD.size.x - split - 34.0
+	Glass.write(_card, Vector2(split + 10.0, 36), words["head"], 15, words["tint"], 0.0, 700, false)
+	var y := 58.0
+	if words.has("share"):
+		Glass.bar(_card, Rect2(split + 10.0, 48, room - 10.0, 5), words["share"], tint)
+		y = 76.0
+	_wrap(Vector2(split + 10.0, y), words["how"], room - 10.0, 14, Glass.SOFT)
+	if words.get("press", "") != "":
+		var press: String = words["press"]
+		var key := "A" if _with_pad else "Click"
+		var all := Glass.key_wide(key, 14) + 8.0 + Glass.wide(press, 15, 700)
+		var x := CARD.size.x - 24.0 - all
+		Glass.key(_card, Vector2(x, 31), key, 14)
+		Glass.write(_card, Vector2(x + all, 36), press, 15, Glass.INK, 1.0, 700, false)
+
+
+func _wrap(at: Vector2, text: String, room: float, size: int, tint: Color) -> void:
+	_card.draw_multiline_string(Glass.font(500), at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, 2, tint)
+
+
+func _path_words(path: String) -> Dictionary:
+	var tree: Dictionary = Trees.PATHS.filter(func(one: Dictionary) -> bool: return one["id"] == path)[0]
+	var rank := trees.rank(path)
+	var known := trees.learned(path)
+	var brings := trees.path() == path
+	var words := {"title": tree["title"], "small": "%d skills" % known if known != 1 else "1 skill", "tip": tree["blurb"], "tint": Glass.INK,
+			"head": "What it gives a base", "press": "Bring this one" if rank > 0 and not brings else ""}
+	var old := trees.kept()
+	if not old.is_empty():
+		words["tip"] = "%s From before, you also keep %s." % [tree["blurb"], ", ".join(old)]
+	var talent := Glass.calm(Talents.TITLES[path])
+	if rank > 0:
+		words["how"] = "%s %d: %s." % [talent, rank, _small(Talents.words(path, rank))]
+		if brings:
+			words["head"] = "You bring this to your base"
+			words["tint"] = TINTS[AT_ROOT + path]
+	else:
+		words["how"] = "Learn %d more and everybody at your base gets a %s." % [Trees.RANKS[0] - known, talent.to_lower()]
+	if rank < 3 and rank > 0:
+		words["how"] += " It gets better at %d skills." % Trees.RANKS[rank]
+	return words
+
+
+func _small(text: String) -> String:
+	return text.left(1).to_lower() + text.substr(1)
+
+
+func _skill_words(id: String) -> Dictionary:
+	var at := Branches.place(id)
+	var branch := Branches.branch(at[0])
+	var perk: Dictionary = trees.perk_of(id)
+	var how := state(id)
+	var words := {"title": perk["title"], "small": branch["title"], "tip": perk["tip"], "tint": Glass.INK, "how": branch["how"]}
+	var lesson: Dictionary = Trees.LESSONS.get(id, {})
+	match how:
+		"known":
+			words["head"] = "You know this"
+			words["tint"] = tint_of(id)
+			var steps: Array = branch["steps"]
+			if at[1] == steps.size() - 1:
+				words["how"] = "The top of %s. You have learned all there is." % String(branch["title"]).to_lower()
+		"pick":
+			words["head"] = "Pick one of the two"
+			words["tint"] = tint_of(id)
+			words["press"] = "Learn this"
+			words["how"] = "You can learn the other one in its place later, with more practice."
+		"other":
+			var turn: Array = trees.turning.get(at[0], [])
+			if not turn.is_empty() and turn[0] == id:
+				words["head"] = "Learning this instead"
+				words["share"] = 1.0 - float(turn[1]) / Trees.SWITCHING
+				words["press"] = "Stop"
+			else:
+				words["head"] = "You took the other side"
+				words["press"] = "Learn this instead"
+				words["how"] = "It takes practice, and you keep what you have until then."
+		"lesson":
+			words["head"] = "One thing left"
+			words["tint"] = tint_of(id)
+			words["how"] = lesson.get("how", "")
+		"next":
+			words["head"] = "Getting better at it"
+			words["share"] = _progress(id)
+		"far":
+			words["head"] = "Further up"
+	if not lesson.is_empty() and how in ["next", "far"]:
+		words["head"] = "Learned" if id in trees.lessons else "Needs more than practice"
+		words["how"] = "You have the lesson. Now practice. %s" % branch["how"] if id in trees.lessons else lesson["how"]
+	if not lesson.is_empty() and int(lesson.get("times", 1)) > 1 and trees.tries.get(id, 0) > 0:
+		words["how"] += " %d of %d so far." % [trees.tries[id], lesson["times"]]
+	return words
+
+
+# What was just learned
+
+func _on_changed() -> void:
+	if open:
+		_card.queue_redraw()
+	for branch in Branches.branches():
+		var id: String = branch["id"]
+		var quarter := _quarter(id)
+		if quarter > _quarters.get(id, 0) and quarter % 4 != 0:
+			var step: Array = branch["steps"][mini(trees.reached(id), (branch["steps"] as Array).size() - 1)]
+			if not step.any(trees.has_perk) and _told.is_empty() and _toast_left <= 0.0:
+				_told.append({"small": true, "icon": trees.perk_of(step[0])["icon"], "tint": TINTS[_path_of[id]], "title": branch["title"], "detail": "", "share": trees.share_of(id, trees.reached(id))})
+		_quarters[id] = quarter
+
+
+func _quarter(branch: String) -> int:
+	var at := trees.reached(branch)
+	return at * 4 + (int(trees.share_of(branch, at) * 4.0) if at < (Branches.branch(branch)["steps"] as Array).size() else 0)
+
+
+func _note_quarters() -> void:
+	for branch in Branches.branches():
+		_quarters[branch["id"]] = _quarter(branch["id"])
+
+
+func _on_learned(id: String) -> void:
+	_told.append({"icon": trees.perk_of(id)["icon"], "tint": tint_of(id), "title": "You learned %s" % _small(trees.perk_of(id)["title"]), "detail": trees.perk_of(id)["tip"]})
+	if player:
+		trees.apply_to_player(player)
+
+
+func _on_fork(branch: String) -> void:
+	var step: Array = Branches.branch(branch)["steps"][trees.reached(branch) - 1]
+	for each: Array in Branches.branch(branch)["steps"]:
+		if each.size() > 1:
+			step = each
+	_told.append({"icon": trees.perk_of(step[0])["icon"], "tint": TINTS[_path_of[branch]], "title": "%s: pick a skill" % Branches.branch(branch)["title"],
+			"detail": "%s or %s. Press O." % [trees.perk_of(step[0])["title"], _small(trees.perk_of(step[1])["title"])]})
+
+
+func _on_lesson(id: String) -> void:
+	var at := Branches.place(id)
+	if trees.reached(at[0]) > at[1]:
+		return  # The skill itself is next.
+	_told.append({"icon": "book-2" if Trees.LESSONS[id].has("book") else "star", "tint": tint_of(id), "title": "A lesson for %s" % _small(trees.perk_of(id)["title"]),
+			"detail": "Keep at it: %s" % _small(Branches.branch(at[0])["how"])})
+
+
+func _tick_toast(delta: float) -> void:
+	if _toast_left > 0.0:
+		_toast_left -= delta
+		if _toast_left <= 0.0:
+			_toast.visible = false
+		_toast.queue_redraw()
+	elif not _told.is_empty() and not open:
+		_saying = _told.pop_front()
+		_toast_left = HINT_LIFE if _saying.has("small") else TOAST_LIFE
+		_toast.visible = true
+		if not _saying.has("small"):
+			_play_chime()
+	elif open:
+		_told.clear()
+
+
+func _draw_toast() -> void:
+	var life := HINT_LIFE if _saying.has("small") else TOAST_LIFE
+	var fade := minf(1.0, minf(_toast_left / 0.4, (life - _toast_left) / 0.22))
+	var tint: Color = _saying["tint"]
+	if _saying.has("small"):
+		var at := Vector2(0, 196)
+		_toast.draw_circle(at, 21.0, Color(Glass.PANE, 0.7 * fade), true, -1.0, true)
+		_toast.draw_arc(at, 19.5, 0.0, TAU, 48, Color(1, 1, 1, 0.2 * fade), 3.0, true)
+		_toast.draw_arc(at, 19.5, -PI * 0.5, -PI * 0.5 + TAU * float(_saying["share"]), 48, Color(tint, fade), 3.0, true)
+		_toast.draw_texture_rect(art(_saying["icon"]), Rect2(at - Vector2.ONE * 11.0, Vector2.ONE * 22.0), false, Color(1, 1, 1, fade))
+		return
+	var wide := maxf(Glass.wide(_saying["title"], 19, 700), Glass.wide(_saying["detail"], 14, 500))
+	var plate := Rect2(-(wide + 96.0) * 0.5, 164.0 - 10.0 * (1.0 - fade), wide + 96.0, 66.0)
+	Glass.fill(_toast, plate, Color(0.11, 0.102, 0.133, 0.82 * fade), 33.0)
+	var middle := plate.position + Vector2(33, 33)
+	Glass.halo(_toast, Rect2(middle - Vector2.ONE * 62.0, Vector2.ONE * 124.0), Color(tint, 0.35 * fade))
+	_toast.draw_circle(middle, 24.0, Color(tint, fade), true, -1.0, true)
+	_toast.draw_texture_rect(art(_saying["icon"]), Rect2(middle - Vector2.ONE * 14.0, Vector2.ONE * 28.0), false, Color(Glass.DARK, fade))
+	Glass.write(_toast, plate.position + Vector2(70, 29), _saying["title"], 19, Color(1, 1, 1, fade), 0.0, 700, false)
+	Glass.write(_toast, plate.position + Vector2(70, 50), _saying["detail"], 14, Color(1, 1, 1, 0.75 * fade), 0.0, 500, false)
 
 
 func _build_chime() -> void:

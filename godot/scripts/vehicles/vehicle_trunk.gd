@@ -26,6 +26,9 @@ const ITEMS := {
 	"medicine": {"label": "Medicine Case", "stack": 1},
 	"keepsake": {"label": "Henry's Tin", "stack": 1},
 	"envelopes": {"label": "Box of Envelopes", "stack": 1},
+	"book_guns": {"label": "The Gunsmith's Handbook", "stack": 1},
+	"book_cars": {"label": "Roadside Repairs", "stack": 1},
+	"book_locks": {"label": "A Locksmith's Notebook", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

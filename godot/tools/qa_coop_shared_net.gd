@@ -72,7 +72,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -183,6 +183,72 @@ func _bases() -> void:
 	ok("nor from across the yard", float(rec(_friend)["health"]) < 100.0, rec(_friend)["health"])
 
 ## One carries another who is down. The server says where both are.
+# Last stand, from the skill tree: down, and still shooting with a pistol.
+func _last_stand() -> void:
+	var at := Places.stand([&"camp", 200.0, 60.0])
+	put(_owner, at)
+	put(_friend, at + Vector3(2.5, 0, 0))
+	await ticks(6)
+	var made: Array[CharacterBody3D] = []
+	for i in 3:
+		var id: int = 990001 + i
+		var zombie: CharacterBody3D = _server._make_zombie(id, _server.zone.to_global(at + Vector3(0, 0.1, 9 + i)), 0, false, 0)
+		zombie.set_physics_process(false)
+		_server._zombies[id] = zombie
+		made.append(zombie)
+	var hit := func(which: int) -> bool:
+		_friend.say("ow_hits", {"h": [[990001 + which, 30.0, 0]]})
+		await ticks(8)
+		return not is_instance_valid(made[which]) or made[which].dead
+	_server._put_down(rec(_friend))
+	_friend.state = {"w": "glock", "dn": true}
+	await ticks(8)
+	ok("who is down hits nobody", not await hit.call(0))
+	_friend.state = {"w": "m4", "dn": true, "ls": true, "mt": "prone", "mw": 1.0}
+	await ticks(8)
+	ok("nor with a rifle", not await hit.call(0))
+	_friend.state = {"w": "glock", "dn": true, "ls": true, "mt": "prone", "mw": 1.0}
+	await ticks(8)
+	ok("in a last stand their pistol does", await hit.call(1))
+	var row: Dictionary = _owner.row_of(_friend.id)
+	ok("and the others are shown it", row.get("dn", false) and row.get("ls", false) == true and row.get("mt", "") == "prone" and row.get("w", "") == "glock", row)
+	_owner.say("reviving", {"id": _friend.id})
+	await ticks(60 * 5)
+	ok("they can be helped up all the same", not rec(_friend)["downed"], rec(_friend)["health"])
+	put(_friend, at + Vector3(300, 0, 0))
+	await ticks(6)
+	_server._put_down(rec(_friend))
+	await ticks(30)
+	ok("with nobody near there are ten seconds", rec(_friend)["down_left"] > 8.0 and rec(_friend)["down_left"] <= 10.0, rec(_friend)["down_left"])
+	_friend.say("ow_hits", {"h": [[990003, 30.0, 0]]})
+	await ticks(8)
+	ok("and a kill gets them up", not rec(_friend)["downed"] and not _owner.row_of(_friend.id).get("dn", true), rec(_friend)["down_left"])
+	_server._put_down(rec(_friend))
+	await ticks(4)
+	ok("but not twice in a row", rec(_friend)["down_left"] <= 5.0, rec(_friend)["down_left"])
+	put(_friend, at + Vector3(2.5, 0, 0))
+	rec(_friend)["rise_ok"] = 0
+	_friend.say("rise", {})
+	await ticks(8)
+	ok("nobody rises by themselves while a friend is near", rec(_friend)["downed"])
+	put(_friend, at + Vector3(300, 0, 0))
+	await ticks(8)
+	_friend.say("rise", {})
+	await ticks(8)
+	ok("a holdout's kill, which the server does not see, counts too", not rec(_friend)["downed"])
+	put(_friend, at + Vector3(2.5, 0, 0))
+	await ticks(8)
+	_friend.state = {"un": 0.5}
+	await ticks(8)
+	ok("the infected of the server know how well somebody hides", is_equal_approx(rec(_friend)["body"].get_meta(&"unseen", 1.0), 0.5))
+	_friend.state = {}
+	for i in 3:
+		_server._zombies.erase(990001 + i)
+		if is_instance_valid(made[i]):
+			made[i].queue_free()
+	await ticks(4)
+
+
 func _lift() -> void:
 	var at := Places.stand([&"camp", 200.0, 60.0])
 	put(_owner, at)

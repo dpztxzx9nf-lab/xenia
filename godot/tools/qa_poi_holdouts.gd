@@ -227,14 +227,14 @@ func _check_ledger() -> void:
 	var scrap: int = p.trading.scrap
 	var career: int = Career.zombie_kills
 	var kills: int = p.player.kills
-	var skill: float = p.skill_trees.xp if "xp" in p.skill_trees else 0.0
+	var skill: float = p.skill_trees.practice.get("shooting", 0.0) + p.skill_trees.practice.get("brawling", 0.0)
 	var count := hold.pack.size()
 	for zombie: Node3D in hold.pack.duplicate():
 		p.player.match_hit.call(zombie, 60.0, Zombie.Zone.BODY)
 	await ticks(4)
 	ok("solo kills pay scrap", p.trading.scrap >= scrap + count * 2, p.trading.scrap - scrap)
 	ok("and count for the career", Career.zombie_kills == career + count and p.player.kills >= kills + count, Career.zombie_kills - career)
-	ok("and give skill XP", not "xp" in p.skill_trees or p.skill_trees.xp != skill)
+	ok("and are practice", p.skill_trees.practice.get("shooting", 0.0) + p.skill_trees.practice.get("brawling", 0.0) > skill)
 	ok("a cleared wave brings pistol rounds", p.player._ammo["glock"]["reserve"] == 51, p.player._ammo["glock"])
 	hold.reset()
 	p.player._ammo["glock"] = {"mag": 0, "reserve": 0}

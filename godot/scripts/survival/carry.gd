@@ -45,7 +45,7 @@ static func limit_at(known: int) -> float:
 
 static func limit() -> float:
 	var skills := SkillTrees.live()
-	return roundf((limit_at(skills.unlocked.size() if skills else 0) + SkillTrees.modifier("carry_bonus")) * SkillTrees.modifier("carry_mult"))
+	return roundf((limit_at(skills.hauls() if skills else 0) + SkillTrees.modifier("carry_bonus")) * SkillTrees.modifier("carry_mult"))
 
 
 ## "7.5", but "80".

@@ -1959,8 +1959,9 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 		&"out":
 			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
 			if base == self:
-				trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion())
-				trade.save()
+				if trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion()) > 0:
+					trade.save()
+					save_state()
 			if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
 				prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
 				_money_key.let_go()

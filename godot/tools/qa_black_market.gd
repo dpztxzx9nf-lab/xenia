@@ -278,6 +278,10 @@ func _check_selling() -> void:
 	var most: int = SkillTrees.most_reserve("m4")
 	var usual: int = Weapons.spec("m4")["reserve"]
 	ok("rounds for a gun that is swapped leave room for those it comes with", hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "ammo:m4": most - usual + 1}) != "" and hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "ammo:m4": most - usual}) == "", [most, usual])
+	var counted: Dictionary = p.player._ammo["m4"]
+	p.player._ammo.erase("m4")
+	ok("a gun that was not drawn yet has its rounds as well", hub.bag.have("ammo:m4") == usual and hub.bag.room("ammo:m4") == most - usual, [hub.bag.have("ammo:m4"), hub.bag.room("ammo:m4")])
+	p.player._ammo["m4"] = counted
 	ok("rounds are handed over before the gun", hub._place("part:x") < hub._place("ammo:m4") and hub._place("ammo:m4") < hub._place("rare:m4"))
 	for i in filler:
 		p.logistics.pack.slots.pop_back()

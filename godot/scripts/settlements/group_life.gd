@@ -293,6 +293,17 @@ func struck(from: Vector3, to: Vector3) -> int:
 	return best
 
 
+## Where a shot of this player comes from by the crosshair, which in third person is not where the
+## barrel is: who stands close is passed by the one line and hit by the other.
+static func sight(player: Node3D, end: Vector3, from: Vector3) -> Vector3:
+	var rig: Node3D = player.camera_rig
+	if is_instance_valid(player.gun_post) or not is_instance_valid(rig) or not is_instance_valid(rig.camera):
+		return from
+	var eye: Vector3 = rig.camera.global_position
+	var way := eye.direction_to(end)
+	return eye + way * maxf(0.0, (player.global_position - eye).dot(way))
+
+
 ## How far along that shot goes into somebody's body, or INF.
 static func through(folk: Folk, from: Vector3, to: Vector3) -> float:
 	var least := INF

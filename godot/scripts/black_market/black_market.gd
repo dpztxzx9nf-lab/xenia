@@ -286,7 +286,9 @@ static func _as_loot(id: String, n: int) -> Array:
 
 func _on_shot(from: Vector3, ends: Array) -> void:
 	for end: Vector3 in ends:
-		var title := keepers.struck(from, end)
+		var title := keepers.struck(Keepers.Life.sight(player, end, from), end)
+		if title == "":
+			title = keepers.struck(from, end)
 		if title != "":
 			keepers.drop(title)
 			if ui.is_open():

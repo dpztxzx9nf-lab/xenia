@@ -102,10 +102,12 @@ static func traded(title: String, worth: float) -> void:
 		Standing.did(who(title), &"traded", minf(worth / PER_TRADE, MOST_A_TRADE))
 
 
-## Something that gets around: the others make a part of it their own.
+## Something that gets around: the others make a part of it their own. Whoever was wronged forgets all
+## the good there was before it.
 static func did(title: String, deed: StringName, worth: float) -> void:
 	for each: String in PEOPLE:
-		Standing.did(who(each), deed if each == title else StringName("heard_" + deed), worth if each == title else worth * WORD)
+		var forgets := maxf(0.0, Standing.of(who(each))) if worth < 0.0 and each == title else 0.0
+		Standing.did(who(each), deed if each == title else StringName("heard_" + deed), worth - forgets if each == title else worth * WORD)
 
 
 static func make_up(title: String) -> void:

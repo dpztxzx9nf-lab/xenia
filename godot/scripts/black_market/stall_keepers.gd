@@ -3,6 +3,7 @@ extends Node3D
 ## is pointed at them, and lie there for a while when they are shot. What they make of the player is
 ## in settlements/standing.gd, and what follows from it in trade/regulars.gd.
 ##
+## Like everybody else who lives out here they have no solid body: a shot goes by what can be seen of them.
 ## Every game has its own: a robbery is between one player and one trader. This node lies over the zone.
 
 const Folk := preload("res://scripts/survivors/folk_body.gd")
@@ -22,7 +23,6 @@ const REST := 45.0  # Seconds until they greet the same player again.
 class Keeper extends RefCounted:
 	var stall: Node3D
 	var folk: Folk
-	var body: StaticBody3D
 	var hurt := 0.0
 	var fear := 0.0
 	var quiet := 0.0
@@ -75,24 +75,9 @@ func _mind(title: String, each: Keeper) -> void:
 		each.folk._line.no_depth_test = true  # Or the awning would hide what they say.
 		each.folk.global_position = each.stall.to_global(STANDS)
 		each.folk.global_rotation.y = each.stall.global_rotation.y + PI
-		each.body = _solid(each.folk)
 	elif each.folk and gap > GONE:
 		each.folk.queue_free()
 		each.folk = null
-		each.body = null
-
-
-static func _solid(on: Node3D) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var round_one := CapsuleShape3D.new()
-	round_one.radius = 0.26
-	round_one.height = 1.7
-	shape.shape = round_one
-	shape.position.y = 0.85
-	body.add_child(shape)
-	on.add_child(body)
-	return body
 
 
 func _tick(delta: float, title: String, each: Keeper) -> void:
@@ -103,7 +88,6 @@ func _tick(delta: float, title: String, each: Keeper) -> void:
 	var down := each.hurt > 0.0
 	if folk.down != down:
 		folk.set_down(down)
-		each.body.process_mode = Node.PROCESS_MODE_DISABLED if down else Node.PROCESS_MODE_INHERIT
 	each.fear = maxf(0.0, each.fear - delta)
 	each.talks = maxf(0.0, each.talks - delta)
 	if down:

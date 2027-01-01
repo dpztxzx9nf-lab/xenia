@@ -15,6 +15,8 @@ const SEEN_FROM: Array[float] = [70.0, 90.0]
 const DRAWER_OUT := 0.22
 const DRAWER_IN := 0.02
 const DOOR_SWING := -1.85
+const FORCED := 9.0  # Seconds of leaning on a bar, and all of them loud.
+const KEYHOLE := Vector3(0.2, -0.155, 0.032)
 
 var kind := Kind.REGISTER
 var pad := &""
@@ -25,6 +27,7 @@ var lift := 1.07
 var grounded := false
 var looted := false
 var payout := 0
+var lock: SafeLock
 
 var _drawer: Node3D
 var _door: Node3D
@@ -66,6 +69,25 @@ func ground(at: Vector3) -> void:
 
 func title() -> String:
 	return TITLES[kind]
+
+
+## The lock of a safe, for locks/lock_work.gd. A register has none.
+class SafeLock extends RefCounted:
+	var door: Node3D
+
+	func grade() -> int:
+		return 3
+
+	## The keyhole in the plate under the handle, +z out of it.
+	func face() -> Transform3D:
+		return Transform3D(door.global_basis.orthonormalized(), door.global_transform * KEYHOLE)
+
+	func force_time() -> float:
+		return FORCED
+
+
+func locked() -> bool:
+	return lock != null and not looted
 
 
 func cue() -> String:
@@ -125,6 +147,8 @@ func _raise_safe() -> void:
 	_door.position = Vector3(-0.2, 0.26, 0.12)
 	add_child(_door)
 	_show(_door, Shapes.safe_door())
+	lock = SafeLock.new()
+	lock.door = _door
 
 
 func _show(into: Node3D, shape: MeshInstance3D) -> void:

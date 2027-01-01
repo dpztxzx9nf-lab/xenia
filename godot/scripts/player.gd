@@ -108,6 +108,7 @@ var hands_full := false
 var burden_pace := 1.0
 ## The body faces where the player looks, as with a gun up, though there is none in hand.
 var faces_view := false
+var picking := false  # The right stick is for a lock. See locks/lock_work.gd.
 ## The gun on a vehicle that this player works, and the rounds they have for each kind of those.
 var gun_post: Node3D = null
 var belts := {}
@@ -2097,6 +2098,8 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 		var gun: Dictionary = Weapons.spec(weapon)
 		host.forts.note_shot(_wall_hit["collider"], float(gun.get("damage", 1.0)))
 	_strike_breakable(_wall_hit, dir, float(Weapons.spec(weapon).get("damage", 1.0)), &"shot")
+	if struck is Node and struck.has_method("locked") and struck.locked() and struck.lock.has_method("shot"):
+		struck.lock.shot(_wall_hit["position"], dir, float(Weapons.spec(weapon).get("damage", 1.0)))
 	return _wall_hit["position"]
 
 

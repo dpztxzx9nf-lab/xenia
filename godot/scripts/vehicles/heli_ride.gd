@@ -3,6 +3,8 @@ extends Node
 ## filling open_world.gd. world_aircraft.gd calls attach() once per machine.
 
 const Cabin := preload("res://scripts/vehicles/heli_cabin.gd")
+## What a controller's buttons stand for while flying.
+const PADS := {JOY_BUTTON_DPAD_LEFT: KEY_G, JOY_BUTTON_X: KEY_B, JOY_BUTTON_Y: KEY_C}
 const Rope := preload("res://scripts/vehicles/heli_fast_rope.gd")
 const Cargo := preload("res://scripts/vehicles/heli_cargo_drop.gd")
 const Combat := preload("res://scripts/vehicles/passenger_combat.gd")
@@ -42,8 +44,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	var key: int = event.physical_keycode if event is InputEventKey else KEY_NONE
-	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_DPAD_LEFT:
-		key = KEY_G
+	if event is InputEventJoypadButton:
+		key = PADS.get(event.button_index, KEY_NONE)
 	if key == KEY_G and craft.rope:
 		craft.rope.toggle()
 		get_viewport().set_input_as_handled()

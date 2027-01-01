@@ -338,6 +338,9 @@ func _input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	var key: int = event.physical_keycode if event is InputEventKey else KEY_NONE
+	if event is InputEventJoypadButton:
+		# X, Y and the shoulders are still for the gun in hand.
+		key = {JOY_BUTTON_DPAD_LEFT: KEY_G, JOY_BUTTON_DPAD_DOWN: KEY_F, JOY_BUTTON_DPAD_RIGHT: KEY_C}.get(event.button_index, KEY_NONE)
 	if key in [KEY_1, KEY_KP_1]:
 		swap_seat(who, 0)
 	elif key in [KEY_2, KEY_KP_2]:

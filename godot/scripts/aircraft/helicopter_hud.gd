@@ -121,8 +121,8 @@ func _key(action: String) -> String:
 
 func _word_keys() -> void:
 	if _with_pad:
-		_hint = "RT/LT Lift · L STICK Fly · D-PAD RIGHT Searchlight · D-PAD LEFT Rope · %s Exit" % _key("interact")
-		_seat_hint = "%s Exit, or down the rope" % _key("interact")
+		_hint = "RT/LT Lift · L STICK Fly · D-PAD RIGHT Light · D-PAD LEFT Rope · X Cargo · Y Seat · %s Exit" % _key("interact")
+		_seat_hint = "D-PAD LEFT Rope · D-PAD DOWN Slide down · D-PAD RIGHT Seat · %s Exit" % _key("interact")
 		return
 	var moves := _key("move_forward") + _key("move_left") + _key("move_back") + _key("move_right")
 	_hint = "%s/%s Lift · %s Fly · L Searchlight · G Rope · B Cargo · %s Exit" % [_key("jump"), _key("crouch"), moves, _key("interact")]

@@ -2,6 +2,7 @@ extends Node3D
 ## Vehicle winch towing, what bars on the front do, and roof floodlights for the open world.
 ##
 ## [V] at a bumper, or from the cab at a hookable body within 22 m, pays out the cable.
+## On a controller LB does both at the wheel: a tap for V, held for R.
 ## [R] or a second [V] reels or lets go. [L] cycles Off, Low Headlights, then Roof Floodlights.
 ## A dirt bike has neither a roof nor a bumper: no light bar and no winch.
 ## Parts are bolted on in a garage, see garage_screen.gd.
@@ -17,6 +18,8 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const WINCH_KEY := KEY_V
 const REEL_KEY := KEY_R
 const LIGHT_KEY := KEY_L
+const PAD_WINCH := JOY_BUTTON_LEFT_SHOULDER  # At the wheel. On foot the winch is on the gadget wheel.
+const PAD_TAP := 0.25  # Held longer than this it reels, and does not let go of the cable.
 const BUMPER_REACH := 2.6
 const TOWED_NEAR := 1.5  # A friend's cable that ends this near to the hook is on it.
 const HOOK_REACH := 22.0
@@ -36,6 +39,7 @@ var cargo: Array[RigidBody3D] = []
 
 var _held_v := false
 var _held_r := false
+var _pad_held := -1.0  # Seconds, or less than nothing while LB is up.
 var _held_l := false
 var _scan_wait := 0.0
 var _offer_wait := 0.0
@@ -98,10 +102,26 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif key == LIGHT_KEY and _use_lights():
 			get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.button_index == PAD_WINCH:
+		var craft := _driven()
+		if event.pressed and craft and has_winch(craft) and int(craft.seat_of(player)) == 0 and not (Boot.map_open or player.overlay_locked or player.chat_controls_locked):
+			_pad_held = 0.0
+		elif not event.pressed and _pad_held >= 0.0:
+			var tapped := _pad_held < PAD_TAP
+			_pad_held = -1.0
+			if tapped:
+				_use_winch()
+		else:
+			return
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
-	_held_r = Input.is_physical_key_pressed(REEL_KEY)
+	if _pad_held >= 0.0:
+		_pad_held += delta
+		if _driven() == null:
+			_pad_held = -1.0
+	_held_r = Input.is_physical_key_pressed(REEL_KEY) or _pad_held >= PAD_TAP
 	if _held_r:
 		for cable in cables:
 			if cable.attached and _owns(cable):
@@ -332,20 +352,20 @@ func _offer() -> void:
 	if craft:
 		var cable := cable_of(craft)
 		if cable:
-			hud.offer("R", "Reel winch    V  release    %.0f m" % cable.length())
+			hud.offer(Controller.either("R", "Hold LB"), "Reel winch    %s  release    %.0f m" % [Controller.either("V", "Tap"), cable.length()])
 			return
 		var target := find_hook(craft.global_position, craft, HOOK_REACH) if has_winch(craft) else null
 		if target:
-			hud.offer("V", "Winch to %s" % _label_of(target))
+			hud.offer(Controller.either("V", "LB"), "Winch to %s" % _label_of(target))
 			return
-		hud.offer("L", "Lights  ·  Off / Low / %s" % ("Flood" if has_winch(craft) else "High"))
+		hud.offer(Controller.either("L", "D-pad right"), "Lights  ·  Off / Low / %s" % ("Flood" if has_winch(craft) else "High"))
 		return
 	var near := _vehicle_near_bumper(player.global_position)
 	if near and cable_of(near):
-		hud.offer("V", "Release winch")
+		hud.offer(Controller.either("V", "Hold D-pad left"), "Release winch")
 		return
 	if near and find_hook(near.global_position, near, HOOK_REACH):
-		hud.offer("V", "Attach winch")
+		hud.offer(Controller.either("V", "Hold D-pad left"), "Attach winch")
 	else:
 		hud.offer("", "")
 
@@ -366,6 +386,16 @@ func _owns(cable: Winch) -> bool:
 	if craft and cable.tug == craft:
 		return true
 	return player != null and cable.tug != null and near_bumper(cable.tug, player.global_position)
+
+
+## What the winch of the vehicle beside the player would do now, or "".
+func bumper_words() -> String:
+	var near := _vehicle_near_bumper(player.global_position) if player and _driven() == null else null
+	if near == null:
+		return ""
+	if cable_of(near):
+		return "Let go to release the cable"
+	return "Let go to hook it up" if find_hook(near.global_position, near, HOOK_REACH) else ""
 
 
 func _vehicle_near_bumper(at: Vector3) -> Node3D:

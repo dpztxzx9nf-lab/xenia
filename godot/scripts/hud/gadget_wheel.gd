@@ -16,8 +16,8 @@ const ICON := 38.0
 const LEAST := 3  # Slices, or a single gadget would fill the ring.
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
 const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "aid", "quick", "rod", "whistle", "send"]
-const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "aid": "First Aid", "quick": "Quick use", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
-const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "aid": "H", "quick": "", "rod": "", "whistle": "", "send": "", "backpack": "Tab"}
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "aid": "First Aid", "quick": "Quick use", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack", "ping": "Mark", "winch": "Winch"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "aid": "H", "quick": "", "rod": "", "whistle": "", "send": "", "backpack": "Tab", "ping": "G", "winch": "V"}
 
 ## True while it is up, so the view does not turn with it.
 static var is_open := false
@@ -74,7 +74,11 @@ func open(key: Key, pad := -1, device := 0, weapons := false) -> void:
 	_device = device
 	items = world.hud.kit.bag.all_guns() if guns else ORDER.filter(carried)
 	if pad >= 0 and not guns:
-		items.append("backpack")  # It has no button of its own.
+		# None of these has a button of its own.
+		if world.vehicle_gear and world.vehicle_gear.bumper_words() != "":
+			items.append("winch")
+		items.append("ping")
+		items.append("backpack")
 	at = -1
 	_pull = Vector2.ZERO
 	_grow = 0.0
@@ -244,6 +248,9 @@ func _read_states() -> void:
 	var animals: Variant = world.get("wildlife")
 	_states["whistle"] = animals.crew.whistle_words() if is_instance_valid(animals) else ["No dogs yet", false]
 	_states["send"] = animals.crew.errands.words() if is_instance_valid(animals) else ["No dogs yet", false]
+	_states["ping"] = ["Let go to mark what you look at", is_instance_valid(world.get("live_pings")) and world.live_pings._can_listen()]
+	var hauls: String = world.vehicle_gear.bumper_words() if is_instance_valid(world.get("vehicle_gear")) else ""
+	_states["winch"] = [hauls if hauls != "" else "No hook in reach", hauls != ""]
 	_states["backpack"] = ["Let go to open", not player.in_match]
 
 
@@ -281,6 +288,10 @@ func _do(what: String) -> void:
 			world.wildlife.crew.whistle()
 		"send":
 			world.wildlife.crew.errands.send()
+		"ping":
+			world.live_pings.mark()
+		"winch":
+			world.vehicle_gear._use_winch()
 		"backpack":
 			world.hud.kit._open_pack()
 

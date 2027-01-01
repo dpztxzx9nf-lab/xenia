@@ -28,6 +28,7 @@ var _action_hint: Label
 var _kick_key := "V"
 var _world_chat: Control
 var _chat_hint: Label
+var _chat_told := 0.0
 var _chat_previous_mouse: Input.MouseMode = Boot.gameplay_mouse_mode()
 
 # Online play
@@ -35,6 +36,7 @@ var remotes: Dictionary = {}
 # The globe's collision mesh pinches at the north pole (0, R, 0): a player there
 # cannot walk, and a player placed nearby gets dragged back to the pole. Spawn a
 # short way off the pole, where walking and standing apart both work.
+const CHAT_HINT_FOR := 12.0  # Seconds after going online.
 const SPAWN_DIR := Vector3(0.044985, 0.998988, 0.0)
 const SPAWN_OFFSETS := [Vector3(0.0, 0.0, 6.0), Vector3(5.0, 0.0, 4.0), Vector3(-5.0, 0.0, 4.0), Vector3(0.0, 0.0, 11.0), Vector3(7.5, 0.0, 3.0), Vector3(-7.5, 0.0, 3.0), Vector3(3.0, 0.0, 8.0)]
 var _spawn_offset := Vector3.ZERO
@@ -291,7 +293,8 @@ func _process(_delta: float) -> void:
 		_world_chat.active = Account.signed_in and Net.is_online()
 		if not _world_chat.active and _world_chat.visible:
 			_world_chat.dismiss()
-		_chat_hint.visible = _world_chat.active and not Boot.map_open and not _world_chat.visible
+		_chat_told = _chat_told + _delta if _world_chat.active else 0.0
+		_chat_hint.visible = _world_chat.active and _chat_told < CHAT_HINT_FOR and not Boot.map_open and not _world_chat.visible
 	if _crosshair:
 		# A screen with a view of its own has nothing to aim at.
 		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked and not (player.overlay_locked and not player.camera_rig.visible)
@@ -411,8 +414,6 @@ func _build_world_chat() -> void:
 	_chat_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_chat_hint.offset_left = -165
 	_chat_hint.offset_right = -48
-	_chat_hint.offset_top = -132
-	_chat_hint.offset_bottom = -104
 	_chat_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chat_hint.hide()
 	layer.add_child(_chat_hint)
@@ -615,6 +616,11 @@ func _apply_hud_settings() -> void:
 	for group: Control in [_hud_left, _hud_right, _map_hud, _net_label, _chat_hint]:
 		if is_instance_valid(group):
 			group.scale = Vector2.ONE * size_factor
+	# Over everything about the weapon, at any size.
+	if is_instance_valid(_chat_hint):
+		_chat_hint.pivot_offset = Vector2(117, 28)
+		_chat_hint.offset_top = -64 - 190 * size_factor
+		_chat_hint.offset_bottom = -36 - 190 * size_factor
 	for label: Label in [_health_label, _plate_label, _count_label, _action_hint, _weapon_label, _ammo_label, _died_label, _net_label, _chat_hint, _map_hint]:
 		HUD_PREFS.contrast_label(label)
 

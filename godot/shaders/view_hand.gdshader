@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled;
+#include "res://shaders/sound_normal.gdshaderinc"
 // A first-person hand with fingers that bend, in the plain skin color of the person's own
 // texture. The nails and the creases at the joints are drawn from where each point lies on its
 // finger, so they stay sharp this close to the eye.
@@ -25,6 +26,7 @@ void vertex() {
 }
 
 void fragment() {
+	NORMAL = sound_normal(NORMAL, VIEW);
 	vec3 color = skin.rgb;
 	// Every finger's own back faces away from the palm, which is where its joints do not bend.
 	float back = -finger.z;

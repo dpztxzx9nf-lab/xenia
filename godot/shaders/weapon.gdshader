@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/sound_normal.gdshaderinc"
 // Every weapon shares this material. Vertex colour carries the finish (rgb) and
 // the kind of surface (alpha). The mask is baked per weapon: soft shading in the
 // red channel, worn edges in green, crevices in blue. Fine detail tiles over UV2.
@@ -129,6 +130,7 @@ vec3 skin_glow(int look) {
 }
 
 void fragment() {
+	NORMAL = sound_normal(NORMAL, VIEW);
 	int k = int(kind * 16.0);
 	int look = skin;
 	vec3 base = COLOR.rgb;

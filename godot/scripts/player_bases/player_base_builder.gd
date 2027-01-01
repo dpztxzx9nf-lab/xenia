@@ -232,29 +232,6 @@ func _show_stir() -> void:
 	_lamps.text = "Lights on" if keeper.unlit else "Lights off"
 
 
-## What gives the base away, and what that will bring.
-func _show_stir() -> void:
-	_when.text = "%s  ·  Nights held: %d" % [host.watch.night.when_words(keeper), keeper.nights_held]
-	var out := Pull.given(keeper, 1.0)
-	var later := Pull.reach(out)
-	var now: float = keeper.stir if keeper.stir >= 0.0 else later
-	var trend := "rising" if later > now + 25.0 else "fading" if later < now - 25.0 else "steady"
-	_stir.text = "Noticed from %d m away, and %s" % [roundi(now / 10.0) * 10, trend] if now >= 10.0 else "Nobody has noticed this base yet"
-	var many: int = host.watch.night.expected(keeper)
-	if many > 0 and many < Pull.PLENTY:
-		_stir.text += ".  Few live near enough to come"
-	elif many >= Pull.PLENTY_MORE:
-		_stir.text += ".  Many live near enough to come"
-	var loud: Array = out.keys()
-	loud.sort_custom(func(a: int, b: int) -> bool: return out[a] > out[b])
-	_causes.text = "At night:  %s" % "   ".join(PackedStringArray(loud.map(func(cause: int) -> String: return "%s %d m" % [GIVES[cause], roundi(out[cause] / 10.0) * 10])))
-	_power.visible = keeper.works("generator")
-	_power.text = "Start the generator" if keeper.shut_down else "Shut down the generator"
-	_lamps.visible = _power.visible
-	_lamps.disabled = keeper.shut_down
-	_lamps.text = "Lights on" if keeper.unlit else "Lights off"
-
-
 ## Who asks to be let in, and who is in.
 func _list_people() -> void:
 	for child in _people.get_children():

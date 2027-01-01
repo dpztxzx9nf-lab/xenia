@@ -1383,11 +1383,17 @@ func _send_snapshot() -> void:
 		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS | int(zombie.wits == null) * Variants.KNOWS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
+	# Who is held, as pairs: one of the infected and a player.
+	var held: Array = []
+	for id: int in _zombies:
+		var body: Node3D = _zombies[id].held()
+		if body:
+			held.append_array([id, Net.local_id if body == player else _remote_id(body)])
 	# Whoever takes over must know which packs were just cleared.
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "cal": Climate.calendar(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "held": held, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "cal": Climate.calendar(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1734,6 +1740,11 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	for row: Variant in deaths:
 		if _numbers(row, 4) and _zombies.has(int(row[0])):
 			_show_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) & 1 == 1, int(row[3]) >> 1)
+	var held := {}
+	var pairs: Variant = data.get("held")
+	if pairs is Array and pairs.size() % 2 == 0 and _numbers(pairs, mini(pairs.size(), 2 * (MAX_ACTIVE + 8))):
+		for i in range(0, pairs.size(), 2):
+			held[int(pairs[i])] = player if int(pairs[i + 1]) == Net.local_id else remotes.get(int(pairs[i + 1]))
 	var seen: Dictionary = {}
 	for row: Variant in rows:
 		if not _numbers(row, 10):
@@ -1748,6 +1759,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		zombie.target_yaw = float(row[4])
 		zombie.target_speed = clampf(float(row[5]), 0.0, 12.0)
 		zombie.health = float(row[6]) * zombie.full_health
+		zombie.show_held(held.get(id))
 		zombie.show_state(flags)
 		zombie.set_meta("pack", clampi(int(row[9]), 0, _packs.size() - 1))  # Some of a horde go over to a base.
 		zombie.set_meta(&"knows", flags & Variants.KNOWS != 0)
@@ -1758,6 +1770,11 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		if not seen.has(id):
 			_retire(_zombies[id])
 			_zombies.erase(id)
+
+
+func _remote_id(body: Node3D) -> int:
+	var id: Variant = remotes.find_key(body)
+	return int(id) if id != null else -1
 
 
 func _note_packs(rows: Variant) -> void:

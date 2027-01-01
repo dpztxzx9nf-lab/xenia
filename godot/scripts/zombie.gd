@@ -381,7 +381,8 @@ var _held: Node3D  # Whom it has hold of,
 var _held_from := Vector3.ZERO  # where they were a step ago,
 var _grip := 0.0  # how much of its hold is left, from 1,
 var _bite_in := 0.0  # and how long until it bites.
-var _grips := false  # Another game says that it has somebody.
+var _grips := false  # Another game says that it has somebody,
+var _grips_on: Node3D  # and whom, if that one is here.
 var _die_t := 0.0
 var _flinch_t := 0.0
 var _path := PackedVector3Array()
@@ -2678,6 +2679,16 @@ func grips() -> bool:
 	return not dead and (_grips if replica else is_instance_valid(_held))
 
 
+## Whom it has, for the game that runs it.
+func held() -> Node3D:
+	return _held if is_instance_valid(_held) else null
+
+
+## Another game says whom it has.
+func show_held(body: Node3D) -> void:
+	_grips_on = body
+
+
 func _take_hold() -> void:
 	_held = player
 	_held.set_meta(&"gripped_by", self)
@@ -2705,10 +2716,11 @@ func let_go(torn := Vector3.ZERO) -> void:
 # Every step with somebody in its hands. They pull, it hangs on and bites, until it is hit
 # hard enough, they have pulled for long enough, or one of the two is down.
 func _hang_on(delta: float) -> void:
-	if not is_instance_valid(_held) or _held != player or _held.get("health") != null and float(_held.health) <= 0.0 \
+	if not is_instance_valid(_held) or _is_down(_held) \
 			or humanoid.felled or _hands() == 0 or panics() or _stunned > 0.0 or balance.strain() > SHAKEN_BY:
 		let_go()
 		return
+	player = _held  # Whoever else comes near has to wait.
 	var up := _movement_up()
 	var gap := (_held.global_position - global_position).slide(up)
 	var went := (_held.global_position - _held_from).slide(up).dot(gap.normalized())
@@ -2728,12 +2740,16 @@ func _hang_on(delta: float) -> void:
 		_land_on(_held, _harm())
 
 
+static func _is_down(body: Node3D) -> bool:
+	return body.get("health") != null and float(body.health) <= 0.0 or body.get_meta("downed", false) == true or body.has_method("is_down") and body.is_down()
+
+
 # Where its hands are, in every game. Whoever plays here feels it when they are the one.
 func _show_hold() -> void:
 	if not grips():
 		humanoid.hold_at = Vector3.INF
 		return
-	var body := _held if not replica else _nearest_in_view()
+	var body := _held if not replica else _grips_on if is_instance_valid(_grips_on) else null
 	if body == null or global_position.distance_squared_to(body.global_position) > 4.0:
 		humanoid.hold_at = Vector3.INF
 		return

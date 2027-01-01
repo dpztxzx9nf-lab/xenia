@@ -110,6 +110,19 @@ func _ready() -> void:
 	await news()
 	ok("both see vest and helmet gone", z.armor_stage == ([Gear.Stage.GONE, Gear.Stage.GONE] as Array[int]) and agree(z) and not _b.shown[z.arena_id].humanoid.gear.worn[1].visible, _b.flags(z))
 
+	z = add(Variants.PLAIN, 1.2)
+	z.wits = null
+	z.player = _server._by_id[_a.id]["body"]
+	z._take_hold()
+	await news()
+	var told := [_a.held.duplicate(), _b.held.duplicate()]
+	ok("both hear who is held", z.grips() and told == [[z.arena_id, _a.id], [z.arena_id, _a.id]] and _b.flags(z) & Variants.GRIPS != 0, told)
+	z.let_go()
+	await news()
+	ok("and that it is over", _a.held.is_empty() and _a.flags(z) & Variants.GRIPS == 0)
+	clear()
+	stand(_a, _strip)
+	await news()
 	z = add(Variants.PLAIN, 34.0)
 	z.notice_range = 0.0
 	await news()
@@ -219,6 +232,7 @@ class Guest:
 	var id := 0
 	var at := Vector3.ZERO
 	var creeping := false
+	var held: Array = []
 	var shown := {}
 	var rows := {}
 	var died := {}
@@ -267,6 +281,7 @@ class Guest:
 				_show(data["ow"])
 
 	func _show(state: Dictionary) -> void:
+		held = state["held"].map(func(n: float) -> int: return int(n))
 		for row: Array in state["dead"]:
 			died[int(row[0])] = true
 			if shown.has(int(row[0])):

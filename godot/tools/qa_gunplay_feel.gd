@@ -53,6 +53,8 @@ func _ready() -> void:
 	clear_all()
 	for squad: Patrol in p.get_node("Raiders").squads:
 		squad.rest = 9999.0
+	# Nor do others come along, draw the infected away or shoot them.
+	p.get_node("Raiders").process_mode = Node.PROCESS_MODE_DISABLED
 	hud = p.find_children("*", "Control", true, false).filter(func(node: Node) -> bool: return node is Hud)[0]
 	rig = p.player.camera_rig
 	add_child(ear)
@@ -68,6 +70,7 @@ func _ready() -> void:
 	await _check_brass_and_flash()
 	await _check_zombies()
 	await _check_grabs()
+	p.get_node("Raiders").process_mode = Node.PROCESS_MODE_INHERIT
 	await _check_raiders()
 	print("%s  qa_gunplay_feel fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
@@ -439,6 +442,9 @@ func _check_grabs() -> void:
 	await tidy()
 	z = infected(-0.9, 0.0, true)
 	z.show_state(z.pack_state() | Zombie.Variants.GRIPS)
+	await ticks(5)
+	ok("one that has somebody else leaves the player alone, however near", not p.player.is_gripped())
+	z.show_held(p.player)
 	await ticks(5)
 	ok("one that another game runs holds the player too", p.player.is_gripped())
 	z.show_state(z.pack_state() & ~Zombie.Variants.GRIPS)

@@ -138,9 +138,9 @@ static func fit(kind: String, part: String, pack: RefCounted) -> bool:
 		return false
 	var left := on(kind).filter(func(other: String) -> bool: return place_of(other) != place_of(part))
 	var old := at(kind, place_of(part))
-	_settle(kind, left + [part])
 	if part == Homemade.BOTTLE:
-		Homemade.fresh(kind)
+		Homemade.fresh(kind)  # Before the save, or the old one's wear comes back with the next start.
+	_settle(kind, left + [part])
 	if old != "":
 		pocket([old])
 	return true

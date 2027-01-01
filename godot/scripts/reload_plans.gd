@@ -784,7 +784,7 @@ func _machine_gun(dry: bool) -> void:
 const SHELLS := {
 	"mossberg": {"each": 1, "up": 0.31, "push": 0.19, "down": 0.18, "port": Vector3(0.1012, 0.0106, 0.0), "at": Vector3(0.0, 0.030, 0.060)},
 	# Loaded from below, behind the grip, into one tube and then the other.
-	"ksg": {"each": 2, "up": 0.40, "push": 0.27, "down": 0.22, "port": Vector3(-0.1700, 0.0560, 0.0), "at": Vector3(-0.010, 0.050, -0.075), "lean": Vector3(0.36, 0.66, 0.30)},
+	"ksg": {"each": 2, "up": 0.40, "push": 0.27, "down": 0.22, "port": Vector3(-0.1700, 0.0180, 0.0), "at": Vector3(-0.010, 0.060, -0.075), "lean": Vector3(0.50, 0.66, 0.34)},
 	"mac1014": {"each": 2, "up": 0.38, "push": 0.24, "down": 0.22, "port": Vector3(0.1892, 0.0810, 0.0), "at": Vector3(0.0, -0.020, 0.040)},
 	"spas12": {"each": 1, "up": 0.33, "push": 0.20, "down": 0.17, "port": Vector3(0.1830, 0.0640, 0.0), "at": Vector3(0.0, 0.000, 0.045)},
 	# Its gate is on the right, so the hand comes over the top of the rifle, which is leaned to show it.

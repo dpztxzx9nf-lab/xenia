@@ -603,6 +603,7 @@ func _furnish() -> void:
 	hordes.built = player_bases.inside
 	hordes.bases = player_bases.watch.attacks.open_bases
 	hordes.join_attack = player_bases.watch.attacks.join
+	hordes.homes = func() -> Array: return player_bases.watch.attacks.bases.call().values().map(func(base: Node3D) -> Vector3: return base.core_at())
 	horde_view = HordeView.new()
 	horde_view.setup(zone, func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told)
 	add_child(horde_view)

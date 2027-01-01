@@ -158,6 +158,12 @@ func _packed() -> void:
 	await _wait(9.0)
 	_up("fire")
 	await _time("a full house on fire")
+	# Put out, or the next turn starts in what is left of it.
+	p.packed_view.fire.burning.clear()
+	for fire: Variant in p.throwables.fires:
+		if is_instance_valid(fire):
+			fire.queue_free()
+	p.throwables.fires.clear()
 	p.hordes.end(slot)
 	clear_all()
 

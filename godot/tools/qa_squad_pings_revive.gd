@@ -105,7 +105,7 @@ func _check_classify() -> void:
 	rare.set_meta("rarity", 3)
 	var rare_mark := pings.place_at(Vector3(-2.0, 0.0, -4.0), "loot", 0, "You", false)
 	var rare_tint: Color = rare_mark.get_meta("tint", Color.BLACK)
-	ok("a loot ping takes the nearby rarity colour", rare_tint.is_equal_approx(Color("B366FF")), rare_tint)
+	ok("a loot ping takes the nearby rarity colour", rare_tint.is_equal_approx(LivePings.Rarity.color_of(3)), rare_tint)
 	pings.expire_now(0)
 	rare.free()
 	var car := _dummy("Buggy", Vector3(4.0, 0.0, -4.0), "vehicles")

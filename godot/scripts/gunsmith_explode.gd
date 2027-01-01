@@ -66,7 +66,6 @@ const OWN := {
 	"lever3030": {"lever": Vector3(-0.030, -0.095, 0.0), "hammer": Vector3(-0.055, 0.060, 0.0)},
 	"m1911": {"front": Vector3(0.030, 0.060, 0.0), "action": Vector3(0.0, 0.135, 0.0), "muzzle": Vector3(0.120, 0.060, 0.0), "side": Vector3(0.060, -0.070, 0.0), "mag": Vector3(-0.044, -0.165, 0.0)},
 	"bolt": {"stock": Vector3(0.0, -0.085, 0.0), "mag": Vector3(0.0, -0.165, 0.0), "under": Vector3(0.0, -0.150, 0.0)},
-	"bow": {"round": Vector3(0.0, 0.0, -0.090), "limb_u": Vector3(0.0, 0.050, 0.0), "cam_u": Vector3(-0.020, 0.090, 0.0), "limb_d": Vector3(0.0, -0.050, 0.0), "cam_d": Vector3(-0.020, -0.090, 0.0)},
 	"crossbow": {"round": Vector3(0.0, 0.060, 0.0)},
 }
 ## Pieces of the revolver and the crossbow that no other weapon has.

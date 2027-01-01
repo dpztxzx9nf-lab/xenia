@@ -427,9 +427,9 @@ static func checked(state: Dictionary) -> Dictionary:
 	# And so is a vehicle class.
 	if state.has("c") and int(state["c"]) < Profiles.CLASSES.size():
 		clean["c"] = int(state["c"])
-	# Blown tyres, one bit each. Older games leave the field out.
+	# Blown tyres, one bit each, and four more for the taped ones. Older games leave the field out.
 	if state.has("t"):
-		clean["t"] = int(state["t"]) & 15
+		clean["t"] = int(state["t"]) & 255
 	# The radio station. Older games leave it out, and one added later is left out here.
 	if state.has("s") and Stations.known(int(state["s"])):
 		clean["s"] = int(state["s"])

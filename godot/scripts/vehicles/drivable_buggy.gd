@@ -881,7 +881,7 @@ func repair_vehicle(amount: float) -> float:
 
 ## Whether duct tape has anything to hold here: a flat tire or a leaking tank.
 func tape_helps() -> bool:
-	return _tires.any() or health < Condition.TAPE_MOST - 1.0
+	return _tires.any() or health < Condition.TAPE_MOST - 3.0  # Others know it to a seventh.
 
 
 ## One flat tire, or with none the engine and its tank. Says which: "tire" or "leak".
@@ -940,10 +940,19 @@ func tires_mask() -> int:
 	return _tires.mask()
 
 
-func apply_tires_mask(bits: int) -> void:
-	_tires.apply_mask(bits)
+## The flat ones in the low four bits, and in the next four those that hold by a strip of tape.
+func tires_told() -> int:
+	var bits := _tires.mask()
 	for i in tire_hp.size():
-		tire_hp[i] = 0.0 if _tires.popped[i] else Tires.TIRE_HP
+		if not _tires.popped[i] and tire_hp[i] <= Tires.TAPED_HP:
+			bits |= 16 << i
+	return bits
+
+
+func apply_tires_mask(bits: int) -> void:
+	_tires.apply_mask(bits & 15)
+	for i in tire_hp.size():
+		tire_hp[i] = 0.0 if _tires.popped[i] else (Tires.TAPED_HP if bits & 16 << i else Tires.TIRE_HP)
 	_fit_tires()
 
 
@@ -1103,8 +1112,9 @@ func get_network_state() -> Dictionary:
 		state["x"] = extra
 	if radio_on:
 		state["s"] = station
-	if _tires.any():
-		state["t"] = _tires.mask()
+	var tires := tires_told()
+	if tires != 0:
+		state["t"] = tires
 	if not variant_fixed:
 		state["w"] = Sync.VARIANTS.find(model.variant)
 	if not class_fixed:

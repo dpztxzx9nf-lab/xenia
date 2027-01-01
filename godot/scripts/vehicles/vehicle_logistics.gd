@@ -737,8 +737,8 @@ func save() -> void:
 		if _own_wear(craft):
 			row["fuel"] = snappedf(craft.fuel, 0.1)
 			row["health"] = snappedf(craft.health, 0.1)
-			if craft.has_method("tires_mask"):
-				row["tires"] = craft.tires_mask()
+			if craft.has_method("tires_told"):
+				row["tires"] = craft.tires_told()
 		rows[id] = row
 	var data := {"vehicles": rows, "pack": pack.pack_rows()}
 	if data != _saved and Save.write(Save.owner_key(owner_name), data):

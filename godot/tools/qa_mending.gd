@@ -323,6 +323,17 @@ func _quick() -> void:
 	ok("so the poncho is smeared", p.logistics.use_item(pack, slot.call("poncho")) and await wait_for(func() -> bool: return quick.masked(), 9.0), p.survival.aid)
 	await ticks(30)
 	ok("and the infected of the server take them for one of their own", entry["body"].get_meta(&"masked", false) == true)
+	# A wall pushes the camera close while it is put on: then it is hidden with the rest of the body.
+	var rig: Node3D = p.player.camera_rig
+	var body: Node3D = p.player.humanoid
+	const Poncho := preload("res://scripts/survival/gut_poncho.gd")
+	Poncho.wear(body, false)
+	rig._camera_reach = 0.0
+	rig._refresh_avatar_framing()
+	Poncho.wear(body, true)
+	rig._refresh_avatar_framing()
+	var coat: MeshInstance3D = body.get_meta(&"gut_poncho")
+	ok("a close camera does not look into it", rig._avatar_occluded and coat.layers == 1 << (rig.LOCAL_AVATAR_OCCLUDED_LAYER - 1), coat.layers)
 	quick.take_off("")
 	await ticks(30)
 	ok("until it is off", entry["body"].get_meta(&"masked", false) == false)

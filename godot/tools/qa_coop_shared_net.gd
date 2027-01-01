@@ -278,17 +278,17 @@ func _guns() -> void:
 	ok("nobody tapes from afar", int(state.get("t", 0)) == 5)
 	ask.call(_owner, "tape")
 	await ticks(8)
-	ok("a strip for one tire", int(state.get("t", 0)) == 4 and hurt.call() == 6, [state.get("t"), hurt.call()])
+	ok("a strip for one tire, which is known to be taped", int(state.get("t", 0)) == 4 | 16 and hurt.call() == 6, [state.get("t"), hurt.call()])
 	ask.call(_owner, "tape")
 	await ticks(8)
-	ok("the next for the other", int(state.get("t", 0)) == 0 and hurt.call() == 6, [state.get("t"), hurt.call()])
+	ok("the next for the other", int(state.get("t", 0)) == 80 and hurt.call() == 6, [state.get("t"), hurt.call()])
 	ask.call(_owner, "tape")
 	await ticks(8)
 	ok("then it goes round the tank", hurt.call() < 6, hurt.call())
 	for i in 4:
 		ask.call(_owner, "tape")
 		await ticks(8)
-	ok("which stays far from mended", hurt.call() >= 3, hurt.call())
+	ok("which stays far from mended", hurt.call() == 4, hurt.call())
 	state["x"] = int(state["x"]) & ~Sync.DAMAGE
 
 

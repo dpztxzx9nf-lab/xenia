@@ -1792,16 +1792,16 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 				state.erase("t")
 			elif wish == "tape":
 				# One tire, the first that is flat, and with none the engine.
-				var flat := int(state.get("t", 0))
+				var tires := int(state.get("t", 0))
+				var flat := tires & 15
 				if flat != 0:
-					state["t"] = flat & (flat - 1)
-					if int(state["t"]) == 0:
-						state.erase("t")
+					var first := flat & -flat
+					state["t"] = tires & ~first | first << 4
 				else:
 					var extra := int(state.get("x", 0))
 					var had := 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07
 					var held := maxf(had, minf(Condition.TAPE_MOST, had + Condition.TAPE))
-					state["x"] = (extra & ~Sync.DAMAGE) | (floori((100.0 - held) * 0.07 + 0.001) << Sync.DAMAGE_SHIFT)
+					state["x"] = (extra & ~Sync.DAMAGE) | (ceili((100.0 - held) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
 			else:
 				var extra := int(state.get("x", 0))
 				var mended := minf(100.0, 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07 + Condition.KIT)

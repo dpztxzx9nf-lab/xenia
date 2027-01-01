@@ -33,6 +33,10 @@ func _ready() -> void:
 	p.zone.atmosphere.snap()
 	put(Town.frame_of(0) * Vector3(3.9, 0.2, 4.0))
 	await ticks(400)
+	if only.begins_with("crew"):
+		await _crew()
+		get_tree().quit()
+		return
 	if only != "night":
 		await _day()
 	if only != "day":
@@ -64,8 +68,34 @@ func _night() -> void:
 	await still("8_night_out", Vector3(7.0, 2.4, 13.0), Vector3(-1.2, 1.0, 5.0))
 
 
-func still(name: String, from: Vector3, at: Vector3) -> void:
-	var frame := Town.frame_of(0)
+func _crew() -> void:
+	p.settlements.rules.rows[1]["stores"] = [40.0, 60.0, 80.0]
+	p.settlements.rules.rows[1]["rest"] = 1e9
+	put(Town.frame_of(1) * Vector3(3.9, 0.2, 4.4))
+	await ticks(600)
+	if only == "crew":
+		await still("11_quay", Vector3(4.5, 2.6, 17.0), Vector3(-1.5, 1.0, 4.0), 1)
+		await still("12_wall", Vector3(-4.5, 1.7, 11.0), Vector3(-1.5, 1.2, 4.0), 1)
+		await still("13_board", Vector3(4.2, 1.6, 9.2), Vector3(3.4, 1.4, 6.4), 1)
+		await still("14_table", Vector3(1.9, 1.65, 4.9), Vector3(2.7, 0.95, 2.0), 1)
+		await still("15_inside", Vector3(4.2, 2.3, 5.4), Vector3(-4.0, 0.7, 1.4), 1)
+		await still("16_above", Vector3(9.0, 8.0, 12.0), Vector3(-2.0, 0.0, 2.0), 1)
+		return
+	p.zone.atmosphere.set_time_of_day(23.3)
+	p.zone.atmosphere.snap()
+	put(Town.frame_of(1) * Vector3(0.0, 0.2, 2.6))
+	await ticks(200)
+	p.settlements.rules.start(1, 2)
+	for i in 60 * 40:
+		await ticks(1)
+		p.player.health = p.player.max_health
+		if p.settlements.rules.rows[1]["wall"] < 90.0:
+			break
+	await still("17_night", Vector3(-1.0, 1.9, 1.2), Vector3(-1.2, 1.2, 8.0), 1)
+
+
+func still(name: String, from: Vector3, at: Vector3, group := 0) -> void:
+	var frame := Town.frame_of(group)
 	camera.global_position = p.zone.to_global(frame * from)
 	camera.look_at(p.zone.to_global(frame * at))
 	camera.make_current()

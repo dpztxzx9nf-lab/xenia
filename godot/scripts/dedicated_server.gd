@@ -14,6 +14,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const Traces := preload("res://scripts/player_traces.gd")
+const Wounds := preload("res://scripts/survival/wounds.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -546,6 +547,8 @@ func _pass_throw(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> voi
 			return
 		word.merge(good)
 		spots.append(WorldNet.vec3(good["p"]))
+		if int(good["w"]) == SharedThrows.What.SMOKED:
+			WorldStimuli.smoke(spots[0])  # Nobody sees through it here either.
 	else:
 		word["c"] = SharedThrows.checked_fires(data.get("c"), zone.to_local(at), FireSquare.SIZE)
 		for square: Array in word["c"]:
@@ -911,6 +914,7 @@ func _pick_targets() -> void:
 		pressed.append(body)
 	for rec in _by_id.values():
 		open.append_array(WalkNet.prey(rec, zone, Time.get_ticks_msec()))
+	open.append_array(shared.settled.prey())
 	var others: Array[Node3D] = raiders.prey()
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
@@ -1094,7 +1098,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story", "ow_town":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
@@ -1352,6 +1356,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	body.set_meta("crouching", data.get("cr", false) == true)
 	body.set_meta("prone", data.get("pr", false) == true)
 	body.set_meta("lamp", data.get("lamp", false) == true)
+	body.set_meta(&"masked", Wounds.heard(data.get("wd", 0)) & Wounds.MASKED != 0)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 
 
@@ -1467,8 +1472,8 @@ func _broadcast_snapshots() -> void:
 				"drops": int(other.get("drops", 0)), "ping": _peer_ping(other),
 				"em": String(other.get("emote", "")),
 			})
-			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt"]:
+			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod or a lock pick does and what wounds show pass through as sent.
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "lp"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {
@@ -1777,7 +1782,7 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 				return
 			state["b"] = flags | 4
 			state["s"] = station
-		"fuel", "mend", "wrench":
+		"fuel", "mend", "wrench", "tape":
 			# A driver's own game knows better. This is for one that nobody drives.
 			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
 				return
@@ -1787,6 +1792,18 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 				var extra := int(state.get("x", 0))
 				state["x"] = extra & ~Sync.DAMAGE
 				state.erase("t")
+			elif wish == "tape":
+				# One tire, the first that is flat, and with none the engine.
+				var tires := int(state.get("t", 0))
+				var flat := tires & 15
+				if flat != 0:
+					var first := flat & -flat
+					state["t"] = tires & ~first | first << 4
+				else:
+					var extra := int(state.get("x", 0))
+					var had := 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07
+					var held := maxf(had, minf(Condition.TAPE_MOST, had + Condition.TAPE))
+					state["x"] = (extra & ~Sync.DAMAGE) | (ceili((100.0 - held) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
 			else:
 				var extra := int(state.get("x", 0))
 				var mended := minf(100.0, 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07 + Condition.KIT)

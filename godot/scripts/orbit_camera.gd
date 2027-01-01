@@ -149,6 +149,7 @@ var _reach_speed := 0.0
 var _tech_velocity := Vector3.ZERO
 var _avatar_occluded := false
 var _occluded_mesh_layers: Dictionary = {}
+var _occluded_cloaked := false  # Whether the gut poncho was on when they were gathered.
 var _occluded_weapon := ""
 var _collision_probe := SphereShape3D.new()
 var _collision_query := PhysicsShapeQueryParameters3D.new()
@@ -331,7 +332,8 @@ func _adjust_look_stick(raw: Vector2, inner: float, outer: float, standard: bool
 
 func _pad_look_step(delta: float) -> void:
 	if not _pad_window_focused or Boot.map_open or not _gameplay_pointer_captured() \
-			or target.get("chat_controls_locked") or target.get("match_controls_locked") or GadgetWheel.is_open:
+			or target.get("chat_controls_locked") or target.get("match_controls_locked") or GadgetWheel.is_open \
+			or target.get("picking") and not Input.is_action_pressed("weapon_aim"):
 		_pad_armed = false
 		return
 	var inner := clampf(float(Settings.get_value("pad_deadzone_min")), 0.0, 0.95)
@@ -925,7 +927,10 @@ func _refresh_avatar_framing() -> void:
 			var limit := AVATAR_FRAME_SHOW if _avatar_occluded else AVATAR_FRAME_HIDE
 			occluded = height > get_viewport().get_visible_rect().size.y * limit
 	var weapon := String(target.get("weapon"))
-	if occluded != _avatar_occluded or (occluded and weapon != _occluded_weapon):
+	var avatar := target.get("humanoid") as Node3D
+	var cloaked := is_instance_valid(avatar) and avatar.has_meta(&"gut_poncho")
+	if occluded != _avatar_occluded or (occluded and (weapon != _occluded_weapon or cloaked != _occluded_cloaked)):
+		_occluded_cloaked = cloaked
 		_update_avatar_occlusion(occluded, weapon)
 
 

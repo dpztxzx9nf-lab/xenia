@@ -267,6 +267,29 @@ func _guns() -> void:
 	ask.call(_owner, "leave")
 	await ticks(8)
 	ok("both are out again", seats.call() == [0, 0], seats.call())
+	# Duct tape, a strip at a time.
+	const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+	var state: Dictionary = row["state"]
+	var hurt := func() -> int: return (int(state.get("x", 0)) & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT
+	state["t"] = 5
+	state["x"] = (int(state.get("x", 0)) & ~Sync.DAMAGE) | (6 << Sync.DAMAGE_SHIFT)
+	ask.call(_stranger, "tape")
+	await ticks(8)
+	ok("nobody tapes from afar", int(state.get("t", 0)) == 5)
+	ask.call(_owner, "tape")
+	await ticks(8)
+	ok("a strip for one tire, which is known to be taped", int(state.get("t", 0)) == 4 | 16 and hurt.call() == 6, [state.get("t"), hurt.call()])
+	ask.call(_owner, "tape")
+	await ticks(8)
+	ok("the next for the other", int(state.get("t", 0)) == 80 and hurt.call() == 6, [state.get("t"), hurt.call()])
+	ask.call(_owner, "tape")
+	await ticks(8)
+	ok("then it goes round the tank", hurt.call() < 6, hurt.call())
+	for i in 4:
+		ask.call(_owner, "tape")
+		await ticks(8)
+	ok("which stays far from mended", hurt.call() == 4, hurt.call())
+	state["x"] = int(state["x"]) & ~Sync.DAMAGE
 
 
 ## Two who take the same pod at once are given different places to step out to.
@@ -454,6 +477,19 @@ func _lure() -> void:
 	var fires := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_fires")
 	ok("and the grass burn that is near, no longer than grass burns", fires.size() == 1 and fires[0]["c"].size() == 1 and float(fires[0]["c"][0][3]) <= 40.0, fires)
 	ok("whoever threw it hears nothing back, and nobody far away does", (_owner.log + _stranger.log).all(func(data: Dictionary) -> bool: return data["op"] not in ["ow_throw", "ow_fires"]), _owner.log)
+	# Smoke stands in the world of the server too, where its infected look for people.
+	await ticks(60)
+	WorldStimuli.reset()
+	var can := throw.merged({"w": 12, "n": 8}, true)
+	_owner.say("ow_throw", can)
+	_owner.say("ow_throw", can.merged({"w": 13}, true))
+	await ticks(20)
+	WorldStimuli.skip(3.0)
+	var side := Vector3(9, 0, 0)
+	ok("a friend and the infected of the world get the smoke", _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_throw" and int(data["w"]) in [12, 13]).size() == 2 and WorldStimuli.in_smoke(hand - side, hand + side))
+	WorldStimuli.reset()
+	await ticks(60)
+	_friend.log.clear()
 	for i in 60:
 		_owner.say("ow_throw", throw)
 	await ticks(20)

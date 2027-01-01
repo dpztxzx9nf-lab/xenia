@@ -22,6 +22,7 @@ const RANGE := 70.0
 const FIRE_REACH := 42.0
 const DRAW_REACH := 78.0
 const GUARD := 10.0
+const PASSES := 1.6  # Nearer than this, blood on a poncho fools no nose.
 
 const TURNS_AFTER := 26.0  # Seconds from the bite to when it gets up.
 const PLAIN := {"name": "Blighted Wolf", "health": 3.1, "charge": 1.0, "sight": 1.0, "harm": 1.0, "zombie": 0.7, "every": BITE_EVERY, "reach": BITE_REACH, "horns": false, "sways": false, "flees": true, "stagger": 1.0, "voice": 0.8, "venison": 1, "scrap": 8, "pelt": "infected_pelt", "hide": "Infected Pelt"}
@@ -196,6 +197,9 @@ func _weigh() -> void:
 			continue
 		var gap := position.distance_to(life.to_local(body.global_position))
 		if gap > sight:
+			continue
+		# Whoever wears the blood of the infected is one of them, as long as it has not found out.
+		if body != prey and not pressing and gap > PASSES and body.get_meta(&"masked", false) == true:
 			continue
 		if body == prey:
 			gap *= 0.65

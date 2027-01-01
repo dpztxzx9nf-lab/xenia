@@ -539,6 +539,8 @@ static func is_low(body: Node3D) -> bool:
 
 func can_see(body: Node3D) -> bool:
 	var at := chest_of(body)
+	if eye().distance_to(at) > 2.5 and WorldStimuli.in_smoke(eye(), at):
+		return false
 	var hit := _ray(eye(), at, body)
 	# Whoever sits in a car is seen through its windows.
 	return hit.is_empty() or hit["collider"] == body.get("ride_vehicle") and body.get("ride_vehicle") != null

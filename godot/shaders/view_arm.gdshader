@@ -3,6 +3,7 @@ render_mode specular_disabled, cull_disabled;
 #include "res://shaders/sound_normal.gdshaderinc"
 // A first-person arm in its own sleeve. Matches person_body: the inside of a cuff is drawn dark.
 #include "res://shaders/view_arm.gdshaderinc"
+#include "res://shaders/view_gore.gdshaderinc"
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
 // Bare skin fades to the hand's plain color as it reaches the hand.
@@ -14,6 +15,7 @@ uniform vec2 middle = vec2(0.0);
 varying float height;
 
 void vertex() {
+	gore_at = VERTEX;
 	height = VERTEX.y;
 	VERTEX.xz = middle + (VERTEX.xz - middle) * mix(slim, mix(slim, 1.0, 0.8), smoothstep(-0.16, -0.05, height));
 	VERTEX = bend(VERTEX, height);
@@ -34,4 +36,7 @@ void fragment() {
 	NORMAL_MAP = texture(normal_map, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.0 - plain;
 	ROUGHNESS = 0.9;
+	float smeared = gore_cover();
+	ALBEDO = mix(ALBEDO, gore_color() * SHADE, smeared);
+	ROUGHNESS = mix(ROUGHNESS, 0.42, smeared);
 }

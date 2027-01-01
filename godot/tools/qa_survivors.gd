@@ -418,6 +418,9 @@ func _settle(rows: Array) -> bool:
 		if bases.valid_surface(guess)["ok"]:
 			at = guess
 			break
+		print("no base at %s: %s" % [guess, bases.valid_surface(guess)])
+	if not at.is_finite():
+		return false
 	put(at + Vector3(0, 0.2, 3.4))
 	await ticks(30)
 	if not bases.plant_core(at):

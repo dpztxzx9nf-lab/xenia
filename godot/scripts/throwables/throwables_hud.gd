@@ -36,6 +36,7 @@ var _note := ""
 var _note_left := 0.0
 var _clock := 0.0
 var _told := ""
+var _shown := 0.0
 var _told_left := 0.0
 
 
@@ -82,6 +83,8 @@ func say(cue: String) -> void:
 func note(words: String) -> void:
 	_note = words
 	_note_left = NOTE_FOR
+	if _kit():
+		_kit().corner.hush()
 
 
 func breach(at: Vector3, place: String, whose := "") -> void:
@@ -154,8 +157,15 @@ func _process(delta: float) -> void:
 	if chosen != _told:
 		_told = chosen
 		_told_left = TOLD_FOR
+		if _kit():
+			_kit().corner.hush()
 	_told_left = maxf(0.0, _told_left - delta)
 	_card.visible = _keeper.armed() > 0 or _speaks() and not _riding()
+	# It stands on the corner and goes along as that grows and shrinks.
+	_shown = move_toward(_shown, 1.0, delta * 7.0) if _card.visible else 0.0
+	_card.modulate.a = _shown
+	var kit := _kit()
+	_card.position.y = -(kit.reach() if kit else CornerHud.TALL) - _card.size.y
 	_banner.visible = breach_left > 0.0
 	if _card.visible:
 		_card.queue_redraw()
@@ -199,7 +209,7 @@ func _speaks() -> bool:
 	if _keeper.total() == 0:
 		return false
 	var kit := _kit()
-	return kit == null or kit.bag.active == 4 or _told_left > 0.0
+	return kit == null or kit.bag.active == 4 or _told_left > 0.0 and not kit.corner.says()
 
 
 ## The corner with the slots, in worlds that have one.

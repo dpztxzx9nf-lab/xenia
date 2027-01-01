@@ -603,6 +603,10 @@ func event_rows() -> Array[Dictionary]:
 
 ## At a place they stand side by side under its badge, so that none covers another.
 func _draw_events() -> void:
+	for id in News.lines:
+		for row: Array in News.lines[id]:
+			_sheet.draw_circle(place_on(row[0]), 4.0, row[2], true, -1.0, true)
+			_sheet.draw_dashed_line(place_on(row[0]), place_on(row[1]), row[2], 2.4, 10.0, true, true)
 	var groups: Dictionary[StringName, Array] = {}
 	for row in event_rows():
 		var at := place_on(row["at"])

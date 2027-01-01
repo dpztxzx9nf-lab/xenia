@@ -1045,11 +1045,29 @@ func _is_under(at: Vector3) -> bool:
 
 # Names. Plain plates, no outlines.
 
+## A line over the ground, as far as this side of the ball shows it.
+func _draw_line(from: Vector2, to: Vector2, tint: Color) -> void:
+	const PIECES := 64
+	var last := Vector2.INF
+	for i in PIECES + 1:
+		var spot := from.lerp(to, float(i) / PIECES)
+		var way := way_of(spot)
+		var here := _on_view(way * _radius(_land(spot))) if way.dot(_cam.position) > 1.0 else Vector2.INF
+		if i % 2 and last.is_finite() and here.is_finite():
+			_signs.draw_line(last, here, tint, 2.4, true)
+		last = here
+	if way_of(from).dot(_cam.position) > 1.0:
+		_signs.draw_circle(_on_view(way_of(from) * _radius(_land(from))), 4.0, tint, true, -1.0, true)
+
+
 func _draw_signs() -> void:
 	if not is_painted():
 		_words(size * 0.5, "Charting planet Xenia", 20, Pins.INK, true)
 		return
 	_taken.clear()
+	for id in News.lines:
+		for row: Array in News.lines[id]:
+			_draw_line(row[0], row[1], row[2])
 	Heatmaps.draw_header(_signs, Vector2(18, 28))
 	for id in _places:
 		_keep_clear(_places[id])

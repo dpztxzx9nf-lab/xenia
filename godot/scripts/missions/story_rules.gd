@@ -132,13 +132,13 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	if not _near(spot, Plan.at_of(leg).origin, REACH + slack):
 		return false
 	match step["do"]:
-		Do.FIND:
+		Do.FIND when not step.has("pays"):  # Those that pay are for whoever is at them.
 			_finish(leg, who)
-		Do.FETCH, Do.DELIVER:
+		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING:
 			if not holders.get(leg, {}).has(who):
 				return false
 			_finish(leg, who)
-		Do.BOARD:
+		Do.BOARD, Do.SIGNAL:
 			return _throw(leg, part)
 		_:
 			return false
@@ -183,19 +183,21 @@ func _throw(leg: int, part: int) -> bool:
 	var step := Plan.step_of(leg)
 	var order: Array = step["order"]
 	var row: Dictionary = boards.get_or_add(leg, _idle())
-	if part < 0 or part >= order.size() or part in row["down"] or row["left"] > 0.0:
+	# A flash can come twice, and a lever is over or not.
+	if part < 0 or part > order.max() or row["left"] > 0.0 or step["do"] == Do.BOARD and part in row["down"]:
 		return false
 	var at := Plan.at_of(leg).origin
 	if order[row["down"].size()] != part:
 		row["down"] = []
 		row["trips"] += 1
-		bang.call(at, 60.0)
+		if step["do"] == Do.BOARD:
+			bang.call(at, 60.0)
 		return true
 	row["down"].append(part)
 	if row["down"].size() == order.size():
 		row["left"] = float(step["runs"])
 		row["wave"] = 6.0
-		bang.call(at, 90.0)
+		bang.call(at, 90.0)  # The noise of the engine, or a light that is seen from all over the point.
 	return true
 
 
@@ -274,8 +276,9 @@ func _tend(leg: int) -> void:
 	for who: int in holders[leg]:
 		if _spots.has(who) and absf(_spots[who].y - at.y) < 14.0:
 			gap = minf(gap, Held.flat(_spots[who], at))
+	var wake: float = step.get("wake", WAKE)
 	if not guards.has(leg):
-		if gap > WAKE:
+		if gap > wake:
 			return
 		guards[leg] = (step["guards"] as Array).map(func(_row: Array) -> Dictionary: return {"id": 0, "share": 1.0, "dead": false})
 	var rows := guards[leg]
@@ -292,12 +295,12 @@ func _tend(leg: int) -> void:
 		if step["do"] == Do.CLEAR:
 			_finish(leg, holders[leg].keys()[0])
 		return
-	if gap > SLEEP:
+	if gap > maxf(SLEEP, wake + 30.0):
 		for row: Dictionary in rows:
 			if row["id"] != 0:
 				Held.put_away(host, [row["id"]])
 				row["id"] = 0
-	elif gap < WAKE:
+	elif gap < wake:
 		for i in rows.size():
 			if rows[i]["id"] == 0 and not rows[i]["dead"]:
 				_raise(leg, i)

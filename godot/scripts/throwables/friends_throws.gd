@@ -1,5 +1,5 @@
 extends Node3D
-## The grenades, bottles, charges and tripwires of friends, as this player sees and hears them.
+## The grenades, bottles, charges, tripwires and decoys of friends, as this player sees and hears them.
 ## Nothing here does any harm: what they do is reckoned in the game of whoever threw them.
 
 const Shared := preload("res://scripts/coop/shared_throws.gd")
@@ -7,6 +7,7 @@ const Molotov := preload("res://scripts/throwables/molotov_cocktail.gd")
 const Fire := preload("res://scripts/throwables/fire_patch.gd")
 const Frag := preload("res://scripts/throwables/frag_grenade.gd")
 const Charge := preload("res://scripts/throwables/c4_charge.gd")
+const Decoy := preload("res://scripts/stealth/stealth_decoy_body.gd")
 const Tripwire := preload("res://scripts/throwables/tripwire_flare.gd")
 
 const What := Shared.What
@@ -44,6 +45,11 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 		What.WIRE:
 			if _string(from, id, at, way):
 				_gadgets._play("plant", at)
+		What.ROCK, What.CAN, What.NOISEMAKER:
+			var decoy := Decoy.new()
+			decoy.only_shown = true
+			decoy.setup(Shared.DECOYS[int(data["w"])])
+			_fly(from, id, decoy, body, at, way)
 		What.BURST:
 			_drop(had)
 			_gadgets.show_blast(at, _gadgets.FRAG_BLAST["radius"], "bang")

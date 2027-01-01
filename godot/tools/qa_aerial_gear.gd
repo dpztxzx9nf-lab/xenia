@@ -1,12 +1,13 @@
 extends "res://tools/qa_open_world.gd"
 ## The recon drone and the parachute in the open world, played alone with real key presses:
 ## timeout 90 godot --headless --path godot res://tools/qa_aerial_gear.tscn -- --no-signin
-## Add --part=keys, drone, tags, harm, chute, bail, deploy or stuck to run one part of it.
+## Add --part=keys, drone, tags, harm, chute, bail, deploy, stuck or friends to run one part of it.
 
 const Gear := preload("res://scripts/aerial_gear/aerial_gear_manager.gd")
 const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
 const Chute := preload("res://scripts/aerial_gear/parachute_controller.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Flare := preload("res://scripts/road_flare.gd")
 const Awareness := preload("res://scripts/stealth/stealth_awareness.gd")
 
 const FAST := 3  # Times real time. Each physics step stays as long as it is in the game.
@@ -46,7 +47,7 @@ func _ready() -> void:
 		return
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(20)
-	for part: Array in [["keys", _check_keys], ["drone", _check_drone], ["tags", _check_tags], ["harm", _check_harm], ["chute", _check_chute], ["bail", _check_bail], ["deploy", _check_deploy], ["stuck", _check_stuck]]:
+	for part: Array in [["keys", _check_keys], ["drone", _check_drone], ["tags", _check_tags], ["harm", _check_harm], ["chute", _check_chute], ["bail", _check_bail], ["deploy", _check_deploy], ["stuck", _check_stuck], ["friends", _check_friends]]:
 		if _part(part[0]):
 			await tidy()
 			# A script error ends a part early, and nothing else would say so.
@@ -84,6 +85,9 @@ func tidy() -> void:
 		squad.rest = 9999.0
 	if is_instance_valid(g.drone):
 		g._pack()
+	for flare: Node in p.find_children("*", "Node3D", false, false):
+		if flare is Flare:
+			flare.free()  # It burns on, and is heard before anything else.
 	g.tags.clear()
 	g.battery = 1.0
 	g.chassis = Drone.HEALTH
@@ -182,7 +186,7 @@ func _check_keys() -> bool:
 	ok("holding X brings the gadget wheel up", await until(func() -> bool: return wheel.visible, 1.0) and wheel.is_open)
 	wheel.at = wheel.items.find("flare")
 	key(KEY_X, false)
-	await ticks(3)
+	await until(func() -> bool: return kit.flare_wait > 0.0, 1.5)  # The arm swings first.
 	ok("letting go throws the flare that was chosen, and sends up no drone", not wheel.visible and not wheel.is_open and kit.flare_wait > 0.0 and g.drone == null)
 	key(KEY_X, true)
 	await until(func() -> bool: return wheel.visible, 1.0)
@@ -352,7 +356,7 @@ func _check_drone() -> bool:
 	ok("low down it is heard", noise != null and noise.kind == WorldStimuli.Kind.HUM and noise.radius >= Drone.BUZZ_RADIUS.y, d.above_ground)
 	var near := infected(p.player.global_position + Vector3(6, 0.1, 6))
 	var ear := WorldStimuli.strongest(near.global_position)
-	ok("and that is what an infected under it hears", ear != null and ear.source == d.get_instance_id())
+	ok("and that is what an infected under it hears", ear != null and ear.source == d.get_instance_id(), [ear.kind, ear.radius, ear.position.distance_to(near.global_position), instance_from_id(ear.source)] if ear else [])
 	p._retire(near)  # Or it would have the pilot before the flight is over.
 	p._zombies.clear()
 	# Battery.
@@ -611,4 +615,64 @@ func _check_bail() -> bool:
 	ok("with room for the parachute", await until(g.parachute.can_open, 2.0) and g.parachute.open(), g.parachute.height)
 	await ticks(60)
 	ok("which opens", g.parachute.is_open and who.velocity.y > -6.0, who.velocity)
+	return true
+
+
+## What a friend has in the air is what this player would be told of their own.
+func _check_friends() -> bool:
+	var told: Array[Dictionary] = []
+	g.friends.tell = func(words: Dictionary) -> void: told.append(words.duplicate())
+	await ticks(20)
+	ok("with nothing in the air nothing is said", told.is_empty(), told.size())
+	await launch()
+	lift(20.0)
+	await until(func() -> bool: return not told.is_empty(), 1.0)
+	var drone_word: Dictionary = {} if told.is_empty() else told[-1]
+	g._pack()
+	await ticks(30)
+	ok("a drone is told, and once that it is gone", drone_word.has("d") and told[-1].get("sure") == true and told.filter(func(words: Dictionary) -> bool: return words.has("sure")).size() == 1, told.size())
+	told.clear()
+	await drop(60.0)
+	await until(func() -> bool: return p.player.velocity.y < -14.0, 2.0)
+	await press("jump")
+	await ticks(50)
+	var chute_word: Dictionary = {} if told.is_empty() else told[-1]
+	ok("so is a parachute", chute_word.has("c") and chute_word["c"][0] > 0.9, chute_word)
+	g.parachute.cut_away()
+	await tidy()
+	g.friends.tell = g.friends._tell_friends
+	var friend: Node3D = p._remote_for(77)
+	var at: Vector3 = p.player.global_position + Vector3(4, 12, -6)
+	friend.global_position = at
+	friend.push_state({"p": WorldNet.pack_vec3(at + p._frame), "q": [0, 0, 0, 1], "fl": false})
+	await ticks(4)
+	var say := func(words: Dictionary) -> void:
+		var copy := words.duplicate()
+		copy["t"] = Gear.FriendsAir.Shared.OP
+		Net.message.emit(77, copy)
+	drone_word["c"] = chute_word.get("c")
+	say.call(drone_word)
+	await ticks(10)
+	for i in 3:
+		await get_tree().process_frame
+	var row: Dictionary = g.friends._seen.get(77, {})
+	ok("a friend hangs from a canopy and flies a drone here", g.friends.count_of(77) == 2 and row["canopy"].is_visible_in_tree() and row["harness"].visible)
+	if g.friends.count_of(77) == 2:
+		ok("over their shoulders", row["canopy"].global_position.distance_to(friend.global_position + Vector3.UP * Chute.HANG) < 0.05 and row["canopy"].global_basis.y.y > 0.5)
+		var hand: Vector3 = friend.humanoid._dst.global_transform * friend.humanoid._dst.get_bone_global_pose(friend.humanoid._dst.find_bone("hand_l")).origin
+		ok("with a hand on a riser", hand.y > friend.global_position.y + 1.5, hand - friend.global_position)
+		ok("the drone is where they fly it", row["drone"].global_position.distance_to(WorldNet.vec3(drone_word["d"]) - p._frame) < 0.1, row["drone"].global_position)
+		ok("and the infected and raiders here take no notice of it", not row["drone"].is_in_group(&"recon_drones"))
+	say.call({"c": ["a", 1, {}], "d": [NAN, 0, 0, 0, 0]})
+	await ticks(4)
+	ok("nonsense ends it", g.friends.count_of(77) == 0)
+	say.call(drone_word)
+	ok("what was under way before the last word does not bring it back", g.friends.count_of(77) == 0)
+	OS.delay_msec(450)  # By the real clock, which a test outruns.
+	say.call(drone_word)
+	ok("but a new one is shown", g.friends.count_of(77) == 2)
+	p.remotes.erase(77)
+	friend.queue_free()
+	await ticks(10)
+	ok("and goes when they leave", g.friends.count_of(77) == 0)
 	return true

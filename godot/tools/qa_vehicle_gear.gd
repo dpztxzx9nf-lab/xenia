@@ -39,6 +39,7 @@ func _ready() -> void:
 	await ticks(12)
 	await _check_winch()
 	await _check_tow_online()
+	await _check_ride_along()
 	await _check_ram()
 	await _check_flood()
 	print("%s  qa_vehicle_gear fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
@@ -81,6 +82,53 @@ func _vehicle(at: Vector3, kind: String) -> Buggy:
 	craft.global_position = at
 	craft.settle()
 	return craft
+
+
+## A car that a friend drives: what it runs into is heard here too.
+func _check_ride_along() -> void:
+	var car := _vehicle(Vector3(-30, 0.4, 30), "pickup_truck")
+	var body := Node3D.new()
+	add_child(body)
+	body.global_position = Vector3(-30, 0, 8)
+	car.hunt = func() -> Array: return [body]
+	var met: Array = []
+	var struck: Array = []
+	car.brushed.connect(func(_who: Node3D, pace: float) -> void: met.append([pace, car.global_position.z]))
+	car.bumped.connect(func(_who: Node3D, pace: float) -> void: struck.append(pace))
+	var frames := [0]
+	car.sync.clock = func() -> float: return frames[0] / 60.0
+	car.sync.local_id = 1
+	car.sync.post = func(_to: int, _data: Dictionary) -> void: pass
+	car.sync.go_online("qa", func(_id: int) -> Node3D: return null)
+	var at := 30.0
+	var pace := 0.0
+	var crashes: Array[float] = []
+	# Up to speed, hard on the brakes, up to speed again, and into a wall.
+	for frame in 660:
+		var time := frame / 60.0
+		if time < 2.0:
+			pace = minf(pace + 9.0 / 60.0, 16.0)
+		elif time < 4.0:
+			pace = maxf(pace - 11.0 / 60.0, 0.0)
+		elif time < 8.0:
+			pace = minf(pace + 9.0 / 60.0, 14.0)
+		else:
+			pace = 0.0
+		at -= pace / 60.0
+		if frame % 4 == 0:
+			var state: Dictionary = car.get_network_state()
+			state.merge({"p": [-30.0, 0.0, at], "q": [0, 0, 0, 1], "l": [0, 0, -pace], "o": [7, 0], "e": 2}, true)
+			car.sync.receive(0, {"t": "vehicle", "id": "qa", "claim": 0, "n": frame + 1, "at": roundi(time * 1000.0), "state": state})
+		frames[0] += 1
+		await get_tree().physics_frame
+		if car._crash_left > 1.15 and (crashes.is_empty() or time - crashes[-1] > 0.5):
+			crashes.append(time)
+	ok("a friend's car that runs into an infected is heard once", met.size() == 1 and struck.is_empty(), met)
+	ok("about when it gets there", not met.is_empty() and absf(met[0][1] - 8.0) < 7.0, met)
+	ok("and so is a wall, but not the brakes", crashes.size() == 1 and crashes[0] > 7.9 and crashes[0] < 8.5, crashes)
+	car.queue_free()
+	body.queue_free()
+	await ticks(3)
 
 
 ## A parked vehicle that the server keeps, pulled from here, and one driven here that a friend pulls.

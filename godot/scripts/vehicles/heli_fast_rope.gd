@@ -2,6 +2,8 @@ extends Node3D
 ## A fast-rope hanging under a hovering helicopter. Passengers slide down it onto roofs
 ## and pads; the landing is slow enough that nobody takes a fall.
 
+const Climb := preload("res://scripts/anim_climb.gd")
+const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 const Combat := preload("res://scripts/vehicles/passenger_combat.gd")
 
 const LOW := 5.0
@@ -20,6 +22,7 @@ var _rope := MeshInstance3D.new()
 var _coil := MeshInstance3D.new()
 var _length := 0.0
 var _was_health: Dictionary = {}
+var _guns: Dictionary[int, String] = {}  # Both hands are on the rope.
 
 
 func setup(heli: Node3D) -> void:
@@ -70,11 +73,18 @@ func deploy() -> bool:
 		if craft and craft.hud:
 			craft.hud.note("HOVER 5–35 m AND SLOW TO DROP THE ROPE")
 		return false
-	deployed = true
-	_rope.visible = true
-	if craft.hud:
+	follow(true)
+	if craft.sync.following:
+		craft.sync.ask("rope")
+	if craft.hud and craft.hud.craft == craft:
 		craft.hud.note("FAST ROPE OUT  ·  F TO RAPPEL")
 	return true
+
+
+## As another game says.
+func follow(out: bool) -> void:
+	deployed = out
+	_rope.visible = out
 
 
 func stow() -> bool:
@@ -82,9 +92,10 @@ func stow() -> bool:
 		if craft and craft.hud:
 			craft.hud.note("WAIT UNTIL THE ROPE IS CLEAR")
 		return false
-	deployed = false
-	_rope.visible = false
-	if craft and craft.hud:
+	follow(false)
+	if craft.sync.following:
+		craft.sync.ask("stow")
+	if craft.hud and craft.hud.craft == craft:
 		craft.hud.note("FAST ROPE STOWED")
 	return true
 
@@ -111,7 +122,9 @@ func rappel(player: Node3D) -> bool:
 	if player.get("match_controls_locked") != null:
 		player.match_controls_locked = true
 	riders.append(player)
+	_guns[player.get_instance_id()] = Combat.holster(player)
 	_place(player, 0.4)
+	View.hand_back(player, _ahead())
 	if craft.hud:
 		craft.hud.note("RAPPELLING")
 	return true
@@ -121,13 +134,21 @@ func riding(player: Node3D) -> bool:
 	return riders.has(player)
 
 
+## A hold lasts for one picture, and there are more of those than steps of the physics.
+func _process(_delta: float) -> void:
+	for who in riders:
+		if is_instance_valid(who) and is_instance_valid(who.get("humanoid")):
+			who.humanoid.hold_on("fastrope", 0.0)
+
+
 func _physics_process(delta: float) -> void:
 	if craft == null or not is_instance_valid(craft):
 		return
 	global_transform = craft.global_transform
-	_length = _drop_length()
+	if deployed or not riders.is_empty():
+		_length = _drop_length()
 	_pose_rope()
-	if deployed and not can_deploy() and riders.is_empty():
+	if deployed and not craft.sync.following and not can_deploy() and riders.is_empty():
 		# Keep the rope visible while someone is on it; otherwise pull it in if the hover is lost.
 		if float(craft.altitude) < LOW * 0.5 or float(craft.altitude) > HIGH + 4.0:
 			stow()
@@ -151,7 +172,7 @@ func _drop_length() -> float:
 	if craft == null:
 		return 1.0
 	var from: Vector3 = craft.global_position + Vector3.DOWN * 0.05
-	var reach: float = maxf(float(craft.altitude) + 1.2, 2.0)
+	var reach: float = clampf(float(craft.altitude) + 1.2, 2.0, HIGH + 6.0)  # Nobody reckons how high one far off is.
 	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * reach, 1)
 	var skip: Array[RID] = [craft.get_rid()]
 	query.exclude = skip
@@ -165,18 +186,27 @@ func _pose_rope() -> void:
 	_rope.visible = deployed
 	if not deployed:
 		return
-	_rope.scale = Vector3(1.0, _length, 1.0)
-	_rope.position = Vector3(0.0, -_length * 0.5, 0.12)
+	# From the coil under the belly, and straight down however the machine leans.
+	var top := _coil.global_position
+	var long := maxf(0.3, top.y - craft.global_position.y + _length)
+	_rope.global_transform = Transform3D(Basis.from_scale(Vector3(1.0, long, 1.0)), top + Vector3.DOWN * long * 0.5)
+
+
+## The way that whoever is on it faces: where the nose points.
+func _ahead() -> Vector3:
+	return (-craft.global_basis.z).slide(Vector3.UP).normalized()
 
 
 func _along(player: Node3D) -> float:
-	var top: Vector3 = craft.global_position + Vector3(0.0, 0.2, 0.12)
+	var top: Vector3 = craft.global_position + Vector3(0.0, 0.2, 0.0)
 	return clampf(top.y - player.global_position.y, 0.0, _length)
 
 
 func _place(player: Node3D, along: float) -> void:
-	var hang: Vector3 = craft.global_position + Vector3(0.0, 0.15 - along, 0.12)
+	var ahead := _ahead()
+	var hang := Vector3(_coil.global_position.x, craft.global_position.y + 0.2 - along, _coil.global_position.z) - ahead * Climb.FAST_ROPE_AHEAD
 	player.global_position = hang
+	Boot.face_direction(player, Vector3.UP, ahead)
 	if player is CharacterBody3D:
 		player.velocity = Vector3.ZERO
 	var human: Variant = player.get("humanoid")
@@ -221,8 +251,8 @@ func _land(player: Node3D) -> void:
 	if player.get("health") != null:
 		player.health = maxf(float(player.health), kept)
 	_was_health.erase(player.get_instance_id())
-	var View := preload("res://scripts/vehicles/vehicle_camera.gd")
-	View.hand_back(player, -craft.global_basis.z)
+	Combat.hold_weapon(player, _guns.get(player.get_instance_id(), ""))
+	_guns.erase(player.get_instance_id())
 	if craft.hud:
 		craft.hud.note("ON THE GROUND")
 

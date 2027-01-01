@@ -4,7 +4,7 @@ extends RefCounted
 
 const Melee := preload("res://scripts/melee.gd")
 
-const KINDS: Array[String] = ["ladder", "steps", "rope", "zip"]
+const KINDS: Array[String] = ["ladder", "steps", "rope", "zip", "fastrope"]
 const RUNG := 0.3
 const RUNG_AHEAD := 0.37
 const GRIP_WIDE := 0.17
@@ -13,6 +13,7 @@ const STEPS_LEAN := 0.361  # Radians that the front of the stepladder leans.
 ## How high its steps are, along the rails.
 const STEPS: Array[float] = [0.0, 0.22, 0.47, 0.68, 1.12, 1.53]
 const NO_TOP := 100.0  # Not known, or nowhere near.
+const FAST_ROPE_AHEAD := 0.24  # Where the thick rope under a helicopter runs, before the chest.
 const ROPE_CLIMB := 2.2 / PI  # Steps up the wall for each metre of rope.
 
 
@@ -29,6 +30,8 @@ static func hold(human: Node3D, kind: String, phase: float, top := NO_TOP) -> vo
 			_rope(human, phase)
 		"zip":
 			_zip(human, phase)
+		"fastrope":
+			_fast_rope(human)
 
 
 ## From what was last sent and what came before it.
@@ -90,6 +93,19 @@ static func _rope(human: Node3D, phase: float) -> void:
 		var foot := Vector3(out * 0.16, 0.32 + 0.2 * absf(sin(phase * PI + side * PI * 0.5)), -0.36)
 		_hand(human, side, hand, Vector3(out * 0.4, 0.95, 0.06), Vector3.UP, Vector3.FORWARD)
 		_foot(human, side, foot, foot + Vector3(out * 0.16, 0.45, 0.45))
+
+
+# Down the thick rope under a helicopter: it runs through both hands and between the boots.
+static func _fast_rope(human: Node3D) -> void:
+	var sway := sin(Time.get_ticks_msec() * 0.0034) * 0.03
+	_turn(human, "pelvis", Vector3.RIGHT, 0.10)
+	_turn(human, "pelvis", Vector3.BACK, sway)
+	_turn(human, "neck_01", Vector3.RIGHT, 0.22)  # They watch the ground.
+	for side in 2:
+		var out := -1.0 if side == 0 else 1.0
+		_hand(human, side, Vector3(0.0, 1.66 if side == 0 else 1.44, -FAST_ROPE_AHEAD), Vector3(out * 0.42, 1.0, 0.0), Vector3.UP, Vector3.FORWARD)
+		var foot := Vector3(out * 0.055, 0.20 + 0.05 * side, -FAST_ROPE_AHEAD)
+		_foot(human, side, foot, foot + Vector3(out * 0.22, 0.42, -0.30))
 
 
 # Hanging from the bar, with the legs carried behind by the wind.

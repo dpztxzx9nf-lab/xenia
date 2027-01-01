@@ -123,6 +123,7 @@ func _ready() -> void:
 	await check_fuel()
 	await check_salvage()
 	check_messages()
+	await check_friend_aboard()
 	wipe_saves()
 	print("DONE fails=%d" % fails)
 	get_tree().quit(mini(fails, 1))
@@ -137,11 +138,11 @@ func check_swimming() -> void:
 	ok("dry land is not swum on", not s.swimming() and s.immersion == 0.0, here())
 	p.player.equip_weapon("m4")
 	await ticks(4)
-	await put(port(70, 2.5, 430))
 	var splashes: int = s.splashes
+	await put(port(70, 2.5, 430))  # On a slow machine they are in the water before this is over.
 	var t := await until(func() -> bool: return s.swimming(), 240)
 	ok("falling into deep coastal water starts a swim", s.swimming(), "%d steps, %.1f m deep" % [t, Sea.depth(p.zone, here().x, here().z)])
-	ok("with a splash, and the gun put away", s.splashes == splashes + 1 and p.player.weapon == "", p.player.weapon)
+	ok("with a splash, and the gun put away", s.splashes == splashes + 1 and p.player.weapon == "", [p.player.weapon, s.splashes - splashes])
 	await ticks(240)
 	var top := Sea.top(here().x, here().z, w.clock)
 	ok("buoyancy settles them with the head out", absf(top - here().y - s.FLOAT_AT) < 0.14 and not s.head_under, "feet %.2f under" % (top - here().y))
@@ -496,6 +497,35 @@ func _beside(site: Dictionary) -> Vector3:
 	if best.y < -1.3:
 		best.y = -1.2
 	return best + Vector3.UP * 0.15
+
+
+# Friends in the seats, however far off their own game puts them at that moment
+
+func check_friend_aboard() -> void:
+	var boat: Node3D = w.boats["harbor_c"]
+	await put(boat.position + Vector3(2.0, 0.5, 0))
+	var friend: Node3D = p._remote_for(STRANGER)
+	var state: Dictionary = boat.pack_state()
+	for seat in 2:
+		w.accept(STRANGER, "harbor_c", seat, state if seat == 0 else null)
+		for i in 30:
+			w.accept(STRANGER, "harbor_c", seat, state if seat == 0 else null)
+			var told: Dictionary = p.player.net_state()
+			told["p"][0] += p.frame.x + 3.0 if p.get("frame") is Vector3 else 3.0
+			told["w"] = "" if seat == 0 else "m4"
+			friend.push_state(told)
+			await ticks(2)
+			await frames(1)
+		w.show_frame(0.0)
+		ok("a friend sits in seat %d and nowhere else" % seat, friend.global_position.distance_to(boat.seat_place(seat).origin) < 0.02 and friend.humanoid.transform.is_equal_approx(Transform3D.IDENTITY), friend.global_position - boat.global_position)
+		if seat == 0:
+			var gaps: Array = ["hand_l", "hand_r"].map(func(hand: String) -> float: return friend.humanoid._bone_pos(hand).distance_to(boat._wheel.global_position))
+			ok("with both hands on the wheel", gaps.max() < 0.24, gaps)
+	w.accept(STRANGER, "harbor_c", -2, state)
+	await frames(3)
+	ok("and goes where their own game says once out of it", friend.is_processing() and friend.humanoid.pose_clip != "Sitting_Idle_Loop" and friend.global_position.distance_to(boat.seat_place(1).origin) > 0.5)
+	p.remotes.erase(STRANGER)
+	friend.queue_free()
 
 
 # What other games say about boats

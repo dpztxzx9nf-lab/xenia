@@ -65,12 +65,12 @@ var _lit := false
 var _wants := false
 
 
-## Runs after the players and the world have moved, so nobody sits a frame behind their boat.
+## Runs after the players, friends and the world have moved, so nobody sits a frame behind their boat.
 class Late extends Node:
 	var owner_node: Node3D
 
 	func _init() -> void:
-		process_priority = 90
+		process_priority = 94  # Friends move at 90, to where their own game last said.
 
 	func _process(delta: float) -> void:
 		owner_node.show_frame(delta)
@@ -520,8 +520,11 @@ func accept(from: int, id: String, seat: int, state: Variant) -> void:
 
 func _clear(who: int) -> void:
 	_seat_news.erase(who)
-	if world.remotes.has(who):
-		world.remotes[who].humanoid.pose_clip = ""
+	var friend: Node3D = world.remotes.get(who)
+	if friend and not friend.is_processing() and boats.values().any(func(boat: Skiff) -> bool: return boat.seat_ids.has(who)):
+		friend.humanoid.pose_clip = ""
+		friend.humanoid.force_clip("Idle_Loop", 0.0)
+		friend.set_process(true)
 	for boat: Skiff in boats.values():
 		for seat in 2:
 			if boat.seat_ids[seat] == who:
@@ -545,9 +548,19 @@ func _pose_friends(delta: float) -> void:
 			continue
 		if _seat_news.has(who):
 			var boat: Skiff = boats[_seat_news[who][0]]
+			var clip := Skiff._clip_for(_seat_news[who][1])
+			if friend.is_processing() or friend.humanoid.pose_clip != clip:
+				# The boat moves them from here on, and not what their own game last said.
+				friend.set_process(false)
+				friend.net_speed = 0.0
+				friend.humanoid.animate(0.0, 0.0, false, true)
+				friend.humanoid.transform = Transform3D.IDENTITY  # They may have swum here.
+				friend.humanoid.pose_clip = clip
+				friend.humanoid.force_clip(clip, 0.0)
 			friend.global_transform = boat.seat_place(_seat_news[who][1])
-			friend.humanoid.position.y = 0.0
-			friend.humanoid.pose_clip = Skiff._clip_for(_seat_news[who][1])
+			friend.tick_seated()
+			if _seat_news[who][1] == Skiff.HELM and friend.is_visible_in_tree():
+				boat.hold_wheel(friend.humanoid)
 			continue
 		var spot: Vector3 = zone.to_local(friend.global_position)
 		var deep := spot.y < Sea.LEVEL - 0.95 and Sea.depth(zone, spot.x, spot.z) > Swimmer.ENTER_DEPTH and spot.y > Sea.LEVEL - Sea.depth(zone, spot.x, spot.z) + 0.1

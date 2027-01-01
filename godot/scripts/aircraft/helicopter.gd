@@ -18,6 +18,7 @@ const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")  # For its puffs
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
+const Sync := preload("res://scripts/aircraft/heli_sync.gd")
 
 const GRAVITY := 9.81
 const LIFT_MOST := 1.75 * GRAVITY  # What the rotor can do at full speed and full collective.
@@ -41,6 +42,7 @@ const CUSHION := 0.22  # Extra lift right at the ground, from the air caught und
 const CUSHION_DEEP := 2.6
 const WASH_BELOW := 12.0
 const LOOK_DOWN := 60.0
+const FEEL_NEAR := 120.0  # One that a friend flies blows up dust for whoever is nearer than this.
 const OUT_BELOW := 3.0
 const OUT_SPEED := 4.0
 const DEEP_WATER := 1.1
@@ -82,7 +84,8 @@ var tint_of: Callable
 var speed_limit := TOP_SPEED
 var hud: CanvasLayer
 
-var pilot: Node3D
+var sync := Sync.new()  # Who flies it in an online world.
+var pilot: Node3D  # In this game. A friend at the stick is in the cabin's first seat.
 var ride: Node
 var cabin: Node
 var rope: Node
@@ -146,6 +149,7 @@ var _sweep := PhysicsShapeQueryParameters3D.new()
 
 func _ready() -> void:
 	add_to_group("aircraft")
+	sync.craft = self
 	motion_mode = MOTION_MODE_FLOATING
 	safe_margin = 0.015
 	wall_min_slide_angle = 0.0
@@ -395,7 +399,7 @@ func _way_out() -> Vector3:
 	var room := PhysicsShapeQueryParameters3D.new()
 	room.shape = person
 	room.collision_mask = 1
-	room.exclude = [get_rid(), pilot.get_rid()]
+	room.exclude = [get_rid()] + _riders()
 	var space := get_world_3d().direct_space_state
 	var flat := Transform3D(Basis(Vector3.UP, _yaw), global_position)
 	for spot: Vector3 in [
@@ -456,6 +460,9 @@ func get_engine_health_pct() -> float:
 
 
 func apply_vehicle_damage(amount: float) -> void:
+	if sync.following:
+		sync.struck(amount)  # Whoever flies it, or the server, takes it off.
+		return
 	health = Condition.worn(health, amount * damage_scale)
 
 
@@ -618,9 +625,79 @@ func _input(event: InputEvent) -> void:
 
 
 func toggle_searchlight() -> void:
-	searchlight_on = not searchlight_on
-	model.show_searchlight(searchlight_on)
+	show_light(not searchlight_on)
 	WorldSfx.play_2d("ui_click", -12.0)
+
+
+func show_light(on: bool) -> void:
+	searchlight_on = on
+	model.show_searchlight(on)
+
+
+# Flown in another game, see heli_sync.gd
+
+## It was following and is flown here from now on, just as it is.
+func take_over() -> void:
+	var lies := global_basis.get_euler()
+	_pitch = lies.x
+	_yaw = lies.y
+	_roll = lies.z
+	_pitch_rate = 0.0
+	_roll_rate = 0.0
+	_yaw_rate = 0.0
+	if pilot != null:
+		engine_on = fuel > 0.0
+
+
+func fly_along(at: Transform3D, speed: Vector3, turning: float, pull: float, stands: bool) -> void:
+	var far := at.origin.distance_to(global_position) > Sync.JUMP
+	_yaw = at.basis.get_euler().y
+	_roll = at.basis.get_euler().z
+	global_transform = at
+	velocity = speed
+	rpm = turning
+	collective = pull
+	grounded = stands
+	_disc_shape.disabled = true
+	if far:
+		_now = at
+		_before = at
+	var seen := get_viewport().get_camera_3d()
+	if stands:
+		altitude = 0.0
+	elif seen and seen.global_position.distance_squared_to(at.origin) < FEEL_NEAR * FEEL_NEAR:
+		altitude = maxf(_feel_ground(), 0.0)
+	else:
+		altitude = INF
+
+
+func stand_at(at: Transform3D) -> void:
+	velocity = Vector3.ZERO
+	rpm = 0.0
+	collective = 0.0
+	engine_on = false
+	grounded = true
+	altitude = 0.0
+	if at.origin.distance_to(global_position) < 0.02 and at.basis.is_equal_approx(global_basis):
+		return
+	global_transform = at
+	settle()
+
+
+## It ran into something over there. It is heard when it is seen here.
+func knocked_about(after: float) -> void:
+	get_tree().create_timer(after, false).timeout.connect(func() -> void:
+		_jolt = 0.05
+		WorldSfx.play_3d("impact_steel", global_position, -2.0, 70.0, 8.0))
+
+
+func _riders() -> Array[RID]:
+	var found: Array[RID] = []
+	for seat in 4:
+		var who: Node3D = cabin.occupant(seat) if cabin != null else pilot if seat == 0 else null
+		if who is CollisionObject3D:
+			found.append((who as CollisionObject3D).get_rid())
+	return found
 
 
 # Flying
@@ -642,6 +719,9 @@ func _physics_process(delta: float) -> void:
 			# Their own walking step normally fades these.
 			pilot.hurt_flash = maxf(0.0, pilot.hurt_flash - delta)
 			pilot.hit_marker = maxf(0.0, float(pilot.hit_marker) - delta)
+	if sync.step(delta):
+		_now = global_transform.orthonormalized()
+		return
 	if parked():
 		return
 	_read_controls()
@@ -932,14 +1012,16 @@ func _seat_pilot(at := Transform3D()) -> void:
 func _finish_frame(delta: float) -> void:
 	if cabin != null:
 		cabin.finish_frame(delta)
-	if pilot == null:
+	var flies: Node3D = cabin.occupant(0) if cabin != null else pilot
+	if flies == null:
 		return
-	var human: Variant = pilot.get("humanoid")
+	var human: Variant = flies.get("humanoid")
 	if is_instance_valid(human) and human.has_method("_reach_arm"):
 		var hub := model.global_transform * model.hub.transform
 		for limb: Array in model.pilot_limbs():
 			human._reach_arm(limb[0], limb[1], limb[2], hub * (limb[3] as Vector3), hub * (limb[4] as Vector3))
-	_follow(delta)
+	if pilot != null:
+		_follow(delta)
 
 
 # The view

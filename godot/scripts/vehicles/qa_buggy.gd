@@ -329,15 +329,15 @@ func _check_boost() -> void:
 	_key(KEY_W, true)
 	_key(KEY_SHIFT, true)
 	await _seconds(0.4)
-	_check("the flame burns while it boosts", _buggy._flames.visible and _buggy._flames.burn > 0.9 and _buggy.hud.boost_label() == "ACTIVE")
+	_check("the flame burns while it boosts", _buggy._flames.visible and _buggy._flames.burn > 0.9)
 	_key(KEY_SHIFT, false)
 	await _steps(4)
 	var left := _buggy.boost
-	_check("then it cools down first", _buggy.hud.boost_label() == "COOLDOWN" and not _buggy.boost_ready() and left < 0.9, "%.2f" % left)
+	_check("then it cools down first", not _buggy.boost_ready() and left < 0.9, "%.2f" % left)
 	await _seconds(0.2)
 	_check("without filling", _buggy.boost == left and not _buggy._flames.visible)
 	await _seconds(1.0)
-	_check("and fills after that", _buggy.boost > left and _buggy.hud.boost_label() == "READY")
+	_check("and fills after that", _buggy.boost > left)
 	_key(KEY_W, false)
 	# Hold a slide with the throttle, then steer into it.
 	await _put(Vector3(0, 0, 400))

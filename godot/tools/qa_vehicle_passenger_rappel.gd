@@ -92,6 +92,11 @@ func _check_heli_passenger() -> void:
 	ok("the helicopter passenger ride is marked", p.player.ride_vehicle == craft)
 	await _fire_from_seat(craft, "helicopter")
 	ok("1 returns the passenger to the pilot seat", craft.cabin.swap_seat(p.player, 0) and craft.pilot == p.player)
+	ok("out of the pilot seat they stand with their gun", craft.leave() and not p.player.match_controls_locked and p.player.collision_layer != 0 and p.player.weapon == held, [p.player.collision_layer, p.player.weapon])
+	craft.board(p.player)
+	craft.cabin.swap_seat(p.player, 1)
+	ok("out of a passenger seat too", craft.cabin.leave_seat(p.player) and not p.player.match_controls_locked and p.player.collision_layer != 0 and p.player.weapon == held, [p.player.collision_layer, p.player.weapon])
+	craft.board(p.player)
 	ok("the cabin can put them back in a passenger seat", craft.cabin.swap_seat(p.player, 1) and craft.seat_of(p.player) == 1)
 
 
@@ -112,13 +117,19 @@ func _check_fast_rope() -> void:
 	ok("the hover is slow enough to drop the rope", craft.rope.can_deploy(), [craft.altitude, craft.velocity])
 	ok("the fast-rope deploys", craft.rope.deploy() and craft.rope.deployed and craft.rope._rope.visible)
 	var health_before: float = p.player.health
+	var held: String = p.player.weapon
 	ok("the passenger can grab the rope", craft.rope.rappel(p.player) and craft.rope.riding(p.player))
+	await ticks(4)
+	var told: Dictionary = p.player.net_state()
+	ok("they hold it with both hands, in the games of friends too", p.player.weapon == "" and told.get("mt") == "fastrope" and told["fl"] == true and told["w"] == "", [p.player.weapon, told.get("mt")])
+	ok("and see it from behind themselves", p.player.camera_rig.camera.current)
 	var slid := 0
 	while craft.rope.riding(p.player) and slid < 900:
 		await get_tree().physics_frame
 		slid += 1
 	ok("the rappel reaches the ground", not craft.rope.riding(p.player) and craft.seat_of(p.player) < 0, [slid, p.player.global_position])
 	ok("touchdown costs no health", is_equal_approx(p.player.health, health_before), [health_before, p.player.health])
+	ok("with their gun in hand again", p.player.weapon == held and p.player.net_state().get("mt") != "fastrope", p.player.weapon)
 	ok("the rider is walking again", p.player.is_physics_processing() and not p.player.match_controls_locked)
 	var gap: float = p.player.global_position.y - float(craft.height_of.call(p.player.global_position))
 	ok("the rider is standing on the ground", gap < 1.2, gap)
@@ -140,10 +151,11 @@ func _check_cargo_drop() -> void:
 			climbed += 1
 		craft.autopilot = [0.0, 0.0, 0.0, 0.0]
 		await ticks(60)
+	ok("nothing falls out of an empty cargo bay", craft.cargo.drop() == null)
 	craft.trunk.add("medkit", 1)
 	craft.trunk.add("armor", 1)
 	ok("the trunk holds supplies", craft.trunk.count("medkit") >= 1)
-	var crate: Node3D = craft.cargo.drop(false)
+	var crate: Node3D = craft.cargo.drop()
 	ok("the cargo crate leaves the belly", crate != null and is_instance_valid(crate))
 	ok("the trunk is empty after the drop", craft.trunk.used() == 0, craft.trunk.used())
 	var waited := 0

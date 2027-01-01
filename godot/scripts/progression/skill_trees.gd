@@ -28,7 +28,7 @@ const Branches := preload("res://scripts/progression/skill_branches.gd")
 const LOCAL_ACCOUNT := "local"
 const SAVE_WAIT := 1.2
 const RANKS: Array[int] = [2, 5, 8]  # Skills in a path for what it brings to a base: I, II and III.
-const PACK_BASE := 16  # As vehicle_logistics.gd has it.
+const PACK_BASE := 24  # As vehicle_logistics.gd has it.
 const PATHS := Branches.PATHS
 const PERKS := Branches.PERKS
 const LESSONS := Branches.LESSONS
@@ -99,11 +99,11 @@ const PERK_MODS := {
 	"snap_shot": {"reload_speed_mult": 1.10, "ads_sway_mult": 0.92},
 	"iron_grip": {"recoil_mult": 0.88},
 	"deadeye": {"reload_speed_mult": 1.08, "ads_sway_mult": 0.90},
-	"trail_pack": {"pack_slots_bonus": 2.0},
+	"trail_pack": {"pack_slots_bonus": 6.0, "carry_bonus": 20.0},
 	"keen_harvest": {"hunt_yield_mult": 1.25},
 	"quiet_camp": {"pack_slots_bonus": 1.0, "hunt_yield_mult": 1.10},
 	"field_dress": {"hunt_yield_mult": 1.20},
-	"apex_hunter": {"pack_slots_bonus": 2.0, "hunt_yield_mult": 1.15},
+	"apex_hunter": {"pack_slots_bonus": 6.0, "carry_bonus": 30.0, "hunt_yield_mult": 1.15},
 	"cheap_frames": {"base_cost_mult": 0.85},
 	"hot_rig": {"rig_payout_mult": 1.20},
 	"thick_plate": {"wall_hp_mult": 1.25},
@@ -176,6 +176,8 @@ const DEFAULTS := {
 	"blast_radius_mult": 1.0,
 	"blast_damage_mult": 1.0,
 	"pack_slots_bonus": 0.0,
+	"carry_bonus": 0.0,
+	"carry_mult": 1.0,
 	"hunt_yield_mult": 1.0,
 	"base_cost_mult": 1.0,
 	"rig_payout_mult": 1.0,

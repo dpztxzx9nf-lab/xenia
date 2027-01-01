@@ -107,7 +107,7 @@ func _check_everything() -> void:
 	_write(OLD_O, JSON.stringify({"level": 16, "xp": 0, "points": 0, "unlocked": OLD_O_ALL}))
 	var trees := _made()
 	ok("somebody who had it all still has it all", (OLD_K_ALL + OLD_O_ALL).all(trees.has_perk), trees.unlocked.size())
-	ok("and is at least as strong as before", trees.get_modifier("reload_speed_mult") >= 1.18 * 1.10 * 1.08 * 1.20 - 0.001 and trees.get_modifier("recoil_mult") <= 0.82 * 0.88 * 0.80 + 0.001 and is_equal_approx(trees.get_modifier("rig_payout_mult"), 1.20 * 1.15) and is_equal_approx(trees.get_modifier("wall_hp_mult"), 1.25) and trees.get_modifier("pack_slots_bonus") >= 5.0 and is_equal_approx(trees.get_modifier("fort_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("power_output_mult"), 1.20))
+	ok("and is at least as strong as before", trees.get_modifier("reload_speed_mult") >= 1.18 * 1.10 * 1.08 * 1.20 - 0.001 and trees.get_modifier("recoil_mult") <= 0.82 * 0.88 * 0.80 + 0.001 and is_equal_approx(trees.get_modifier("rig_payout_mult"), 1.20 * 1.15) and is_equal_approx(trees.get_modifier("wall_hp_mult"), 1.25) and trees.get_modifier("pack_slots_bonus") >= 13.0 and is_equal_approx(trees.get_modifier("fort_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("power_output_mult"), 1.20))
 	ok("the nine that have no place any more are kept", trees.kept().size() == 9, trees.kept())
 	trees.free()
 	# The tree with points as it was saved until skills were learned by doing.
@@ -143,7 +143,7 @@ func _check_live() -> void:
 	await ticks(30)
 	var live: SkillTrees = p.skill_trees
 	ok("the open world brings the old trees over", (K["unlocked"] + O["unlocked"]).all(live.has_perk), live.unlocked)
-	ok("Trail Pack still adds to the backpack", p.logistics.pack.capacity == 18, p.logistics.pack.capacity)
+	ok("Trail Pack still adds to the backpack", p.logistics.pack.capacity == 30, p.logistics.pack.capacity)
 	p.player.equip_weapon("m4")
 	var plain: float = float(Weapons.spec("m4")["reload"]) * WeaponBuild.reload_scale("m4") * p.player.loot_reload_scale()
 	ok("both reload perks still shorten the M4's reload", is_equal_approx(p.player.reload_time(), plain / (1.18 * 1.20)), [p.player.reload_time(), plain])
@@ -157,6 +157,6 @@ func _check_live() -> void:
 	var full: int = pack.used()
 	live.wipe()
 	await ticks(30)
-	ok("without Trail pack the backpack is sixteen again, and nothing fell out of it", pack.capacity == 16 and full == 18 and pack.used() == full, [pack.capacity, full, pack.used()])
+	ok("without Trail pack the backpack is twenty-four again, and nothing fell out of it", pack.capacity == 24 and full == 30 and pack.used() == full, [pack.capacity, full, pack.used()])
 	p.queue_free()
 	await ticks(3)

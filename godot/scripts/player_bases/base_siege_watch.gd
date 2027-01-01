@@ -24,6 +24,11 @@ const XP := "siege"
 const NIGHT_XP := 240  # For the career.
 const WINDS: Array[String] = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"]
 
+const DRAWS := {
+	Siege.Pull.Cause.GENERATOR: "the generator", Siege.Pull.Cause.LIGHTS: "lights",
+	Siege.Pull.Cause.COOKING: "the smell of cooking", Siege.Pull.Cause.PEOPLE: "voices",
+}
+
 var siege: Siege
 var rows: Array = []  # As Siege.pack() has them, as long as they last.
 var last_cost := Vector2i.ZERO
@@ -31,6 +36,7 @@ var show: Show  # The truck of a crew, its charge and its bag.
 
 var _watch: Node  # base_attack_watch.gd
 var _host: Node3D  # player_bases_manager.gd
+var due := {}  # Whose base -> how many would come next, see Siege.due.
 var _crates: Array = []
 var _crates_at := 0.0
 var _shown: Dictionary[int, Drop] = {}
@@ -100,7 +106,7 @@ func tick(delta: float) -> void:
 			siege.news = false
 			if Net.is_online():
 				_host._send({"do": "siege"}.merged(told))
-			_hear(told["rows"], told["crates"], told["crews"])
+			_hear(told["rows"], told["crates"], told["crews"], told["due"])
 	_ask_wait -= delta
 	_show_crates(delta)
 	show.tick(delta)
@@ -110,14 +116,14 @@ func tick(delta: float) -> void:
 
 ## Somebody has come into a world whose zombies this game runs.
 func greet(who: int) -> void:
-	if _watch._runs() and not (rows.is_empty() and _crates.is_empty() and siege.crews.is_empty()):
+	if _watch._runs() and not (rows.is_empty() and _crates.is_empty() and siege.crews.is_empty() and siege.due.is_empty()):
 		_host._send_to(who, {"do": "siege"}.merged(siege.pack()))
 
 
 func accept(from: int, data: Dictionary) -> void:
 	if data["do"] == "siege":
 		if _watch._trusted(from):
-			_hear(data.get("rows"), data.get("crates"), data.get("crews"))
+			_hear(data.get("rows"), data.get("crates"), data.get("crews"), data.get("due"))
 		return
 	# Somebody has the lid off, and this game says whether that counts.
 	var body: Variant = _host._world.remotes.get(from)
@@ -143,6 +149,7 @@ func forget() -> void:
 	_pushes.clear()
 	_called.clear()
 	_crates = []
+	due = {}
 	show.forget()
 	siege.forget()
 
@@ -157,7 +164,8 @@ static func _id(whose: int) -> StringName:
 
 # What there is to hear of it
 
-func _hear(told: Variant, lying: Variant, by_truck: Variant = []) -> void:
+func _hear(told: Variant, lying: Variant, by_truck: Variant = [], next: Variant = []) -> void:
+	due = Siege.checked_due(next)
 	show.hear(by_truck)
 	rows = Siege.checked(told)
 	_crates = Siege.checked_crates(lying)
@@ -291,7 +299,19 @@ func ask_crew(id: int, what: String) -> void:
 
 ## What brings them, which is also what makes fewer of them come (see `Siege.size_for`).
 func _why(base: Node3D) -> String:
-	return "drawn by the generator and lights" if base.powered() else "drawn by the scent of people"
+	var out := Siege.Pull.given(base, WorldStimuli.darkness)
+	var loud: Array = out.keys()
+	loud.sort_custom(func(a: int, b: int) -> bool: return out[a] > out[b])
+	var words := PackedStringArray(loud.slice(0, 2).map(func(cause: int) -> String: return DRAWS[cause]))
+	return "drawn by %s" % (" and ".join(words) if not words.is_empty() else "the scent of people")
+
+
+## How many would come next, or -1 if nobody has said yet. On a night of raiders it is how many of those.
+func expected(base: Node3D) -> int:
+	for whose: int in due:
+		if _watch._standing().get(whose) == base:
+			return due[whose]
+	return -1
 
 
 func _near(base: Node3D) -> bool:
@@ -420,7 +440,11 @@ func when_words(base: Node3D) -> String:
 		at += day  # Those of this night were met on their way.
 	var wait := at - _seconds()
 	var night := floori(at / day)
-	return "%s %s, in %d min" % ["Raiders expected" if Show.Crew.comes(base.core_at(), night, base.nights_held) else "Next horde", FieldHud.clock_text(Siege.hour_of(base.core_at())), ceili(wait / 60.0)]
+	var many := expected(base)
+	if many == 0:
+		return "Nobody will come tonight"
+	var people: bool = Show.Crew.comes(base.core_at(), night, base.nights_held)
+	return "%s %s, in %d min" % ["Raiders expected" if people else "Next horde, about %d," % many if many > 0 else "Next horde", FieldHud.clock_text(Siege.hour_of(base.core_at())), ceili(wait / 60.0)]
 
 
 # The crate

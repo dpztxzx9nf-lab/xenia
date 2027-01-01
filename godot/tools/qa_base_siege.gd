@@ -109,6 +109,8 @@ func _spot() -> Vector3:
 
 ## The clock stands this many seconds before they are due.
 func before(seconds: float, nights_on := 0) -> void:
+	bases.stir = 420.0  # Word of it has spread long ago. How it does is for qa_base_pull.gd.
+	siege._count = 0.0
 	var day: float = siege.day.call()
 	var night := floori(p.zone.atmosphere._seconds / day) + nights_on
 	while Siege.Crew.comes(bases.core_at(), night, bases.nights_held):
@@ -152,7 +154,7 @@ func _check_warning() -> void:
 	await ticks(30)
 	ok("nothing before it is time", siege.rows.is_empty())
 	print("WHEN ", bases.watch.night.when_words(bases))
-	ok("the core says when", bases.watch.night.when_words(bases).begins_with("Next horde") and bases.watch.night.when_words(bases).ends_with("in 5 min"))
+	ok("the core says when", bases.watch.night.when_words(bases).begins_with("Next horde, about ") and bases.watch.night.when_words(bases).ends_with("in 5 min"))
 	before(Siege.LEAD - 0.5)
 	var from := Time.get_ticks_usec()
 	ok("a horde sets out four minutes ahead", await until(func() -> bool: return not bases.watch.night.rows.is_empty(), 400), siege.rows)

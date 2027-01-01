@@ -27,6 +27,7 @@ const HOLD := 0.35  # The pointer picks nothing by lying where the screen opens.
 const NAME_ROOM := 22.0  # Under each one, for its name.
 const SPEAKS := 6.0
 const CARD := Rect2(210.0, 768.0, 1180.0, 112.0)
+const Beat := preload("res://scripts/beat.gd")
 const GROWS := 0.75  # Seconds for the tree to come up.
 const TOAST_LIFE := 4.5
 const HINT_LIFE := 2.2
@@ -41,6 +42,8 @@ var player: Node
 var _drawer: Control
 var _stage: Control
 var _lines: Control
+var _motes: Control  # What travels up the lines, apart from them.
+var _slow := Beat.new(0.5)
 var _card: Control
 var _toast: Control
 var _spots: Dictionary[String, Button] = {}  # By skill, and by path for the roots.
@@ -85,11 +88,28 @@ func _process(delta: float) -> void:
 	if not open:
 		return
 	_age += delta
+	_motes.queue_redraw()
+	if _age < GROWS + 0.1 or _slow.due(delta) > 0.0:
+		_draw_all()
+	else:
+		# Only what breathes is drawn anew with every frame, as drawing the whole tree each time was dear.
+		for id in _spots:
+			if _breathes(id):
+				_spots[id].queue_redraw()
+	if Boot.map_open or player != null and (player.get("dying") == true or player.get("in_match") == true):
+		close()
+
+
+func _draw_all() -> void:
 	_lines.queue_redraw()
 	for id in _spots:
 		_spots[id].queue_redraw()
-	if Boot.map_open or player != null and (player.get("dying") == true or player.get("in_match") == true):
-		close()
+
+
+func _breathes(id: String) -> bool:
+	if trees == null or TINTS.has(id):
+		return false
+	return _round(id) == CAP if trees.has_perk(id) else trees.can_pick(id)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -237,6 +257,11 @@ func _build() -> void:
 	_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lines.draw.connect(_draw_lines)
 	_stage.add_child(_lines)
+	_motes = Control.new()
+	_motes.size = STAGE
+	_motes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_motes.draw.connect(_draw_motes)
+	_stage.add_child(_motes)
 	for p in Trees.PATHS.size():
 		_plant(p, Trees.PATHS[p])
 	_card = Control.new()
@@ -388,11 +413,19 @@ func _draw_lines() -> void:
 			continue
 		if trees.has_perk(id):
 			_stretch(_tips[key], tint, 3.5)
-			_mote(_tips[key], tint, hash(key))
 		elif state(id) != "other":
 			_stretch(_tips[key], Color(tint, 0.9), 3.5, _progress(id))
 		elif trees.turning.has(Branches.place(id)[0]):
 			_stretch(_tips[key], Color(tint, 0.9), 3.5, 1.0 - float(trees.turning[Branches.place(id)[0]][1]) / Trees.SWITCHING)
+
+
+func _draw_motes() -> void:
+	if trees == null:
+		return
+	for key in _tips:
+		var id := key.get_slice(">", 1)
+		if trees.has_perk(id) and (_leads[key] == "" or trees.has_perk(_leads[key])):
+			_mote(_tips[key], tint_of(id), hash(key))
 
 
 # Something small that travels up what has been learned.
@@ -402,7 +435,7 @@ func _mote(line: PackedVector2Array, tint: Color, odd: int) -> void:
 	var i := mini(int(at), line.size() - 2)
 	var spot := line[i].lerp(line[i + 1], at - i)
 	var bright := sin(share * PI) * _up(spot.y)
-	Glass.halo(_lines, Rect2(spot - Vector2.ONE * 8.0, Vector2.ONE * 16.0), Color(tint.lerp(Color.WHITE, 0.6), bright * 0.9))
+	Glass.halo(_motes, Rect2(spot - Vector2.ONE * 8.0, Vector2.ONE * 16.0), Color(tint.lerp(Color.WHITE, 0.6), bright * 0.9))
 
 
 func _draw_spot(spot: Button, id: String) -> void:
@@ -580,6 +613,7 @@ func _skill_words(id: String) -> Dictionary:
 func _on_changed() -> void:
 	if open:
 		_card.queue_redraw()
+		_draw_all()
 	for branch in Branches.branches():
 		var id: String = branch["id"]
 		var quarter := _quarter(id)

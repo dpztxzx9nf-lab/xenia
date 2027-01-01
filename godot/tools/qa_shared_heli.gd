@@ -231,6 +231,11 @@ func _check_handing_over() -> void:
 	craft.rope.deploy()
 	await ticks(3)
 	ok("a passenger's rope is asked for at the pilot's game", for_friend.any(func(word: Dictionary) -> bool: return word.get("ask") == "rope"), for_friend.size())
+	for i in 24:
+		say(FRIEND, hover)
+		await ticks(4)
+	ok("without the pilot's word it is pulled in again", not craft.rope.deployed)
+	craft.rope.deploy()
 	hover["e"] |= Sync.ROPE
 	for i in 20:
 		say(FRIEND, hover)

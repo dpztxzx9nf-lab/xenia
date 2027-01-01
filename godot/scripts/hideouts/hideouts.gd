@@ -23,6 +23,7 @@ const KINDS := {
 	&"lookout": preload("res://scripts/hideouts/lookout_hideout.gd"),
 	&"vault": preload("res://scripts/hideouts/vault_hideout.gd"),
 	&"tower": preload("res://scripts/hideouts/tower_hideout.gd"),
+	&"light": preload("res://scripts/hideouts/light_hideout.gd"),
 }
 const GUNS := 4  # What the stash of one holds.
 const HOLD := 0.9
@@ -176,6 +177,11 @@ func infected_in(i: int, around := 0.0) -> int:
 
 func is_inside(i: int) -> bool:
 	return (Sites.SITES[i]["room"] as AABB).has_point((global_transform * Sites.frame_of(i)).affine_inverse() * _player.global_position)
+
+
+## Whether the player is within so many metres of a place.
+func near(at: Vector3, metres: float) -> bool:
+	return _player.global_position.distance_squared_to(at) < metres * metres
 
 
 func open_stash(i: int) -> void:

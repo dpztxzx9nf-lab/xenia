@@ -1351,14 +1351,14 @@ func _pick_targets() -> void:
 
 func _on_own_shot(_from: Vector3, _ends: Array) -> void:
 	if is_keeper and not Net.using_dedicated:
-		_hear_shot(player, WeaponBuild.suppressed(player.weapon))
+		_hear_shot(player, WeaponBuild.suppressed(player.weapon), player.shot_hush)
 
 
-func _hear_shot(by: Node3D, quiet: bool) -> void:
+func _hear_shot(by: Node3D, quiet: bool, hush := 1.0) -> void:
 	if _standing(by) and not zone.in_camp(by.global_position):
-		Variants.hear_shot(_zombies.values(), by, quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))))
+		Variants.hear_shot(_zombies.values(), by, quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))), hush)
 		if by != player:  # player.gd reports this player's own.
-			WorldStimuli.gunshot(String(by.get("_weapon")), by.global_position, quiet, by)
+			WorldStimuli.gunshot(String(by.get("_weapon")), by.global_position, quiet, by, false, hush)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -1414,16 +1414,18 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
-		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit, node.struck_how)
+		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit, node.struck_how, -1, node.hit_round)
 		if landed and zone_hit == Zombie.Zone.HEAD:
 			WorldSfx.headshot_tick()
 		return landed
 	var how: int = node.struck_how
+	var round: String = node.hit_round
 	node.hit_from = player.global_position
 	node.hit_by = player.weapon
 	node.struck_how = how
+	node.hit_round = round
 	node.hit_dir = Zombie.blow_dir(player) if zone_hit == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(player.weapon) else Vector3.ZERO
-	var key := [node.arena_id, zone_hit, how, node.foretell(amount, zone_hit)]
+	var key := [node.arena_id, zone_hit, how, node.foretell(amount, zone_hit), AmmoTypes.code(round)]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.show_hit(zone_hit)
 	if zone_hit == Zombie.Zone.HEAD:
@@ -1439,7 +1441,7 @@ func _send_hits(delta: float) -> void:
 	var rows: Array = []
 	for key: Array in _pending_hits:
 		var said := Zombie.Limbs.packed(key[2], key[3])
-		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([said] if said else []))
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([said, key[4]] if key[4] else [said] if said else []))
 	_pending_hits.clear()
 	if Net.using_dedicated:
 		Net.send({"op": "ow_hits", "t": "ow_hits", "h": rows.slice(0, 40)})
@@ -1448,7 +1450,7 @@ func _send_hits(delta: float) -> void:
 
 
 ## `limb` is the one that was hit, see Limbs.word, or -1 for this game to find out by itself.
-func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0, limb := -1) -> bool:
+func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0, limb := -1, round := "") -> bool:
 	var zombie: CharacterBody3D = _zombies.get(id)
 	if zombie == null or not is_finite(amount) or amount <= 0.0:
 		return false
@@ -1457,6 +1459,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0, limb :=
 		zombie.hit_from = shooter.global_position
 	zombie.hit_by = _weapon_of(by)
 	zombie.struck_how = clampi(how, 0, Zombie.Melee.How.BURN)
+	zombie.hit_round = round
 	zombie.hit_limb = limb
 	zombie.hit_dir = Zombie.blow_dir(shooter) if shooter and (zone_hit == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(zombie.hit_by)) else Vector3.ZERO
 	if shooter and not zone.in_camp(shooter.global_position):
@@ -1516,11 +1519,11 @@ func _accept_hits(from: int, data: Dictionary) -> void:
 	for row: Variant in rows:
 		if window[1] >= 90:
 			break
-		if not (_numbers(row, 3) or _numbers(row, 4)) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
+		if not (_numbers(row, 3) or _numbers(row, 4) or _numbers(row, 5)) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
 		var said := int(row[3]) if row.size() > 3 else 0
-		_land_hit(from, int(row[0]), float(row[1]), int(row[2]), Zombie.Limbs.how_in(said), Zombie.Limbs.limb_said(said))
+		_land_hit(from, int(row[0]), float(row[1]), int(row[2]), Zombie.Limbs.how_in(said), Zombie.Limbs.limb_said(said), AmmoTypes.in_code(row[4]) if row.size() > 4 else "")
 	_hit_window[from] = window
 
 
@@ -1623,7 +1626,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"shot":
 			super._on_net_message(from, data)
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and data.get("swing", false) != true:
-				_hear_shot(remotes[from], data.get("q", 0) == 1)
+				_hear_shot(remotes[from], data.get("q", 0) == 1, AmmoTypes.hush_said(data))
 		"hello", "look":
 			var look: Variant = data.get("look")
 			if typeof(look) == TYPE_DICTIONARY:

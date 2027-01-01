@@ -56,7 +56,7 @@ static func rows_of(kind: int, part: int, roll: RandomNumberGenerator, bonus: fl
 	var pay := func(worth: float, scrap: float) -> Array: return [["swap", roundi(worth * bonus), "pay"], ["scrap", roundi(scrap * bonus)]]
 	match [kind, part]:
 		[Kind.DROP, _]:
-			return pay.call(DROP_WORTH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
+			return pay.call(DROP_WORTH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], AmmoTypes.found([], [], roll), AmmoTypes.found([], [], roll), ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
 		[Kind.CONVOY, 2]:
 			return pay.call(CARGO_WORTH * Weekly.goods_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night), [CarParts.ITEM + CarParts.find(roll), 1]]
 		[Kind.CONVOY, _]:

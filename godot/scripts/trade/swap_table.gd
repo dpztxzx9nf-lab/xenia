@@ -90,7 +90,7 @@ func more_of(id: String) -> Dictionary:
 			var made := {"tier": who.loot_rarity_of(what), "dirt": snappedf(Carry.dirt_on(who, what), 0.01), "parts": GunParts.on(what).duplicate()}
 			if not Weapons.is_melee(what):
 				who._ensure_ammo(what)
-				made["mag"] = int(who._ammo[what]["mag"])
+				made["mag"] = int(who._ammo[what]["mag"]) if who.loaded_round(what) == "" else 0  # They are taken out first.
 				made["spare"] = _spare(what)
 			return made
 		"fish":

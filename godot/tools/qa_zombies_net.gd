@@ -209,6 +209,18 @@ func _ready() -> void:
 	await ticks(45)
 	ok("and it gives way when they walk into it", (z.global_position - _a.at).slide(Vector3.UP).length() > 0.6, "%.2f m" % (z.global_position - _a.at).slide(Vector3.UP).length())
 
+	# What was in the gun goes along with a hit, see ammo_types.gd.
+	clear()
+	var lost := {}
+	for round: String in ["", "hp", "ap"]:
+		z = add(Variants.ARMORED, 30.0, Gear.Outfit.POLICE)
+		z.health = 50.0
+		await ticks(4)
+		_a.link.send({"op": "ow_hits", "h": [[z.arena_id, 1.0, Zombie.Zone.VEST] + ([0, AmmoTypes.code(round)] if round != "" else [])]}, true)
+		await ticks(20)
+		lost[round] = 50.0 - z.health
+	ok("armor-piercing goes through a vest on the server too, hollow points hardly", lost["hp"] > 0.0 and lost["hp"] < lost[""] and lost["ap"] > lost[""] * 1.5, lost)
+
 	# A full world still fits in one packet.
 	clear()
 	for i in _server.MAX_ACTIVE:

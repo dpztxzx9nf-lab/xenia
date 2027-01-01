@@ -466,6 +466,7 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 				"swing": data.get("swing", false),
 				"kick": data.get("kick", false),
 				"q": data.get("q", 0),
+				"sb": data.get("sb", 0),
 			})
 		"vehicle", "vehicle_ask", "vehicles":
 			if not data.has("t"):

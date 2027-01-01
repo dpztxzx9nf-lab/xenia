@@ -107,6 +107,9 @@ static func landing(loot: Node3D, from: Vector3, way: Vector3, i: int, count: in
 			gap -= 10.0
 		if not _stands_free(loot, ground):
 			gap -= 5.0
+		# On top of what it came out of it would hang in the air once that is gone. Rather close together.
+		if ground.y > from.y:
+			gap -= 1.0
 		if gap > room:
 			room = gap
 			best = ground

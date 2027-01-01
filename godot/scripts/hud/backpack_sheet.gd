@@ -42,6 +42,7 @@ const ABOUT := {
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"dog_tags": "Adair, Thomas. For Wren, at the farm", "vet_kit": "For Wren, at the farm north of Main Town", "headset": "It was Henry Okafor's. For Ada",
+	"town_corn": "From the Hales, for the church in Silver Gulch", "town_fish": "From the crew in Gull Cove, for the Hales. It keeps for half an hour", "town_water": "From the church in Silver Gulch, for the crew in Gull Cove",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",
 	"duct_tape": "Holds a flat tire, a leaking tank or a cracked plate", "poncho": "Smear it over a dead infected and the others walk past. Rain or a shot ends it",
 	"banknotes": "Nobody takes them any more. A wad lights a fire where you stand",
@@ -49,10 +50,11 @@ const ABOUT := {
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it", "smoke": "Nobody sees through the cloud, for 20 seconds",
 }
-const MAKES := {"armor": "Three of them patch your armor", "rounds": "Three of them make a magazine"}
+const MAKES := {"armor": "Three of them patch your armor", "rounds": "Three of them make a magazine", "special": "Three of them make a handful of special rounds"}
 const USES := {"book_guns": "Read", "book_cars": "Read", "book_locks": "Read", "weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
 	"drone": "Launch", "drone_wreck": "Mend", "handset": "Switch on or off", "fishing_rod": "Take out", "siege_kit": "Take out", "road_flare": "Throw", "noisemaker": "Throw",
-	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood", "banknotes": "Light a fire"}
+	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood", "banknotes": "Light a fire",
+	"town_corn": "Open it yourself", "town_fish": "Open it yourself", "town_water": "Open it yourself"}
 const GEAR: Array[String] = ["drone", "drone_wreck", "handset", "fishing_rod", "siege_kit", "road_flare", "noisemaker"]
 
 var world: Node
@@ -284,6 +286,10 @@ func use_words(cell: int) -> String:
 				return "Patch armor"
 			"rounds":
 				return "Load rounds"
+			"special":
+				return "Load %s" % AmmoTypes.short(Logistics.hand_loads(player)).to_lower()
+	if AmmoTypes.is_item(item["id"]):
+		return "Load" if not AmmoTypes.guns_for(item["id"], player.owned_weapons).is_empty() else ""
 	return USES.get(item["id"], "")
 
 
@@ -291,6 +297,8 @@ func _about(item: Dictionary) -> String:
 	var makes := Logistics.salvage_makes(player) if item["id"] == "salvage" else ""
 	if SkillTrees.live() and SkillTrees.live().has_read(item["id"]):
 		return "You have read it. A friend might want to"
+	if AmmoTypes.is_item(item["id"]):
+		return AmmoTypes.about(item["id"])
 	var weighs := ". Each weighs %s lb" % Carry.said(Carry.PLATE) if item["id"] == "armor" else ""
 	return MAKES[makes] if makes != "" else String(ABOUT.get(item["id"], "")) + weighs
 
@@ -339,6 +347,10 @@ func _use_tile(index: int) -> void:
 	if id in ["painkillers", "adrenaline", "duct_tape", "poncho", "banknotes"]:
 		closed.emit()
 		bag.use(index)
+		return
+	if id.begins_with("town_"):
+		closed.emit()
+		world.settlements.parcels.open(id)
 		return
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
@@ -714,6 +726,11 @@ func _card_rows() -> Array[Array]:
 			var guns := bag.guns_for(part)
 			rows.append(["Fits your %s" % ", ".join(guns.map(func(gun: String) -> String: return Glass.title(gun))) if not guns.is_empty() else "Fits none of your guns", 16, Glass.GREEN if not guns.is_empty() else Glass.SOFT, 500, ""])
 			rows.append(["Fit it at a Gunsmith or a weapon bench", 15, Glass.SOFT, 500, ""])
+		elif AmmoTypes.is_item(item["id"]):
+			var fires := AmmoTypes.guns_for(item["id"], player.owned_weapons)
+			rows.append(["For your %s" % ", ".join(fires.map(func(gun: String) -> String: return Glass.title(gun))) if not fires.is_empty() else "For none of your guns", 16, Glass.GREEN if not fires.is_empty() else Glass.SOFT, 500, ""])
+			if not fires.is_empty():
+				rows.append(["Or aim and press Reload to change what is loaded", 15, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))

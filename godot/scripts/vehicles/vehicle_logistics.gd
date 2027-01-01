@@ -369,16 +369,31 @@ func collect(supply: Supplies.Supply) -> bool:
 		if pack.room_for({"id": supply.item, "n": 1}) >= supply.amount:
 			supply.ask.call()
 		return false
-	var got := pack.add(supply.item, supply.amount)
+	var found := {"id": supply.item, "n": supply.amount}
+	if supply.since > 0.0:
+		found["since"] = supply.since
+	var got := pack.put(found)
 	if got < 1:
 		return false
 	supplies.collect(supply, got)
 	WorldSfx.play_pickup(_player.global_position)
 	var how := FieldGear.how(supply.item, Controller.in_hand())
+	if AmmoTypes.is_item(supply.item):
+		how = _how_to_load(supply.item)
 	hud.toast("+%d %s%s" % [got, Trunk.ITEMS[supply.item]["label"], "   ·   " + how if how != "" else ""], GOLD)
 	hud.offer("", "")
 	_changed()
 	return true
+
+
+## For which gun it is, until they have loaded some. Then only when it is for none.
+func _how_to_load(item: String) -> String:
+	var guns := AmmoTypes.guns_for(item, _player.owned_weapons)
+	if guns.is_empty():
+		return "For none of your guns"
+	if not _player.picked.is_empty():
+		return ""
+	return "Aim and press Reload to put them in your %s" % Weapons.spec(guns[0]).get("label", "")
 
 
 ## A part for a vehicle is too big for the pack. It goes into both hands.
@@ -493,6 +508,7 @@ func stow_weapon(trunk: Trunk, kind := "") -> bool:
 		kind = _player.weapon
 	if kind == "" or Weapons.is_melee(kind):
 		return _refuse("No firearm in hand")
+	_player.unload_special(kind)
 	var bag: Dictionary = _player._ammo.get(kind, {})
 	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": _player.spare_with(kind), "dirt": Carry.dirt_on(_player, kind), "parts": GunParts.on(kind).duplicate()}
 	if trunk.put(slot) < 1:
@@ -599,6 +615,8 @@ func use_item(source: Trunk, index: int) -> bool:
 					return _patch_armor(source)
 				"rounds":
 					return _load_rounds(source)
+				"special":
+					return _load_special(source)
 			return _melt_all(source, index)
 		"book_guns", "book_cars", "book_locks":
 			if SkillTrees.live() == null or not SkillTrees.live().read_book(item):
@@ -626,7 +644,21 @@ func use_item(source: Trunk, index: int) -> bool:
 			wallet.add_scrap(MELTS[item])
 			_changed()
 			return true
-	return false
+	return AmmoTypes.is_item(item) and _put_in(item, source)
+
+
+## Special rounds, into the gun in hand if it fires them, or else into the first that does.
+func _put_in(item: String, source: Trunk) -> bool:
+	var guns := AmmoTypes.guns_for(item, [_player.weapon] + _player.owned_weapons)
+	if guns.is_empty():
+		return _refuse("None of your guns fires these")
+	if source != pack or _player.hands_full or _player.dying:
+		return false
+	_player.equip_weapon(guns[0])
+	if _player.weapon != guns[0] or not _player.pick_round(guns[0], AmmoTypes.kind_in(item)):
+		return false
+	hud.toast("%s for the %s" % [AmmoTypes.label_of(item), Weapons.spec(guns[0]).get("label", "")], GOOD)
+	return true
 
 
 ## Raw salvage comes by the armful, and is worth little apiece.
@@ -643,12 +675,24 @@ func _melt_all(source: Trunk, index: int) -> bool:
 	return true
 
 
-## What this player can make of Raw Salvage with their own hands just now: "armor", "rounds" or "".
+## What this player can make of Raw Salvage with their own hands just now: "armor", "rounds",
+## "special" when they have all the ordinary ones they can carry, or "".
 static func salvage_makes(who: Node) -> String:
 	var patches := SkillTrees.modifier("field_repair_bonus") > 0.5
 	if SkillTrees.modifier("hand_load_bonus") > 0.5 and who.wants_ammo() and (not patches or who.armor >= who.MAX_ARMOR):
 		return "rounds"
+	if SkillTrees.modifier("hand_load_bonus") > 0.5 and hand_loads(who) != "" and (not patches or who.armor >= who.MAX_ARMOR):
+		return "special"
 	return "armor" if patches else ""
+
+
+## The special round that a hand loader makes for the gun in hand: what it is loaded with now, or
+## else the first kind there is for it.
+static func hand_loads(who: Node) -> String:
+	var kinds := AmmoTypes.kinds(who.weapon)
+	if kinds.is_empty() or AmmoTypes.pack() == null:
+		return ""
+	return who.next_round(who.weapon) if who.next_round(who.weapon) in kinds else kinds[0]
 
 
 ## Hand loader: a magazine for the gun in hand.
@@ -666,6 +710,22 @@ func _load_rounds(source: Trunk) -> bool:
 	SkillTrees.practise("load")
 	hud.toast("+%d %s rounds   ·   %d Raw Salvage used" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", ""), PATCH_COSTS], GOOD)
 	_changed()
+	return true
+
+
+## Hand loader, with every pocket full of ordinary rounds: some of the better ones.
+func _load_special(source: Trunk) -> bool:
+	if source.count("salvage") < PATCH_COSTS:
+		return _refuse("Needs %d Raw Salvage" % PATCH_COSTS)
+	var item := AmmoTypes.item_of(_player.weapon, hand_loads(_player))
+	for i in PATCH_COSTS:
+		source.spend("salvage")
+	@warning_ignore("integer_division")
+	var made := maxi(1, AmmoTypes.box_of(item) / 2)
+	AmmoTypes.pocket(item, made)
+	_play("repair", _player.global_position)
+	SkillTrees.practise("load")
+	hud.toast("+%d %s   ·   %d Raw Salvage used" % [made, AmmoTypes.label_of(item), PATCH_COSTS], GOOD)
 	return true
 
 

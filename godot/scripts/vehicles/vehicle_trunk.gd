@@ -2,7 +2,7 @@ extends RefCounted
 ## A box with a fixed number of slots: the trunk of a vehicle, or a player's own field pack.
 ##
 ## A slot is a dictionary with "id" and "n". Weapons also keep their kind, rarity and rounds, and
-## ammo keeps the gun it is for. Everything read from a save goes through load_rows(), which leaves
+## ammo keeps the gun it is for, and a parcel when it was sent. Everything read from a save goes through load_rows(), which leaves
 ## out whatever does not make sense.
 
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -95,6 +95,9 @@ const GOODS := {
 	"dog_tags": {"label": "Tom's Tags", "stack": 1},
 	"vet_kit": {"label": "Vet's Bag", "stack": 1},
 	"headset": {"label": "Henry's Headset", "stack": 1},
+	"town_corn": {"label": "Sack of Corn", "stack": 1},
+	"town_fish": {"label": "Box of Fish", "stack": 1},
+	"town_water": {"label": "Can of Water", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }
@@ -117,6 +120,7 @@ static func _all_items() -> Dictionary:
 	var all := GOODS.duplicate()
 	for id: String in CarParts.PARTS:
 		all[CarParts.ITEM + id] = {"label": CarParts.label_of(id), "stack": 1, "size": CarParts.PARTS[id]["size"]}
+	all.merge(AmmoTypes.goods())
 	return all
 
 
@@ -255,6 +259,8 @@ static func checked(row: Variant) -> Dictionary:
 			clean[part] = clampi(int(row[part]) if _is_number(row.get(part)) else 0, 0, 9999)
 		if _is_number(row.get("dirt")):
 			clean["dirt"] = clampf(row["dirt"], 0.0, 1.0)
+	if clean["id"].begins_with("town_") and (row.get("since") is int or row.get("since") is float) and is_finite(row["since"]):
+		clean["since"] = clampf(row["since"], 0.0, Time.get_unix_time_from_system())  # When it was sent, see settlements/parcels.gd.
 	if clean["n"] < 1:
 		return {}
 	clean["n"] = mini(clean["n"], stack_of(clean))

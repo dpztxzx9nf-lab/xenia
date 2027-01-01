@@ -138,7 +138,7 @@ func ready_weapon(kind: String) -> void:
 
 ## The shot and its echo, then the bolt or pump that follows. No two in a row are quite alike: the
 ## take, the pitch and the echo all change, each by too little to notice on its own.
-func play_shot(kind: String, suppressed: bool = false, loud: bool = false) -> void:
+func play_shot(kind: String, suppressed: bool = false, loud: bool = false, hush := 1.0) -> void:
 	if silent:
 		return
 	_kind = kind
@@ -148,7 +148,8 @@ func play_shot(kind: String, suppressed: bool = false, loud: bool = false) -> vo
 		var pitch: float = GUNS[kind][1]
 		suppressed = suppressed and level.has("quiet")
 		var what := "quiet" if suppressed else "shot"
-		var bark := 2.4 if loud and not suppressed else 0.0
+		# A round slower than sound leaves no crack behind it.
+		var bark := (2.4 if loud and not suppressed else 0.0) + 5.0 * (hush - 1.0)
 		_start(_next_voice(), _take(what, group), float(level[what]) + bark + randf_range(-0.85, 0.25), pitch * randf_range(0.972, 1.028))
 		_next_echo = (_next_echo + 1) % _echoes.size()
 		var place := Acoustics.echo()

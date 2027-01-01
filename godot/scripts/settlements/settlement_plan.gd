@@ -35,7 +35,7 @@ const GROUPS: Array[Dictionary] = [
 		"trade": {
 			"wants": {"good:coffee": 1.3, "good:batteries": 1.2, "food:corn": 0.5, "food:potato": 0.5, "food:tomato": 0.5},
 			"shelf": {"food:corn": 10, "food:potato": 8, "food:tomato": 6, "food:bottled_water": 4, "food:herbal_tea": 2, "pack:duct_tape": 2},
-			"friends": {2: {"pack:repair_kit": 1, "hide:deer_hide": 3}, 3: {"ammo": 3, "pack:medkit": 2}},
+			"friends": {2: {"pack:repair_kit": 1, "hide:deer_hide": 3}, 3: {"ammo": 3, "special:hp": 2, "pack:medkit": 2}},
 		},
 		# Where they stand, what they look at, and what they do there.
 		"spots": {
@@ -73,7 +73,7 @@ const GROUPS: Array[Dictionary] = [
 		"trade": {
 			"wants": {"pack:fuel_can": 1.3, "good:soap": 1.2, "fish": 0.5, "food:grilled_fish": 0.5, "food:fish_stew": 0.5},
 			"shelf": {"food:grilled_fish": 8, "food:fish_stew": 3, "scrap": 60, "pack:road_flare": 4, "pack:fishing_rod": 1},
-			"friends": {2: {"good:whiskey": 2, "pack:marine_part": 2}, 3: {"ammo": 3, "pack:fuel_can": 1}},
+			"friends": {2: {"good:whiskey": 2, "pack:marine_part": 2}, 3: {"ammo": 3, "special:sub": 2, "pack:fuel_can": 1}},
 		},
 		"spots": {
 			"table": [Vector3(2.5, 0, 1.65), Vector3(2.6, 0, 9.0), ""],

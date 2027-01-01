@@ -39,6 +39,8 @@ static func mesh_of(item: String) -> Mesh:
 		return CarMeshes.loose(CarParts.of_item(item))
 	if GunParts.is_item(item):
 		return WeaponBuild.Attachments.loose(GunParts.part_of(item))
+	if AmmoTypes.is_item(item):
+		item = AmmoTypes.look_of(item)
 	if not _meshes.has(item):
 		var kit := Kit.new()
 		kit.ground_shade = false
@@ -56,10 +58,18 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_propeller(kit)
 		elif item == "parcel":
 			_draw_parcel(kit)
+		elif item == "town_corn":
+			_draw_sack(kit)
+		elif item == "town_fish":
+			_draw_fish_box(kit)
+		elif item == "town_water":
+			_draw_milk_can(kit)
 		elif item == "medicine":
 			_draw_medicine(kit)
 		elif item == "keepsake":
 			_draw_keepsake(kit)
+		elif item.begins_with(AmmoTypes.PREFIX):
+			_draw_rounds(kit, item)
 		elif item.begins_with("book_"):
 			_draw_book(kit, item)
 		elif item in Gadgets.IDS:
@@ -222,6 +232,63 @@ static func _draw_kit(kit: Kit) -> void:
 	kit.box(Vector3(-0.18, 0.27, -0.075), Vector3(0.05, 0.018, 0.045), STEEL, Basis.IDENTITY, 0.0)
 
 
+const BRASS := Color("C79A45")
+const COPPER := Color("B86B3C")
+## The tip and the label of each kind of round, as makers colour them.
+const TIPS := {"hp": Color("C2382E"), "ap": Color("22252A"), "sub": Color("3F7FC4"), "slug": Color("2F7A4C")}
+
+
+## An open carton with rows of cartridges standing in it, and one laid in front. `item` is the look
+## of ammo_types.gd, such as "rounds_rifle_ap".
+static func _draw_rounds(kit: Kit, item: String) -> void:
+	var look := item.get_slice("_", 1)
+	var kind := item.get_slice("_", 2)
+	var card := Color("B59A6E")
+	var label: Color = TIPS[kind]
+	var tall: float = {"pistol": 0.085, "rifle": 0.13, "shell": 0.12}[look]
+	kit.box(Vector3(0, tall * 0.5, 0), Vector3(0.27, tall, 0.17), card, Basis.IDENTITY, 0.006)
+	kit.box(Vector3(0, tall * 0.5, 0.001), Vector3(0.274, tall * 0.5, 0.172), label, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-0.055, tall * 0.5, 0.0875), Vector3(0.09, tall * 0.22, 0.002), Color("F1EBDC"), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, tall + 0.001, 0), Vector3(0.245, 0.004, 0.145), card.darkened(0.55), Basis.IDENTITY, 0.0)
+	# The lid, folded back.
+	kit.box(Vector3(0, tall + 0.035, -0.105), Vector3(0.27, 0.006, 0.09), card.lightened(0.08), Basis(Vector3.RIGHT, 1.05), 0.0)
+	var across := 4 if look == "shell" else 6
+	var deep := 2 if look == "shell" else 3
+	for i in across:
+		for k in deep:
+			var at := Vector3(lerpf(-0.1, 0.1, float(i) / (across - 1)), tall - 0.01, lerpf(-0.048, 0.048, float(k) / (deep - 1)))
+			_draw_one(kit, look, kind, at, Vector3.UP)
+	_draw_one(kit, look, kind, Vector3(-0.1, 0.02, 0.135), Vector3(0.97, 0.0, 0.24).normalized(), true)
+
+
+# One cartridge, from its foot. Those in a carton only show the upper half.
+static func _draw_one(kit: Kit, look: String, kind: String, foot: Vector3, way: Vector3, whole := false) -> void:
+	var tip: Color = TIPS[kind]
+	if look == "shell":
+		var wide := 0.024
+		kit.tube(foot, foot + way * 0.03, wide * 1.06, BRASS, 12)
+		kit.tube(foot + way * 0.03, foot + way * (0.11 if whole else 0.05), wide, tip, 12)
+		return
+	var wide := 0.0135 if look == "pistol" else 0.0145
+	var case := (0.05 if look == "pistol" else 0.085) if whole else 0.022
+	var nose := 0.028 if look == "pistol" else 0.045
+	kit.tube(foot, foot + way * case, wide, BRASS, 10)
+	if whole:
+		kit.tube(foot, foot + way * 0.006, wide * 1.12, BRASS.darkened(0.2), 10)
+	var neck := foot + way * case
+	var ball := wide * (0.86 if look == "pistol" else 0.66)
+	if look == "rifle":
+		kit.tube(neck, neck + way * 0.01, wide, BRASS, 10, ball)
+		neck += way * 0.01
+	# A hollow point is cut off flat with a hole in it; the others run out to a tip in their colour.
+	kit.tube(neck, neck + way * nose * 0.55, ball, COPPER, 10, ball * (0.86 if kind == "hp" else 0.74))
+	if kind == "hp":
+		kit.tube(neck + way * nose * 0.55, neck + way * nose * 0.72, ball * 0.86, tip, 10, ball * 0.62)
+		kit.tube(neck + way * nose * 0.70, neck + way * nose * 0.725, ball * 0.36, INK, 8)
+	else:
+		kit.tube(neck + way * nose * 0.55, neck + way * nose, ball * 0.74, tip, 10, ball * 0.16)
+
+
 ## Cut plate, a beam, pipes and a gear, strapped together to be carried.
 static func _draw_salvage(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.03, 0), Vector3(0.6, 0.05, 0.42), RUST_DARK, Basis(Vector3.UP, 0.08), 0.0)
@@ -263,6 +330,54 @@ static func _draw_keepsake(kit: Kit) -> void:
 	kit.box(Vector3(0, 0.066, 0), Vector3(0.25, 0.024, 0.17), red, Basis.IDENTITY, 0.012)
 	kit.box(Vector3(0, 0.079, 0), Vector3(0.16, 0.003, 0.09), Color("D9C48F"), Basis.IDENTITY, 0.0)
 	kit.box(Vector3(0.05, 0.042, 0), Vector3(0.008, 0.083, 0.176), Color("CDBE98"), Basis.IDENTITY, 0.0)
+
+
+## A burlap sack tied at the neck, with a few ears that did not fit.
+static func _draw_sack(kit: Kit) -> void:
+	var burlap := Color("B59A6A")
+	kit.tube(Vector3(0, 0.0, 0), Vector3(0, 0.07, 0), 0.15, burlap.darkened(0.12), 14)
+	kit.tube(Vector3(0, 0.05, 0), Vector3(0, 0.27, 0), 0.165, burlap, 14)
+	kit.tube(Vector3(0, 0.26, 0), Vector3(0, 0.33, 0), 0.125, burlap.darkened(0.06), 14)
+	kit.tube(Vector3(0, 0.32, 0), Vector3(0, 0.36, 0), 0.075, Color("6E4A2C"), 12)
+	kit.tube(Vector3(0, 0.35, 0), Vector3(0, 0.4, 0), 0.105, burlap.lightened(0.05), 12)
+	for k in 4:
+		var way := Vector3(cos(k * 1.6), 0, sin(k * 1.6))
+		var foot := way * 0.04 + Vector3.UP * 0.38
+		kit.tube(foot, foot + way * 0.05 + Vector3.UP * 0.07, 0.03, Color("6E8F45"), 8)
+		kit.tube(foot + way * 0.03 + Vector3.UP * 0.05, foot + way * 0.075 + Vector3.UP * 0.13, 0.024, Color("E0B940"), 8)
+
+
+## One of the crew's blue boxes, with what they caught on top.
+static func _draw_fish_box(kit: Kit) -> void:
+	var blue := Color("5B7F93")
+	kit.box(Vector3(0, 0.015, 0), Vector3(0.5, 0.03, 0.32), blue.darkened(0.1), Basis.IDENTITY, 0.0)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.24, 0.1, 0), Vector3(0.02, 0.2, 0.32), blue, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, 0.1, side * 0.15), Vector3(0.5, 0.2, 0.02), blue, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, 0.2, side * 0.155), Vector3(0.53, 0.025, 0.035), blue.lightened(0.1), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(side * 0.25, 0.2, 0), Vector3(0.035, 0.025, 0.3), blue.lightened(0.1), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.13, 0), Vector3(0.45, 0.02, 0.27), Color("DCE6E8"), Basis.IDENTITY, 0.0)
+	for k in 4:
+		var z := -0.09 + 0.06 * k
+		var tint := [Color("8FA3A8"), Color("A7B4B2"), Color("7C9299"), Color("B2A894")][k] as Color
+		var way := 1.0 if k % 2 else -1.0
+		kit.tube(Vector3(-0.1 * way, 0.17, z), Vector3(0.09 * way, 0.17, z), 0.028, tint, 8)
+		kit.tube(Vector3(0.09 * way, 0.17, z), Vector3(0.15 * way, 0.17, z), 0.02, tint.darkened(0.12), 8)
+		kit.box(Vector3(-0.145 * way, 0.17, z), Vector3(0.05, 0.012, 0.055), tint.darkened(0.2), Basis(Vector3.UP, PI * 0.25), 0.0)
+
+
+## A milk can, which is what there was for carrying water.
+static func _draw_milk_can(kit: Kit) -> void:
+	var tin := Color("AEB6B8")
+	kit.tube(Vector3(0, 0, 0), Vector3(0, 0.03, 0), 0.135, tin.darkened(0.25), 16)
+	kit.tube(Vector3(0, 0.02, 0), Vector3(0, 0.28, 0), 0.13, tin, 16)
+	kit.tube(Vector3(0, 0.27, 0), Vector3(0, 0.33, 0), 0.105, tin.darkened(0.08), 16)
+	kit.tube(Vector3(0, 0.32, 0), Vector3(0, 0.38, 0), 0.075, tin, 16)
+	kit.tube(Vector3(0, 0.375, 0), Vector3(0, 0.41, 0), 0.092, tin.lightened(0.12), 16)
+	kit.tube(Vector3(0, 0.14, 0), Vector3(0, 0.17, 0), 0.1325, Color("3D5F86"), 16)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.13, 0.29, 0), Vector3(0.05, 0.016, 0.05), tin.darkened(0.3), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(side * 0.152, 0.25, 0), Vector3(0.014, 0.09, 0.05), tin.darkened(0.3), Basis.IDENTITY, 0.0)
 
 
 ## A hard cold box with a lid, two catches and a green cross.

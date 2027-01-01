@@ -769,7 +769,7 @@ func search(spot: Vector3, slack := 0.0) -> bool:
 
 ## What they had with them, and what they had taken elsewhere.
 func stash() -> Array:
-	return [["swap", WORTH.x + WORTH.y * size, "army"], ["scrap", SCRAP.x + SCRAP.y * size], ["ammo", 2 + size / 2], ["medkit", 1 + size / 3], ["c4", 1], ["blueprint", 1], siege.gun()]
+	return [["swap", WORTH.x + WORTH.y * size, "army"], ["scrap", SCRAP.x + SCRAP.y * size], ["ammo", 2 + size / 2], ["medkit", 1 + size / 3], ["c4", 1], ["blueprint", 1], siege.gun(), AmmoTypes.found([], ["ap"])]
 
 
 # For the others

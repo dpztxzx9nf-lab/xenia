@@ -54,6 +54,7 @@ class Supply extends Node3D:
 	var amount := 1
 	var once := false  # Left by a search, so it does not come back.
 	var flies := false
+	var since := 0.0  # When it was sent, if it is a parcel.
 	var ask: Callable  # In a shared world it goes to one player only, so whoever wants it asks first.
 
 	func waiting() -> bool:

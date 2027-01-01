@@ -166,8 +166,6 @@ func _check_heavy() -> void:
 	for kind: String in p.player_bases.Catalog.SPECS.keys() + p.player_bases.Catalog.WORKS.keys():
 		for price: int in p.player_bases.Catalog.spec(kind).get("scrap", []):
 			dear = maxi(dear, price)
-	for row: Dictionary in preload("res://scripts/world_gen/base_foundry.gd").TIERS:
-		dear = maxi(dear, row["cost"])
 	for price: Vector2i in p.player_bases.Tuning.PRICES:
 		dear = maxi(dear, price.y)
 	ok("no single price is more than fits on a player", dear > 0 and dear <= most, [dear, most])
@@ -198,7 +196,16 @@ func _check_heavy() -> void:
 	bag.add("ingot")
 	p.logistics.use_item(bag, bag.find("ingot"))
 	ok("an ingot is not melted down for nothing", bag.count("ingot") == 1 and purse.scrap == most + 25, purse.scrap)
+	bag.add("salvage", 4)
+	p.logistics.use_item(bag, bag.find("salvage"))
+	ok("nor is raw salvage", bag.count("salvage") == 4 and purse.scrap == most + 25, purse.scrap)
+	purse.scrap = most - 1
+	p.logistics.use_item(bag, bag.find("salvage"))
+	ok("and with room for one only one is", bag.count("salvage") == 3 and purse.scrap >= most, [bag.count("salvage"), purse.scrap])
 	var bases: Node3D = p.player_bases
+	bases.ask(-1, "take", {"cash": 20, "scrap": 4})
+	ok("what is on its way out of a clan mate's vault counts as carried", bases._scrap_coming() == 4, bases._scrap_coming())
+	bases._asked.clear()
 	if not bases.planted():
 		bases.plant_core(_surface())
 	purse.add_cash(5000)

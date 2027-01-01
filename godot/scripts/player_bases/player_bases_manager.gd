@@ -1835,6 +1835,11 @@ func _tune(bay: int) -> void:
 	prompt.toast("Your %s is %s now   %s" % [Weapons.spec(gun)["label"], Tuning.Rarity.tier_name(tier).capitalize(), Tuning.Rarity.highlights(tier)], Tuning.Rarity.color_of(tier))
 
 
+## Scrap that was asked for out of a clan mate's vault and is not here yet.
+func _scrap_coming() -> int:
+	return _asked.values().reduce(func(sum: int, row: Dictionary) -> int: return sum + int(row.get("coming", 0)), 0)
+
+
 func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 	var room: int = base.vault_room()
 	var fits := Vector2i(mini(trade.cash, maxi(0, room - base.stash_cash)), mini(trade.scrap, maxi(0, room - base.stash_scrap)))
@@ -1850,8 +1855,8 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 			if fits != Vector2i.ZERO:
 				base.use_vault()
 		&"out":
-			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, trade.scrap_fits())))
-			if some == Vector2i.ZERO and stored.y > 0:
+			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
+			if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
 				prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
 				_money_key.let_go()
 			elif some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
@@ -2169,7 +2174,7 @@ func is_mate(id: int) -> bool:
 func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0, spent := "") -> void:
 	var number := _next_ask
 	_next_ask += 1
-	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
+	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "coming": int(about.get("scrap", 0)) if what == "take" else 0, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
 	var words := about.duplicate()
 	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
 	_send_to(peer, words)

@@ -570,7 +570,10 @@ func _melt_all(source: Trunk, index: int) -> bool:
 	var wallet: Variant = _world.get("trading")
 	if not is_instance_valid(wallet):
 		return false
-	var got := source.take(index, int(source.slots[index]["n"]))
+	if wallet.scrap_full():
+		return _refuse(wallet.FULL_WORDS)
+	# What does not fit stays as it is.
+	var got := source.take(index, mini(int(source.slots[index]["n"]), ceili(float(wallet.scrap_fits()) / MELTS["salvage"])))
 	wallet.add_scrap(int(got["n"]) * MELTS["salvage"])
 	_changed()
 	return true

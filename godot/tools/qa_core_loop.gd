@@ -314,7 +314,7 @@ func _check_skills() -> void:
 	skills.grant_points(3)
 	ok("a pack perk is learned", skills.unlock("tracker") and skills.unlock("trail_pack"))
 	skills.tick_world()
-	ok("and adds to them", pack.capacity == before + 2 and _hud().bag.room() == before + 2, [pack.capacity, _hud().bag.room()])
+	ok("and adds to them", pack.capacity == before + 6 and _hud().bag.room() == before + 6, [pack.capacity, _hud().bag.room()])
 	ok("a steadier hand is learned", skills.unlock("steady_ads"))
 	ok("and the recoil that the player feels goes by it", SkillTrees.modifier("recoil_mult") < 0.9)
 

@@ -84,8 +84,10 @@ func clear() -> void:
 	_rest()
 
 
-## The world moved under everyone.
+## The world is moved back to the middle. What hangs loose gets moved with it, but streaks are drawn
+## in the world's own places, so this node has to stay at its zero.
 func shift(by: Vector3) -> void:
+	global_transform = Transform3D.IDENTITY
 	_bodies_at = -1
 	for shell in _shells:
 		shell.muzzle += by

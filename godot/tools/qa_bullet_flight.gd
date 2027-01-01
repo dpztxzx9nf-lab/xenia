@@ -170,7 +170,9 @@ func _check_moves() -> void:
 	me.weapon = "m4"
 	var by := Vector3(1024.0, 0.0, -1024.0)
 	wall.global_position += by
+	p._shift_loose(me, by)  # What the open world does to all that hangs loose from its children.
 	me.rounds.shift(by)
+	ok("its streak is still drawn where it is", me.rounds.global_transform == Transform3D.IDENTITY, me.rounds.global_position)
 	await settle()
 	near("a bullet moves along with the world", landed[0][1][0].x - from.x - by.x, 200.0, 0.05)
 	ok("another gun in hand meanwhile stays there", me.weapon == "m4")

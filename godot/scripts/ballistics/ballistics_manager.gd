@@ -17,6 +17,8 @@ static var active: BallisticsManager
 static var worn := 0.0
 ## and how much more the cover on it has cost.
 static var used := 0.0
+## What kind of round it is, as so many times the cover that its caliber goes through.
+static var cuts := 1.0
 static var last_hits: Array[Dictionary] = []
 static var last_from := Vector3.ZERO
 static var last_dir := Vector3.FORWARD
@@ -80,7 +82,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 	var weapon := String(shooter.get("weapon"))
 	var caliber: int = PenetrationSolver.caliber_of(weapon)
 	var damage := 1.0
-	var budget: float = PenetrationSolver.budget_of(caliber) - worn
+	var budget: float = PenetrationSolver.budget_of(caliber) * cuts - worn
 	var skip: Array[RID] = _skip_of(shooter, glass)
 	var heading := dir.normalized()
 	last_hits = []

@@ -18,6 +18,7 @@ const DROP_ORDER: Array[String] = [
 static var _looted: Array[String] = []
 static var _tiers: Dictionary[String, int] = {}  # How good each gun is, where it is better than common.
 static var _dirt: Dictionary[String, float] = {}  # And how dirty, see gun_wear.gd.
+static var _special: Dictionary[String, Array] = {}  # [round, how many] of the special rounds in it, see ammo_types.gd.
 static var _loaded := false
 static var _world: Node = null
 static var _badge: Label = null
@@ -59,6 +60,7 @@ static func load_saved() -> void:
 	_looted.clear()
 	_tiers.clear()
 	_dirt.clear()
+	_special.clear()
 	var file := ConfigFile.new()
 	if file.load(SAVE_PATH) != OK:
 		GunParts.begin()
@@ -80,6 +82,12 @@ static func load_saved() -> void:
 			var gun := Weapons.resolve(String(kind))
 			if (gun in _looted or gun == STARTER) and dirt[kind] is float and dirt[kind] > 0.0:
 				_dirt[gun] = minf(dirt[kind], 1.0)
+	var special: Variant = file.get_value("loadout", "special", {})
+	if special is Dictionary:
+		for kind: Variant in special:
+			var row: Variant = special[kind]
+			if kind is String and (kind in _looted or kind == STARTER) and row is Array and row.size() == 2 and row[0] is String and row[1] is int and row[1] > 0 and row[0] in AmmoTypes.kinds(kind):
+				_special[kind] = row
 	_load_parts(file)
 
 
@@ -116,6 +124,21 @@ static func remember_dirt(kind: String, amount: float) -> void:
 	save()
 
 
+## [round, how many] of the special rounds that are in a carried gun, or nothing.
+static func special_in(kind: String) -> Array:
+	load_saved()
+	return _special.get(kind, [])
+
+
+## For the next time it is saved, which is at every reload. A single shot is not worth a file.
+static func note_special(kind: String, round: String, n: int) -> void:
+	load_saved()
+	if round == "" or n < 1:
+		_special.erase(kind)
+	elif kind == STARTER or kind in _looted:
+		_special[kind] = [round, n]
+
+
 static func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("loadout", "looted", PackedStringArray(_looted))
@@ -127,6 +150,7 @@ static func save() -> void:
 			parts[kind] = WeaponBuild.field[kind]
 	file.set_value("loadout", "parts", parts)
 	file.set_value("loadout", "dirt", _dirt)
+	file.set_value("loadout", "special", _special)
 	if file.save(SAVE_PATH) != OK:
 		push_warning("Could not save the open world loadout")
 
@@ -161,6 +185,7 @@ static func forget(kind: String) -> void:
 	_tiers.erase(kind)
 	WeaponBuild.drop_field(kind)
 	_dirt.erase(kind)
+	_special.erase(kind)
 	save()
 
 

@@ -29,6 +29,7 @@ static func crate_finds(dice: RandomNumberGenerator, known: Array) -> Array[Arra
 		["fuel_can", 1, ""],
 		["barricade", 1, ""],
 		["medkit", 1, ""],
+		AmmoTypes.found(AmmoTypes.carried(), [], dice) + [""],
 	]
 	var unknown: Array[String] = []
 	for id: String in Registry.ORDER:

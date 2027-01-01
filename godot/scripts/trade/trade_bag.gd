@@ -67,6 +67,8 @@ static func what_of(id: String) -> String:
 
 
 static func category(id: String) -> String:
+	if id.begins_with("pack:" + AmmoTypes.PREFIX):
+		return "ammo"
 	return {"hardware": "metal", "scrap": "metal", "good": "goods", "med": "meds", "food": "food", "meat": "food", "hide": "hides",
 		"fish": "fish", "ammo": "ammo", "gun": "guns", "gadget": "pack", "pack": "pack"}.get(kind_of(id), "")
 
@@ -121,6 +123,10 @@ static func describe(id: String) -> Dictionary:
 			if GunParts.is_item(what) and Trunk.ITEMS.has(what):
 				var loose := _row(Trunk.ITEMS[what]["label"], LOOSE, Glass.INK, what)
 				loose["detail"] = GunParts.effect_words(GunParts.part_of(what))
+				return loose
+			if AmmoTypes.is_item(what):
+				var loose := _row(AmmoTypes.label_of(what), AmmoTypes.worth(what), Color("E6C36A"), what, mini(10, AmmoTypes.box_of(what)))
+				loose["detail"] = AmmoTypes.about(what)
 				return loose
 			if PACK.has(what) and Trunk.ITEMS.has(what):
 				var row := _row(Trunk.ITEMS[what]["label"], PACK[what], Glass.INK, what)
@@ -178,6 +184,7 @@ func rows() -> Array[Dictionary]:
 	ids.append_array(GADGETS.keys().map(func(id: String) -> String: return "gadget:" + id))
 	ids.append_array(PACK.keys().map(func(id: String) -> String: return "pack:" + id))
 	ids.append_array(GunParts.all().map(func(part: String) -> String: return "pack:" + GunParts.item_of(part)))
+	ids.append_array(AmmoTypes.all().keys().map(func(item: String) -> String: return "pack:" + item))
 	for i in _creel().fish.size() if _creel() else 0:
 		ids.append("fish:%d" % i)
 	var calibers: Array[String] = []
@@ -381,7 +388,7 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 				# What is taken last may go a little over, as everywhere.
 				if Food.pounds(_food_of(id)) > 0.0:
 					heavy += Food.pounds(_food_of(id)) * n
-			"pack":
+			"pack", "ammo" when category(id) == "pack" or kind_of(id) == "pack":
 				if kind_of(id) == "pack":
 					if box.add(what_of(id), n) < n:
 						return "Your backpack is full"

@@ -164,7 +164,10 @@ static func _settle(kind: String, parts: Array) -> void:
 		var room: int = player.mag_capacity(kind)
 		if had > room:
 			player._ammo[kind]["mag"] = room
-			player._ammo[kind]["reserve"] += had - room
+			if player.loaded_round(kind) == "":
+				player._ammo[kind]["reserve"] += had - room
+			else:
+				AmmoTypes.pocket(AmmoTypes.item_of(kind, player.loaded_round(kind)), had - room)
 	DevMode.save()
 
 

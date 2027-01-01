@@ -184,6 +184,7 @@ func bank_held() -> bool:
 		_say("Stash is full")
 		return false
 	var kind: String = _player.weapon
+	_player.unload_special(kind)
 	var row := {
 		"weapon": kind,
 		"rarity": _player.loot_rarity_of(kind),
@@ -293,7 +294,7 @@ func secure_extract() -> int:
 		stash.append({
 			"weapon": kind,
 			"rarity": _player.loot_rarity_of(kind),
-			"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
+			"mag": int(_player._ammo.get(kind, {}).get("mag", 0)) if _player.loaded_round(kind) == "" else 0,
 			"reserve": int(_player._ammo.get(kind, {}).get("reserve", 0)),
 			"parts": [],  # Its parts stay on the one that is carried.
 			"dirt": Carry.dirt_on(_player, kind),

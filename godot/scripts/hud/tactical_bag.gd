@@ -307,7 +307,7 @@ func ammo_of(kind: String) -> String:
 	var bags: Variant = player.get("_ammo")
 	if bags is Dictionary and bags.has(kind):
 		var bag: Dictionary = bags[kind]
-		return "%d / %d" % [int(bag.get("mag", 0)), int(bag.get("reserve", 0))]
+		return "%d / %d" % [int(bag.get("mag", 0)), player.spare_rounds(kind) if player.has_method("spare_rounds") else int(bag.get("reserve", 0))]
 	return ""
 
 
@@ -382,6 +382,9 @@ func _equip_gun(index: int) -> bool:
 	var kind := String(item.get("weapon", ""))
 	if kind == "" or player == null:
 		return false
+	if player.has_method("unload_special") and player.loaded_round(kind) != "":
+		player.unload_special(kind)  # Into this pack, which may move what is in it.
+		index = tiles.find(item)
 	# One of the same kind that is carried stays as it is. The parts of this one go into the pack,
 	# but only after the pack has been written back.
 	var spare: Array = GunParts.in_row(kind, item) if kind in player.owned_weapons else []
@@ -599,6 +602,8 @@ func can_drop_gun(kind: String) -> bool:
 func drop_gun(kind: String) -> bool:
 	if not can_drop_gun(kind):
 		return false
+	if player.has_method("unload_special"):
+		player.unload_special(kind)
 	var bag: Dictionary = player.get("_ammo").get(kind, {})
 	var item := {"id": "weapon", "n": 1, "weapon": kind, "rarity": rarity_of(kind), "mag": int(bag.get("mag", 0)), "dirt": Carry.dirt_on(player, kind), "parts": GunParts.on(kind).duplicate(),
 		"reserve": player.spare_with(kind) if player.has_method("spare_with") else int(bag.get("reserve", 0))}

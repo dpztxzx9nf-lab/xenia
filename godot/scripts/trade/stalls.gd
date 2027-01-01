@@ -5,6 +5,7 @@ extends RefCounted
 
 const Trader := preload("res://scripts/trade/trader.gd")
 
+const SPECIAL := "special:"  # And the kind: boxes of it, for the guns that are carried.
 ## What is taken off a shelf is back after so long, and how much there is differs each time.
 const REFILL := 3 * 3600
 
@@ -13,12 +14,12 @@ const ALL := {
 	"Vault Hub": {
 		"line": "Everybody comes through here, so I take a little of everything.",
 		"wants": {"food": 1.1, "good:coffee": 1.3},
-		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3},
+		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3, "special:hp": 1},
 	},
 	"Black Market Station": {
 		"line": "Iron and brass, no questions. Bring me smokes, whiskey or something that shoots.",
 		"wants": {"guns": 1.2, "ammo": 1.1, "good:smokes": 1.3, "good:whiskey": 1.3, "food": 0.6, "fish": 0.6},
-		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "gadget:smoke": 3, "pack:armor": 2, "pack:lockpick": 6, "pack:siege_kit": 1, "pack:drone": 1},
+		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "gadget:smoke": 3, "pack:armor": 2, "pack:lockpick": 6, "pack:siege_kit": 1, "pack:drone": 1, "special:ap": 2, "special:sub": 2},
 	},
 	"Desert Rose Motel": {
 		"line": "I was a nurse. I can patch anybody up, if somebody brings me antibiotics.",
@@ -28,7 +29,7 @@ const ALL := {
 	"Timber Lodge": {
 		"line": "The woods feed us. What they don't grow is batteries, coffee and cartridges.",
 		"wants": {"good:batteries": 1.4, "good:coffee": 1.3, "ammo": 1.3, "hides": 0.6, "food": 0.6},
-		"shelf": {"food:spiced_jerky": 8, "meat:cooked": 8, "food:hearty_stew": 3, "hide:deer_hide": 4, "pack:barricade": 4, "gadget:tripwire": 3, "pack:fishing_rod": 1, "pack:grapple": 1, "ammo": 3},
+		"shelf": {"food:spiced_jerky": 8, "meat:cooked": 8, "food:hearty_stew": 3, "hide:deer_hide": 4, "pack:barricade": 4, "gadget:tripwire": 3, "pack:fishing_rod": 1, "pack:grapple": 1, "ammo": 3, "special:hp": 2, "special:slug": 3},
 	},
 	"Kelp Bay Harbor": {
 		"line": "Fish we have. Fuel for the boats is another matter.",
@@ -38,7 +39,7 @@ const ALL := {
 	"Red Mesa Airfield": {
 		"line": "Nothing swims or grows out here. Feed my crew, and bring fuel and parts.",
 		"wants": {"fish": 1.6, "food": 1.4, "pack:fuel_can": 1.3, "metal": 1.2, "hides": 0.8},
-		"shelf": {"pack:repair_kit": 4, "pack:duct_tape": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "pack:parachute": 1, "pack:grapple": 1, "pack:drone": 1, "good:batteries": 10, "ammo": 6},
+		"shelf": {"pack:repair_kit": 4, "pack:duct_tape": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "pack:parachute": 1, "pack:grapple": 1, "pack:drone": 1, "good:batteries": 10, "ammo": 6, "special:ap": 2, "special:hp": 1},
 	},
 }
 
@@ -77,15 +78,29 @@ static func stock(title: String, all: Dictionary, guns: Array, sold: Dictionary)
 				if caliber == "" or caliber not in calibers:
 					ids.append("ammo:" + kind)
 					calibers.append(caliber)
+		elif id.begins_with(SPECIAL):
+			ids = special_for(id.trim_prefix(SPECIAL), guns)
 		for each: String in ids:
 			var most: int = all[id]
 			if id == "ammo":
 				most *= maxi(1, int(Weapons.spec(each.get_slice(":", 1)).get("mag", 1)))
+			if id.begins_with(SPECIAL):
+				most *= AmmoTypes.box_of(each.get_slice(":", 1))
 			var share := 0.6 + 0.4 * float(absi(hash("%s %s %d" % [title, each, filled_at()])) % 1000) / 999.0
 			var left := roundi(most * share) - int(gone.get(each, 0))
 			if left > 0:
 				made.append({"id": each, "n": left})
 	return made
+
+
+## Special rounds of one kind, as things for a pack.
+static func special_for(kind: String, guns: Array) -> Array:
+	var ids := []
+	for gun: String in guns:
+		var item := AmmoTypes.item_of(gun, kind)
+		if item != "" and "pack:" + item not in ids:
+			ids.append("pack:" + item)
+	return ids
 
 
 static func gone_from(title: String, sold: Dictionary) -> Dictionary:

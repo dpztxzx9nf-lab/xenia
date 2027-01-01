@@ -73,8 +73,11 @@ static func shelf(i: int, guns: Array, sold: Dictionary) -> Array[Dictionary]:
 ## Who may have it.
 static func level_for(i: int, id: String) -> Level:
 	var friends: Dictionary = Town.GROUPS[i]["trade"]["friends"]
+	var named := "ammo" if id.begins_with("ammo:") else id
+	if AmmoTypes.is_item(id.get_slice(":", 1)):
+		named = Stalls.SPECIAL + AmmoTypes.kind_in(id.get_slice(":", 1))
 	for level: int in friends:
-		if friends[level].has("ammo" if id.begins_with("ammo:") else id):
+		if friends[level].has(named):
 			return level as Level
 	return Level.STRANGER
 

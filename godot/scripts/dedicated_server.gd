@@ -1053,9 +1053,9 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"pose", "state":
 			_apply_pose(rec, data)
 		"shot":
-			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "kick": data.get("kick", false) == true, "q": int(data.get("q", 0) == 1)}, true, from)
+			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "kick": data.get("kick", false) == true, "q": int(data.get("q", 0) == 1), "sb": int(data.get("sb", 0) == 1)}, true, from)
 			if data.get("swing", false) != true:
-				_hear_shot(rec, data.get("q", 0) == 1)
+				_hear_shot(rec, data.get("q", 0) == 1, AmmoTypes.hush_said(data))
 		"swing":
 			_link.broadcast({"op": "shot", "id": rec["id"], "swing": true}, true, from)
 		"ow_hits", "hits":
@@ -1388,10 +1388,10 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 
 
 # The noise comes from where the server knows the player to be, not from where they say.
-func _hear_shot(rec: Dictionary, quiet: bool) -> void:
+func _hear_shot(rec: Dictionary, quiet: bool, hush := 1.0) -> void:
 	if not rec.get("downed", false) and not zone.in_camp(rec["body"].global_position):
-		Variants.hear_shot(_zombies.values(), rec["body"], quiet or Weapons.is_strung(_gun_of(rec)))
-		WorldStimuli.gunshot(_gun_of(rec), rec["body"].global_position, quiet, rec["body"])
+		Variants.hear_shot(_zombies.values(), rec["body"], quiet or Weapons.is_strung(_gun_of(rec)), hush)
+		WorldStimuli.gunshot(_gun_of(rec), rec["body"].global_position, quiet, rec["body"], false, hush)
 
 
 func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
@@ -1404,16 +1404,17 @@ func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
 		if typeof(row) != TYPE_ARRAY or row.size() < 3:
 			continue
 		var said := int(row[3]) if row.size() > 3 and typeof(row[3]) in [TYPE_INT, TYPE_FLOAT] else 0
-		_land_hit(rec, int(row[0]), float(row[1]), int(row[2]), Zombie.Limbs.how_in(said), Zombie.Limbs.limb_said(said))
+		_land_hit(rec, int(row[0]), float(row[1]), int(row[2]), Zombie.Limbs.how_in(said), Zombie.Limbs.limb_said(said), AmmoTypes.in_code(row[4]) if row.size() > 4 else "")
 
 
-func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0, limb := 0) -> void:
+func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0, limb := 0, round := "") -> void:
 	if not _zombies.has(id) or not is_finite(amount) or amount <= 0.0:
 		return
 	var zombie: CharacterBody3D = _zombies[id]
 	zombie.hit_from = rec["body"].global_position
 	zombie.hit_by = _gun_of(rec)
 	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.BURN)
+	zombie.hit_round = round
 	zombie.hit_limb = clampi(limb, 0, 12)
 	zombie.hit_dir = -_turn_of(rec.get("pose", {})).z if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):

@@ -14,10 +14,10 @@ const UNKNOWN := 8.0
 ## Loaded, as the real ones weigh.
 const POUNDS: Dictionary[String, float] = {
 	"m4": 7.5, "ak": 9.5, "scar": 9.0, "aug": 8.5, "rattler": 6.0, "mpx": 6.0, "mp5": 6.5, "uzi": 8.5,
-	"glock": 2.0, "deagle": 4.5, "revolver": 3.0, "mossberg": 7.5, "mac1014": 8.5, "sawed_off": 5.5,
+	"glock": 2.0, "deagle": 4.5, "revolver": 3.0, "mossberg": 7.5, "mac1014": 8.5, "sawed_off": 5.5, "pipe_shotgun": 6.0,
 	"svch": 10.0, "bolt": 13.0, "cal50": 30.0, "lmg_tan": 20.0, "crossbow": 7.5, "rpg": 18.0,
 	"m79": 6.5, "mgl": 13.0, "chainsaw": 14.0, "flamethrower": 18.0,
-	"combat_knife": 0.5, "camp_hatchet": 2.0, "crowbar": 4.0, "baseball_bat": 2.0, "iron_club": 2.0,
+	"combat_knife": 0.5, "camp_hatchet": 2.0, "crowbar": 4.0, "baseball_bat": 2.0, "nail_bat": 2.5, "iron_club": 2.0,
 	"machete": 1.5, "fire_axe": 6.0, "sledgehammer": 12.0, "katana": 2.5, "spear": 4.0, "shovel": 4.5,
 	"riot_shield": 14.0,
 	# On their way into the game.

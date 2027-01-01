@@ -55,7 +55,7 @@ func _check_numbers() -> void:
 	ok("launchers, saws and blades do not get dirty", ["rpg", "m79", "chainsaw", "flamethrower", "crossbow", "katana"].all(func(kind: String) -> bool: return not Wear.fouls(kind)))
 	var counts := {}
 	for kind: String in Weapons.ORDER:
-		if kind != "" and Wear.fouls(kind):
+		if kind != "" and Wear.fouls(kind) and kind != Homemade.PIPE_GUN:  # That one is meant to, see qa_homemade.
 			counts[kind] = roundi(Wear.DIRTY / Wear.per_shot(kind, 0))
 	ok("every gun fires many rounds before it is dirty", counts.values().min() >= 80, counts)
 	var wear := Wear.new()

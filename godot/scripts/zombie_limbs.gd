@@ -31,7 +31,7 @@ const TEARS := {"light": 0.60, "rifle": 0.90, "marksman": 1.60, "shotgun": 1.05}
 const SAW := 1.6
 const BOLT := 0.9
 ## The same for hand weapons. An edge takes off what a club only breaks.
-const EDGES := {"combat_knife": 0.50, "camp_hatchet": 1.25, "machete": 1.45, "fire_axe": 1.60, "crowbar": 0.55, "baseball_bat": 0.45, "iron_club": 0.50,
+const EDGES := {"combat_knife": 0.50, "camp_hatchet": 1.25, "machete": 1.45, "fire_axe": 1.60, "crowbar": 0.55, "baseball_bat": 0.45, "nail_bat": 0.70, "iron_club": 0.50,
 	"sledgehammer": 0.60, "katana": 1.90, "spear": 0.45, "shovel": 0.95, "riot_shield": 0.10}
 const CLEAN: Array[String] = ["combat_knife", "camp_hatchet", "machete", "fire_axe", "katana", "spear", "shovel"]
 const SMASHES := 1.35

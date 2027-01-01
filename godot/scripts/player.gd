@@ -1282,6 +1282,8 @@ func loot_rarity_of(kind := "") -> int:
 func set_loot_rarity(kind: String, tier: int) -> void:
 	if kind == "":
 		return
+	if kind == Homemade.PIPE_GUN:
+		tier = LootRarity.Tier.COMMON  # No bench makes more of it than it is.
 	if LootRarity.clamp_tier(tier) > int(loot_rarity.get(kind, 0)):  # It is another gun, or one fresh from the bench.
 		wear.clean(kind)
 		_save_wear(kind)
@@ -1615,8 +1617,13 @@ func _tick_combat(delta: float) -> void:
 			_dry_held = true
 		return
 	_fire_cd += Weapons.cycle_time(weapon)
+	if Homemade.misfires(self):
+		if _audio:
+			_audio.play_dry()
+		return
 	_shoot(gun)
 	_wear_gun()
+	Homemade.shot(self)
 
 
 const BOW_TIME := 0.70  # Seconds to draw the bow all the way,
@@ -1802,6 +1809,7 @@ func _has_gaps(hit: Dictionary) -> bool:
 
 # The weapon drags for a moment in what it hit, and the view feels it.
 func _bite(weight: float) -> void:
+	Homemade.struck(self, 1.0 if weight >= 1.0 else 0.3)
 	var stick := float(Melee.of(weapon)["stick"])
 	var held: float = brawl.hitstop(stick * weight)
 	_fire_cd += held

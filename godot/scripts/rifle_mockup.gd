@@ -59,6 +59,7 @@ const POINTS := {
 	"mossberg": [Vector3(0.740, 0.053, 0.0), Vector3(0.330, -0.010, 0.03), LONG_GRIP],
 	"mac1014": [Vector3(0.820, 0.128, 0.0), Vector3(0.405, 0.090, 0.03), LONG_GRIP],
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
+	"pipe_shotgun": [Vector3(0.455, 0.0516, 0.0), Vector3(0.31, 0.0, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
 	"revolver": [Vector3(0.192, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
@@ -67,7 +68,7 @@ const POINTS := {
 	"flamethrower": [Vector3(0.580, 0.090, 0.0), Vector3(0.330, 0.060, 0.03), LONG_GRIP],
 	# Hand weapons only have a tip.
 	"combat_knife": [Vector3(0.238, 0.0, 0.0)], "camp_hatchet": [Vector3(0.250, 0.0, 0.0)],
-	"crowbar": [Vector3(0.400, 0.0, 0.0)], "baseball_bat": [Vector3(0.680, 0.0, 0.0)],
+	"crowbar": [Vector3(0.400, 0.0, 0.0)], "baseball_bat": [Vector3(0.680, 0.0, 0.0)], "nail_bat": [Vector3(0.680, 0.0, 0.0)],
 	"iron_club": [Vector3(0.790, 0.0, 0.0)], "machete": [Vector3(0.520, 0.0, 0.0)],
 	"fire_axe": [Vector3(0.480, 0.0, 0.0)], "sledgehammer": [Vector3(0.500, 0.0, 0.0)],
 	"katana": [Vector3(0.830, 0.050, 0.0)], "spear": [Vector3(0.980, 0.0, 0.0)],
@@ -91,7 +92,7 @@ const PARTS := {
 	"honeybadger": ["mag", "action", "handle"], "galil": ["mag", "action", "handle"],
 	"mp9": ["mag", "action", "handle"], "staccato": ["mag", "action"],
 	"mcx_spear": ["mag", "action", "handle"], "vss": ["mag", "action"], "ksg": ["round", "pump", "action"],
-	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
+	"m79": ["barrel", "round"], "pipe_shotgun": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"bow": ["limb_u", "limb_d", "cam_u", "cam_d", "cord_u", "cord_d", "cable", "round"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"], "riot_shield": ["pane"],
@@ -130,7 +131,7 @@ const DRAWN := 0.95  # The share of the phase below zero that is a full draw.
 const THROW := 0.95
 const FALL := -0.50
 
-# The M79's barrel tips about its hinge. The six-shot launcher's front half swings out to the left
+# The barrel of the M79, and that of the pipe shotgun, tips about its hinge. The six-shot launcher's front half swings out to the left
 # about the bar on top, and its cylinder turns about its own middle: how far, and where.
 const TIP := -0.62
 const HINGE := Vector3(0.2036, 0.0106, 0.0)
@@ -468,7 +469,7 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		_pose_string(phase)
 	elif _kind == "bow":
 		_pose_bow(phase)
-	elif _kind == "m79":
+	elif _kind in ["m79", "pipe_shotgun"]:
 		_put("barrel", _turned(HINGE, Basis(Vector3.BACK, TIP * (WeaponHandling.sample(plan()["swing"], phase) if phase >= 0.0 else 0.0))))
 	elif _kind == "mgl":
 		_pose_drum(phase)

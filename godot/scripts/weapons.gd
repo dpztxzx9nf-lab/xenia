@@ -9,9 +9,9 @@ class_name Weapons
 const SIDEARMS: Array[String] = ["deagle", "revolver", "m1911", "staccato", "m18", "glock"]
 const ORDER: Array[String] = [
 	"", "m4", "ak", "scar", "aug", "tavor", "galil", "mcx_spear", "honeybadger", "vss", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "mp9", "uzi", "glock", "m18", "staccato", "m1911", "deagle",
-	"revolver", "mossberg", "ksg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
+	"revolver", "mossberg", "ksg", "mac1014", "spas12", "sawed_off", "pipe_shotgun", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
 	"crossbow", "bow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
-	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
+	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "nail_bat", "iron_club", "machete", "fire_axe",
 	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
 ]
 
@@ -274,6 +274,13 @@ static var DEFS := {
 		"recover": 4.2, "kick": 0.24, "sound": "boom", "pellets": 10, "spread": 0.090,
 		"casing": true, "flash": 0.16,
 	},
+	# Made by hand, see homemade/homemade.gd. One shell at a time out of a barrel with no choke.
+	"pipe_shotgun": {
+		"label": "PIPE SHOTGUN", "mode": "pump", "cycle": 0.50, "damage": 0.46, "range": 10.0,
+		"aim": 0.95, "mag": 1, "reserve": 12, "reload": 2.70, "recoil": 0.110,
+		"recover": 4.0, "kick": 0.25, "sound": "boom", "pellets": 8, "spread": 0.080,
+		"casing": false, "flash": 0.17,
+	},
 	"rpg": {
 		"label": "RPG", "mode": "rocket", "cycle": 0.40, "damage": 6.00, "range": 90.0,
 		"aim": 0.80, "mag": 1, "reserve": 4, "reload": 5.00, "recoil": 0.080,
@@ -343,6 +350,11 @@ static var DEFS := {
 	},
 	"baseball_bat": {
 		"label": "BASEBALL BAT", "mode": "melee", "cycle": 0.74, "damage": 1.75, "range": 2.60,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	# A bat with nails through it, until they are gone. See homemade/homemade.gd.
+	"nail_bat": {
+		"label": "NAIL BAT", "mode": "melee", "cycle": 0.78, "damage": 2.10, "range": 2.60,
 		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
 	},
 	"iron_club": {

@@ -57,7 +57,7 @@ const GUNS := {
 	"lever3030": ["30-30", 728.0, 100.0], "svch": ["7.62x54", 830.0, 100.0],
 	"bolt": ["30-06", 840.0, 150.0], "cal50": ["50bmg", 880.0, 200.0],
 	"mossberg": ["buck", 400.0, 20.0], "ksg": ["buck", 395.0, 20.0], "mac1014": ["buck", 400.0, 20.0],
-	"spas12": ["buck", 400.0, 20.0], "sawed_off": ["buck", 350.0, 20.0],
+	"spas12": ["buck", 400.0, 20.0], "sawed_off": ["buck", 350.0, 20.0], "pipe_shotgun": ["buck", 310.0, 15.0],
 }
 ## Arrows and bolts fly by crossbow_bolt.gd. This is for whoever only asks how fast they are.
 const STRUNG := {"bow": 62.0, "crossbow": 68.0}

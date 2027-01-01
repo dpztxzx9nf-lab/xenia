@@ -46,6 +46,7 @@ const PARTS := {
 		{"id": "compensator", "label": "COMPENSATOR", "blurb": "Flatter recoil, big flash."},
 		{"id": "short_can", "label": "SHORT SUPPRESSOR", "blurb": "Light can, cuts some noise."},
 		{"id": "heavy_can", "label": "HEAVY SUPPRESSOR", "blurb": "Quietest can, slower raise."},
+		{"id": "bottle", "label": "BOTTLE SILENCER", "blurb": "A soda bottle and tape. Lasts a few shots."},
 		{"id": "brake", "label": "MUZZLE BRAKE", "blurb": "Least kick, loudest blast."},
 		{"id": "flash_cone", "label": "FLASH CONE", "blurb": "Hides most of the flash."},
 		{"id": "linear", "label": "BLAST CAN", "blurb": "Throws the noise forward."},
@@ -126,7 +127,7 @@ const SHORT_MAGS := ["m4", "ak", "rattler", "mpx", "mp5"]
 const SHOTGUN_ENDS := ["choke", "breacher"]
 const RIFLE_ENDS := ["flash_cone", "linear", "heavy_can"]
 ## Silencers of every size. The shot sounds and looks quiet with any of them.
-const QUIET := ["suppressor", "short_can", "heavy_can"]
+const QUIET := ["suppressor", "short_can", "heavy_can", "bottle"]
 const LOUD := ["compensator", "brake"]
 
 ## What each part does, as shares of what the weapon does without it. `aim` is the time to bring
@@ -136,6 +137,7 @@ const EFFECTS := {
 	"compensator": {"recoil": 0.82, "flash": 1.18, "noise": 1.18},
 	"short_can": {"recoil": 0.97, "flash": 0.35, "noise": 0.58},
 	"heavy_can": {"recoil": 0.90, "flash": 0.10, "noise": 0.30, "aim": 1.12},
+	"bottle": {"flash": 0.40, "noise": 0.50, "aim": 1.10},
 	"brake": {"recoil": 0.75, "flash": 1.35, "noise": 1.32},
 	"flash_cone": {"recoil": 0.97, "flash": 0.30},
 	"linear": {"recoil": 0.93, "noise": 0.85},
@@ -272,6 +274,8 @@ func parts(kind: String, category: String) -> Array[Dictionary]:
 	if category not in slots(kind):
 		return made
 	for part: Dictionary in PARTS[category]:
+		if part["id"] == Homemade.BOTTLE and not in_field:
+			continue  # Nobody tapes one on for a match.
 		if _takes(kind, category, String(part["id"])):
 			made.append(part)
 	return made
@@ -594,7 +598,7 @@ func stimuli_scale(kind: String, build: Dictionary = {}) -> float:
 
 ## What is left to multiply once WorldStimuli has counted the shot as quiet, loud or neither.
 func hush(kind: String) -> float:
-	return stimuli_scale(kind) / (0.40 if suppressed(kind) else (1.18 if compensated(kind) else 1.0))
+	return stimuli_scale(kind) / (0.40 / Homemade.leak(kind) if suppressed(kind) else (1.18 if compensated(kind) else 1.0))
 
 
 ## Shot loudness shift in dB. Compensators bark; suppressors already swap takes.

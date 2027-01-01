@@ -29,6 +29,7 @@ const HEAD := 25.0
 const DRAG_FROM := 9.0
 const CARD := 330.0
 const STICK := 0.55
+const BOTTLE := "part_bottle"
 
 enum Kind { HAND, QUICK, PACK, SPARE }
 
@@ -45,6 +46,7 @@ const ABOUT := {
 	"town_corn": "From the Hales, for the church in Silver Gulch", "town_fish": "From the crew in Gull Cove, for the Hales. It keeps for half an hour", "town_water": "From the church in Silver Gulch, for the crew in Gull Cove",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",
 	"duct_tape": "Holds a flat tire, a leaking tank or a cracked plate", "poncho": "Smear it over a dead infected and the others walk past. Rain or a shot ends it",
+	"nails": "For a nail bat", "pipe": "For a pipe shotgun", "soda_bottle": "For a silencer that lasts a few shots",
 	"banknotes": "Nobody takes them any more. A wad lights a fire where you stand",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
@@ -288,6 +290,8 @@ func use_words(cell: int) -> String:
 				return "Load rounds"
 			"special":
 				return "Load %s" % AmmoTypes.short(Logistics.hand_loads(player)).to_lower()
+	if Homemade.STARTS.has(item["id"]) or item["id"] == BOTTLE:
+		return Homemade.offer(item["id"], player, bag.pack, _scrap())
 	if AmmoTypes.is_item(item["id"]):
 		return "Load" if not AmmoTypes.guns_for(item["id"], player.owned_weapons).is_empty() else ""
 	return USES.get(item["id"], "")
@@ -347,6 +351,10 @@ func _use_tile(index: int) -> void:
 	if id in ["painkillers", "adrenaline", "duct_tape", "poncho", "banknotes"]:
 		closed.emit()
 		bag.use(index)
+		return
+	if Homemade.STARTS.has(id) or id == BOTTLE:
+		closed.emit()
+		world.survival.quick.make(Homemade.STARTS.get(id, Homemade.TAPE_ON))
 		return
 	if id.begins_with("town_"):
 		closed.emit()
@@ -725,7 +733,11 @@ func _card_rows() -> Array[Array]:
 			rows[1][0] = GunParts.effect_words(part)
 			var guns := bag.guns_for(part)
 			rows.append(["Fits your %s" % ", ".join(guns.map(func(gun: String) -> String: return Glass.title(gun))) if not guns.is_empty() else "Fits none of your guns", 16, Glass.GREEN if not guns.is_empty() else Glass.SOFT, 500, ""])
-			rows.append(["Fit it at a Gunsmith or a weapon bench", 15, Glass.SOFT, 500, ""])
+			rows.append(["Tape it on from here. It lasts a few shots" if part == Homemade.BOTTLE else "Fit it at a Gunsmith or a weapon bench", 15, Glass.SOFT, 500, ""])
+		elif Homemade.STARTS.has(item["id"]):
+			for each in Homemade.list(Homemade.STARTS[item["id"]], player, bag.pack, _scrap()):
+				var enough: bool = each[1] >= each[2]
+				rows.append(["%s  %d of %d" % [each[0], mini(each[1], each[2]), each[2]], 16, Glass.GREEN if enough else Glass.RED, 600, ""])
 		elif AmmoTypes.is_item(item["id"]):
 			var fires := AmmoTypes.guns_for(item["id"], player.owned_weapons)
 			rows.append(["For your %s" % ", ".join(fires.map(func(gun: String) -> String: return Glass.title(gun))) if not fires.is_empty() else "For none of your guns", 16, Glass.GREEN if not fires.is_empty() else Glass.SOFT, 500, ""])
@@ -748,10 +760,17 @@ func _card_rows() -> Array[Array]:
 	else:
 		var parts := PackedStringArray(GunParts.on(kind).map(GunParts.label_of))
 		var dirty := _dirt_words(kind)
+		if Homemade.state(kind) != "":
+			rows.append([Homemade.state(kind), 16, Glass.SOFT, 600, ""])
 		if dirty != "":
 			rows.append([dirty, 16, Glass.RED if player.wear.is_dirty(kind) else Glass.SOFT, 600, ""])
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows
+
+
+func _scrap() -> int:
+	var wallet: Variant = world.get("trading") if world else null
+	return wallet.within_reach().y if is_instance_valid(wallet) else 0
 
 
 ## How clean a gun on the body is, or nothing while it is spotless.

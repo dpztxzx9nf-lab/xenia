@@ -22,7 +22,7 @@ const HINGE := Vector3(0.0, 0.0095, 0.0150)
 
 # How long and how wide each muzzle device is: shares of the can of this weapon's own table, or
 # of its width for the short ones.
-const CANS := {"short_can": Vector2(0.62, 0.94), "heavy_can": Vector2(1.16, 1.16)}
+const CANS := {"short_can": Vector2(0.62, 0.94), "heavy_can": Vector2(1.16, 1.16), "bottle": Vector2(1.28, 1.62)}
 const ENDS := {"brake": Vector2(3.3, 0.92), "flash_cone": Vector2(3.0, 0.86), "linear": Vector2(2.6, 1.0), "choke": Vector2(2.9, 0.94), "breacher": Vector2(2.4, 1.0)}
 # Where the hand goes on a grip: round it, or resting against it.
 const HOLDS := {"vertical": Vector2(-0.002, -0.050), "stubby": Vector2(0.000, -0.032), "skeleton_grip": Vector2(-0.006, -0.040), "grip_pod": Vector2(-0.002, -0.046)}

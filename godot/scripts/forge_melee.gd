@@ -102,6 +102,61 @@ static func baseball_bat(m: Kit) -> void:
 		m.plate(PackedVector2Array([Vector2(0.480, 0.0), Vector2(0.500, 0.0105), Vector2(0.545, 0.0105), Vector2(0.565, 0.0), Vector2(0.545, -0.0105), Vector2(0.500, -0.0105)]), 0.0022, 0.0006, 0.0326 * side)
 
 
+## The same bat with nails hammered through the fat end, out of a box that had been in the wet.
+static func nail_bat(m: Kit) -> void:
+	baseball_bat(m)
+	var wood := 0.0330
+	# Sunk into the wood round and round, more of them toward the side that strikes.
+	var nails := [
+		[0.446, -1.57, 0.10, 0.030], [0.470, -0.55, -0.06, 0.027], [0.474, -2.50, 0.12, 0.028], [0.500, -1.80, -0.10, 0.033], [0.512, 0.70, 0.08, 0.024],
+		[0.524, -1.20, 0.05, 0.031], [0.536, 2.50, -0.12, 0.026], [0.548, -2.20, 0.14, 0.030], [0.560, -0.70, -0.08, 0.029], [0.574, -1.60, 0.16, 0.034],
+		[0.590, 1.50, 0.05, 0.023], [0.598, -2.60, -0.05, 0.028], [0.606, -1.10, 0.10, 0.032], [0.622, 0.20, -0.10, 0.026], [0.632, -1.90, 0.06, 0.031], [0.644, -0.90, -0.04, 0.027]]
+	for i in nails.size():
+		var nail: Array = nails[i]
+		var out := Vector3(0.0, sin(float(nail[1])), cos(float(nail[1])))
+		var lean := (out + Vector3.RIGHT * float(nail[2]) * 2.2).normalized()
+		var foot := Vector3(float(nail[0]), 0.0, 0.0) + out * wood
+		m.paint = RUSTY if i % 3 == 0 else NAIL
+		_spike(m, foot - lean * 0.006, foot + lean * float(nail[3]))
+		# Its head on the far side, driven down flat.
+		var head := Vector3(float(nail[0]), 0.0, 0.0) - out * (wood + 0.0002) - Vector3.RIGHT * float(nail[2]) * 0.10
+		_disc(m, head, -out, 0.0042, 0.0018)
+		# The wood has split a little where it came through.
+		m.paint = Color(0.160, 0.070, 0.022, 4.5 / 16.0)
+		_disc(m, foot, out, 0.0036, 0.0012)
+	# Two turns of wire hold the split at the neck together.
+	m.paint = NAIL
+	for x: float in [0.410, 0.4145, 0.419]:
+		m.lathe([Vector2(x, 0.0285), Vector2(x + 0.0008, 0.0313), Vector2(x + 0.0026, 0.0315), Vector2(x + 0.0034, 0.0290)], 26)
+
+
+const NAIL := Color(0.330, 0.335, 0.345, 2.5 / 16.0)
+const RUSTY := Color(0.300, 0.125, 0.055, 2.5 / 16.0)
+
+
+static func _spike(m: Kit, from: Vector3, to: Vector3) -> void:
+	var before := m.place
+	var long := from.distance_to(to)
+	m.place = before * Transform3D(_along(to - from), from)
+	m.lathe([Vector2(0.0, 0.0019), Vector2(long - 0.0055, 0.0018), Vector2(long, 0.0)], 8)
+	m.place = before
+
+
+static func _disc(m: Kit, at: Vector3, out: Vector3, radius: float, high: float) -> void:
+	var before := m.place
+	m.place = before * Transform3D(_along(out), at)
+	m.lathe([Vector2(-0.0015, radius), Vector2(high * 0.6, radius), Vector2(high, radius * 0.8), Vector2(high, 0.0)], 10)
+	m.place = before
+
+
+## X along `way`.
+static func _along(way: Vector3) -> Basis:
+	var x := way.normalized()
+	var side := Vector3.BACK if absf(x.z) < 0.9 else Vector3.UP
+	var y := side.cross(x).normalized()
+	return Basis(x, y, x.cross(y))
+
+
 static func iron_club(m: Kit) -> void:
 	m.ink("rubber")
 	m.bar([[-0.172, 0.0, 0.0080, 0.0080], [-0.170, 0.0, 0.0138, 0.0138], [-0.160, 0.0, 0.0142, 0.0142]], 18)

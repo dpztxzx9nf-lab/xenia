@@ -1,7 +1,8 @@
 extends Control
 
 # Full map. Drag pans, wheel zooms, a click sets the one waypoint, right click or a click on it
-# clears it.
+# clears it. With a controller the map moves under a mark in its middle: the sticks move it, the
+# triggers zoom, A does there what a click does, X clears, and the D-pad goes through the places.
 # The live open world shows its real country: on Planet Xenia in globe_map_3d.gd, or flat in
 # world_map.gd, as the player likes. G or the switch at the top changes over. Both share the
 # list of places. Other places are on the small globe below.
@@ -15,6 +16,9 @@ const MIN_ZOOM := 1.28
 const MAX_ZOOM := 6.8
 const DRAG_PX := 6.0
 const SWITCH := Vector2(164, 36)
+const STICK_DEAD := 0.18
+const STICK_SPEED := 760.0  # Pixels a second with a stick all the way over.
+const TRIGGER_ZOOM := 3.2  # How many times closer in a second.
 
 var play_root: Node3D
 var zone: Node3D
@@ -25,6 +29,8 @@ var _world: WorldMap  # Only in the live open world, as are the next three.
 var _globe: GlobeMap
 var _switch: Control
 var _sides: Array[Button] = []
+var _mark: Control  # What a controller points with.
+var _axes: Dictionary[int, float] = {}
 var _pivot: Node3D
 var _cam: Camera3D
 var _vp: SubViewport
@@ -172,7 +178,13 @@ func _build_world_maps() -> void:
 		side.pressed.connect(show_flat.bind(i == 1))
 		_switch.add_child(side)
 		_sides.append(side)
+	_mark = Control.new()
+	_mark.name = "Mark"
+	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mark.draw.connect(_draw_mark)
+	add_child(_mark)
 	visibility_changed.connect(_world.set.bind(&"selected", &""))
+	visibility_changed.connect(func() -> void: _axes.clear())
 	show_flat(_likes_flat)
 
 
@@ -230,6 +242,105 @@ func _handle_world(event: InputEvent) -> void:
 		_globe.handle(event)
 
 
+## Where a controller points: the middle of the map.
+func middle() -> Vector2:
+	return _world._sheet.position + _world._sheet.size * 0.5 if _world.flat else _globe.position + _globe.size * 0.5
+
+
+func _draw_mark() -> void:
+	for look: Array in [[Color(0, 0, 0, 0.6), 5.0], [Color.WHITE, 2.0]]:
+		_mark.draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 40, look[0], look[1], true)
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			_mark.draw_line(way * 13.0, way * 21.0, look[0], look[1], true)
+
+
+func _steer(delta: float) -> void:
+	_mark.visible = Controller.in_hand()
+	_mark.position = middle()
+	_globe.pad = _mark.visible
+	if not _mark.visible:
+		return
+	var push := Vector2.ZERO
+	for stick: Array in [[JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y], [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]]:
+		var way := Vector2(_axes.get(stick[0], 0.0), _axes.get(stick[1], 0.0))
+		if way.length() > STICK_DEAD:
+			push += way.normalized() * pow((minf(way.length(), 1.0) - STICK_DEAD) / (1.0 - STICK_DEAD), 1.6)
+	if push != Vector2.ZERO:
+		push = push.limit_length() * STICK_SPEED * delta
+		_world.selected = &""
+		if _world.flat:
+			_world.push(push)
+		else:
+			_globe.push(push)
+	var closer: float = _axes.get(JOY_AXIS_TRIGGER_RIGHT, 0.0) - _axes.get(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	if absf(closer) > STICK_DEAD:
+		var by := pow(TRIGGER_ZOOM, closer * delta)
+		if _world.flat:
+			_world._zoom_at(middle(), by)
+		else:
+			_globe.zoom(1.0 / by)
+
+
+## The next or the one before in the list of places.
+func _step_place(by: int) -> void:
+	var all: Array = WorldMap.Places.PLACES.keys()
+	var at := all.find(_world.selected)
+	_world.selected = all[posmod(at + by, all.size()) if at >= 0 else (0 if by > 0 else all.size() - 1)]
+	if _world.flat:
+		_world.show_place(_world.selected)
+	else:
+		_globe.go_to_place(_world.selected)
+
+
+## As a click under the mark. A place out of the list is taken at its word, also while the map is
+## still on its way there.
+func _press_mark() -> void:
+	var id := _world.selected
+	if id == &"":
+		if _world.flat:
+			_world._click(middle(), false)
+		else:
+			_globe._click(middle())
+		return
+	var way := WorldMap.waypoint_at(id)
+	var spot := WorldMap.Places.flat([id, 0.0, 0.0])
+	if way != "" and _world.is_open(way):
+		_pick_place(id, false)
+	elif Pins.has_waypoint() and Vector2(Pins.waypoint().x, Pins.waypoint().z).distance_to(spot) < 1.0:
+		Pins.clear_waypoint()
+	else:
+		Pins.set_waypoint(Vector3(spot.x, WorldMap.Places.height_at(spot.x, spot.y), spot.y))
+
+
+func _input(event: InputEvent) -> void:
+	if _world == null or not is_visible_in_tree() or not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return
+	if event is InputEventJoypadMotion:
+		_axes[event.axis] = event.axis_value
+		return
+	match event.button_index:
+		JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			pass
+		_:
+			return
+	# None of them may reach the game behind the map.
+	Controller.consume_gameplay_button(event)
+	get_viewport().set_input_as_handled()
+	if not event.pressed:
+		return
+	match event.button_index:
+		JOY_BUTTON_A:
+			_press_mark()
+		JOY_BUTTON_X:
+			Pins.clear_waypoint()
+		JOY_BUTTON_LEFT_SHOULDER:
+			_world.toggle_drains()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT:
+			_step_place(-1)
+		_:
+			_step_place(1)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _world == null or not is_visible_in_tree():
 		return
@@ -256,8 +367,10 @@ func _fit_view() -> void:
 		view.offset_bottom = 0.0
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _world:
+		if is_visible_in_tree():
+			_steer(delta)
 		_world.zone = zone
 		_world.buggies = buggies
 		_arrange()

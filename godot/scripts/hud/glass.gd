@@ -200,7 +200,7 @@ void fragment() {
 
 # Words
 
-const SHORT: Array[String] = ["C4", "ACOG", "POI", "XP", "NPC", "ATM", "LMG", "RPG", "SCAR", "UZI", "MPX", "SVCH", "MAC", "AK", "CAL", "BMX", "ATV", "OK", "AM", "PM", "TV", "ID", "VIP"]
+const SHORT: Array[String] = ["C4", "ACOG", "POI", "XP", "NPC", "ATM", "LMG", "RPG", "SCAR", "UZI", "MPX", "SVCH", "MAC", "AK", "CAL", "BMX", "ATV", "OK", "AM", "PM", "TV", "ID", "VIP", "LB", "RB", "LT", "RT"]
 static var _calmed: Dictionary[String, String] = {}
 
 

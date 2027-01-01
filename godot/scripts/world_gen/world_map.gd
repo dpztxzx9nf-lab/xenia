@@ -292,6 +292,12 @@ func _zoom_at(screen: Vector2, by: float) -> void:
 	_keep_inside()
 
 
+## Moves what is looked at by so many pixels.
+func push(by: Vector2) -> void:
+	_middle += by / scale_now()
+	_keep_inside()
+
+
 func _keep_inside() -> void:
 	var room := HALF * (1.0 - 1.0 / _zoom)
 	_middle = _middle.clamp(Vector2(-room, -room), Vector2(room, room))
@@ -725,11 +731,16 @@ func _draw_side() -> void:
 	if drains:
 		var shown: bool = drains.pins_shown
 		Pins.drain(_side, Vector2(x + 12, y + 53), 6.0, drains.TINT if shown else DIM)
-		_text(_side, Vector2(x + 26, y + 58), "Ways underground found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
+		_text(_side, Vector2(x + 26, y + 58), "Ways underground found  %d / %d      %s  %s" % [drains.found.size(), drains.total(), Controller.either("Z", "LB"), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
 		y += 25.0
 	if flat and _zoom < DETAIL:
 		_text(_side, Vector2(x, y + 58), "Zoom in for vaults and parked vehicles", 14, DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
+	if Controller.in_hand():
+		_text(_side, Vector2(x, foot - 48), "Stick to %s   ·   RT and LT to zoom   ·   Y for the %s" % (["move", "globe"] if flat else ["spin", "flat map"]), 14, DIM, false)
+		_text(_side, Vector2(x, foot - 26), "A for a waypoint   ·   X clears it   ·   D-pad for places", 14, DIM, false)
+		_text(_side, Vector2(x, foot - 4), "B to close", 14, DIM, false)
+		return
 	_text(_side, Vector2(x, foot - 48), "Drag to %s   ·   Wheel to zoom   ·   G for the %s" % (["move", "globe"] if flat else ["spin", "flat map"]), 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "Click for a waypoint   ·   Right click to clear it", 14, DIM, false)
 	_text(_side, Vector2(x, foot - 4), "M or Esc to close", 14, DIM, false)

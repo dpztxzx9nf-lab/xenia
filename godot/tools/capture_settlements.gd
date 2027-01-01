@@ -33,7 +33,7 @@ func _ready() -> void:
 	p.zone.atmosphere.snap()
 	put(Town.frame_of(0) * Vector3(3.9, 0.2, 4.0))
 	await ticks(400)
-	if only == "trade":
+	if only.begins_with("trade"):
 		await _trade()
 		get_tree().quit()
 		return
@@ -75,6 +75,8 @@ func _night() -> void:
 ## The trade screen at each of their tables.
 func _trade() -> void:
 	for i in Town.GROUPS.size():
+		if only.length() > 5 and only != "trade%d" % i:
+			continue
 		p.zone.atmosphere.set_time_of_day(14.0)
 		p.zone.atmosphere.snap()
 		put(Town.frame_of(i) * ((Town.GROUPS[i]["table"] as Vector3) + Vector3(0.0, 0.2, 1.1)))

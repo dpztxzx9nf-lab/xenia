@@ -285,13 +285,14 @@ func _take_in(data: Dictionary) -> void:
 	craft.fuel = clampf(float(data["f"]) + _due[0], 0.0, craft.fuel_max)
 	craft.health = clampf(float(data["h"]) + _due[1], 0.0, craft.health_max)
 	_told = [craft.fuel, craft.health]
+	# Asked for here, it may hang for a moment before the pilot's game agrees, or does not.
+	if _rope_wait <= 0.0 and craft.rope.deployed != (flags & ROPE != 0):
+		craft.rope.follow(flags & ROPE != 0)
 	if flags == _flags:
 		return
 	_flags = flags
 	craft.engine_on = flags & ENGINE != 0
 	craft.show_light(flags & LIGHT != 0)
-	if _rope_wait <= 0.0:
-		craft.rope.follow(flags & ROPE != 0)
 
 
 ## Where it was a moment ago in the other game.

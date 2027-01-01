@@ -540,7 +540,7 @@ func _live_wires() -> Array[Tripwire]:
 
 
 func _on_tripped(trap: Tripwire, _zombie: Node3D) -> void:
-	_tell(What.TRIPPED, trap, trap.global_position)
+	_tell(What.TRIPPED, trap, trap.global_position, trap.stakes[1].global_position - trap.stakes[0].global_position)
 	_play("snap", trap.global_position)
 	_play("pop", trap.global_position)
 	warn(trap.global_position)

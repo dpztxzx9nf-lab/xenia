@@ -58,9 +58,9 @@ func _ready() -> void:
 	add_child(fires)
 	fires.global_transform = _zone.global_transform
 	fires.bind_weather(_zone.atmosphere.weather)
-	fires.kindled.connect(func(row: Array) -> void: _news.append(row))
 	theirs = Fires.new()
 	theirs.only_shown = true
+	theirs.mine = fires
 	theirs.player = _player
 	theirs.fuel_at = _fuel_at
 	theirs.ground_at = fires.ground_at
@@ -68,6 +68,9 @@ func _ready() -> void:
 	theirs.name = "FriendsFires"
 	theirs.global_transform = _zone.global_transform
 	theirs.bind_weather(_zone.atmosphere.weather)
+	fires.kindled.connect(func(row: Array) -> void:
+		_news.append(row)
+		theirs.give_up(Vector2i(row[0], row[1])))
 	grid = Grid.new()
 	add_child(grid)
 	grid.global_transform = _zone.global_transform

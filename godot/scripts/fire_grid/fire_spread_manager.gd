@@ -77,6 +77,7 @@ var player: Node3D
 ## The fires of friends. They burn whoever stands in them, but spread only as they are told, and
 ## all else that they do is reckoned in the game of whoever lit them.
 var only_shown := false
+var mine: Node3D  # This player's own fires: whoever stands in both is burned by those alone.
 var audio: Audio
 
 var _weather: Node  # A RegionalWeather, or a WorldWeather.
@@ -398,6 +399,14 @@ func follow(rows: Array) -> void:
 		audio.play("whoosh", one.global_position)
 
 
+## The same square burns in the other ones now.
+func give_up(key: Vector2i) -> void:
+	if burns_at(key):
+		var cell := _cells[key]
+		_cells.erase(key)
+		_put_away(cell)
+
+
 func _spread(step: float) -> void:
 	if only_shown:
 		return
@@ -561,7 +570,7 @@ func _bite() -> void:
 	var done: Dictionary[Object, bool] = {}
 	if only_shown:
 		var near := _fire_reaching(player) if is_instance_valid(player) else null
-		if near:
+		if near and not (mine and mine._fire_reaching(player)):
 			apply_burn(player, BODY_BITE * _share(near))
 		return
 	for zombie in get_tree().get_nodes_in_group("zombies"):

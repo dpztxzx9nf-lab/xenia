@@ -862,6 +862,10 @@ func _check_friends() -> void:
 	ok("and only they say when it is walked into", not trap.is_lit())
 	say.call(8)
 	ok("then it burns here", trap.is_lit() and not WorldStimuli._lures.has(trap.get_instance_id()))
+	t.friends.forget(77)
+	await ticks(2)
+	say.call(8)
+	ok("whoever came after it was strung sees it burn too", t.friends.wires().size() == 1 and t.friends.wires()[0].is_lit() and t.friends.wires()[0].span() > 1.5)
 	var bad := told[0].duplicate()
 	bad["p"] = "here"
 	Net.message.emit(77, bad)
@@ -876,6 +880,10 @@ func _check_friends() -> void:
 		ok("the grass that they set alight burns here", theirs.active_count() == 1 and p.get_node(^"FireGrid").fires.active_count() == 0, theirs.active_count())
 		await ticks(30)
 		ok("and spreads only as they say", theirs.active_count() == 1)
+		var mine: Node3D = p.get_node(^"FireGrid").fires
+		mine.ignite_at(mine.to_global(mine.place_of(Vector2i(grass.x, grass.z), float(grass.y))), 0.0)
+		ok("once it burns in their own fire too, that one alone counts", mine.burns_at(Vector2i(grass.x, grass.z)) and theirs.active_count() == 0, [mine.active_count(), theirs.active_count()])
+		mine.clear()
 		theirs.clear()
 	p.remotes.erase(77)
 	friend.queue_free()

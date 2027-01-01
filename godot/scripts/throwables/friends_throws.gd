@@ -44,13 +44,8 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			charge.beeped.connect(func(spot: Vector3) -> void: _gadgets._play("beep", spot))
 			_fly(from, id, charge, body, at, way)
 		What.WIRE:
-			if way.length() < 0.5 or way.length() > 8.0:
-				return
-			var trap := Tripwire.new()
-			trap.only_shown = true
-			_keep(from, id, trap)
-			trap.stretch(at, at + way)
-			_gadgets._play("plant", trap.global_position)
+			if _string(from, id, at, way):
+				_gadgets._play("plant", at)
 		What.BURST:
 			_drop(had)
 			_gadgets.show_blast(at, _gadgets.FRAG_BLAST["radius"], "bang")
@@ -66,10 +61,22 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			if had is Charge:
 				_stick(had, at, way.normalized() if way.length() > 0.1 else Vector3.UP)
 		What.TRIPPED:
-			if had is Tripwire:
-				had.trip()
+			# Whoever came after it was strung sees it now for the first time.
+			var trap: Tripwire = had if had is Tripwire else _string(from, id, at - way * 0.5, way)
+			if trap:
+				trap.trip()
 				_gadgets._play("snap", at)
 				_gadgets._play("pop", at)
+
+
+func _string(from: int, id: int, at: Vector3, way: Vector3) -> Tripwire:
+	if way.length() < 0.5 or way.length() > 8.0:
+		return null
+	var trap := Tripwire.new()
+	trap.only_shown = true
+	_keep(from, id, trap)
+	trap.stretch(at, at + way)
+	return trap
 
 
 ## They went away, and what they left lying with them.

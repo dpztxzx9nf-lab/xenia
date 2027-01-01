@@ -150,12 +150,12 @@ static func _words(kit: Kit, text: String, mid: Vector3, tall: float, tint: Colo
 	var x := -(text.length() * step - 2.0) * 0.5
 	for letter in text:
 		for stroke: String in Letters.STROKES.get(letter, []):
-			for run in stroke.split(" ", false):
-				for i in range(0, run.length() - 3, 2):
-					var a := Vector2(x + int(run[i]), int(run[i + 1]) - 3.0) * unit
-					var b := Vector2(x + int(run[i + 2]), int(run[i + 3]) - 3.0) * unit
-					var way := b - a
-					kit.box(mid + turn * Vector3((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, 0), Vector3(way.length() + unit, unit * 1.15, 0.02), tint, turn * Basis(Vector3.BACK, way.angle()), 0.0)
+			var run := stroke.replace(" ", "")
+			for i in range(0, run.length() - 3, 2):
+				var a := Vector2(x + int(run[i]), int(run[i + 1]) - 3.0) * unit
+				var b := Vector2(x + int(run[i + 2]), int(run[i + 3]) - 3.0) * unit
+				var way := b - a
+				kit.box(mid + turn * Vector3((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, 0), Vector3(way.length() + unit, unit * 1.15, 0.02), tint, turn * Basis(Vector3.BACK, way.angle()), 0.0)
 		x += step
 
 

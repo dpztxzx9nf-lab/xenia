@@ -12,6 +12,7 @@ extends Node3D
 ## Someone has just been through one, and it is empty now.
 signal search_done(wreck: Dictionary)
 
+const Beat := preload("res://scripts/beat.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -96,6 +97,7 @@ const BARE := Color("5a5348")
 
 ## Seconds from searching a wreck until it can be searched again.
 
+var _beat := Beat.new(1.0 / 60.0)
 var wrecks: Array[Dictionary] = []
 var hud: LootHud
 var loot: Loot
@@ -144,6 +146,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	delta = _beat.due(delta)
+	if delta <= 0.0:
+		return
 	_clock += delta
 	var camera := get_viewport().get_camera_3d()
 	var eye := to_local(camera.global_position if camera else _player.global_position)

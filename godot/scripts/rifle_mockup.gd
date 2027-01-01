@@ -47,6 +47,7 @@ const POINTS := {
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
 	"revolver": [Vector3(0.222, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"crossbow": [Vector3(0.480, Guns.GROOVE, 0.0), Vector3(0.250, 0.040, 0.03), LONG_GRIP],
+	"flamethrower": [Vector3(0.580, 0.090, 0.0), Vector3(0.330, 0.060, 0.03), LONG_GRIP],
 	# Hand weapons only have a tip.
 	"combat_knife": [Vector3(0.238, 0.0, 0.0)], "camp_hatchet": [Vector3(0.250, 0.0, 0.0)],
 	"crowbar": [Vector3(0.400, 0.0, 0.0)], "baseball_bat": [Vector3(0.680, 0.0, 0.0)],
@@ -69,6 +70,7 @@ const PARTS := {
 	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"], "riot_shield": ["pane"],
+	"flamethrower": ["mag"],
 }
 # Raised parts sculpted over the models by tools/sculpt_weapons.gd, in <kind>_sculpt_<group>.res.
 # A group named after a moving piece rides on it. The rest stand on the body.

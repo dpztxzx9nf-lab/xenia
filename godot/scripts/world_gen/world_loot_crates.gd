@@ -417,9 +417,9 @@ func take(pickup: Pickup, granted := false) -> bool:
 			said = "Kept your own %s, and loaded it" % Weapons.spec(pickup.weapon)["label"] if worse \
 					else "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
-			if _is_grenades(pickup):
-				said = _take_grenades(pickup.count)
-			var got: Dictionary = {"amount": 0} if _is_grenades(pickup) else _player.add_ammo() if pickup.count == 0 else _add_loose(pickup)
+			if _own_kind(pickup) != "":
+				said = _take_own_kind(_own_kind(pickup), pickup.count)
+			var got: Dictionary = {"amount": 0} if _own_kind(pickup) != "" else _player.add_ammo() if pickup.count == 0 else _add_loose(pickup)
 			if got["amount"] > 0:
 				said = "+%d %s" % [got["amount"], ammo_name(got["weapon"])]
 		Pickup.Kind.ARMOR:
@@ -472,12 +472,14 @@ func _refuse(pickup: Pickup) -> void:
 		hud.toast({Pickup.Kind.AMMO: "Ammo already full", Pickup.Kind.ARMOR: "Armor already full", Pickup.Kind.MEDKIT: "Health already full", Pickup.Kind.SKIN: "You have every one of these skins", Pickup.Kind.FOOD: "You carry all the food you can", Pickup.Kind.SCRAP: "You carry all the scrap you can"}.get(pickup.kind, "No room for it"), Color("9AA7B8"))
 
 
-static func _is_grenades(pickup: Pickup) -> bool:
-	return Weapons.spec(pickup.which).get("caliber", "") == "40mm"
+## "40mm", "propane", or "" for rounds that any gun can have.
+static func _own_kind(pickup: Pickup) -> String:
+	var caliber := String(Weapons.spec(pickup.which).get("caliber", ""))
+	return caliber if Pickup.OWN_KIND.has(caliber) else ""
 
 
-static func _boxed(count: int) -> Dictionary:
-	return {"id": "ammo", "n": count, "weapon": "m79"}
+static func _boxed(caliber: String, count: int) -> Dictionary:
+	return {"id": "ammo", "n": count, "weapon": Pickup.OWN_KIND[caliber][0]}
 
 
 func _pack() -> Variant:
@@ -485,16 +487,18 @@ func _pack() -> Variant:
 	return logistics.pack if is_instance_valid(logistics) else null
 
 
-## Into the launcher's pouch, or the field pack for as long as there is no launcher. Says what was taken.
-func _take_grenades(count: int) -> String:
-	var gun: String = _player.gun_for("40mm")
+## Into the launcher's pouch, or the field pack for as long as there is no launcher or it holds no more.
+## Says what was taken.
+func _take_own_kind(caliber: String, count: int) -> String:
+	var gun: String = _player.gun_for(caliber)
 	if gun != "":
 		var got: int = _player.add_rounds(gun, count)["amount"]
-		return "+%d %s" % [got, ammo_name(gun)] if got > 0 else ""
-	if _pack() == null or _pack().room_for(_boxed(count)) < count:
+		if got > 0:
+			return "+%d %s" % [got, ammo_name(gun)]
+	if _pack() == null or _pack().room_for(_boxed(caliber, count)) < count:
 		return ""
-	_pack().put(_boxed(count))
-	return "+%d %s, in your backpack until you have a launcher" % [count, ammo_name("m79")]
+	_pack().put(_boxed(caliber, count))
+	return "+%d %s, in your backpack%s" % [count, ammo_name(Pickup.OWN_KIND[caliber][0]), "" if gun != "" else " until you have %s" % Pickup.OWN_KIND[caliber][1]]
 
 
 ## Rounds of no kind in particular fit whatever is carried, but never as so many grenades.
@@ -507,11 +511,12 @@ func _add_loose(pickup: Pickup) -> Dictionary:
 func _of_use(pickup: Pickup) -> bool:
 	match pickup.kind:
 		Pickup.Kind.AMMO:
-			if _is_grenades(pickup):
-				var gun: String = _player.gun_for("40mm")
-				if gun != "":
-					return int(_player._ammo.get(gun, {}).get("reserve", 0)) < SkillTrees.most_reserve(gun)
-				return _pack() != null and _pack().room_for(_boxed(pickup.count)) >= pickup.count
+			var caliber := _own_kind(pickup)
+			if caliber != "":
+				var gun: String = _player.gun_for(caliber)
+				if gun != "" and int(_player._ammo.get(gun, {}).get("reserve", 0)) < SkillTrees.most_reserve(gun):
+					return true
+				return _pack() != null and _pack().room_for(_boxed(caliber, pickup.count)) >= pickup.count
 			return _player.wants_ammo()
 		Pickup.Kind.ARMOR: return _player.armor < _player.MAX_ARMOR
 		Pickup.Kind.MEDKIT: return _player.health < _player.max_health
@@ -559,9 +564,11 @@ func put_away(pickup: Pickup) -> void:
 
 
 static func ammo_name(kind: String) -> String:
+	var caliber := String(Weapons.spec(kind).get("caliber", ""))
+	if Pickup.OWN_KIND.has(caliber):
+		return Pickup.OWN_KIND[caliber][2]
 	match kind:
 		"rpg": return "Rockets"
-		"m79", "mgl": return "40mm Grenades"
 		"crossbow": return "Crossbow Bolts"
 		"chainsaw": return "Chainsaw Fuel"
 		"lmg_tan": return "LMG Ammo"

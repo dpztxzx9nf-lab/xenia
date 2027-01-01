@@ -80,7 +80,7 @@ func _check_rest() -> void:
 	ok("then the site rests", not hold.start(0, here()) and hold.phase == Holdouts.Phase.IDLE)
 	await look_for("READY AGAIN IN 20 MIN")
 	ok("and says for how long, and where to go", "READY AGAIN IN 20 MIN" in hold.offered() and "Next ready:" in hold.hud.prompt.offered_detail(), [hold.offered(), hold.hud.prompt.offered_detail()])
-	ok("so does its sign", "READY IN 20 MIN" in hold.views[0].get_node("Title").text, hold.views[0].get_node("Title").text)
+	ok("so does its sign", "Ready in 20 min" in hold.views[0].get_node("Title").text, hold.views[0].get_node("Title").text)
 	before = p.trading.cash
 	hold._start_alone(0)  # As if somebody else had.
 	await _fight(4)
@@ -145,5 +145,5 @@ func _check_rig() -> void:
 	ok("so it pays the XP of all five minutes", skills.xp == 5 * int(SkillTrees.XP["payout"]), skills.xp)
 	bases._bays["0"]["tier"] = 2
 	bases.builder.show_builder()
-	ok("the builder shows how full it is", "RIG $0 OF $300" in bases.builder._cash.text, bases.builder._cash.text)
+	ok("the builder shows how full it is", "Rig $0 of $300" in bases.builder._cash.text, bases.builder._cash.text)
 	bases.builder.close()

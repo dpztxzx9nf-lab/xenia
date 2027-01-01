@@ -2,6 +2,7 @@ extends CanvasLayer
 ## The player's own part of the HUD: the corner with the gun, rounds and health, the number keys
 ## and the wheel that choose what is held, and the Tab / I backpack.
 
+const Beat := preload("res://scripts/beat.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Bag := preload("res://scripts/hud/tactical_bag.gd")
 const CornerHud := preload("res://scripts/hud/corner_hud.gd")
@@ -10,6 +11,7 @@ const DogCard := preload("res://scripts/hud/dog_card.gd")
 const POINTER := &"pointer_panels"
 const LOOK_EVERY := 0.1
 
+var _beat := Beat.new(1.0 / 60.0)
 var bag: Bag
 var world: Node
 var player: Node
@@ -84,6 +86,9 @@ func _process(delta: float) -> void:
 	if hide:
 		if bag.open:
 			_close_pack()
+		return
+	delta = _beat.due(delta)
+	if delta <= 0.0:
 		return
 	# What is in the hands shows at once. The rest is only looked over a few times a second.
 	_look_wait -= delta

@@ -3,6 +3,7 @@ extends Node3D
 ## plain figures that walk, in the very places where the real ones take over, and their voices run
 ## together. The first time that one comes within earshot, a line says where it is and where it goes.
 
+const Beat := preload("res://scripts/beat.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hud := preload("res://scripts/world_gen/poi_generator_hud.gd")
@@ -20,6 +21,7 @@ const CLOTHES: Array[Color] = [Color("4a4b47"), Color("5a4a3c"), Color("3d4650")
 const WINDS: Array[String] = ["EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST", "NORTH", "NORTHEAST"]
 const LURED: Array[String] = ["Walking %s along the road", "Drawn by gunfire", "Following an engine", "Drawn by a noise", "Drawn by the lights", "Drawn by a generator", "Drawn by a base"]
 
+var _beat := Beat.new(1.0 / 60.0)
 var zone: Node3D
 var hud: Hud
 var _rows: Callable
@@ -76,6 +78,10 @@ func setup(ground: Node3D, rows: Callable) -> void:
 
 
 func _process(delta: float) -> void:
+	# Nearer than NEAREST none of these is shown, so none is close enough to tell.
+	delta = _beat.due(delta)
+	if delta <= 0.0:
+		return
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return

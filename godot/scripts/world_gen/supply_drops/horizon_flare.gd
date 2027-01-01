@@ -2,6 +2,7 @@ extends Node3D
 ## A distant distress flare over a POI or road: a burning star that sinks
 ## under its own parachute, a crackle, a smoking canister on the ground, and a small stash or zombie cluster worth walking toward. One flare lives at a time.
 
+const Beat := preload("res://scripts/beat.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
@@ -17,6 +18,7 @@ const LURE_RADIUS := 74.0
 const GUARDS := 3
 const TOUGHNESS := {0: 3.0, 1: 2.4}
 
+var _call := Beat.new(0.25)  # What it tells the infected lasts for longer than a second.
 var site := Vector3.ZERO
 var live := false
 var stash_open := false
@@ -98,7 +100,8 @@ func tick(delta: float) -> void:
 	if _crackle <= 0.0:
 		_crackle = 2.4
 		_play("crackle", -11.0)
-	_pulse()
+	if _call.due(delta) > 0.0:
+		_pulse()
 	if life_left <= 0.0:
 		clear()
 

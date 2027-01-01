@@ -11,8 +11,9 @@ const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 enum Tier { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY, CONTRABAND }
 
 const NAMES: Array[String] = ["BEAT UP", "WORN", "GOOD", "WELL KEPT", "LIKE NEW", "MATCH GRADE"]
+## Red, white, green, blue, gold and violet: no two of them alike, and gold is only for Like New.
 const COLORS: Array[Color] = [
-	Color("D4501E"), Color("EAF04A"), Color("3ECF6E"), Color("3B9EFF"), Color("FFAE1F"), Color("FF5C86"),
+	Color("E0302B"), Color("E6EBF2"), Color("35CC5E"), Color("2F8CFF"), Color("FFB81F"), Color("B94DFF"),
 ]
 
 ## Damage, magazine, reload time, recoil and spread. Reload, recoil and spread shrink.

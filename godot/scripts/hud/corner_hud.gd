@@ -184,8 +184,6 @@ func _light_behind(kind: String, room: Rect2, align: float, strength: float) -> 
 	var shown := Glass.picture(kind)
 	if shown == null or tier <= 0 and player.get("collect_weapons") != true:
 		return
-	if tier <= 0:
-		strength *= 0.6
 	var spot := Glass.fitted(shown, room, align)
 	Glass.halo(self, spot.grow_individual(spot.size.x * 0.22, spot.size.y * 0.55, spot.size.x * 0.22, spot.size.y * 0.55), Color(Rarity.color_of(tier), strength * fade))
 

@@ -25,6 +25,7 @@ const ROOT := 31.0
 const AT_ROOT := "@"  # Before the id of a path, as one skill goes by the same name.
 const HOLD := 0.35  # The pointer picks nothing by lying where the screen opens.
 const NAME_ROOM := 22.0  # Under each one, for its name.
+const SPEAKS := 6.0
 const CARD := Rect2(210.0, 768.0, 1180.0, 112.0)
 const GROWS := 0.75  # Seconds for the tree to come up.
 const TOAST_LIFE := 4.5
@@ -75,6 +76,7 @@ func _ready() -> void:
 		trees.learned_skill.connect(_on_learned)
 		trees.fork_reached.connect(_on_fork)
 		trees.lesson_learned.connect(_on_lesson)
+		trees.homework_told.connect(_on_homework)
 		_note_quarters()
 
 
@@ -476,7 +478,7 @@ func _draw_card() -> void:
 	if words.has("share"):
 		Glass.bar(_card, Rect2(split + 10.0, 48, room - 10.0, 5), words["share"], tint)
 		y = 76.0
-	_wrap(Vector2(split + 10.0, y), words["how"], room - 10.0, 14, Glass.SOFT)
+	_wrap(Vector2(split + 10.0, y), words["how"], room - 10.0, 14, Glass.SOFT, 2 if words.has("share") else 3)
 	if words.get("press", "") != "":
 		var press: String = words["press"]
 		var key := "A" if _with_pad else "Click"
@@ -486,8 +488,8 @@ func _draw_card() -> void:
 		Glass.write(_card, Vector2(x + all, 36), press, 15, Glass.INK, 1.0, 700, false)
 
 
-func _wrap(at: Vector2, text: String, room: float, size: int, tint: Color) -> void:
-	_card.draw_multiline_string(Glass.font(500), at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, 2, tint)
+func _wrap(at: Vector2, text: String, room: float, size: int, tint: Color, lines := 2) -> void:
+	_card.draw_multiline_string(Glass.font(500), at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, lines, tint)
 
 
 func _path_words(path: String) -> Dictionary:
@@ -560,6 +562,12 @@ func _skill_words(id: String) -> Dictionary:
 		words["how"] = "You have the lesson. Now practice. %s" % branch["how"] if id in trees.lessons else lesson["how"]
 	if not lesson.is_empty() and int(lesson.get("times", 1)) > 1 and trees.tries.get(id, 0) > 0:
 		words["how"] += " %d of %d so far." % [trees.tries[id], lesson["times"]]
+	if not lesson.is_empty() and how in ["next", "far", "lesson"] and id not in trees.lessons and trees.teachers:
+		if trees.homework.has(id):
+			words.merge(trees.teachers.work_words(id), true)
+			words["tint"] = tint_of(id)
+		else:
+			words["how"] += " " + trees.teachers.way_to(id)
 	return words
 
 
@@ -609,6 +617,18 @@ func _on_lesson(id: String) -> void:
 		return  # The skill itself is next.
 	_told.append({"icon": "book-2" if Trees.LESSONS[id].has("book") else "star", "tint": tint_of(id), "title": "A lesson for %s" % _small(trees.perk_of(id)["title"]),
 			"detail": "Keep at it: %s" % _small(Branches.branch(at[0])["how"])})
+
+
+## Somebody will teach the player once they have done what was asked, or now.
+func _on_homework(id: String) -> void:
+	if not trees.teachers.is_done(id):
+		await get_tree().create_timer(SPEAKS).timeout  # Their own words come first.
+		if not trees.homework.has(id) or trees.teachers.is_done(id):
+			return
+	var calls: String = trees.teachers.People.of(int(trees.homework[id][0]))["name"]
+	var title := _small(trees.perk_of(id)["title"])
+	_told.append({"icon": trees.perk_of(id)["icon"], "tint": tint_of(id), "title": "Go back to %s" % calls, "detail": "You have done what was asked. Now learn %s." % title} if trees.teachers.is_done(id) else
+			{"icon": trees.perk_of(id)["icon"], "tint": tint_of(id), "title": "%s will teach you" % calls, "detail": "%s. First: %s" % [trees.perk_of(id)["title"], _small(trees.teachers.LESSONS[id]["task"])]})
 
 
 func _tick_toast(delta: float) -> void:

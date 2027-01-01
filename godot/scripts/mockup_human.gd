@@ -315,7 +315,7 @@ const WEAPON_SCALE := {
 	"uzi": 0.85, "mpx": 0.82, "tavor": 0.80,
 	"scar": 0.94,
 	"rpg": 0.80,
-	"mossberg": 0.88, "mac1014": 0.88, "spas12": 0.88, "sawed_off": 0.75,
+	"mossberg": 0.88, "mac1014": 0.88, "spas12": 0.88, "ksg": 0.88, "sawed_off": 0.75,
 	"cal50": 0.96,
 	"lmg_tan": 0.92,
 }
@@ -647,6 +647,9 @@ const LONG_GUNS := {
 	"honeybadger": [Vector2(-0.266, 0.130), Vector2(-0.012, 0.055), Vector2(0.235, 0.122), 0.62],
 	"galil": [Vector2(-0.322, -0.010), Vector2(-0.040, -0.025), Vector2(0.240, 0.010), 0.70],
 	"mp9": [Vector2(-0.330, 0.030), Vector2(-0.018, -0.030), Vector2(0.125, -0.030), 0.50],
+	"mcx_spear": [Vector2(-0.272, 0.120), Vector2(-0.012, 0.055), Vector2(0.285, 0.146), 0.66],
+	"vss": [Vector2(-0.376, -0.005), Vector2(-0.074, -0.022), Vector2(0.240, 0.032), 0.70],
+	"ksg": [Vector2(-0.370, 0.080), Vector2(-0.024, 0.006), Vector2(0.235, 0.052), 0.60],
 	"lmg_tan": [Vector2(-0.345, 0.090), Vector2(0.000, 0.000), Vector2(0.270, 0.050), 0.90],
 	"cal50": [Vector2(-0.272, 0.060), Vector2(-0.005, 0.012), Vector2(0.235, 0.018), 0.66],
 	"mossberg": [Vector2(-0.415, -0.065), Vector2(-0.120, -0.018), Vector2(0.200, -0.036), 0.72],

@@ -32,6 +32,7 @@ const PISTOL: Array[String] = ["optic", "muzzle", "side", "magazine", "finish"]
 const SILENCED: Array[String] = ["optic", "underbarrel", "side", "magazine", "stock", "finish"]
 ## For one whose front grip is part of its frame.
 const STUBBY: Array[String] = ["optic", "muzzle", "side", "magazine", "finish"]
+const SILENCED_LONG: Array[String] = ["optic", "underbarrel", "magazine", "finish"]
 const SHOTGUN: Array[String] = ["optic", "muzzle", "side", "finish"]
 const MARKSMAN: Array[String] = ["optic", "muzzle", "underbarrel", "magazine", "finish"]
 const CROSSBOW: Array[String] = ["optic", "underbarrel", "side", "finish"]
@@ -188,6 +189,33 @@ const GUNS := {
 		"side": {"at": [0.125, 0.150], "face": [0.0500, 0.0220]},
 		"mag": {"slices": [[-0.095, -0.044, 0.007, 0.0127], [-0.120, -0.044, 0.007, 0.0127], [-0.150, -0.044, 0.007, 0.0127], [-0.180, -0.044, 0.007, 0.0127]], "well": -0.089, "reach": 0.050},
 		"cuts": {"optic": [AABB(Vector3(-0.082, 0.1132, -0.03), Vector3(0.036, 0.05, 0.06)), AABB(Vector3(0.128, 0.1132, -0.03), Vector3(0.026, 0.05, 0.06))], "muzzle": [AABB(Vector3(0.2135, 0.05, -0.02), Vector3(0.05, 0.05, 0.04))]},
+	},
+	"mcx_spear": {
+		"slots": RIFLE, "look": "light", "own": "desert", "scale": 1.0,
+		"optics": ["holo", "iron", "reflex", "red_dot", "holo2", "magnifier", "scope", "marksman"],
+		"rail": [0.2045, 0.030, 0.428], "seats": {"reflex": 0.090, "red_dot": 0.095, "holo": 0.100, "holo2": 0.110, "scope": 0.095, "marksman": 0.030}, "flip": [-0.004, 0.436],
+		"muzzle": [0.5895, 0.1720, 0.0092, 0.0200, 0.160],
+		"under": [0.335, 0.1465, 0.0125, 0.0, 0.0],
+		"side": {"at": [0.303, 0.348, 0.393], "face": [0.1720, 0.0210]},
+		"mag": {"slices": [[0.065, 0.104, 0.184, 0.0131], [0.040, 0.105, 0.187, 0.0131], [0.020, 0.108, 0.191, 0.0131], [0.008, 0.110, 0.196, 0.0146]], "well": 0.081, "reach": 0.050},
+		"stock": [-0.070, 0.170, -0.276, 0.190, 0.066, 0.017],
+		"cuts": {"muzzle": [AABB(Vector3(0.5590, 0.15, -0.02), Vector3(0.10, 0.05, 0.04))], "stock": [AABB(Vector3(-0.29, 0.05, -0.03), Vector3(0.2155, 0.17, 0.06))]},
+	},
+	"vss": {
+		"slots": SILENCED_LONG, "look": "metal", "scale": 1.0,
+		"optics": ["scope", "iron", "reflex", "red_dot", "holo", "holo2", "marksman"],
+		"rail": [0.1110, -0.056, 0.146], "seats": {"reflex": 0.030, "red_dot": 0.030, "holo": 0.030, "holo2": 0.030, "scope": 0.040, "marksman": 0.010}, "flip": [-0.050, 0.138],
+		"under": [0.250, 0.0316, 0.0150, 0.0, 0.0],
+		"mag": {"slices": [[0.005, 0.063, 0.126, 0.0120], [-0.015, 0.065, 0.128, 0.0120], [-0.035, 0.068, 0.132, 0.0120], [-0.045, 0.070, 0.137, 0.0135]], "well": 0.012, "reach": 0.050},
+		"cuts": {},
+	},
+	"ksg": {
+		"slots": SHOTGUN, "look": "metal", "scale": 1.10,
+		"optics": ["reflex", "iron", "red_dot", "holo", "holo2", "scope"],
+		"rail": [0.1560, -0.140, 0.250], "seats": {"reflex": 0.010, "red_dot": 0.015, "holo": 0.030, "holo2": 0.030, "scope": 0.030}, "flip": [-0.088, 0.216],
+		"muzzle": [0.3540, 0.1180, 0.0124, 0.0210, 0.160],
+		"side": {"at": [0.198, 0.234, 0.270], "face": [0.1165, 0.0235]},
+		"cuts": {"muzzle": [AABB(Vector3(0.3538, 0.1030, -0.02), Vector3(0.03, 0.03, 0.04))]},
 	},
 	"uzi": {
 		"slots": RIFLE, "look": "metal", "scale": 1.12,

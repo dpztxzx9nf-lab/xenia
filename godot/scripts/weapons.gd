@@ -4,8 +4,8 @@ class_name Weapons
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
 const ORDER: Array[String] = [
-	"", "m4", "ak", "scar", "aug", "tavor", "galil", "honeybadger", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "mp9", "uzi", "glock", "m18", "staccato", "m1911", "deagle",
-	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
+	"", "m4", "ak", "scar", "aug", "tavor", "galil", "mcx_spear", "honeybadger", "vss", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "mp9", "uzi", "glock", "m18", "staccato", "m1911", "deagle",
+	"revolver", "mossberg", "ksg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
 	"crossbow", "bow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
 	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
@@ -27,6 +27,21 @@ const RETIRED_FINISH := {
 ## The weapon to use for this name: itself, or its replacement if it was retired.
 static func resolve(kind: String) -> String:
 	return String(RETIRED.get(kind, kind))
+
+
+## Whether this gun holds slugs beside its buckshot.
+static func has_slugs(weapon: String) -> bool:
+	return spec(weapon).has("slug")
+
+
+static var _slugs := {}
+
+
+## The same gun, firing a slug.
+static func slug(weapon: String) -> Dictionary:
+	if not _slugs.has(weapon):
+		_slugs[weapon] = spec(weapon).merged(spec(weapon)["slug"], true)
+	return _slugs[weapon]
 
 
 static func spec(kind: String) -> Dictionary:
@@ -169,6 +184,19 @@ static var DEFS := {
 		"recover": 11.0, "kick": 0.06, "sound": "pistol", "pellets": 1, "spread": 0.011,
 		"casing": true, "flash": 0.12,
 	},
+	# Its round was made to go through armor: gear does not slow it, and thin cover costs it little.
+	"mcx_spear": {
+		"label": "SIG SPEAR", "mode": "auto", "rpm": 650.0, "damage": 1.18, "range": 82.0,
+		"aim": 0.64, "mag": 20, "reserve": 80, "reload": 2.55, "reload_dry": 2.70, "recoil": 0.046,
+		"recover": 7.0, "kick": 0.15, "sound": "rifle", "pellets": 1, "spread": 0.010,
+		"casing": true, "flash": 0.14, "pierces": true,
+	},
+	"vss": {
+		"label": "VSS VINTOREZ", "mode": "auto", "rpm": 720.0, "damage": 1.12, "range": 78.0,
+		"aim": 0.62, "mag": 10, "reserve": 60, "reload": 2.50, "reload_dry": 3.00, "recoil": 0.036,
+		"recover": 7.6, "kick": 0.11, "sound": "rifle", "pellets": 1, "spread": 0.009,
+		"casing": true, "flash": 0.08,
+	},
 	"glock": {
 		"label": "GLOCK", "mode": "semi", "cycle": 0.15, "damage": 0.62, "range": 32.0,
 		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 2.00, "reload_dry": 2.10, "recoil": 0.022,
@@ -210,6 +238,14 @@ static var DEFS := {
 		"aim": 0.95, "mag": 6, "reserve": 24, "recoil": 0.088,
 		"recover": 5.2, "kick": 0.22, "sound": "boom", "pellets": 8, "spread": 0.055,
 		"casing": true, "flash": 0.15, "falloff": 8.0,
+	},
+	# Two tubes of seven, one with buckshot and one with slugs. What a slug does instead is in "slug".
+	"ksg": {
+		"label": "KSG", "mode": "pump", "cycle": 0.95, "damage": 0.56, "range": 21.0,
+		"aim": 1.00, "mag": 14, "reserve": 42, "recoil": 0.092,
+		"recover": 5.0, "kick": 0.22, "sound": "boom", "pellets": 9, "spread": 0.050,
+		"casing": true, "flash": 0.15, "falloff": 8.5,
+		"slug": {"pellets": 1, "damage": 3.40, "range": 62.0, "aim": 0.70, "spread": 0.012},
 	},
 	"mac1014": {
 		"label": "MAC 1014", "mode": "semi", "cycle": 0.28, "damage": 0.50, "range": 21.0,

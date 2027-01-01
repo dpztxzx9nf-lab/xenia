@@ -79,7 +79,7 @@ func tick(delta: float) -> void:
 	_lost = maxf(health, move_toward(_lost, health, delta * 0.5))
 	var stamina := _stamina()
 	_tired = move_toward(_tired, 1.0 if stamina < 0.995 else 0.0, delta * (6.0 if stamina < 0.995 else 2.0))
-	var hands := "%s %s %d" % [player.get("weapon"), player.ammo_text() if player.has_method("ammo_text") else "", bag.active]
+	var hands := "%s %s %d" % [player.get("weapon"), (player.ammo_text() + str(player.get("slugs"))) if player.has_method("ammo_text") else "", bag.active]
 	if hands != _seen or absf(health - _health) > 0.004 or absf(armor - _armor) > 0.004:
 		if _seen != "":
 			wake()
@@ -227,6 +227,8 @@ func _draw() -> void:
 			spare = Glass.write(self, Vector2(0, HEALTH_Y - 40.0), rounds[1], 23, Color(Glass.SOFT, Glass.SOFT.a * fade), 1.0) + 8.0
 		var low: bool = rounds[2]
 		Glass.write(self, Vector2(-spare, HEALTH_Y - 40.0), rounds[0], 50, Color(Glass.RED if low else Glass.INK, fade), 1.0)
+		if Weapons.has_slugs(String(player.get("weapon"))):
+			Glass.write(self, Vector2(0, HEALTH_Y - 82.0), "Slugs" if player.get("slugs") else "Buckshot", 15, Color(Glass.SOFT, Glass.SOFT.a * fade), 1.0)
 	if _armor > 0.0:
 		Glass.bar(self, Rect2(-WIDE, HEALTH_Y - 17.0, WIDE, 4.0), _armor, Glass.BLUE, 2, fade)
 	var hurt := _health < LOW_HEALTH

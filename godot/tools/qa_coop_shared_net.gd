@@ -64,24 +64,32 @@ func _ready() -> void:
 	add_child(_server)
 	await ticks(8)
 	for guest: Guest in [_owner, _friend, _stranger]:
-		guest.open(_server.port)
-		for i in 240:
-			await ticks(1)
-			if guest.id > 0:
-				break
-		guest.say("ow_base", {"do": "hello", "k": guest.secret})
-		guest.say("ow_pack", {"do": "hello"})
+		await _come_in(guest)
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
 	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts, "tow": _tow, "heli": _heli, "builds": _builds}
 	for part in parts:
 		if _only == "" or _only == part:
+			for guest: Guest in [_owner, _friend, _stranger]:
+				if not _server._by_id.has(guest.id):
+					await _come_in(guest)  # They left in the part before.
 			await parts[part].call()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+func _come_in(guest: Guest) -> void:
+	guest.id = 0
+	guest.open(_server.port)
+	for i in 240:
+		await ticks(1)
+		if guest.id > 0:
+			break
+	guest.say("ow_base", {"do": "hello", "k": guest.secret})
+	guest.say("ow_pack", {"do": "hello"})
 
 
 func _bases() -> void:

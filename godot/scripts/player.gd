@@ -233,6 +233,7 @@ var _resume_from_modal := false
 var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
+var slugs := false  # The KSG fires from its tube of slugs, not of buckshot.
 var _bow_draw := 0.0  # How far the bow is drawn, from 0 to 1.
 var _arm_spent := false  # Behind the riot shield, until there is some stamina again.
 var _strike_in := -1.0  # seconds until the swing under way lands
@@ -1388,7 +1389,7 @@ func _tick_combat(delta: float) -> void:
 			try_attack()
 		return
 	_ensure_ammo(weapon)
-	var gun: Dictionary = Weapons.spec(weapon)
+	var gun := loaded_gun()
 	if gun.is_empty():
 		return
 	var mode := String(gun["mode"])
@@ -1757,7 +1758,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or (dying or health <= 0.0) and not last_stand:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
-	if event.is_action_pressed("reload") and not fortify_lock:
+	if event.is_action_pressed("reload") and not fortify_lock and not _switch_tube():
 		_start_reload()
 
 
@@ -1772,6 +1773,25 @@ func _ease_facing(up: Vector3, direction: Vector3, delta: float) -> void:
 	var max_step := TAU * 2.0 * delta
 	var step := clampf(angle * (1.0 - exp(-20.0 * delta)), -max_step, max_step)
 	Boot.face_direction(self, up, current.rotated(up, step))
+
+
+const TUBE_TIME := 0.35  # Seconds from one tube to the other, before it can fire again.
+
+
+## What the gun in hand fires now. Only one with two tubes has a choice.
+func loaded_gun() -> Dictionary:
+	return Weapons.slug(weapon) if slugs and Weapons.has_slugs(weapon) else Weapons.spec(weapon)
+
+
+## Reload while aiming a gun with two tubes: the other one. Empty, it is loaded as any other.
+func _switch_tube() -> bool:
+	if not Weapons.has_slugs(weapon) or not is_aiming() or _mag() <= 0 or _reloading or _raise_left > 0.0 or hands_full or guns_wear() and wear.jammed(weapon):
+		return false
+	slugs = not slugs
+	_fire_cd = maxf(_fire_cd, TUBE_TIME)
+	if _audio:
+		_audio.play_dry()
+	return true
 
 
 func _start_reload() -> void:
@@ -1908,7 +1928,7 @@ func _virtual_spread(gun: Dictionary, extra_spread: float = 0.0) -> float:
 func reticle_spread() -> float:
 	if is_instance_valid(gun_post):
 		return float(gun_post.gun["spread"])
-	var gun := Weapons.spec(weapon)
+	var gun := loaded_gun()
 	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee", "flame"]:
 		return 0.0
 	if int(gun.get("pellets", 1)) > 1:

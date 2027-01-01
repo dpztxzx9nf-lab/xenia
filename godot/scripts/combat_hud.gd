@@ -23,6 +23,7 @@ const DIRTY_TO := 9.0
 const EMPTY_AT := 58.0  # Pixels below the reticle, where the reload bar comes next.
 
 ## Incoming damage: an arc on a ring around the reticle, turned toward whoever dealt it.
+const TUBES_FOR := 1.8
 const ARC_TIME := 1.25
 const ARC_RING := 158.0
 const ARC_HALF := 0.40
@@ -32,6 +33,7 @@ const ARC_COLOR := Color("D01C22")
 const ARC_STEPS := 14
 
 var _player: CharacterBody3D
+var _aimed := 0.0  # Seconds.
 var _numbers: Array[Dictionary] = []
 var _arcs: Array[Dictionary] = []
 var _turn := 0  # Every other number leans the other way, so a fast gun stays readable.
@@ -117,8 +119,9 @@ func _process(delta: float) -> void:
 		_arcs[i].age += delta
 		if _arcs[i].age >= ARC_TIME or _player.dying:
 			_arcs.remove_at(i)
+	_aimed = _aimed + delta if _player.is_aiming() else 0.0
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low() or _trouble() != "")
+			and (not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low() or _trouble() != "" or _tubes())
 	if visible:
 		queue_redraw()
 
@@ -138,6 +141,8 @@ func _draw() -> void:
 		_draw_empty(true)
 	elif _trouble() == "dirty":
 		_draw_key("Hold to clean")
+	elif _tubes():
+		_draw_key("Buckshot" if _player.slugs else "Slugs")
 	_draw_numbers(quiet)
 
 
@@ -189,6 +194,11 @@ func _trouble() -> String:
 	if what == "dirty" and (_player._since_shot < DIRTY_FROM or _player._since_shot > DIRTY_TO):
 		return ""
 	return what
+
+
+## A gun with two tubes offers the other one each time it is aimed, and not for long.
+func _tubes() -> bool:
+	return Weapons.has_slugs(String(_player.weapon)) and _aimed > 0.0 and _aimed < TUBES_FOR and _player._mag() > 0
 
 
 ## Few rounds left, with more to put in.

@@ -591,14 +591,15 @@ func _render_shot(data: Dictionary) -> void:
 	if humanoid and humanoid.has_method("fire"):
 		humanoid.fire()
 	if _weapon != "" and _weapon not in ["chainsaw", "flamethrower"]:
-		_audio.play_shot(_weapon)
-		if _weapon not in ["crossbow", "bow"]:  # A string and a bolt do not carry.
+		var hushed: bool = _weapon in WeaponBuild.SILENCED
+		_audio.play_shot(_weapon, hushed)
+		if _weapon not in ["crossbow", "bow"] and not hushed:  # A string and a bolt do not carry.
 			WorldSfx.far_shots(global_position, false)
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
 			visual_ends.append(_here(at))
-		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon) * (0.16 if _weapon in WeaponBuild.SILENCED else 1.0), _weapon, String(Weapons.spec(_weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
 	if _weapon in ["crossbow", "bow"] and not ends.is_empty() and get_parent():
 		var bolt: Node3D = Bolt.new() if _weapon == "crossbow" else Arrow.new()
 		get_parent().add_child(bolt)

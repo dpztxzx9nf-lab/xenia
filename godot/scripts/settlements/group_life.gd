@@ -64,7 +64,6 @@ func _ready() -> void:
 		each.number = who
 		each.folk.setup(who)
 		add_child(each.folk)
-		each.folk.add_to_group(&"settlers")
 		people.append(each)
 
 

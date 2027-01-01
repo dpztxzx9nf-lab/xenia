@@ -59,11 +59,13 @@ static func filled_at() -> int:
 ## {id, n} of what is on it. `ammo` is for the guns that are carried, and `sold` is what this player
 ## has taken already, see wallet.gd. `more` is what is brought out for a friend.
 static func shelf(title: String, guns: Array, sold: Dictionary, more := {}) -> Array[Dictionary]:
+	return stock(title, (ALL[title]["shelf"] as Dictionary).merged(more), guns, sold) if ALL.has(title) else [] as Array[Dictionary]
+
+
+## The same for anybody who has a shelf: `all` is the most there ever is of each.
+static func stock(title: String, all: Dictionary, guns: Array, sold: Dictionary) -> Array[Dictionary]:
 	var made: Array[Dictionary] = []
-	if not ALL.has(title):
-		return made
 	var gone := gone_from(title, sold)
-	var all: Dictionary = (ALL[title]["shelf"] as Dictionary).merged(more)
 	for id: String in all:
 		var ids: Array = [id]
 		if id == "ammo":

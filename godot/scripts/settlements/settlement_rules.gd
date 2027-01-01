@@ -19,6 +19,7 @@ const STIRS := 110.0  # and this near for infected to be sent.
 const SIGHT := 30.0  # From the front of their place. They shoot at what comes nearer.
 const DRAIN := 100.0 / (3.5 * 3600.0)  # A full store lasts for so long.
 const REACH := 3.6  # From the middle of the table.
+const MOST_STOCKED := 12
 const WALL := 100.0
 const BITE := 0.045  # Of what a bite does to a person.
 const MENDS := 0.8  # A second, when nothing is at it.
@@ -267,6 +268,18 @@ func give(i: int, store: int, what: String, spot: Vector3, slack := 0.0) -> bool
 	return true
 
 
+## What was traded to them goes into the store as well, `count` of it. More than they can use is no
+## reason to turn it down, because it is theirs already.
+func stock(i: int, store: int, what: String, count: int, spot: Vector3, slack := 0.0) -> bool:
+	if i < 0 or i >= rows.size() or store < 0 or store >= rows[i]["stores"].size() or spot.distance_to(Town.spot(i, "table")) > REACH + slack:
+		return false
+	var worth := float((Town.GROUPS[i]["stores"][store]["takes"] as Dictionary).get(what, 0.0)) * clampi(count, 0, MOST_STOCKED)
+	if worth <= 0.0:
+		return false
+	rows[i]["stores"][store] = minf(100.0, rows[i]["stores"][store] + worth)
+	return true
+
+
 ## One of them was shot. They lie there for a while, and the others see to them.
 func hurt(i: int, k: int, spot: Vector3) -> bool:
 	if i < 0 or i >= rows.size() or k < 0 or k >= rows[i]["downs"].size() or Held.flat(spot, Town.spot(i, "front")) > 400.0:
@@ -275,13 +288,15 @@ func hurt(i: int, k: int, spot: Vector3) -> bool:
 	return true
 
 
-## The same two as they come over the line.
+## The same three as they come over the line.
 func asked(data: Dictionary, spot: Vector3, slack: float) -> bool:
 	if not Town.number(data.get("i")):
 		return false
 	match data.get("do"):
 		"give":
 			return ClanPass.number(data.get("store")) and data.get("what") is String and give(int(data["i"]), int(data["store"]), data["what"], spot, slack)
+		"stock":
+			return ClanPass.number(data.get("store")) and ClanPass.number(data.get("count")) and data.get("what") is String and stock(int(data["i"]), int(data["store"]), data["what"], int(data["count"]), spot, slack)
 		"hurt":
 			return ClanPass.number(data.get("k")) and hurt(int(data["i"]), int(data["k"]), spot)
 	return false

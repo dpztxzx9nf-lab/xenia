@@ -28,6 +28,12 @@ const GROUPS: Array[Dictionary] = [
 		"table": Vector3(2.6, 0, 2.4), "board": Vector3(2.35, 1.55, 5.72), "guest": Vector3(4.7, 0, -1.9),
 		"yard": Rect2(-8.6, -8.2, 34.0, 24.4),  # What can be opened in there is theirs.
 		"gun": "bolt", "gift": "bolt",
+		# As in trade/stalls.gd. What they want more or less of follows from the stores below.
+		"trade": {
+			"wants": {"good:coffee": 1.3, "good:batteries": 1.2, "food:corn": 0.5, "food:potato": 0.5, "food:tomato": 0.5},
+			"shelf": {"food:corn": 10, "food:potato": 8, "food:tomato": 6, "food:bottled_water": 4, "food:herbal_tea": 2, "pack:duct_tape": 2},
+			"friends": {2: {"pack:repair_kit": 1, "hide:deer_hide": 3}, 3: {"ammo": 3, "pack:medkit": 2}},
+		},
 		# Where they stand, what they look at, and what they do there.
 		"spots": {
 			"table": [Vector3(2.5, 0, 1.45), Vector3(2.6, 0, 9.0), ""],
@@ -49,7 +55,7 @@ const GROUPS: Array[Dictionary] = [
 		"stores": [
 			{"id": "medicine", "title": "Medicine", "heap": "medicine", "takes": {"bandage": 12.0, "antibiotics": 30.0}, "gives": [["food", 2, "corn"], ["food", 1, "potato"]]},
 			{"id": "scrap", "title": "Scrap metal", "heap": "metal", "takes": {"scrap": 16.0}, "gives": [["food", 1, "bottled_water"], ["food", 1, "tomato"]]},
-			{"id": "food", "title": "Meat and tins", "heap": "tins", "takes": {"canned_food": 12.0, "cooked_meat": 14.0, "raw_meat": 10.0, "fish": 8.0}, "gives": [["scrap", 12]]},
+			{"id": "food", "title": "Meat and tins", "heap": "tins", "takes": {"canned_food": 12.0, "cooked_meat": 14.0, "raw_meat": 10.0, "fish": 8.0, "grilled_fish": 12.0, "fish_stew": 14.0}, "gives": [["scrap", 12]]},
 		],
 	},
 	{
@@ -61,6 +67,11 @@ const GROUPS: Array[Dictionary] = [
 		"table": Vector3(2.6, 0, 2.6), "board": Vector3(3.6, 1.55, 6.78), "guest": Vector3(-3.5, 0, 1.75),
 		"yard": Rect2(-9.6, -0.5, 14.6, 7.3),
 		"gun": "mossberg", "gift": "lever3030",
+		"trade": {
+			"wants": {"pack:fuel_can": 1.3, "good:soap": 1.2, "fish": 0.5, "food:grilled_fish": 0.5, "food:fish_stew": 0.5},
+			"shelf": {"food:grilled_fish": 8, "food:fish_stew": 3, "scrap": 60, "pack:road_flare": 4, "pack:fishing_rod": 1},
+			"friends": {2: {"good:whiskey": 2, "pack:marine_part": 2}, 3: {"ammo": 3, "pack:fuel_can": 1}},
+		},
 		"spots": {
 			"table": [Vector3(2.5, 0, 1.65), Vector3(2.6, 0, 9.0), ""],
 			"behind": [Vector3(1.6, 0, 1.6), Vector3(2.4, 0, 9.0), "Idle_FoldArms_Loop"],
@@ -86,7 +97,7 @@ const GROUPS: Array[Dictionary] = [
 	},
 ]
 const LOT := {"scrap": 20}  # How much of it goes on the table at once, where that is not one.
-const THINGS := {"bandage": "a bandage", "antibiotics": "antibiotics", "scrap": "20 scrap", "canned_food": "a tin of beans", "cooked_meat": "cooked meat", "raw_meat": "raw meat", "fish": "a fish",
+const THINGS := {"bandage": "a bandage", "antibiotics": "antibiotics", "scrap": "20 scrap", "canned_food": "a tin of beans", "cooked_meat": "cooked meat", "raw_meat": "raw meat", "fish": "a fish", "grilled_fish": "grilled fish", "fish_stew": "fish stew",
 	"corn": "corn", "tomato": "a tomato", "potato": "a potato", "bottled_water": "a bottle of water"}
 
 # What they say. {n} is the store they are shortest of.
@@ -103,6 +114,7 @@ const LINES := {
 		"lost": ["They got in. Took half of what we had."],
 		"stole": ["Hey! That was ours!", "We saw that. All of us saw that."],
 		"took": ["That helps. More than you know.", "Put it there. Here, take this. Fair is fair.", "We won't forget it."],
+		"traded": ["Done. Mind how you go.", "That's a fair trade.", "Good doing business. Strange how that still means something."],
 		"enough": ["We have plenty of that. Keep it."],
 		"none": ["We're short of {n}. If you find any, there's a table."],
 		"full": ["We're all right for now. First time in a while."],
@@ -118,6 +130,7 @@ const LINES := {
 			"gave_medicine": ["That medicine you brought? Wren's hand healed clean."],
 			"gave_scrap": ["See those braces? That's your metal."],
 			"gave_food": ["We ate well, thanks to you."],
+			"traded": ["You trade fair. That's rarer than meat these days."],
 			"stole": ["I count what's in those lockers, you know."],
 			"shot": ["You shot at us. I'm trying to let that go. Don't make it hard."],
 			"watched": ["You were right there when they came. You just watched."],
@@ -144,6 +157,7 @@ const LINES := {
 		"lost": ["They got over. Half the stores are in the harbor."],
 		"stole": ["Put that back!", "Saw that. So did everybody else."],
 		"took": ["Good. Here, this was swimming this morning.", "You have no idea how tired I am of fish.", "Fair trade. Come back."],
+		"traded": ["Done. Come back when you have more.", "That'll do us both.", "Shake on it. All right. Mind the wet stones."],
 		"enough": ["We have plenty of that. Keep it."],
 		"none": ["We're short of {n}. Put it on the hatch there."],
 		"full": ["Nothing we need today. Strange thing to say."],
@@ -156,6 +170,7 @@ const LINES := {
 		"recall": {
 			"stood": ["You stood on the stones with us that night. That counts for more than money ever did.", "Amos still talks about the night you helped."],
 			"gave_greens": ["Those greens you brought? First time in a month my teeth feel like mine."],
+			"traded": ["I told Amos you'd come back with more. He owes me a smoke."],
 			"gave_water": ["We made coffee with your water. Real coffee."],
 			"gave_medicine": ["Jory still has all his fingers. That was your dressing."],
 			"stole": ["I know what was in our boxes. I counted it, after you."],
@@ -174,6 +189,10 @@ const LINES := {
 		},
 	},
 }
+
+
+## What one of them says -> the mission after which it is no longer so, as in missions/story_plan.gd.
+const UNTIL := {"There's a boat called Marguerite off the long pier. Ada Okafor keeps to it. We leave fish on her rail.": 11}
 
 
 static func number(told: Variant) -> bool:

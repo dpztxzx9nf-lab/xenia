@@ -11,6 +11,7 @@ const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const Rules := preload("res://scripts/settlements/settlement_rules.gd")
 const Life := preload("res://scripts/settlements/group_life.gd")
 const Goods := preload("res://scripts/settlements/table_goods.gd")
+const Trade := preload("res://scripts/settlements/group_trade.gd")
 const Standing := preload("res://scripts/settlements/standing.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -28,6 +29,7 @@ const HEARD := 750.0  # Smoke can be seen from so far off, the first time.
 const CARES := 17.0  # How near somebody with a gun out may come, from the front.
 const HELPED_WITHIN := 70.0
 const HOLD := 1.0
+const TAP := 0.3  # Let go sooner than this, it was no hold.
 const SLEEPS := 90  # As hideouts.gd counts what one sleeps in. Its own begin at 0.
 const TIP_FOR := 1200.0
 const TINT := Color("BFE8D2")
@@ -51,6 +53,8 @@ var _slow := 0.0
 var _held := -1.0
 var _gifts := 0
 var _asked: Dictionary = {}  # A gift that waits for its answer.
+var _deal: Trade.Trader  # The trade that is open at one of their tables, and at whose.
+var _deal_at := -1
 var _foes: Dictionary[int, Array] = {}
 var _halted: Dictionary[int, bool] = {}  # Where they have told this player to put the gun away.
 var _halt_wait := 0.0
@@ -122,6 +126,7 @@ func _one_of(from: Array) -> String:
 
 func _process(delta: float) -> void:
 	_tick_shared(delta)
+	_mind_trade()
 	_halt_wait -= delta
 	_slow -= delta
 	if _slow <= 0.0:
@@ -319,13 +324,99 @@ func _offer_table(i: int, key: String, pressed: bool) -> void:
 	var gift := best_gift(i)
 	var short := _short(i)
 	var wants := "They need %s most" % String(Town.GROUPS[i]["stores"][short]["title"]).to_lower() if short >= 0 else "They have enough for now"
+	var deals := may_trade(i)
+	if gift[0] < 0 and deals:
+		_held = -1.0
+		prompt.offer(key, "Trade with %s" % Town.GROUPS[i]["name"], TINT, wants)
+		if pressed:
+			trade(i)
+		return
 	if gift[0] < 0:
 		_held = -1.0
 		prompt.say("Their Table", LootHud.GOLD, wants if gift[0] == -1 else "They have plenty of what you carry")
 		return
-	prompt.offer(key, "Hold to Leave %s" % Town.THINGS[gift[1]], TINT, wants)
-	if _held_down(pressed):
-		leave(i, gift[0], gift[1])
+	if not deals:
+		prompt.offer(key, "Hold to Leave %s" % Town.THINGS[gift[1]], TINT, wants)
+		if _held_down(pressed):
+			leave(i, gift[0], gift[1])
+		return
+	prompt.offer(key, "Trade with %s" % Town.GROUPS[i]["name"], TINT, "Hold to give them %s. %s" % [Town.THINGS[gift[1]], wants])
+	if pressed:
+		_held = 0.0
+	elif _held >= 0.0 and Input.is_action_pressed("interact"):
+		var before := _held
+		_held += get_process_delta_time()
+		if _held >= TAP:
+			if before < TAP:
+				player.act("loot", HOLD - TAP)
+			prompt.progress(_held / HOLD)
+		if _held >= HOLD:
+			_held = -1.0
+			leave(i, gift[0], gift[1])
+	elif _held >= 0.0:
+		var short_press := _held < TAP
+		_held = -1.0
+		if short_press:
+			trade(i)
+
+
+## Not with somebody they want gone, not with infected at the gap, and only while one of them is on
+## their feet.
+func may_trade(i: int) -> bool:
+	return lives.has(i) and i < told.size() and world.trading != null and is_instance_valid(world.trading.market) and _level(i) != Level.SHUT and not _halted.get(i, false) \
+		and (_foes.get(i, []) as Array).is_empty() and not lives[i].people.all(func(each: Life.Person) -> bool: return each.folk.down)
+
+
+func trade(i: int) -> bool:
+	if not may_trade(i):
+		return false
+	var said := lines(i)
+	var short := _short(i)
+	var line: String = _one_of(said["full"]) if short < 0 else said["need"][Town.GROUPS[i]["stores"][short]["id"]]
+	var guns: Array = player.owned_weapons.filter(func(kind: String) -> bool: return kind != "" and not Weapons.is_melee(kind))
+	var trader := Trade.trader(i, told[i][0], line, guns, world.trading)
+	trader.struck.connect(func(gave: Dictionary, _got: Dictionary, worth: float) -> void: _traded(i, gave, worth))
+	prompt.offer("", "")
+	_deal = trader
+	_deal_at = i
+	return world.trading.market.trade_with(trader, tables[i].middle())
+
+
+func _is_trading() -> bool:
+	return _deal != null and world.trading != null and is_instance_valid(world.trading.market) and world.trading.market.ui.is_open() and world.trading.market.ui.table.trader == _deal
+
+
+## An open trade goes by what is so now: what they have left changes what they pay, and when infected
+## come or nobody is on their feet any more it is off.
+func _mind_trade(news := false) -> void:
+	if _deal == null:
+		return
+	if not _is_trading():
+		_deal = null
+	elif not may_trade(_deal_at):
+		world.trading.market.ui.close()
+		_deal = null
+	elif news:
+		var wants := Trade.wants(_deal_at, told[_deal_at][0])
+		if wants != _deal.wants:
+			_deal.wants = wants
+			world.trading.market.ui.refresh_soon()
+
+
+## What they needed goes into the stores that everybody sees.
+func _traded(i: int, gave: Dictionary, worth: float) -> void:
+	var filled := Trade.for_stores(i, gave)
+	for row in filled:
+		if not _decides():
+			_send({"do": "stock", "i": i, "store": row[0], "what": row[1], "count": row[2]}, _teller)
+		else:
+			rules.stock(i, row[0], row[1], row[2], here(), 0.5)
+	if _decides() and not filled.is_empty():
+		_flush(true)
+	if lives.has(i):
+		lives[i].says(_one_of(lines(i)["traded"]))
+	_meet(i)
+	_change(i, &"traded", Trade.trust_for(i, filled, worth))
 
 
 ## Somebody else may fill the store in the same moment. So online the thing stays in the pack until
@@ -513,8 +604,14 @@ func talk(i: int, each: Life.Person) -> void:
 	if (hour() > 21.0 or hour() < 5.0) and turn % 2:
 		each.folk.says(_one_of(said["night"][each.number]))
 		return
-	var all: Array = said["talk"][each.number]
+	var all: Array = said["talk"][each.number].filter(_still_true)
 	each.folk.says(all[(turn - turn / 4) % all.size()] if not fresh else all[0])
+
+
+## Some of what they say is over once this player has done a certain mission.
+func _still_true(line: String) -> bool:
+	var stories: Variant = world.get("stories")
+	return not Town.UNTIL.has(line) or stories == null or not stories.is_started(Town.UNTIL[line]) or not stories.is_done(Town.UNTIL[line])
 
 
 ## The nearest hideout that this player has not made their own yet, on the map for a while.
@@ -596,6 +693,7 @@ func _hear(rows: Array) -> void:
 			if was.size() == 7 and near:
 				_settle_night(i, rows[i][3] > was[3], rows[i][4] > was[4], killed)
 			News.forget(_news_id("night", i))
+	_mind_trade(true)
 
 
 func _settle_night(i: int, held: bool, lost: bool, killed: int) -> void:
@@ -661,7 +759,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"hello":
 			if _runs_world():
 				_send({"rows": rules.pack()}, from)
-		"give", "hurt":
+		"give", "hurt", "stock":
 			if not _runs_world():
 				return
 			var done: bool = is_instance_valid(body) and not body.is_down() and rules.asked(data, to_local(body.global_position), 1.4)

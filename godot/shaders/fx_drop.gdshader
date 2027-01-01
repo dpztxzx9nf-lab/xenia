@@ -40,7 +40,8 @@ void fragment() {
 	if (abs(p.y) > wide) {
 		discard;
 	}
-	ALBEDO = pow(COLOR.rgb, vec3(2.2));  // The colors of instances come as they are written.
+	// The colors of instances come as they are written. Lifted to the red of what lies on the ground.
+	ALBEDO = min(pow(COLOR.rgb, vec3(2.2)) * 2.3, vec3(0.45, 0.06, 0.06));
 	ROUGHNESS = 0.25;
 	SPECULAR = 0.5;
 }

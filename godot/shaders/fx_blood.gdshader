@@ -6,6 +6,7 @@ render_mode cull_back, shadows_disabled, skip_vertex_transform;
 // seed and how long it lasts. +X is the way it was thrown.
 uniform float now = 0.0;
 uniform vec3 tint = vec3(1.0); // Redder, where it is there to be followed.
+uniform float night = 0.0; // By the moon it would be as black as a hole in the ground.
 
 varying flat vec3 look; // which form, the seed, and how dry it is
 
@@ -73,7 +74,8 @@ void fragment() {
 	vec3 fresh = mix(vec3(0.150, 0.008, 0.007), vec3(0.070, 0.003, 0.003), thick);
 	vec3 dried = mix(vec3(0.105, 0.017, 0.011), vec3(0.062, 0.009, 0.007), thick);
 	// What a wounded friend leaves is there to be followed, so it is redder than the rest.
-	ALBEDO = mix(fresh, dried, look.z) * (form == 4 ? vec3(2.6, 1.6, 1.6) : tint);
+	vec3 blood = mix(fresh, dried, look.z) * (form == 4 ? vec3(2.6, 1.6, 1.6) : max(tint, vec3(2.3, 1.5, 1.5)));
+	ALBEDO = min(blood * mix(vec3(1.0), vec3(1.9, 1.5, 1.5), night), vec3(0.40, 0.05, 0.05));
 	ROUGHNESS = mix(0.22, 0.75, look.z);
 	SPECULAR = 0.5;
 }

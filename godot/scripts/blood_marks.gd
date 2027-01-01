@@ -87,5 +87,6 @@ func clear() -> void:
 func _process(delta: float) -> void:
 	_now += delta
 	_paint.set_shader_parameter("now", _now)
+	_paint.set_shader_parameter("night", WorldStimuli.darkness)
 	if _now > _until:
 		clear()

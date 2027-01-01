@@ -15,6 +15,14 @@ const EACH_FRAME := 40  # Pieces looked at.
 ## Whether the lamp and the torch are on, for each frame a paint is drawn.
 const MIXES: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
 
+## The properties of a plain paint that make a shader of its own, in the order of kind().
+const PLAIN: Array[StringName] = [&"shading_mode", &"transparency", &"blend_mode", &"cull_mode", &"billboard_mode", &"specular_mode", &"texture_filter",
+	&"vertex_color_use_as_albedo", &"vertex_color_is_srgb", &"emission_enabled", &"normal_enabled", &"rim_enabled", &"clearcoat_enabled",
+	&"no_depth_test", &"fixed_size", &"disable_receive_shadows", &"uv1_triplanar", &"grow", &"distance_fade_mode"]
+
+## With `-- --late-paints` a debug build prints each paint that was not ready when play began, for later_paints.gd.
+static var tells := OS.is_debug_build() and "--late-paints" in OS.get_cmdline_user_args()
+
 var world: Viewport  # Only what is seen there counts, not the small pictures of the menus.
 var _known: Dictionary[Array, bool] = {}
 var _looked: Dictionary[int, bool] = {}  # Paints by their ids, once for alone and once for crowds.
@@ -35,7 +43,7 @@ func _exit_tree() -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is MeshInstance3D or node is MultiMeshInstance3D or node is Label3D:
+	if node is MeshInstance3D or node is Label3D or is_crowd(node):
 		_new.append(node.get_instance_id())
 
 
@@ -64,9 +72,19 @@ static func kind(coat: Variant) -> Array:
 	var plain := coat as BaseMaterial3D
 	if plain == null:
 		return []
-	return [plain.shading_mode, plain.transparency, plain.blend_mode, plain.cull_mode, plain.billboard_mode, plain.specular_mode, plain.texture_filter,
-		plain.vertex_color_use_as_albedo, plain.vertex_color_is_srgb, plain.emission_enabled, plain.normal_enabled, plain.rim_enabled, plain.clearcoat_enabled,
-		plain.no_depth_test, plain.fixed_size, plain.disable_receive_shadows, plain.uv1_triplanar, plain.grow, plain.distance_fade_mode, plain.next_pass != null]
+	var row := []
+	for what in PLAIN:
+		row.append(plain.get(what))
+	row.append(plain.next_pass != null)
+	return row
+
+
+## A paint of this kind, which looks like nothing much but needs the same shader.
+static func like(row: Array) -> StandardMaterial3D:
+	var made := StandardMaterial3D.new()
+	for i in PLAIN.size():
+		made.set(PLAIN[i], row[i])
+	return made
 
 
 ## The paints of a piece, and whether it stands for a crowd, whose shaders are others again.
@@ -82,7 +100,18 @@ static func paints(piece: Node) -> Array:
 		var mesh: Mesh = piece.multimesh.mesh
 		for i in mesh.get_surface_count():
 			found.append(piece.material_override if piece.material_override else mesh.surface_get_material(i))
+	elif piece is CPUParticles3D and piece.mesh:
+		for i: int in piece.mesh.get_surface_count():
+			found.append(piece.material_override if piece.material_override else piece.mesh.surface_get_material(i))
+	elif piece is GPUParticles3D and piece.draw_pass_1:
+		for i: int in piece.draw_pass_1.get_surface_count():
+			found.append(piece.material_override if piece.material_override else piece.draw_pass_1.surface_get_material(i))
 	return found
+
+
+## Whether it is drawn as many at once: a crowd of the same thing, or sparks, smoke and dust.
+static func is_crowd(piece: Node) -> bool:
+	return piece is MultiMeshInstance3D or piece is CPUParticles3D or piece is GPUParticles3D
 
 
 ## The paint of words that are set up like this.
@@ -130,10 +159,12 @@ func _process(_delta: float) -> void:
 		var piece := instance_from_id(_new.pop_back()) as Node
 		if piece == null or not piece.is_inside_tree() or piece.get_viewport() != world:
 			continue
-		var crowd := piece is MultiMeshInstance3D
+		var crowd := is_crowd(piece)
 		for coat in paints(piece):
 			if note(coat, crowd):
 				_due.append([coat, crowd])
+				if tells:
+					print("LATE ", [crowd, coat.shader.resource_path if coat is ShaderMaterial else kind(coat)], "  of ", piece.get_path())
 	if is_instance_valid(_stand):
 		_stand.queue_free()
 	_stand = null

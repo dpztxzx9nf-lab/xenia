@@ -10,6 +10,7 @@ const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
 const LIMBS := preload("res://scripts/zombie_limbs.gd")
 const WATCH := preload("res://scripts/paint_watch.gd")
+const LATER := preload("res://scripts/later_paints.gd")
 const HITS := preload("res://scripts/combat_vfx_pool.gd")
 const RUNNERS := [
 	HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN,
@@ -181,8 +182,11 @@ func _gather() -> void:
 		_add(coat, false, seen)
 	for coat in FISHING.school_coats():
 		_add(coat, true, seen)
-	for coat in _all_words():
-		_add(coat, false, seen)
+	if watch and not (OS.is_debug_build() and "--unprepared" in OS.get_cmdline_user_args()):  # For tools/frame_first_sight.gd.
+		for row: Array in LATER.PAINTS:
+			_add(paint_of(row[1]), row[0], seen)
+		for coat in all_words():
+			_add(coat, false, seen)
 	for piece in find_children("*", "MeshInstance3D", true, false):
 		for coat in WATCH.paints(piece):
 			_add(coat, false, seen)
@@ -192,12 +196,20 @@ func _gather() -> void:
 	for piece in world.find_children("*", "GeometryInstance3D", true, false):
 		if piece.get_viewport() == world.get_viewport():
 			for coat in WATCH.paints(piece):
-				_add(coat, piece is MultiMeshInstance3D, seen)
+				_add(coat, WATCH.is_crowd(piece), seen)
+
+
+static func paint_of(what: Variant) -> Material:
+	if what is Array:
+		return WATCH.like(what)
+	var coat := ShaderMaterial.new()
+	coat.shader = load(what)
+	return coat
 
 
 ## Every way that words are set up in the world. One that was missing here held the picture for more
 ## than half a second when it was first read, as on the crates of a crash.
-static func _all_words() -> Array[Array]:
+static func all_words() -> Array[Array]:
 	const FACING := BaseMaterial3D.BILLBOARD_ENABLED
 	const FLAT := BaseMaterial3D.BILLBOARD_DISABLED
 	return [

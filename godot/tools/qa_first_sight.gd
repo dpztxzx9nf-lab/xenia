@@ -36,7 +36,7 @@ func _ready() -> void:
 	Tag.over(stand, "Name", Vector3.ZERO)
 	known("a name", stand)
 	# Each way to set words up that is noted for loading comes back the same from a speck of it.
-	for words in Warmup._all_words():
+	for words in Warmup.all_words():
 		var letter := Watch.speck(words, false)
 		ok("words are drawn as they are noted", Watch.paints(letter) == [words], words)
 		letter.free()
@@ -53,7 +53,7 @@ func known(what: String, thing: Node) -> void:
 	var fresh := []
 	for piece in thing.find_children("*", "GeometryInstance3D", true, false):
 		for coat: Variant in Watch.paints(piece):
-			var key := [piece is MultiMeshInstance3D] + Watch.kind(coat)
+			var key := [Watch.is_crowd(piece)] + Watch.kind(coat)
 			if key.size() > 1 and not _watch._known.has(key):
 				fresh.append("%s %s" % [piece.name, coat.shader.resource_path if coat is ShaderMaterial else str(key)])
 	ok("every paint of %s was drawn while loading" % what, fresh.is_empty(), fresh)

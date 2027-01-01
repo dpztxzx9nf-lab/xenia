@@ -12,7 +12,6 @@ const Vaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd"
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
-const Bases := preload("res://scripts/world_gen/clan_bases.gd")
 const PARTS: Array[String] = ["shape", "arrive", "walk", "map", "camp", "wake", "compass", "server"]
 
 var v: Vaults
@@ -23,7 +22,6 @@ func _ready() -> void:
 	WorldStimuli.reset()
 	# Never the player's own.
 	Save.path = "user://qa_tunnel_vaults_%d.json" % OS.get_process_id()
-	Bases.save_path = "user://qa_tunnel_vaults_bases_%d.json" % OS.get_process_id()
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	for pack in p._packs:
@@ -35,7 +33,7 @@ func _ready() -> void:
 		for part in PARTS:
 			if _part(part):
 				await call("_check_" + part)
-	for path: String in [Save.path, Bases.save_path]:
+	for path: String in [Save.path]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("DONE fails=", fails)
@@ -198,18 +196,14 @@ func _check_wake() -> void:
 	await ticks(6)
 	await _die_and_wake()
 	ok("with a camp, beside its fire", here().distance_to(v.camp) < 2.5 and p.player.is_on_floor(), here() - v.camp)
-	ok("a base can be claimed", p.clan_bases.claim(1, "WOLF") and p.clan_bases.claim(3, "WOLF"))
 	put(town(40, 0))
 	await ticks(6)
 	p.player.take_damage(500)
 	await ticks(10)
-	ok("the choice begins with the main home", v._choices.map(func(row: Dictionary) -> String: return row["kind"]) == ["base", "camp", "base", "hub"], v.choice_words())
-	ok("and says so in the prompt", p._prompt.text.contains("WATCHTOWER"), p._prompt.text)
+	ok("the choice begins with the camp", v._choices.map(func(row: Dictionary) -> String: return row["kind"]) == ["camp", "hub"], v.choice_words())
+	ok("and says so in the prompt", p._prompt.text.contains("YOUR CAMP"), p._prompt.text)
 	await settled(func() -> bool: return not p.player.dying, 12.0)
 	await ticks(20)
-	ok("they wake up in its yard", p.clan_bases.base_at(here()) == 1 and p.player.is_on_floor(), here())
-	p.clan_bases.terminal.homed.emit(3)
-	ok("another base can be made the main home", v.main_home() == 3 and Save.read()["home"] == "harbor_warehouse")
 	put(town(40, 0))
 	await ticks(6)
 	p.player.take_damage(500)
@@ -219,7 +213,6 @@ func _check_wake() -> void:
 	await settled(func() -> bool: return not p.player.dying, 12.0)
 	await ticks(20)
 	ok("and that is where they wake up", v.inside(), here())
-	p.clan_bases.wipe()
 	v.camp = Vector3.INF
 
 
@@ -266,7 +259,7 @@ func _check_server() -> void:
 	rec["vaults"] = true
 	ok("a new one arrives in the hub", Sites.inside(Vaults.spawn_for(rec)))
 	theirs.handle_home(rec, {"kind": "base", "i": 2})
-	ok("they wake up in the base they name", Vaults.spawn_for(rec).distance_to(Sites.yard_of(2, 2)) < 0.1)
+	ok("the camps that are gone wake nobody up", not rec.has("home") or rec["home"].get("kind") != "base", rec.get("home"))
 	var spot := Places.stand([&"camp", 24.0, 0.0])
 	theirs.handle_home(rec, {"kind": "camp", "p": WorldNet.pack_vec3(spot + Vector3.UP * 900.0)})
 	ok("or at their camp, but not in the sky", Vaults.spawn_for(rec).y < spot.y + 45.0)

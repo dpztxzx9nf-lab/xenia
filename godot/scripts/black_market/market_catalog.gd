@@ -40,13 +40,12 @@ const PART_PRICES := {
 ## The plan alone, for every weapon it fits. Twice the Cash of a bench, and none of the Scrap.
 const BLUEPRINT_RATE := 2
 ## For the vehicle, and for the walls of a base.
-const SUPPLY_PRICES := {"fuel_can": 45, "repair_kit": 60, "barricade": 50, "roadblock": 110, "steel": 70}
+const SUPPLY_PRICES := {"fuel_can": 45, "repair_kit": 60, "barricade": 50, "roadblock": 110}
 const SUPPLY_WORDS := {
 	"fuel_can": "Pour it into any vehicle that runs dry.",
 	"repair_kit": "Mends the engine of a damaged vehicle.",
 	"barricade": "A wall section to set down where you need it.",
 	"roadblock": "A steel barrier for the gate of a base.",
-	"steel": "Refined steel for base upgrades.",
 }
 const SKIN_PRICES := {
 	"bronze": 120, "ember_pulse": 220, "tactical_black": 260, "cobalt_arc": 380,

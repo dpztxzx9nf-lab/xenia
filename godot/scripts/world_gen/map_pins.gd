@@ -16,7 +16,7 @@ const ZOMBIE := Color("E8453C")
 const DROP := Color("FF8A2A")
 const HOTSPOT := Color("C4453A")
 const EXTRACT := Color("5CE1FF")
-const CLAN := UiKit.MUTED  # A clan base that nobody holds.
+const CLAN := UiKit.MUTED  # A hideout that is not the player's yet.
 const VAULT := Color("F0B45A")
 const RAID := Color("FF6A3A")
 
@@ -65,14 +65,6 @@ static func tent(on: Object, at: Vector2, size: float, tint: Color) -> void:
 	solid(on, PackedVector2Array([at + Vector2(0, -size * 0.1), at + Vector2(size * 0.34, size * 0.8), at + Vector2(-size * 0.34, size * 0.8)]), Color(SLATE, tint.a))
 
 
-## The clan base that is the player's main home.
-static func home(on: Object, at: Vector2, size: float, tint: Color) -> void:
-	for grown: float in [1.35, 1.0]:
-		var r := size * grown
-		solid(on, PackedVector2Array([at + Vector2(-r, 0), at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(r * 0.7, r * 0.9), at + Vector2(-r * 0.7, r * 0.9)]), Color(SLATE, tint.a) if grown > 1.0 else tint)
-	on.draw_rect(Rect2(at + Vector2(-size * 0.2, size * 0.15), Vector2(size * 0.4, size * 0.75)), Color(SLATE, tint.a))
-
-
 ## A storm-drain entrance: a round grate with its bars.
 static func drain(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	on.draw_circle(at, reach + 2.0, SLATE, true, -1.0, true)
@@ -82,8 +74,8 @@ static func drain(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 		on.draw_line(at + Vector2(k * reach, -half), at + Vector2(k * reach, half), SLATE, maxf(1.2, reach * 0.2))
 
 
-## A clan base: a small house in the clan's colour, with a lit doorway while it has power. `row` is
-## one of clan_bases.gd's markers.
+## A hideout: a small house, with a lit doorway while it is the player's. `row` is one of hideouts.gd's
+## markers.
 static func base_sign(on: Object, at: Vector2, size: float, row: Dictionary, fade := 1.0) -> void:
 	var tint: Color = row["tint"]
 	for grown: float in [1.32, 1.0]:

@@ -1150,7 +1150,13 @@ func _flinch(zone: int) -> void:
 func _take_blow(blow: Dictionary) -> void:
 	var size := 1.0 if kind < Kind.BRUTE else 0.3
 	var stop := float(blow["stagger"]) * size * SkillTrees.modifier("melee_stagger_mult")
-	velocity += _away() * float(blow["knock"]) * size * SkillTrees.modifier("melee_stagger_mult")
+	var away := _away()
+	var push := float(blow["knock"])
+	if struck_how == Melee.How.SMASH and size == 1.0:
+		# A full smash stops a charge dead first, so that running in does not eat the push.
+		velocity -= away * minf(velocity.dot(away), 0.0)
+		push *= Melee.SMASH_PUSH
+	velocity += away * push * size * SkillTrees.modifier("melee_stagger_mult")
 	_stunned = maxf(_stunned, stop)
 	# A blow lands before their own does.
 	if size == 1.0 or float(blow["stagger"]) >= 0.8:

@@ -784,25 +784,8 @@ func _owner_key() -> String:
 
 
 func _own_clan() -> String:
-	if world == null or world.get("clan_bases") == null:
-		return ""
-	var bases = world.clan_bases
-	for i in bases.bases.size():
-		if bases.is_mine(i):
-			return String(bases.bases[i].get("tag", ""))
-	return ""
-
-
-func clan_of_peer(peer: int) -> String:
-	if world == null or world.get("clan_bases") == null:
-		return ""
-	var held: Variant = world.clan_bases._friends.get(peer, {})
-	if held is Dictionary:
-		for i: Variant in held:
-			var row: Variant = held[i]
-			if row is Dictionary and String(row.get("tag", "")) != "":
-				return String(row["tag"])
-	return ""
+	var bases: Variant = world.get("player_bases") if world else null
+	return String(bases.clan_tag) if is_instance_valid(bases) else ""
 
 
 func _wake_words(row: Dictionary) -> String:

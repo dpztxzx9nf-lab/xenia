@@ -9,6 +9,8 @@ const Goods := preload("res://scripts/world_gen/interactive_props/logistics_mesh
 const Switches := preload("res://scripts/missions/switch_board.gd")
 const Signals := preload("res://scripts/missions/signal_props.gd")
 const Camps := preload("res://scripts/missions/camp_props.gd")
+const Towns := preload("res://scripts/missions/town_props.gd")
+const Valves := preload("res://scripts/missions/valve_board.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
 const FAN := Vector3(-1.75, 1.02, 0.0)
@@ -51,6 +53,10 @@ var _shows: Array[int] = []  # Flashes of somebody else that are still to be see
 var _shows_for := 0.0
 var _lid: Node3D
 var _fire: Node3D
+var _earth: MeshInstance3D
+var _dug := 0
+var _brought: Node3D  # What is only there once it was brought,
+var _water: Node3D  # or opened.
 
 
 func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
@@ -80,6 +86,14 @@ func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
 		&"pyre": _fire = Camps.stack_pyre(self)
 		&"strongbox": _lid = Camps.put_box(self)
 		&"basket": Camps.hang_basket(self)
+		&"register": Towns.lay_register(self)
+		&"cap": Towns.leave_cap(self)
+		&"grave": _earth = Towns.dig_grave(self)
+		&"deposits": Towns.lift_box(self)
+		&"board": _brought = Towns.put_up_board(self)
+		&"table": Towns.set_table(self)
+		&"valves": _raise_valves(step)
+		&"hydrant": _water = Towns.stand_hydrant(self)
 
 
 static func clear() -> void:
@@ -167,6 +181,23 @@ func play_tape(seconds: float) -> void:
 
 func open_door() -> void:
 	_opens = 1.0
+	if _brought:
+		_brought.visible = true
+	if _water and not _water.visible:
+		_water.visible = true
+		_speak("rush_loop", Vector3(0, 0.4, 0.6), -7.0, 45.0)
+		if not WorldSfx.silent:
+			_voices.back().play()
+
+
+## So many spits of earth are out of it. True if that is more than before.
+func show_dug(spits: int) -> bool:
+	if _earth == null or spits == _dug:
+		return false
+	var more := spits > _dug
+	_dug = spits
+	Towns.show_dug(_earth, spits)
+	return more
 
 
 # Making them
@@ -262,15 +293,43 @@ func _raise_fan(step: Dictionary) -> void:
 	_piece(_draw_drum)
 	_words("DANGER\nKEEP CLEAR", Vector3(FAN.x, 1.86, 0.232), 58, Color("1B1D1F"))
 	for row: Array in [["engine_loop", Vector3(1.75, 0.8, -0.3), -6.0, 90.0], ["rush_loop", FAN, -8.0, 60.0]]:
-		var voice := AudioStreamPlayer3D.new()
-		voice.bus = WorldSfx.effects_bus()
-		voice.stream = Box.loop(row[0])
-		voice.position = row[1]
-		voice.volume_db = row[2]
-		voice.max_distance = row[3]
-		voice.unit_size = 7.0
-		add_child(voice)
-		_voices.append(voice)
+		_speak(row[0], row[1], row[2], row[3])
+
+
+func _speak(loop: String, at: Vector3, loud: float, far: float) -> void:
+	var voice := AudioStreamPlayer3D.new()
+	voice.bus = WorldSfx.effects_bus()
+	voice.stream = Box.loop(loop)
+	voice.position = at
+	voice.volume_db = loud
+	voice.max_distance = far
+	voice.unit_size = 7.0
+	add_child(voice)
+	_voices.append(voice)
+
+
+## Three pipes with a wheel and a gauge each. While the mains are flushed, all of it roars.
+func _raise_valves(step: Dictionary) -> void:
+	var made := Valves.new()
+	panel = made
+	add_child(panel)
+	made.setup_valves(step["levers"], step["sets"])
+	for i: int in (step["levers"] as Array).size():
+		targets.append([i, panel, panel.reach_of(i)])
+	_speak("rush_loop", Vector3(0, 1.2, 0), -5.0, 60.0)
+	# Her lamp still hangs over the gauges.
+	_piece(func(kit: Kit) -> void:
+		kit.tube(Vector3(0.28, 2.12, 0.2), Vector3(0.28, 2.02, 0.26), 0.006, DARK, 6)
+		kit.tube(Vector3(0.28, 1.98, 0.26), Vector3(0.28, 2.02, 0.26), 0.06, OCHRE, 14)
+		kit.tube(Vector3(0.28, 1.84, 0.26), Vector3(0.28, 1.98, 0.26), 0.042, CREAM.lightened(0.3), 14)
+		kit.tube(Vector3(0.28, 1.81, 0.26), Vector3(0.28, 1.84, 0.26), 0.06, OCHRE, 14))
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("FFE2B0")
+	lamp.light_energy = 1.6
+	lamp.omni_range = 3.4
+	lamp.shadow_enabled = false
+	lamp.position = Vector3(0.28, 1.85, 0.75)
+	add_child(lamp)
 
 
 static func _draw_diesel(kit: Kit) -> void:

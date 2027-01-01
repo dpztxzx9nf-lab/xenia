@@ -258,6 +258,11 @@ func _check_bench() -> void:
 	WeaponBuild.bench = "m4"
 	p.player.equip_weapon("scar")
 	ok("it opens with the gun in hand, whatever was last open in the menu", bench.open_for(p.player) and bench.kind == "scar", bench.kind)
+	bench.studio._show_weapon("m4")
+	bench.studio.mods_wanted.emit()
+	ok("the blueprint mods are those of the gun that is looked at", bases.mod_bench.is_open() and bases.mod_bench.kind == "m4" and not bench.is_open(), bases.mod_bench.kind)
+	bases.mod_bench.parts_wanted.emit()
+	ok("and the way back leads to it again", bench.is_open() and bench.kind == "m4" and not bases.mod_bench.is_open(), bench.kind)
 	bench.close()
 	p.player.equip_weapon("crowbar")
 	p.player.owned_weapons.assign(["crowbar"])

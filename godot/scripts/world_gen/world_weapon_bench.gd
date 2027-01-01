@@ -93,13 +93,14 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 func _raise_mod_bench() -> void:
 	mod_bench = ModBench.new()
 	add_child(mod_bench)
-	# The two screens lead to each other.
+	# The two screens lead to each other, with the gun that was being looked at.
 	overlay.mods_wanted.connect(func() -> void:
+		var gun: String = overlay.kind
 		overlay.close()
-		mod_bench.open_for(_player))
+		mod_bench.open_for(_player, gun))
 	mod_bench.parts_wanted.connect(func() -> void:
 		mod_bench.close()
-		overlay.open_for(_player))
+		overlay.open_for(_player, mod_bench.kind))
 
 
 func _open() -> bool:

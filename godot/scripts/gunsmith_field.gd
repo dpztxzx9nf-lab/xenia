@@ -42,8 +42,12 @@ static func guns_of(who: Node) -> Array:
 	return made
 
 
-func open_for(who: Node) -> bool:
+## With the gun in hand, or with another one that is carried.
+func open_for(who: Node, gun := "") -> bool:
 	var guns := guns_of(who)
+	if gun in guns:
+		guns.erase(gun)
+		guns.push_front(gun)
 	var world: Node = GunParts.world.get_ref() if GunParts.world else null
 	var logistics: Node = world.get("logistics") if world else null
 	if is_open() or guns.is_empty() or logistics == null:

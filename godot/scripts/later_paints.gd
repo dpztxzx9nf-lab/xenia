@@ -13,6 +13,7 @@ const PAINTS := [
 	[false, "res://shaders/flare_star.gdshader"],  # horizon_flare
 	[false, "res://shaders/pace_ponytail.gdshader"],  # Ponytail
 	[true, "res://shaders/signal_smoke.gdshader"],  # signal_smoke
+	[false, "res://shaders/door_scratches.gdshader"],  # packed_view
 	[true, "res://shaders/smoke_cloud.gdshader"],  # smoke_cloud
 	[false, "res://shaders/gut_poncho.gdshader"],  # gut_poncho
 	[false, "res://shaders/view_arm.gdshader"],  # first_person_preview

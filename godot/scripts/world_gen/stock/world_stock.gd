@@ -165,6 +165,15 @@ static func thin(rows: Array, part: float, roll: RandomNumberGenerator) -> Array
 	return left
 
 
+## There is a full haul in it again, which somebody left who did not get away with it.
+func fill(key: int) -> void:
+	if is_empty(key):
+		_filled.append(key)
+	if parts.erase(key):
+		_by_place.get(place_of(key), {}).erase(key)
+		_changed = true
+
+
 func _put(key: int, part: float) -> void:
 	parts[key] = part
 	_by_place.get_or_add(place_of(key), {})[key] = true

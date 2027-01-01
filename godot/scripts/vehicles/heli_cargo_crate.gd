@@ -13,6 +13,7 @@ var flare_lit := false
 ## In an online world what was in it is the server's to give out once it lies there. 0 is a crate of this
 ## game alone.
 var number := 0
+var told := 0.0  # Seconds in which the server may still give it one after it has landed.
 var own := true  # Dropped in this game, which says where it came down.
 
 const SIZE := 0.5  # Beside a crate from the freighter. It has to fit under a helicopter.
@@ -42,6 +43,9 @@ func setup(heli: Node3D, load: Array[Dictionary]) -> void:
 func _physics_process(delta: float) -> void:
 	_age += delta
 	if landed:
+		if told > 0.0:
+			told -= delta
+			_spill()
 		_tick_flare(delta)
 		return
 	_speed = move_toward(_speed, Drop.FALL if _age > Drop.CHUTE_OPEN else 9.0, delta * 8.0)
@@ -111,8 +115,12 @@ func _spill() -> void:
 	if not own:
 		return
 	if number > 0 and craft.sync.shared:
+		told = 0.0
 		craft.sync.crate_landed(number, global_position)
 		return
+	if told > 0.0 and craft.sync.shared:
+		return  # Its number is on the way.
+	told = 0.0
 	var aircraft := get_parent()
 	while aircraft and aircraft.get("_world") == null:
 		aircraft = aircraft.get_parent()

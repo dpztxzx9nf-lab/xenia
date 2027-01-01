@@ -21,7 +21,7 @@ const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 const HELM := 0
 const BENCH := 1
 ## Where the feet of whoever sits there go, and where their eyes are.
-const SEATS: Array[Vector3] = [Vector3(0, 0.22, 0.86), Vector3(0, 0.16, -1.02)]
+const SEATS: Array[Vector3] = [Vector3(0, 0.22, 0.68), Vector3(0, 0.16, -1.02)]
 const EYES: Array[Vector3] = [Vector3(0, 1.64, 0.88), Vector3(0, 1.42, -1.10)]
 const THRUST := 7.0  # Metres a second, each second, flat out.
 const REVERSE := 3.0
@@ -128,7 +128,7 @@ func _build(tint: Color) -> void:
 	model.name = "Model"
 	add_child(model)
 	Meshes.piece(model, Meshes.skiff(tint), "Hull", 520.0)
-	_wheel = _part(model, "Wheel", Vector3(0, 1.02, 0.24), Meshes.steering_wheel())
+	_wheel = _part(model, "Wheel", Vector3(0, 1.02, 0.41), Meshes.steering_wheel())
 	_wheel.rotation.x = -0.45
 	_outboard = _part(model, "Outboard", Vector3(0, 0.30, 2.66), Meshes.outboard())
 	_prop = _part(_outboard, "Propeller", Vector3(0, -0.47, 0.38), Meshes.propeller())
@@ -646,10 +646,15 @@ func show_frame(delta: float) -> void:
 	if _seat >= 0:
 		_pose_me()
 		if _seat == HELM and _me.humanoid.visible:
-			var hub := _wheel.global_transform
-			for limb: Array in [["l", -0.165], ["r", 0.165]]:
-				_me.humanoid._reach_arm("upperarm_" + limb[0], "lowerarm_" + limb[0], "hand_" + limb[0], hub * Vector3(limb[1], 0.03, 0.04), model.global_transform * Vector3(limb[1] * 3.2, 0.72, 0.75))
+			hold_wheel(_me.humanoid)
 		_view.finish_frame(delta)
+
+
+## Both hands of whoever steers, here or in another game.
+func hold_wheel(human: Node3D) -> void:
+	var hub := _wheel.global_transform
+	for limb: Array in [["l", -0.165], ["r", 0.165]]:
+		human._reach_arm("upperarm_" + limb[0], "lowerarm_" + limb[0], "hand_" + limb[0], hub * Vector3(limb[1], 0.03, 0.04), model.global_transform * Vector3(limb[1] * 3.2, 0.72, 0.75))
 
 
 func _near_eye() -> bool:

@@ -22,6 +22,7 @@ const GUESS_AHEAD := 0.3
 const JUMP := 60.0
 const ASK_TIME := 2.0  # Seconds in which a seat that was asked for may still be given to somebody else.
 const CARE_EVERY := 0.4
+const NUMBER_WAIT := 8.0  # Seconds on the ground before a crate without one is this game's alone.
 const KNOCK := 5.0  # m/s lost between two messages: it hit something.
 
 var craft: Node3D
@@ -100,8 +101,9 @@ func ask(what: String) -> void:
 # What this game does
 
 func crate_dropped(crate: Node3D) -> void:
-	_falling = _falling.filter(func(old: Variant) -> bool: return is_instance_valid(old) and not old.landed)
+	_falling = _falling.filter(func(old: Variant) -> bool: return is_instance_valid(old) and old.number == 0 and old.told > 0.0)
 	_falling.append(crate)
+	crate.told = NUMBER_WAIT
 	tell.call({"op": OP, "id": craft.id, "do": "drop", "p": Vehicles.pack(crate.global_position + frame_of.call(), 0.01), "rows": crate.finds(crate.pack), "sure": true})
 
 
@@ -112,7 +114,7 @@ func crate_landed(number: int, at: Vector3) -> void:
 func _hear_crate(data: Dictionary) -> void:
 	if data.get("own") == true:
 		for crate: Variant in _falling:
-			if is_instance_valid(crate) and crate.number == 0:
+			if is_instance_valid(crate) and crate.number == 0 and crate.told > 0.0:
 				crate.number = int(data["crate"])
 				return
 	elif data.get("p") is Array and data["p"].size() == 3 and data["p"].all(func(value: Variant) -> bool: return Vehicles._is_number(value, 1e6)):

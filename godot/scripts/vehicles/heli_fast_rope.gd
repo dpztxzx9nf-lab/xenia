@@ -145,7 +145,8 @@ func _physics_process(delta: float) -> void:
 	if craft == null or not is_instance_valid(craft):
 		return
 	global_transform = craft.global_transform
-	_length = _drop_length()
+	if deployed or not riders.is_empty():
+		_length = _drop_length()
 	_pose_rope()
 	if deployed and not craft.sync.following and not can_deploy() and riders.is_empty():
 		# Keep the rope visible while someone is on it; otherwise pull it in if the hover is lost.
@@ -171,7 +172,7 @@ func _drop_length() -> float:
 	if craft == null:
 		return 1.0
 	var from: Vector3 = craft.global_position + Vector3.DOWN * 0.05
-	var reach: float = maxf(float(craft.altitude) + 1.2, 2.0)
+	var reach: float = clampf(float(craft.altitude) + 1.2, 2.0, HIGH + 6.0)  # Nobody reckons how high one far off is.
 	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * reach, 1)
 	var skip: Array[RID] = [craft.get_rid()]
 	query.exclude = skip

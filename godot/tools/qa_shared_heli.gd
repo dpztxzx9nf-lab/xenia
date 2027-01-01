@@ -360,6 +360,27 @@ func _check_crates() -> void:
 	await ticks(4)
 	ok("and once it lies there gives out what was in it, once", spilled.size() == 1 and spilled[0][0] == [["medkit", 2]] and spilled[0][1].distance_to(crate.global_position + p.zone.frame) < 0.1 and p.loot.loose.size() == lying and desk.crates.is_empty(), spilled)
 	var had: int = craft.cargo.drops.size()
+	# The word of the server may come after it has landed.
+	var slow: Node3D = craft.cargo._let_go([{"id": "medkit", "n": 1}] as Array[Dictionary], craft.global_position + Vector3(0, -1, 0))
+	var tell_before: Callable = craft.sync.tell
+	var reported: Array = []
+	craft.sync.tell = func(words: Dictionary) -> void:
+		if words["do"] in ["drop", "landed"]:
+			reported.append(words)
+		else:
+			tell_before.call(words)
+	craft.sync.crate_dropped(slow)
+	waited = 0
+	while not slow.landed and waited < 900:
+		await get_tree().physics_frame
+		waited += 1
+	await ticks(60)
+	ok("one that lands before it has a number waits for that", slow.landed and p.loot.loose.size() == lying)
+	craft.sync.hear({"op": Sync.OP, "id": "airfield", "crate": 55, "own": true})
+	await ticks(4)
+	ok("then the server gives out what was in it, and nobody else", reported.filter(func(word: Dictionary) -> bool: return word["do"] == "landed" and word["crate"] == 55).size() == 1 and p.loot.loose.size() == lying, reported.size())
+	craft.sync.tell = tell_before
+	had = craft.cargo.drops.size()
 	craft.sync.hear({"op": Sync.OP, "id": "airfield", "crate": 77, "p": Vehicles.pack(craft.global_position + p.zone.frame, 0.01)})
 	var theirs: Node3D = craft.cargo.last_drop()
 	ok("a friend's crate falls here too", craft.cargo.drops.size() == had + 1 and not theirs.own)

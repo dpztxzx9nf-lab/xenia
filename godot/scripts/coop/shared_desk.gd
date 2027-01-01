@@ -489,9 +489,13 @@ func _handle_holdout(rec: Dictionary, data: Dictionary) -> void:
 func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
-			_tell(rec, {"op": "ow_air", "lays": true, "rows": drops.pack()})
+			_tell(rec, {"op": "ow_air", "lays": true, "takes": true, "rows": drops.pack()})
 			for words: Dictionary in drops.loot.whole():
 				_tell(rec, {"op": "ow_air"}.merged(words))
+		"put":
+			# Also from somebody who has just gone down with it in their hands.
+			if Time.get_ticks_msec() - int(rec.get("put_at", -1000)) >= 400 and drops.loot.lay(data.get("row"), data.get("at"), _spot(rec)):
+				rec["put_at"] = Time.get_ticks_msec()
 		"take":
 			if ClanPass.number(data.get("id")) and not rec["downed"]:
 				var id := int(data["id"])

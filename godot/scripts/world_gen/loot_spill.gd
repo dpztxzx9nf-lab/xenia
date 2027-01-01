@@ -6,6 +6,7 @@ extends RefCounted
 ## A find is [what, how many, which, how rare]; the last two can be left out. `what` is one of the
 ## keys of KINDS, "swap" for so much worth of whatever people trade in (`which` is then what kind of place it is from, see trade/goods.gd), an item for the field pack, "rounds", "40mm", "propane", "blueprint" or something to throw.
 
+const GunFind := preload("res://scripts/world_gen/gun_find.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
@@ -46,7 +47,7 @@ static func split(rows: Array) -> Array[Array]:
 			money[what] += int(row[1])
 		elif what in ["gun", "ammo", "medkit", "skin", "blueprint"]:
 			for i in int(row[1]):
-				made.append([what, 1] + row.slice(2))
+				made.append(GunFind.dress([what, 1] + row.slice(2)))
 		elif int(row[1]) > 0:
 			made.append(row)
 	for what: String in money:
@@ -174,7 +175,7 @@ static func put(world: Node, row: Array, from: Vector3, at: Vector3, why := "Loo
 		pickup.why = why
 		pickup.passing = true
 		loot.add_child(pickup)
-		pickup.setup(KINDS[what], which if what == "gun" else "", loot.to_local(from), loot.to_local(at) + Vector3.UP * Pickup.HOVER, Pickup.HOVER, randf() * TAU, int(row[3]) if row.size() > 3 else -1)
+		pickup.setup(KINDS[what], which if what == "gun" else "", loot.to_local(from), loot.to_local(at) + Vector3.UP * Pickup.HOVER, Pickup.HOVER, randf() * TAU, int(row[3]) if row.size() > 3 else -1, row[4] if row.size() > 4 else [])
 		loot.loose.append(pickup)
 		return pickup
 	if Trunk.ITEMS.has(what):

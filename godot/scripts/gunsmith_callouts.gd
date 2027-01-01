@@ -25,6 +25,13 @@ const OWN := {
 	"mini14": {"front": "BARREL", "action": "BOLT"},
 	"lever3030": {"front": "BARREL", "action": "BOLT"},
 	"m1911": {"receiver": "FRAME", "front": "BARREL"},
+	"honeybadger": {"front": "HANDGUARD", "muzzle": "SILENCER", "action": "BOLT"},
+	"galil": {"action": "BOLT"},
+	"mp9": {"front": "BARREL", "action": "BOLT"},
+	"staccato": {"receiver": "FRAME", "front": "BARREL"},
+	"mcx_spear": {"front": "HANDGUARD", "action": "BOLT"},
+	"vss": {"front": "HANDGUARD", "muzzle": "SILENCER", "action": "BOLT"},
+	"ksg": {"front": "TWIN TUBES"},
 	"m18": {"receiver": "FRAME", "front": "BARREL"},
 	"uzi": {"front": "BARREL"},
 	"sawed_off": {"front": "BARREL"},
@@ -33,9 +40,9 @@ const OWN := {
 }
 ## What is fitted there names the piece better than the place does.
 const FITTED := {
-	"muzzle": {"suppressor": "SUPPRESSOR", "compensator": "COMPENSATOR"},
+	"muzzle": {"suppressor": "SUPPRESSOR", "short_can": "SUPPRESSOR", "heavy_can": "SUPPRESSOR", "compensator": "COMPENSATOR", "brake": "MUZZLE BRAKE", "choke": "CHOKE"},
 	"under": {"bare": "", "bipod": "BIPOD"},
-	"side": {"none": "", "laser": "LASER", "light": "FLASHLIGHT"},
+	"side": {"none": "", "laser": "LASER", "red_laser": "LASER", "light": "FLASHLIGHT", "mini_light": "FLASHLIGHT", "search_light": "SEARCHLIGHT"},
 }
 const SLOT := {"muzzle": "muzzle", "under": "underbarrel", "side": "side"}
 ## Pieces named in the row under the weapon. The rest are named above it.

@@ -1045,7 +1045,8 @@ func _keenness() -> float:
 
 # Whether the last shot was of a kind that no vest or helmet stops.
 func _pierced(zone: int) -> bool:
-	return zone >= Zone.VEST and not Weapons.spec(hit_by).is_empty() and FX.tracer_class(hit_by) in Gear.PIERCING
+	var gun := Weapons.spec(hit_by)
+	return zone >= Zone.VEST and not gun.is_empty() and (gun.get("pierces", false) or FX.tracer_class(hit_by) in Gear.PIERCING)
 
 
 # How much of any other bullet gets through this piece.

@@ -16,7 +16,10 @@ const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
 const LarderUi := preload("res://scripts/player_bases/larder_ui.gd")
 const Watch := preload("res://scripts/player_bases/base_attack_watch.gd")
-const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const GarageScreen := preload("res://scripts/vehicle_gear/garage_screen.gd")
+const Overlay := preload("res://scripts/gunsmith_field.gd")
+const ModBench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -65,6 +68,8 @@ var _map_known := 0  # How much of the map there was when this base was saved: s
 var builder: Builder
 var larder_ui: LarderUi
 var overlay: Overlay
+var garage: GarageScreen
+var mod_bench: ModBench
 var preview: Preview
 var prompt: LootHud
 var watch: Watch  # Attacks of infected on this base and the others.
@@ -145,6 +150,20 @@ func _ready() -> void:
 	add_child(larder_ui)
 	overlay = Overlay.new()
 	add_child(overlay)
+	if _world and is_instance_valid(_world.get("fittings")):
+		garage = GarageScreen.new()
+		garage.setup(_world, _player)
+		add_child(garage)
+	mod_bench = ModBench.new()
+	add_child(mod_bench)
+	# The two screens lead to each other, with the gun that was being looked at.
+	overlay.mods_wanted.connect(func() -> void:
+		var gun: String = overlay.kind
+		overlay.close()
+		mod_bench.open_for(_player, gun))
+	mod_bench.parts_wanted.connect(func() -> void:
+		mod_bench.close()
+		overlay.open_for(_player, mod_bench.kind))
 	preview = Preview.new()
 	add_child(preview)
 	watch = Watch.new()
@@ -246,7 +265,7 @@ func _gives_up() -> bool:
 
 
 func ui_open() -> bool:
-	return (builder != null and builder.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (overlay != null and overlay.has_method("is_open") and overlay.is_open())
+	return (garage != null and garage.is_open()) or (builder != null and builder.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (overlay != null and overlay.is_open()) or (mod_bench != null and mod_bench.is_open())
 
 
 func offered() -> String:
@@ -969,6 +988,11 @@ func wipe() -> void:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
+	if garage and garage.is_open():
+		prompt.offer("", "")
+		if pressed and not Controller.in_hand():
+			garage.close()
+		return
 	if builder and builder.ui_open():
 		prompt.offer("", "")
 		# On a controller the interact button is also "up", which moves through the list.
@@ -980,10 +1004,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		if pressed and not Controller.in_hand():
 			larder_ui.close()
 		return
-	if overlay and overlay.has_method("is_open") and overlay.is_open():
+	if overlay and (overlay.is_open() or mod_bench.is_open()):
 		prompt.offer("", "")
-		if pressed:
+		if pressed and not Controller.in_hand():
 			overlay.close()
+			mod_bench.close()
 		return
 	if not free or _player == null or _zone == null:
 		_held = -1.0
@@ -1864,24 +1889,27 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 			prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, Tuning.words(_player, tier))
 			match _hold(pressed):
 				&"tap":
-					if _player and String(_player.weapon) != "":
-						overlay.open_for(_player)
-					else:
-						prompt.toast("Need a weapon on the bench", UiKit.AMBER)
+					if not overlay.open_for(_player):
+						prompt.toast("Bring a gun that takes parts", UiKit.AMBER)
 				&"held":
 					_tune(tier)
 		"vault":
 			_offer_vault(base, key, pressed)
 		"garage":
 			var craft := _vehicle_on_pad(base._garage_pad())
-			var next: Array = _world.fittings.next_for(craft) if craft and is_instance_valid(_world.get("fittings")) else []
-			prompt.offer(key, "Repair and Refuel", LootHud.GOLD, "Hold to fit %s for %d scrap" % [next[2], _world.fittings.price_of(next)] if not next.is_empty() else "")
+			var hands: Variant = _world.get("part_carrier")
+			if is_instance_valid(hands) and hands.carrying():
+				prompt.offer(key, "Put %s on the Shelf" % CarParts.label_of(hands.part), LootHud.GOLD)
+				if pressed:
+					hands.shelve()
+				return
+			prompt.offer(key, "Repair and Refuel", LootHud.GOLD, "Hold to build on your %s" % craft.class_title() if craft else "Park a vehicle on the pad")
 			match _hold(pressed):
 				&"tap":
 					_use_garage(base)
 				&"held":
-					if not next.is_empty():
-						_fit(craft, next)
+					if craft and garage:
+						garage.open(craft)
 		"generator":
 			var name_of := "Tycoon Rig  T%d" % base.tier_of("generator")
 			var ready := Vector2i(int(rig_hardware), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))
@@ -2011,13 +2039,6 @@ func _use_garage(base: Node3D) -> void:
 	if craft.has_method("add_fuel"):
 		craft.add_fuel(Catalog.tier_stat("garage", "fuel", tier))
 	prompt.toast("Pad serviced the vehicle", UiKit.GOOD)
-
-
-func _fit(craft: Node3D, part: Array) -> void:
-	if _world.fittings.fit_next(craft):
-		prompt.toast("Fitted %s" % part[2], GOOD)
-	else:
-		prompt.toast("Need %d scrap" % _world.fittings.price_of(part), BAD)
 
 
 ## Whether a vehicle stands on the garage pad of a base this player may use.

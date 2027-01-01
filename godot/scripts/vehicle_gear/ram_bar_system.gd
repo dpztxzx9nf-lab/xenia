@@ -1,19 +1,16 @@
 extends Node
-## Welded front ram bar: visible steel wedge, harder rams, less front-end damage.
+## What a push bar, a bull bar or a plow on the front of a vehicle does to things in its way: fences
+## splinter and it throws sparks. How hard it hits people and how much it takes of a blow is with the
+## vehicle itself, see car_parts.gd.
 
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const MeshKit := preload("res://scripts/vehicle_gear/vehicle_gear_mesh.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Sounds := preload("res://scripts/vehicle_gear/vehicle_gear_sounds.gd")
 
-const RAM_GAIN := 1.55
-const FRONT_KEEP := 0.35  # 65% of front-end crash damage is cut.
-const FIELD_COST := 22
-const GARAGE_COST := 18
 const HIT_GAP := 0.45
 
 var world: Node
-var _fitted: Dictionary = {}  # instance id -> true
-var _health: Dictionary = {}
 var _crash_wait: Dictionary = {}
 var _sparks: Dictionary = {}
 
@@ -24,97 +21,40 @@ func setup(host: Node) -> void:
 
 
 func fitted(craft: Node3D) -> bool:
-	return craft != null and is_instance_valid(craft) and (_fitted.get(craft.get_instance_id(), false) or craft.get_meta(&"ram_bar", false) == true)
-
-
-func install(craft: Node3D) -> bool:
-	if craft == null or not is_instance_valid(craft) or fitted(craft):
-		return false
-	var hub := _hub_of(craft)
-	if hub == null:
-		return false
-	var old := hub.get_node_or_null(^"RamBar")
-	if old:
-		hub.remove_child(old)
-		old.free()
-	var nose := _nose_of(craft)
-	var half := _half_of(craft)
-	var bar := MeshKit.crash_bars() if _on_two(craft) else MeshKit.ram_bar(nose, half)
-	bar.name = "RamBar"
-	hub.add_child(bar)
-	var sparks := MeshKit.sparks()
-	sparks.position = Vector3(0, 0.42, -nose - 0.2)
-	hub.add_child(sparks)
-	_sparks[craft.get_instance_id()] = sparks
-	_fitted[craft.get_instance_id()] = true
-	craft.set_meta(&"ram_bar", true)
-	var had := float(craft.get("ram_power")) if craft.get("ram_power") != null else 1.0
-	craft.set_meta(&"ram_bar_base", had)
-	craft.set("ram_power", had * RAM_GAIN)
-	_health[craft.get_instance_id()] = float(craft.get("health")) if craft.get("health") != null else 100.0
-	if not craft.is_connected("crashed", _on_crashed):
-		craft.crashed.connect(_on_crashed.bind(craft))
-	Sounds.play(self, "weld", craft.global_position, -5.0)
-	return true
-
-
-func uninstall(craft: Node3D) -> void:
-	if craft == null or not is_instance_valid(craft):
-		return
-	var hub := _hub_of(craft)
-	if hub:
-		var bar := hub.get_node_or_null(^"RamBar")
-		if bar:
-			bar.queue_free()
-	_fitted.erase(craft.get_instance_id())
-	craft.set_meta(&"ram_bar", false)
-	if craft.has_meta(&"ram_bar_base"):
-		craft.set("ram_power", float(craft.get_meta(&"ram_bar_base")))
-
-
-func mesh_of(craft: Node3D) -> Node3D:
-	var hub := _hub_of(craft)
-	return hub.get_node_or_null(^"RamBar") as Node3D if hub else null
+	return is_instance_valid(craft) and craft.get("parts") != null and Parts.at(craft.parts, "front") != ""
 
 
 func ram_power_of(craft: Node3D) -> float:
 	return float(craft.get("ram_power")) if craft != null and craft.get("ram_power") != null else 1.0
 
 
-func front_scale(craft: Node3D) -> float:
-	return FRONT_KEEP if fitted(craft) else 1.0
-
-
 func tick(_delta: float) -> void:
 	for craft: Node3D in get_tree().get_nodes_in_group("vehicles"):
 		if not fitted(craft):
 			continue
-		_watch_front(craft)
+		if not craft.is_connected("crashed", _on_crashed):
+			craft.crashed.connect(_on_crashed.bind(craft))
 		if craft is CharacterBody3D:
 			_ram_breakables(craft as CharacterBody3D)
 
 
-func _watch_front(craft: Node3D) -> void:
-	var id := craft.get_instance_id()
-	var now := float(craft.get("health")) if craft.get("health") != null else 100.0
-	var had: float = float(_health.get(id, now))
-	_health[id] = now
-	if now >= had - 0.05:
-		return
-	if not _is_frontal(craft):
-		return
-	var lost := had - now
-	var refund := lost * (1.0 - FRONT_KEEP)
-	var cap := float(craft.get("health_max")) if craft.get("health_max") != null else 100.0
-	craft.set("health", minf(cap, now + refund))
-	_health[id] = float(craft.get("health"))
-	_burst(craft)
-
-
 func _on_crashed(speed: float, craft: Node3D) -> void:
-	if not fitted(craft) or speed < 3.0:
-		return
-	_burst(craft)
+	if fitted(craft) and speed >= 3.0:
+		_burst(craft)
+
+
+func _sparks_of(craft: Node3D) -> GPUParticles3D:
+	var had: Variant = _sparks.get(craft.get_instance_id())
+	if is_instance_valid(had):  # They go with the old body when the class changes.
+		return had
+	var hub := _hub_of(craft)
+	if hub == null:
+		return null
+	var sparks := MeshKit.sparks()
+	sparks.position = Vector3(0, 0.42, -_nose_of(craft) - 0.2)
+	hub.add_child(sparks)
+	_sparks[craft.get_instance_id()] = sparks
+	return sparks
 
 
 func _burst(craft: Node3D) -> void:
@@ -125,8 +65,8 @@ func _burst(craft: Node3D) -> void:
 		return
 	_crash_wait[id] = now + HIT_GAP
 	Sounds.play(self, "crunch", craft.global_position - craft.global_basis.z * _nose_of(craft), -4.0)
-	var sparks: Variant = _sparks.get(id)
-	if is_instance_valid(sparks):  # They go with the old body when the class changes.
+	var sparks := _sparks_of(craft)
+	if sparks:
 		sparks.restart()
 		sparks.emitting = true
 
@@ -145,15 +85,8 @@ func _ram_breakables(craft: CharacterBody3D) -> void:
 		if local.z > -0.2 or absf(local.x) > _half_of(craft) + 0.8:
 			continue
 		if thing.has_method("strike"):
-			thing.strike(thing.global_position, craft.velocity, 10.0 * RAM_GAIN, &"ram")
+			thing.strike(thing.global_position, craft.velocity, 10.0 * ram_power_of(craft), &"ram")
 			_burst(craft)
-
-
-func _is_frontal(craft: Node3D) -> bool:
-	var vel: Vector3 = craft.velocity if craft is CharacterBody3D else Vector3.ZERO
-	if vel.length() < 1.2:
-		return true
-	return vel.normalized().dot(-craft.global_basis.z) > 0.35
 
 
 func _hub_of(craft: Node3D) -> Node3D:
@@ -161,11 +94,6 @@ func _hub_of(craft: Node3D) -> Node3D:
 	if model is Node3D and (model as Node3D).get("hub") is Node3D:
 		return (model as Node3D).hub
 	return craft.get_node_or_null(^"Hub") as Node3D
-
-
-func _on_two(craft: Node3D) -> bool:
-	var profile: Variant = craft.get("profile")
-	return profile is Dictionary and (profile as Dictionary).get("two_wheeled") == true
 
 
 func _nose_of(craft: Node3D) -> float:

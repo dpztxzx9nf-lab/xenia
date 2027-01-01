@@ -42,6 +42,13 @@ const POINTS := {
 	"mini14": [Vector3(0.636, 0.052, 0.0), Vector3(0.300, 0.000, 0.03), LONG_GRIP],
 	"lever3030": [Vector3(0.658, 0.056, 0.0), Vector3(0.285, 0.010, 0.03), LONG_GRIP],
 	"m1911": [Vector3(0.296, 0.178, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"honeybadger": [Vector3(0.5205, 0.172, 0.0), Vector3(0.290, 0.120, 0.03), LONG_GRIP],
+	"galil": [Vector3(0.558, 0.0655, 0.0), Vector3(0.300, 0.030, 0.03), LONG_GRIP],
+	"mp9": [Vector3(0.2255, 0.076, 0.0), Vector3(0.133, -0.030, 0.03), LONG_GRIP],
+	"staccato": [Vector3(0.291, 0.178, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"mcx_spear": [Vector3(0.6455, 0.172, 0.0), Vector3(0.340, 0.120, 0.03), LONG_GRIP],
+	"vss": [Vector3(0.613, 0.068, 0.0), Vector3(0.240, 0.030, 0.03), LONG_GRIP],
+	"ksg": [Vector3(0.368, 0.118, 0.0), Vector3(0.235, 0.054, 0.03), LONG_GRIP],
 	"m79": [Vector3(0.455, 0.0516, 0.0), Vector3(0.31, 0.0, 0.03), LONG_GRIP],
 	"mgl": [Vector3(0.500, 0.152, 0.0), Vector3(0.405, 0.085, 0.03), LONG_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
@@ -80,6 +87,9 @@ const PARTS := {
 	"spas12": ["round", "action"],
 	"ruger22": ["mag", "action"], "mini14": ["mag", "action"], "m1911": ["mag", "action"],
 	"lever3030": ["round", "action", "lever", "hammer"],
+	"honeybadger": ["mag", "action", "handle"], "galil": ["mag", "action", "handle"],
+	"mp9": ["mag", "action", "handle"], "staccato": ["mag", "action"],
+	"mcx_spear": ["mag", "action", "handle"], "vss": ["mag", "action"], "ksg": ["round", "pump", "action"],
 	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"bow": ["limb_u", "limb_d", "cam_u", "cam_d", "cord_u", "cord_d", "cable", "round"],
@@ -97,7 +107,7 @@ const SCULPT := {
 	"lmg_tan": ["body", "muzzle", "mag"], "glock": ["body", "action", "muzzle", "mag"], "deagle": ["body", "action", "mag"],
 }
 # The Gunsmith choice that leaves each of these groups in place.
-const SCULPT_STOCK := {"muzzle": ["muzzle", "flash_hider"], "stock": ["stock", "standard"], "mag": ["magazine", "standard"]}
+const SCULPT_STOCK := {"muzzle": ["muzzle", "flash_hider"], "stock": ["stock", "standard"], "mag": ["magazine", "standard", "quick", "coupled"]}
 # Past this many metres the raised parts are smaller than a pixel or two, so they are not drawn.
 const SCULPT_RANGE := 28.0
 # How far the revolver's cylinder rolls out, how far back its hammer goes, and how far its
@@ -291,7 +301,7 @@ func _fit_sculpt(model: Node3D, kind: String, build: Dictionary) -> void:
 	for group: String in SCULPT.get(kind, []):
 		if not build.is_empty() and SCULPT_STOCK.has(group):
 			var need: Array = SCULPT_STOCK[group]
-			if String(build[need[0]]) != need[1]:
+			if String(build[need[0]]) not in need.slice(1):
 				continue
 		var piece := MeshInstance3D.new()
 		piece.name = "Sculpt" + group.capitalize()
@@ -314,8 +324,9 @@ func _fit_sight(model: Node3D, kind: String, build: Dictionary) -> void:
 		seat = gun["optic"][1]
 		var optic := MeshInstance3D.new()
 		optic.name = "Optic"
-		optic.mesh = load(FOLDER + String(gun["optic"][0]) + ".res") as Mesh
-		optic.material_override = material_for(gun["optic"][0])
+		var file := String(gun["optic"][0])
+		optic.mesh = Attachments.sight_mesh(file) if file.begins_with("made_") else load(FOLDER + file + ".res") as Mesh
+		optic.material_override = Attachments.material() if file.begins_with("made_") else material_for(file)
 		optic.position = Vector3(seat.x, seat.y, 0.0)
 		optic.scale = Vector3.ONE * fit
 		on.add_child(optic)

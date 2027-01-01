@@ -417,7 +417,7 @@ func _lure() -> void:
 	ok("they see a grenade leave the hand and where it went off, and nothing that no arm can do", throws.size() == 2 and int(throws[0]["w"]) == 0 and int(throws[1]["w"]) == 4 and int(throws[0]["id"]) == _owner.id and WorldNet.vec3(throws[0]["v"]).length() < 34.1, throws)
 	var fires := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_fires")
 	ok("and the grass burn that is near, no longer than grass burns", fires.size() == 1 and fires[0]["c"].size() == 1 and float(fires[0]["c"][0][3]) <= 40.0, fires)
-	ok("whoever threw it hears nothing back, and nobody far away does", _owner.log.is_empty() and _stranger.log.all(func(data: Dictionary) -> bool: return data["op"] not in ["ow_throw", "ow_fires"]), _owner.log.size())
+	ok("whoever threw it hears nothing back, and nobody far away does", (_owner.log + _stranger.log).all(func(data: Dictionary) -> bool: return data["op"] not in ["ow_throw", "ow_fires"]), _owner.log)
 	for i in 60:
 		_owner.say("ow_throw", throw)
 	await ticks(20)

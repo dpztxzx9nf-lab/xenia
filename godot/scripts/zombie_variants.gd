@@ -90,6 +90,8 @@ const CLIMBS := 1 << 24
 const FLOORED := 1 << 25
 ## On fire.
 const BURNS := 1 << 26
+## Flat on the ground like FLOORED, and not stirring: it was taken for dead.
+const PLAYS_DEAD := 1 << 27
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

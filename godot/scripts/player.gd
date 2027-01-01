@@ -2358,7 +2358,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		amount *= SkillTrees.modifier("crowd_damage_mult")
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
-	_went_through = felt >= amount
+	_went_through = felt >= amount * (node.flesh_takes(zone) if node is Zombie else 1.0) - 0.0001
 	if match_hit.is_valid():
 		var plates := float(node.get_meta("pillar_armor", 0.0))
 		if not match_hit.call(node, amount, zone):

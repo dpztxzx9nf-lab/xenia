@@ -73,7 +73,7 @@ func _check_headshots() -> void:
 	ok("a headshot marks gold and remembers the head", p.player.hit_was_head and p.player.hit_marker_tint == Color("FFC23D"))
 	p.player._hurt_combat_target(z, 1.0, Zombie.Zone.HEAD)
 	var head: float = before - z.health
-	ok("a headshot takes twice a body shot", is_equal_approx(head, body * 2.0), [body, head])
+	ok("a headshot takes twice what the round is worth, and the body less than that", is_equal_approx(head, 2.0) and is_equal_approx(body, Zombie.FLESH_TAKES), [body, head])
 	z.hit_by = "m4"
 	z.hit_from = p.player.global_position
 	z.hit_dir = Vector3.ZERO

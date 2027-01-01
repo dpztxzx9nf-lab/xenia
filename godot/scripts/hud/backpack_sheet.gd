@@ -44,6 +44,7 @@ const ABOUT := {
 	"dog_tags": "Adair, Thomas. For Wren, at the farm", "vet_kit": "For Wren, at the farm north of Main Town", "headset": "It was Henry Okafor's. For Ada",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",
 	"duct_tape": "Holds a flat tire, a leaking tank or a cracked plate", "poncho": "Smear it over a dead infected and the others walk past. Rain or a shot ends it",
+	"banknotes": "Nobody takes them any more. A wad lights a fire where you stand",
 	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it", "smoke": "Nobody sees through the cloud, for 20 seconds",
@@ -51,7 +52,7 @@ const ABOUT := {
 const MAKES := {"armor": "Three of them patch your armor", "rounds": "Three of them make a magazine"}
 const USES := {"book_guns": "Read", "book_cars": "Read", "book_locks": "Read", "weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up", "salvage": "Break up", "steel": "Break up",
 	"drone": "Launch", "drone_wreck": "Mend", "handset": "Switch on or off", "fishing_rod": "Take out", "siege_kit": "Take out", "road_flare": "Throw", "noisemaker": "Throw",
-	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood"}
+	"painkillers": "Take", "adrenaline": "Inject", "duct_tape": "Tape up", "poncho": "Cover in blood", "banknotes": "Light a fire"}
 const GEAR: Array[String] = ["drone", "drone_wreck", "handset", "fishing_rod", "siege_kit", "road_flare", "noisemaker"]
 
 var world: Node
@@ -335,7 +336,7 @@ func _use_tile(index: int) -> void:
 		closed.emit()
 		_work.call_deferred(id)  # Once the hands are free again.
 		return
-	if id in ["painkillers", "adrenaline", "duct_tape", "poncho"]:
+	if id in ["painkillers", "adrenaline", "duct_tape", "poncho", "banknotes"]:
 		closed.emit()
 		bag.use(index)
 		return

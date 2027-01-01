@@ -13,10 +13,10 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Poncho := preload("res://scripts/survival/gut_poncho.gd")
 
 ## Seconds each takes to do.
-const TAKES := {"painkillers": 1.4, "adrenaline": 0.9, "duct_tape": 1.8, "poncho": 3.4}
-const WORDS := {"painkillers": "Painkillers", "adrenaline": "Adrenaline", "duct_tape": "Duct tape", "poncho": "Covering the poncho in blood"}
-const ACTS := {"painkillers": "consume", "adrenaline": "wrap", "duct_tape": "wrap", "poncho": "loot"}
-const SOUNDS := {"painkillers": "pills", "adrenaline": "injector", "duct_tape": "tape", "poncho": "tear"}
+const TAKES := {"painkillers": 1.4, "adrenaline": 0.9, "duct_tape": 1.8, "poncho": 3.4, "banknotes": 1.6}
+const WORDS := {"painkillers": "Painkillers", "adrenaline": "Adrenaline", "duct_tape": "Duct tape", "poncho": "Covering the poncho in blood", "banknotes": "Lighting a fire"}
+const ACTS := {"painkillers": "consume", "adrenaline": "wrap", "duct_tape": "wrap", "poncho": "loot", "banknotes": "loot"}
+const SOUNDS := {"painkillers": "pills", "adrenaline": "injector", "duct_tape": "tape", "poncho": "tear", "banknotes": "tear"}
 const ORDER: Array[String] = ["painkillers", "adrenaline", "duct_tape", "poncho"]
 
 const NUMB_FOR := 180.0
@@ -43,6 +43,7 @@ const BODY_REACH := 2.4
 const BLOOD_FOR := 240.0  # Seconds until it has dried and smells of nothing.
 const RAIN_FOR := 12.0  # Seconds of a downpour that wash it off,
 const SWIM_FOR := 1.5  # and of open water.
+const HEARTH := 1.5  # Metres ahead that a fire is lit.
 const DRIZZLE := 0.15
 
 var numb := 0.0
@@ -105,6 +106,13 @@ func refusal(id: String) -> String:
 				return "It takes a dead infected to cover it in blood"
 			if _in_rain() or _swims():
 				return "The water would wash it off"
+		"banknotes":
+			if _swims() or _in_rain():
+				return "Paper won't catch in the wet"
+			if _kit._near_campfire():
+				return "A fire burns here already"
+			if _hearth().is_empty():
+				return "No room for a fire in front of you"
 	return ""
 
 
@@ -126,6 +134,12 @@ func done(id: String) -> void:
 		"poncho":
 			if body_near() != null and _in_pack():
 				put_on()
+		"banknotes":
+			var spot := _hearth()
+			if not spot.is_empty():
+				_source.spend(id)
+				_forts().light_at(spot["at"])
+				_toast("The old money burns well")
 	_changed()
 	_kit.save()
 
@@ -167,6 +181,23 @@ func masked() -> bool:
 func body_near() -> Node3D:
 	var player: Node3D = _kit.player
 	return Zombie.fallen_near(player.global_position, BODY_REACH) if player.is_inside_tree() else null
+
+
+# Old money, which is good for nothing else any more
+
+func _forts() -> Node:
+	var found: Variant = _kit.world.get("forts") if _kit.world else null
+	return found if is_instance_valid(found) else null
+
+
+## Where a fire would go: a step ahead, on the ground.
+func _hearth() -> Dictionary:
+	var player: Node3D = _kit.player
+	if _forts() == null or not player.is_inside_tree():
+		return {}
+	var ahead := (-player.global_basis.z).slide(Vector3.UP).normalized()
+	var found: Dictionary = _forts().validate_at(player.global_position + ahead * HEARTH, 0.0)
+	return found if found["ok"] else {}
 
 
 # Tape

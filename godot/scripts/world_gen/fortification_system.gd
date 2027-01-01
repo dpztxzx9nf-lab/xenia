@@ -324,18 +324,29 @@ func _leave() -> void:
 
 func _place_here() -> void:
 	var kind := _kind_name()
+	if not _put(kind, _ghost_at, yaw):
+		return
+	if _from_kit:
+		_leave()
+		kit_used.emit(kind)
+
+
+## A campfire without the build mode, where validate_at() had nothing against it.
+func light_at(at: Vector3) -> bool:
+	return _put("fire", at, 0.0)
+
+
+func _put(kind: String, at: Vector3, facing: float) -> bool:
 	var who := _local_id()
 	_enforce_cap(who, kind == "fire")
-	var node := _spawn(kind, _claim_id(who), who, _ghost_at, yaw, 0.0)
+	var node := _spawn(kind, _claim_id(who), who, at, facing, 0.0)
 	if node == null:
-		return
+		return false
 	_send({"t": "fort_place", "op": "fort_place", "row": _row_of(node)})
 	WorldSfx.play_3d("ignite" if kind == "fire" else "build", node.global_position, -3.0, 24.0, 6.0)
 	if kind == "fire":
 		fire_placed.emit(node.global_position)
-	if _from_kit:
-		_leave()
-		kit_used.emit(kind)
+	return true
 
 
 func _tick_ghost() -> void:

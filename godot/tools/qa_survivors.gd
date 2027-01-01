@@ -327,7 +327,7 @@ func _home() -> void:
 	await turn_to(each.folk.global_position + Vector3.UP * 1.0)
 	var words: String = p.survivors.offered()
 	await _press()
-	ok("and talk to whoever comes by", words.contains("Talk") and each.folk.said != "", [words, each.folk.said])
+	ok("and talk to whoever comes by", (words.contains("Talk") or words.contains("Teach")) and each.folk.said != "", [words, each.folk.said])
 
 
 func base_floor(at: Vector3, base: Node3D) -> bool:

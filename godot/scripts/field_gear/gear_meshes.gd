@@ -4,7 +4,7 @@ extends RefCounted
 
 const Kit := preload("res://scripts/map_kit.gd")
 
-const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker", "lockpick", "painkillers", "adrenaline", "duct_tape", "poncho"]
+const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker", "lockpick", "painkillers", "adrenaline", "duct_tape", "poncho", "banknotes"]
 
 const INK := Color("23262D")
 const IRON := Color("4A525C")
@@ -35,6 +35,7 @@ static func draw(kit: Kit, id: String) -> void:
 		"adrenaline": _injector(kit)
 		"duct_tape": _tape(kit)
 		"poncho": _poncho(kit)
+		"banknotes": _banknotes(kit)
 
 
 ## Winds a line round an axis that lies along x or stands up.
@@ -227,6 +228,17 @@ static func _tape(kit: Kit) -> void:
 		for ring: Array in [[0.066, 0.074, CORK], [0.074, 0.115, silver.darkened(0.22)]]:
 			kit.quad(a * ring[0] + Vector3.UP * 0.085, b * ring[0] + Vector3.UP * 0.085, b * ring[1] + Vector3.UP * 0.085, a * ring[1] + Vector3.UP * 0.085, Vector3.UP, ring[2])
 	kit.box(Vector3(0.05, 0.043, 0.122), Vector3(0.10, 0.083, 0.003), silver.lightened(0.08), Basis(Vector3.UP, 0.12), 0.0)
+
+
+## Three wads with their paper bands, thrown down on each other.
+static func _banknotes(kit: Kit) -> void:
+	var paper := Color("8FA27C")
+	for row: Array in [[Vector3(-0.05, 0.03, 0.02), 0.25], [Vector3(0.06, 0.03, -0.03), -0.5], [Vector3(0.0, 0.088, 0.0), 0.08]]:
+		var turn := Basis(Vector3.UP, row[1])
+		kit.box(row[0], Vector3(0.25, 0.056, 0.115), paper, turn, 0.004)
+		kit.box(row[0] + Vector3.UP * 0.0285, Vector3(0.21, 0.002, 0.082), paper.darkened(0.28), turn, 0.0)
+		kit.box(row[0] + Vector3.UP * 0.0298, Vector3(0.07, 0.002, 0.056), paper.lightened(0.3), turn, 0.0)
+		kit.box(row[0], Vector3(0.042, 0.061, 0.119), Color("E6DFCB"), turn, 0.0)
 
 
 ## Folded to a packet and tied with its own cord, the hood on top.

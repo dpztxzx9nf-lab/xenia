@@ -13,6 +13,7 @@ const Towns := preload("res://scripts/missions/town_props.gd")
 const Coast := preload("res://scripts/missions/coast_props.gd")
 const Dens := preload("res://scripts/missions/den_props.gd")
 const Gates := preload("res://scripts/missions/gate_props.gd")
+const Vigil := preload("res://scripts/missions/vigil_props.gd")
 const Valves := preload("res://scripts/missions/valve_board.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
@@ -61,6 +62,9 @@ var _lid: Node3D
 var _fire: Node3D
 var _earth: MeshInstance3D
 var _dug := 0
+var _filled := false
+var _folk: Node3D  # Somebody who stands there,
+var faces := 0.0  # and which way, from the front.
 var _brought: Node3D  # What is only there once it was brought,
 var _water: Node3D  # or opened.
 
@@ -112,6 +116,12 @@ func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
 		&"tags": Gates.hang_tags(self)
 		&"gate": _earth = Gates.raise_gate(self)
 		&"satchel": Gates.lift_bag(self)
+		&"listening_book": Vigil.lay_listening_book(self)
+		&"headset": Vigil.lay_headset(self)
+		&"blanket": Vigil.fold_blanket(self)
+		&"plot": _earth = Vigil.mark_plot(self)
+		&"ada": _folk = Vigil.bring_ada(self)
+		&"calls": panel = Vigil.run_switches(self, step)
 
 
 static func clear() -> void:
@@ -131,6 +141,9 @@ func _process(delta: float) -> void:
 		if _blast <= 0.0:
 			_blast = BLAST_EVERY
 			WorldSfx.play_made(Box.take("fog_horn"), to_global(_horn), 7.0, 900.0, 40.0)
+	if _folk:
+		_folk.rotation.y = lerp_angle(_folk.rotation.y, faces + PI, 1.0 - exp(-5.0 * delta))
+		_folk.hold(delta, 0.0, false, true, "" if absf(faces) < 1.0 else "Idle_Talking_Loop")
 	if _plays > 0.0:
 		_plays -= delta
 		for reel in _reels:
@@ -214,12 +227,16 @@ func open_door() -> void:
 
 
 ## So many spits of earth are out of it. True if that is more than before.
-func show_dug(spits: int) -> bool:
-	if _earth == null or spits == _dug:
+func show_dug(spits: int, filled := false) -> bool:
+	if _earth == null or spits == _dug and filled == _filled:
 		return false
 	var more := spits > _dug
 	_dug = spits
-	Towns.show_dug(_earth, spits)
+	_filled = filled
+	if _kind == &"plot":
+		Vigil.show_plot(self, _earth, spits, filled)
+	else:
+		Towns.show_dug(_earth, spits)
 	return more
 
 

@@ -10,6 +10,8 @@ const Goods := preload("res://scripts/trade/goods.gd")
 ## need later on: guns, rounds, medicine, food and gear only go when the player says so.
 const FILLS: Array[String] = ["goods", "hides", "fish", "metal"]
 
+const NO_GAIN := 1.05
+
 signal changed
 
 var trader: Trader
@@ -38,7 +40,9 @@ func asks(id: String) -> float:
 			return float(own["worth"]) * trader.asks()
 	var row := Bag.describe(id)
 	var cheap := Trader.CHEAP if trader.want(id, Bag.category(id)) < 1.0 else 1.0
-	return float(row.get("worth", 0.0)) * Trader.KEEP * cheap * Bag.season(id) * trader.asks()
+	# A friend pays less, but never so little that they could sell it straight back.
+	var times := maxf(Trader.KEEP * cheap * trader.asks(), trader.want(id, Bag.category(id)) * NO_GAIN)
+	return float(row.get("worth", 0.0)) * times * Bag.season(id)
 
 
 func given() -> float:

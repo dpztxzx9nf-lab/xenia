@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The missions with a story, in a world of the player's own: the call, every step of Relief Two
 ## with real keys, what is lost and fetched again, and what is still there after a new start.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..11]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..12]
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
@@ -21,6 +21,7 @@ const CLEAN := 7 * Plan.STEPS
 const HORN := 8 * Plan.STEPS
 const MARBLE := 9 * Plan.STEPS
 const GATE := 10 * Plan.STEPS
+const LISTENED := 11 * Plan.STEPS
 const Standing := preload("res://scripts/settlements/standing.gd")
 const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json", "user://qa_story_standing.json"]
 
@@ -52,7 +53,7 @@ func _ready() -> void:
 		s.steps.clear()
 		await _check_dead_air()
 		_forget()
-	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean], ["9", _check_horn], ["10", _check_marble], ["11", _check_gate]]:
+	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean], ["9", _check_horn], ["10", _check_marble], ["11", _check_gate], ["12", _check_listening]]:
 		if part in ["all", each[0]]:
 			if is_instance_valid(p.first_steps):
 				p.first_steps.queue_free()
@@ -970,3 +971,102 @@ func _check_gate() -> void:
 	ok("and is not forgotten", Standing.of(&"ranch") > trust + 20.0 and Standing.deeds(&"ranch")[-1][0] == "tom", [trust, Standing.of(&"ranch")])
 	p.zone.atmosphere.set_time_of_day(14.0)
 	await _paid("scrap", 80)
+
+
+# I Was Listening
+
+func _check_listening() -> void:
+	ok("it comes after The Horn", Plan.MISSIONS[11]["id"] == &"was_listening" and Plan.MISSIONS[11]["after"] == 8)
+	ok("what an earlier mission left is let go of by this one only", Plan.PASSED.keys().all(func(leg: int) -> bool: return Plan.is_leg(leg)) and Plan.PASSED[AIR + 2][0] == 11)
+	s.steps[2] = Plan.count_of(2)
+	var words: String = await stand_at(AIR + 2, Vector3(1.0, 0, 1.3))
+	ok("before it he can be searched", "Search the radio man" in words and not s.props.has(LISTENED), [words, here()])
+	s.call_out(11)
+	await note_at(LISTENED, Vector3(1.0, 0, 1.1), "Look in the lid")
+	ok("and not any more now", s._use_of(AIR + 2) == "" and s.props.has(AIR + 2))
+	var pack: RefCounted = p.logistics.pack
+	words = await stand_at(LISTENED + 1, Vector3(0.9, 0, 1.3))
+	ok("his headset lies there", "Take his headset" in words, [words, here()])
+	await press()
+	await ticks(60)
+	ok("once", s.step_at(11) == 2 and pack.count("headset") == 1 and not s.props[LISTENED + 1].visible, [s.steps, pack.count("headset")])
+	await guarded(LISTENED + 2, Vector3(0.3, 0.1, 6.0), 4)
+	var plot := LISTENED + 2
+	words = await stand_at(plot, Vector3(0.2, 0, 2.0))
+	ok("there is only grass, and it can be dug", "Dig" in words and not s.props[plot]._earth.visible, [words, here()])
+	await press()
+	ok("one spit", s.boards.has(plot) and s.props[plot]._dug == 1 and s.props[plot]._earth.visible, s.boards)
+	Input.action_press("interact")
+	for i in 600:
+		await ticks(1)
+		if s.step_at(11) == 3:
+			break
+	Input.action_release("interact")
+	await ticks(60)
+	ok("it is deep enough, and open", s.step_at(11) == 3 and not s.props[plot].get_node(^"Board").visible and s.props[plot]._dug == 6, [s.steps, s.props[plot]._dug])
+	clear_all()
+	await ticks(30)
+	words = await stand_at(LISTENED + 3, Vector3(0.5, 0, 1.5))
+	ok("he can be carried over", "carry him over" in words, [words, here()])
+	var spot := Plan.at_of(LISTENED + 3) * Vector3(6.0, 0.1, 6.0)
+	Rules.Held.raise(p, spot, 0, spot)
+	await ticks(2)
+	ok("but not with one of them this close", s._use_of(LISTENED + 3) == "not now")
+	clear_all()
+	await ticks(20)
+	await aim_at(LISTENED + 3)
+	await press()
+	await ticks(20)
+	ok("the screen goes dark first", s.veil.is_closing() and p.player.overlay_locked and s.props.has(AIR + 2) and not s.props[plot].get_node(^"Board").visible, [s.steps, s.veil._now])
+	await ticks(75)
+	ok("then it is done", s.step_at(11) == 4 and not s.props.has(AIR + 2) and not s.props.has(LISTENED) and s.props[plot].get_node(^"Board").visible, [s.steps, s.props.keys()])
+	ok("and the player stands by him", here().distance_to(Plan.at_of(plot).origin) < 4.0, [here(), Plan.at_of(plot).origin])
+	await ticks(260)
+	ok("and has the world back", not s.veil.is_down() and not p.player.overlay_locked and s.veil._dark.color.a == 0.0)
+	ok("no pin says where she is, but his line does", not Stories.News.knows(Stories._news_id(11)) and Stories.News.lines.has(Stories._news_id(11)))
+	var line: Array = Stories.News.lines[Stories._news_id(11)][0]
+	var trailer := Plan.at_of(LISTENED + 4).origin
+	ok("which runs through the trailer", Geometry2D.get_closest_point_to_segment(Vector2(trailer.x, trailer.z), line[0], line[1]).distance_to(Vector2(trailer.x, trailer.z)) < 5.0, line)
+	pack.take(pack.find("headset"))
+	ok("without the headset there is the way back for it", s._aim_step(11) == 1)
+	words = await stand_at(LISTENED + 1, Vector3(0.9, 0, 1.3))
+	ok("where it lies again", "Take his headset" in words, [words, here()])
+	await press()
+	await ticks(60)
+	words = await stand_at(LISTENED + 4, Vector3(0.1, 0, 1.6))
+	ok("Ada is in the door, and can be given it", "Give Ada the headset" in words, [words, here()])
+	ok("and says who she is", "listen_here" in s.voice.spoken, s.voice.spoken)
+	await press()
+	await ticks(90)
+	ok("she has it", s.step_at(11) == 5 and pack.count("headset") == 0 and s.voice.spoken.back() == "listen_ada", [s.steps, s.voice.spoken])
+	var at := LISTENED + 5
+	words = await stand_at(at, Vector3(0.0, 0, 1.4))
+	ok("the switches can be thrown", "Put it through" in words and s.props[at].panel.levers.size() == 4, [words, here()])
+	s._report(at, 0)
+	await ticks(20)
+	ok("the wrong one first trips it", s.boards[at][2] == 1 and s.boards[at][0].is_empty(), s.boards)
+	# As his book has it: the old man, the woman, the child, and then the farm.
+	for number: String in ["42.0", "39.6", "27.2", "31.4"]:
+		ok("%s is in his book" % number, number in Plan.LISTENING)
+		s._report(at, Plan.step_of(at)["levers"].find(number))
+		await ticks(12)
+	ok("in his order they are through", s.boards[at][1] > 70.0, s.boards)
+	await ticks(30)
+	ok("she turns to the set", absf(s.props[LISTENED + 4].faces) > 3.0, s.props[LISTENED + 4].faces)
+	var came := 0
+	for i in 5400:
+		p.player.health = 100.0
+		if i % 60 == 0:
+			put(Plan.at_of(at) * Vector3(0, 0.1, 1.6))
+		came = maxi(came, s.rules.boards[at]["sent"].size() if s.rules.boards.has(at) else 0)
+		await ticks(1)
+		if s.is_done(11):
+			break
+	await ticks(90)
+	ok("they came for the noise", came > 2, came)
+	var heard := s.voice.spoken.slice(s.voice.spoken.find("listen_calls"))
+	ok("all four answer, one after the other, and then she calls him", heard == ["listen_calls", "listen_brandt", "listen_ruth", "listen_child", "listen_june", "listen_end"], heard)
+	ok("which ends it", s.is_done(11), s.steps)
+	clear_all()
+	ok("Ada stays on", s.props.has(LISTENED + 4) and s.props[LISTENED + 4]._folk.visible)
+	await _paid()

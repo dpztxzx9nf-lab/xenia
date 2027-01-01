@@ -29,6 +29,7 @@ var _panel: PanelContainer
 var _title: Label
 var _line: Label
 var _wants: Label
+var _said := ""
 var _have: VBoxContainer
 var _shelf: VBoxContainer
 var _pages: HFlowContainer
@@ -81,7 +82,7 @@ func open(on: Table) -> void:
 		said.append("Gives more for %s." % Goods.joined(likes))
 	if not plenty.is_empty():
 		said.append("Gives little for %s." % Goods.joined(plenty))
-	_wants.text = " ".join(said)
+	_said = " ".join(said)
 	page = ""
 	refresh()
 	_first()
@@ -135,6 +136,7 @@ func refresh() -> void:
 	_dirty = false
 	if not _open:
 		return
+	_wants.text = (String(table.trader.standing.call()) + " " if table.trader.standing.is_valid() else "") + _said
 	var held := _focus_next
 	_focus_next = ""
 	for id in buttons:
@@ -265,12 +267,17 @@ func _first() -> void:
 				return
 
 
+## The lists that say no more of a thing than its name.
+func _brief() -> Array:
+	return [_give, _get]
+
+
 ## One line that is a button. A press moves as much as people hand over at a time, and with Shift
 ## held, or the right button, all of it.
 func _row(into: Container, key: String, row: Dictionary, n: int, worth: String, tell: String, deed: Callable, all: int, why: String) -> void:
 	var button := Sheet.button("", Callable())
 	var detail := String(row.get("detail", ""))
-	var small := into in [_give, _get]
+	var small := into in _brief()
 	button.custom_minimum_size.y = 40.0 if small else (80.0 if detail.length() > 44 else 64.0) if detail != "" else 48.0
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.disabled = why != ""
@@ -384,6 +391,12 @@ func _build() -> void:
 	three.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	three.add_theme_constant_override("separation", 20)
 	stack.add_child(three)
+	_lay_out(three)
+	stack.add_child(Sheet.words("Values are in magazines of ammo, as everybody counts. Shift or the right button moves all of a kind.", 13, Glass.SOFT, 500))
+
+
+## The three columns. A table of another kind has others, see swap_screen.gd.
+func _lay_out(three: Container) -> void:
 	var left := _column(three, "You Have", SIDE)
 	_have = _list(left)
 	var middle := _column(three, "", 0.0)
@@ -391,6 +404,17 @@ func _build() -> void:
 	_give = _list(middle)
 	_get_worth = _headed(middle, "You Get")
 	_get = _list(middle)
+	_foot(middle)
+	var right := _column(three, "They Have", SIDE)
+	_pages = HFlowContainer.new()
+	_pages.add_theme_constant_override("h_separation", 6)
+	_pages.add_theme_constant_override("v_separation", 6)
+	right.add_child(_pages)
+	_shelf = _list(right)
+
+
+## How it stands, and what can be done about it.
+func _foot(middle: Container) -> void:
 	_verdict = Sheet.words("", 22, Glass.INK, 700)
 	_verdict.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_verdict.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -410,13 +434,6 @@ func _build() -> void:
 		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		keys.add_child(each)
 	Sheet.main(_strike)
-	var right := _column(three, "They Have", SIDE)
-	_pages = HFlowContainer.new()
-	_pages.add_theme_constant_override("h_separation", 6)
-	_pages.add_theme_constant_override("v_separation", 6)
-	right.add_child(_pages)
-	_shelf = _list(right)
-	stack.add_child(Sheet.words("Values are in magazines of ammo, as everybody counts. Shift or the right button moves all of a kind.", 13, Glass.SOFT, 500))
 
 
 func _on_fair() -> void:

@@ -2235,6 +2235,7 @@ func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3
 			if one.passed.size() < int(AmmoTypes.figure(_round_kind, "bodies", 0.0)) and not best.is_in_group("barrels"):
 				met["through"] = best
 				one.left *= kept
+				one.spent += BallisticsManager.used_before((_picked_contact - one.at).dot(way))
 			if dealt > 0.0:
 				_show_body_hit(best, end, way)
 	else:

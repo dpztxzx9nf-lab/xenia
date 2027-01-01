@@ -179,6 +179,29 @@ func _check_through() -> void:
 			thick[round] = cm
 	print("     a pistol goes through so many cm of wood: ", thick)
 	ok("hollow points stop early, armor-piercing late", thick["hp"] < thick[""] and thick[""] < thick["ap"], thick)
+	# Two boards that are too much together still are with somebody in between.
+	var ends: Array[float] = []
+	for between: bool in [false, true]:
+		clear_zombies()
+		var from := high()
+		if between:
+			var one := dummy(4.0)
+			one.health = 60.0
+			one.set_physics_process(false)
+			await ticks(3)
+			one.global_position = from + Vector3(3.2, -1.15, 0.0)
+			one.reset_physics_interpolation()
+		var boards := [slab(from, 2.0, "wood", thick["ap"] * 0.006), slab(from, 4.4, "wood", thick["ap"] * 0.006)]
+		await ticks(3)
+		await send("glock", "ap", from)
+		ends.append(landed[0][1][-1].x - from.x)
+		if between:
+			ok("the one between two boards is hit", get_tree().get_nodes_in_group("zombies").any(func(it: Node) -> bool: return it.health < 60.0))
+		for board: Node in boards:
+			board.queue_free()
+		await ticks(1)
+	ok("the second board stops it either way", ends.all(func(x: float) -> bool: return x < 4.6), ends)
+	clear_zombies()
 
 
 func give(kind: String, others := true) -> void:

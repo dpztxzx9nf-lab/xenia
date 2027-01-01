@@ -597,10 +597,11 @@ func _render_shot(data: Dictionary) -> void:
 	if humanoid and humanoid.has_method("fire"):
 		humanoid.fire()
 	if _weapon != "" and _weapon not in ["chainsaw", "flamethrower"]:
-		var hushed: bool = _weapon in WeaponBuild.SILENCED
-		_audio.play_shot(_weapon, hushed)
-		if _weapon not in ["crossbow", "bow"] and not hushed:  # A string and a bolt do not carry.
-			WorldSfx.far_shots(global_position, false)
+		var late := WorldSfx.sound_delay(global_position)
+		if late > 0.0:
+			get_tree().create_timer(late, false).timeout.connect(_sound_shot.bind(_weapon))
+		else:
+			_sound_shot(_weapon)
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
@@ -618,6 +619,13 @@ func _render_shot(data: Dictionary) -> void:
 			var dir := (_here(ends[0]) - from).normalized()
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
+
+
+func _sound_shot(kind: String) -> void:
+	var hushed: bool = kind in WeaponBuild.SILENCED
+	_audio.play_shot(kind, hushed)
+	if kind not in ["crossbow", "bow"] and not hushed:  # A string and a bolt do not carry.
+		WorldSfx.far_shots(global_position, false)
 
 
 # Their feet on the floor. A ladder, a seat or the water has no steps in it.

@@ -1,7 +1,9 @@
 extends RefCounted
 class_name Weapons
 
-# Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
+# Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick. How a gun's bullets fly, slow
+# down and drop is in ballistics/rounds.gd. The "range" of a gun that shoots bullets is only how far
+# off raiders use it; for everything else it is how far it gets.
 
 ## What somebody who is down can still shoot, best first. See Last stand in player.gd and on the server.
 const SIDEARMS: Array[String] = ["deagle", "revolver", "m1911", "staccato", "m18", "glock"]
@@ -244,33 +246,33 @@ static var DEFS := {
 		"label": "MOSSBERG", "mode": "pump", "cycle": 0.88, "damage": 0.52, "range": 20.0,
 		"aim": 0.95, "mag": 6, "reserve": 24, "recoil": 0.088,
 		"recover": 5.2, "kick": 0.22, "sound": "boom", "pellets": 8, "spread": 0.055,
-		"casing": true, "flash": 0.15, "falloff": 8.0,
+		"casing": true, "flash": 0.15,
 	},
 	# Two tubes of seven, one with buckshot and one with slugs. What a slug does instead is in "slug".
 	"ksg": {
 		"label": "KSG", "mode": "pump", "cycle": 0.95, "damage": 0.56, "range": 21.0,
 		"aim": 1.00, "mag": 14, "reserve": 42, "recoil": 0.092,
 		"recover": 5.0, "kick": 0.22, "sound": "boom", "pellets": 9, "spread": 0.050,
-		"casing": true, "flash": 0.15, "falloff": 8.5,
+		"casing": true, "flash": 0.15,
 		"slug": {"pellets": 1, "damage": 3.40, "range": 62.0, "aim": 0.70, "spread": 0.012},
 	},
 	"mac1014": {
 		"label": "MAC 1014", "mode": "semi", "cycle": 0.28, "damage": 0.50, "range": 21.0,
 		"aim": 0.95, "mag": 7, "reserve": 28, "recoil": 0.084,
 		"recover": 4.8, "kick": 0.21, "sound": "boom", "pellets": 9, "spread": 0.052,
-		"casing": true, "flash": 0.14, "falloff": 8.5,
+		"casing": true, "flash": 0.14,
 	},
 	"spas12": {
 		"label": "SPAS-12", "mode": "semi", "cycle": 0.34, "damage": 0.54, "range": 22.0,
 		"aim": 0.98, "mag": 8, "reserve": 32, "recoil": 0.090,
 		"recover": 4.6, "kick": 0.22, "sound": "boom", "pellets": 9, "spread": 0.050,
-		"casing": true, "flash": 0.15, "falloff": 9.0,
+		"casing": true, "flash": 0.15,
 	},
 	"sawed_off": {
 		"label": "SAWED-OFF", "mode": "pump", "cycle": 1.05, "damage": 0.48, "range": 12.0,
 		"aim": 1.05, "mag": 2, "reserve": 16, "recoil": 0.100,
 		"recover": 4.2, "kick": 0.24, "sound": "boom", "pellets": 10, "spread": 0.090,
-		"casing": true, "flash": 0.16, "falloff": 4.5,
+		"casing": true, "flash": 0.16,
 	},
 	"rpg": {
 		"label": "RPG", "mode": "rocket", "cycle": 0.40, "damage": 6.00, "range": 90.0,

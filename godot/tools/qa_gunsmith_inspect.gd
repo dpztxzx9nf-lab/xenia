@@ -130,7 +130,7 @@ func _check_cycle() -> void:
 		seen.append(studio._kind)
 		var gun := Weapons.spec(studio._kind)
 		var values: Dictionary = studio._stat_rows
-		if (values["RANGE"][0] as Label).text != "%d M" % roundi(gun["range"]) or (values["MAGAZINE"][0] as Label).text != str(gun["mag"]):
+		if (values["RANGE"][0] as Label).text != "%d M" % roundi(Rounds.reach(studio._kind) if Rounds.shoots(studio._kind) else float(gun["range"])) or (values["MAGAZINE"][0] as Label).text != str(gun["mag"]):
 			ok("%s shows its own numbers" % studio._kind, false)
 	seen.sort()
 	list.sort()

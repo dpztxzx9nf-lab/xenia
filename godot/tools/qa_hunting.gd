@@ -153,6 +153,8 @@ func _check_shots() -> void:
 	w.process_mode = Node.PROCESS_MODE_DISABLED
 	await turn_to(w.to_global(on_body(buck, -0.72, 0.15)))
 	p.player._fire_hitscan({"range": 60.0, "damage": 0.4, "aim": 0.2, "flash": 0.1, "spread": 0.0}, 0.0)
+	while p.player.rounds.count() > 0:
+		await get_tree().physics_frame
 	w.process_mode = Node.PROCESS_MODE_INHERIT
 	ok("a bullet that the player fires says where it went in", buck.shots == 1 and buck.bleed >= buck.full_health * Hunt.DROWNS * 0.9 and not buck.dead, [buck.shots, buck.bleed, buck.health])
 	await begin()

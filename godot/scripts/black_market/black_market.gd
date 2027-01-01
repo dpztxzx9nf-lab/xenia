@@ -73,7 +73,7 @@ func _ready() -> void:
 	keepers.setup(stalls, player)
 	keepers.transform = transform
 	world.add_child.call_deferred(keepers)
-	player.net_shot.connect(_on_shot)
+	player.rounds_landed.connect(_on_shot)
 	if world.get("trading"):
 		world.trading.market = self
 

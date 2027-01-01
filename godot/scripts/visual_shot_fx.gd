@@ -3,6 +3,7 @@ extends Node3D
 ## displayed after the animated mesh and view camera have updated.
 ## The travelling streak is a cosmetic animation, never a gameplay projectile. It is drawn by
 ## the shared effect pool, in the look of the gun that fired (see TRACERS in combat_fx.gd).
+## The player's own bullets that are still in the air are drawn by ballistics/flying_rounds.gd.
 const FLASH:=preload("res://scripts/muzzle_flash.gd")
 const FX:=preload("res://scripts/combat_fx.gd")
 var provider:Callable
@@ -51,7 +52,7 @@ func _ready()->void:
 		FX.Surface.impact_clip(kind)
 
 func enqueue(ends:Array,size:float,token:String,traces:bool=true)->void:
-	if ends.is_empty():
+	if ends.is_empty() and size<=0.0:
 		return
 	pending.append({"ends":ends.duplicate(),"size":size,"token":token,"traces":traces})
 	if pending.size()>8:

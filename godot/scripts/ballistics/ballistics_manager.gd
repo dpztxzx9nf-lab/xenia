@@ -13,6 +13,10 @@ var world: Node
 var player: Node
 
 static var active: BallisticsManager
+## What the round was short of when it came to this stretch of its path, in metres of cover,
+static var worn := 0.0
+## and how much more the cover on it has cost.
+static var used := 0.0
 static var last_hits: Array[Dictionary] = []
 static var last_from := Vector3.ZERO
 static var last_dir := Vector3.FORWARD
@@ -65,6 +69,8 @@ static func keep_before(shooter: Object, along: float) -> float:
 ## After glass has already been skipped, walk any remaining thin cover and remember how
 ## much damage is left. Returns the wall that finally stops the round, or empty.
 static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: float, wall: Dictionary, glass: Array[Dictionary] = []) -> Dictionary:
+	last_hits = []
+	used = 0.0
 	if is_instance_valid(shooter):
 		shooter.set_meta(KEEP_META, 1.0)
 		shooter.set_meta(RICOCHET_META, false)
@@ -74,7 +80,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 	var weapon := String(shooter.get("weapon"))
 	var caliber: int = PenetrationSolver.caliber_of(weapon)
 	var damage := 1.0
-	var budget: float = PenetrationSolver.budget_of(caliber)
+	var budget: float = PenetrationSolver.budget_of(caliber) - worn
 	var skip: Array[RID] = _skip_of(shooter, glass)
 	var heading := dir.normalized()
 	last_hits = []
@@ -87,6 +93,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 		var verdict: Dictionary = PenetrationSolver.try_penetrate(caliber, MaterialClassifier.Surface.GLASS, thick, budget, damage)
 		_present(shooter, pane.get("position", from), pane.get("normal", -heading), MaterialClassifier.Surface.GLASS, heading, false)
 		if verdict["penetrated"]:
+			used += float(verdict["cost"])
 			budget = float(verdict["budget"])
 			damage = float(verdict["damage"])
 			last_hits.append({"position": pane.get("position", from), "penetrated": true, "keep": damage / maxf(before, 0.0001)})
@@ -107,6 +114,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 				shooter.set_meta(KEEP_META, damage)
 				shooter.set_meta(RICOCHET_META, bool(verdict["ricochet"]))
 			return wall
+		used += float(verdict["cost"])
 		budget = float(verdict["budget"])
 		damage = float(verdict["damage"])
 		last_hits.append({"position": at, "penetrated": true, "keep": damage / maxf(before, 0.0001), "collider": collider, "carried": before})

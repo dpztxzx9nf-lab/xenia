@@ -78,7 +78,7 @@ func _ready() -> void:
 		if world.player_bases:
 			world.player_bases.shoot_for_base(zombie, much, false))
 	add_child(prompt)
-	player.net_shot.connect(_on_shot)
+	player.rounds_landed.connect(_on_shot)
 
 
 func _exit_tree() -> void:

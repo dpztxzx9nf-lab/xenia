@@ -50,7 +50,7 @@ const SIDE_EDGE := SWATCH_EDGE + 32.0
 const FINISH_TALL := 286.0
 const SWATCH_COLUMNS := 6
 ## The numbers of the weapon on show, under the list of weapons.
-const STATS_TALL := 226.0
+const STATS_TALL := 249.0
 const TRACK := 52.0
 ## Numbers that are better when they are small.
 const CAN_SCRAP := 60  # For a suppressor made by hand, see the skill "can_maker".
@@ -719,7 +719,7 @@ func _build_stats(root: Control) -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 3)
 	box.add_child(column)
-	for stat: String in ["DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE"] + LESS:
+	for stat: String in ["DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE", "BULLET"] + LESS:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(row)
@@ -762,11 +762,14 @@ func _stats_of(kind: String, build: Dictionary) -> Dictionary:
 	var raised := float(WeaponBuild.sight_def(kind, WeaponSights.DEFS.get(kind, {}), build).get("time", 0.0))
 	var load_time := float(gun.get("reload", 0.0)) * WeaponBuild.effect(kind, "reload", ["magazine"], build)
 	var noise := WeaponBuild.stimuli_scale(kind, build) * 100.0
+	var far := Rounds.reach(kind) if Rounds.shoots(kind) else float(gun["range"])
+	var fast := Rounds.muzzle_speed(Rounds.of(kind)) if Rounds.shoots(kind) else float(Rounds.STRUNG.get(kind, 0.0))
 	return {
 		"DAMAGE": [Weapons.damage_words(damage) if pellets == 1 else "%d × %s" % [pellets, Weapons.damage_words(damage)], damage * pellets],
 		"FIRE RATE": ["SINGLE" if single else "%d RPM" % roundi(pace), pace],
 		"MAGAZINE": [str(rounds), float(rounds)],
-		"RANGE": ["%d M" % roundi(float(gun["range"])), float(gun["range"])],
+		"RANGE": ["%d M" % roundi(far), far],
+		"BULLET": ["%d M/S" % roundi(fast) if fast > 0.0 else "—", fast],
 		"KICK": [String.num(kick, 1), kick],
 		"SPREAD": [String.num(spread, 1), spread],
 		"AIM TIME": ["%.2f S" % raised, raised],

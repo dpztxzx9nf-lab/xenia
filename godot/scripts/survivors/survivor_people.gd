@@ -37,6 +37,9 @@ const NAMED := {
 	900006: {"woman": false, "trade": Trade.MECHANIC, "title": "Mends the pots", "name": "Amos Bell", "skin": "bone", "past": "fished these waters since he left school", "lively": 0.2},
 	900007: {"woman": false, "trade": Trade.GUARD, "title": "Deckhand", "name": "Jory Quill", "skin": "niko", "past": "was about to leave for college", "lively": 0.7},
 	900008: {"woman": true, "trade": Trade.MECHANIC, "title": "On the air", "name": "Ada Okafor", "skin": "imani", "past": "read the notices on county radio", "lively": 0.3},
+	900016: {"woman": true, "trade": Trade.MEDIC, "title": "Unlocked the church", "name": "Lucille Ames", "skin": "suna", "past": "played the organ on Sundays", "lively": 0.3},
+	900017: {"woman": false, "trade": Trade.GUARD, "title": "Keeps the door", "name": "Tobias Reed", "skin": "tomas", "past": "was a guard at the county jail", "lively": 0.2},
+	900018: {"woman": false, "trade": Trade.MECHANIC, "title": "Buries the dead", "name": "Nico Soto", "skin": "felix", "past": "taught third grade in Kelp Bay", "lively": 0.6},
 	# Those who keep a Black Market stall, see trade/regulars.gd.
 	900010: {"woman": true, "trade": Trade.GUARD, "title": "Trader", "name": "Marla", "skin": "imani", "past": "ran a pawn shop", "lively": 0.5},
 	900011: {"woman": false, "trade": Trade.GUARD, "title": "Trader", "name": "Sully", "skin": "bone", "past": "sold guns at fairs", "lively": 0.3},

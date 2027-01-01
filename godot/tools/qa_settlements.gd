@@ -2,7 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## The ranch family: what is in the barn, what they say to whom, the table, what they remember, a gun
 ## in hand, taking what is theirs, shooting at them, and a night when infected come.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_settlements.tscn -- --no-signin
-## Add --only=trust, place, people, table, trade, gun, night or crew for one part.
+## Add --only=trust, place, people, table, trade, gun, night, crew or chapel for one part.
 
 const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const Rules := preload("res://scripts/settlements/settlement_rules.gd")
@@ -31,7 +31,7 @@ func _ready() -> void:
 	clear_all()
 	homes = p.settlements
 	p.zone.atmosphere.set_time_of_day(14.0)
-	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["trade", _trade], ["gun", _gun], ["night", _night], ["crew", _crew]]:
+	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["trade", _trade], ["gun", _gun], ["night", _night], ["crew", _crew], ["chapel", _chapel]]:
 		if only in ["", part[0]]:
 			await part[1].call()
 	_wipe()
@@ -96,7 +96,12 @@ func _ways(i: int) -> void:
 	ask.exclude = [p.player.get_rid()]
 	var bad: Array = []
 	var group := Town.GROUPS[i]
-	var ways: Array = group["spots"].values().map(func(row: Array) -> Array: return [group["hub"], row[0]])
+	var ways: Array = []
+	for spot: String in group["spots"]:
+		var from: Vector3 = group["hub"]
+		for turn: Vector3 in Life.turns(i, 0, spot) + [group["spots"][spot][0]]:
+			ways.append([from, turn])
+			from = turn
 	ways.append([group["hub"], group["round"]])
 	for k in group["people"].size():
 		ways.append([group["round"] if k in group["rounds"] else group["hub"], Life.stand_of(i, k, "bed")])
@@ -267,7 +272,7 @@ func _trade() -> void:
 	_wipe()
 	for i in Town.GROUPS.size():
 		for id: String in Trade.shelf(i, [], {}).map(func(row: Dictionary) -> String: return row["id"]) + Trade.wants(i, [0.0, 0.0, 0.0]).keys():
-			ok("%s is something that is traded" % id, id == "fish" or not Bag.describe(id).is_empty())
+			ok("%s is something that is traded" % id, id == "fish" or Bag.CATEGORIES.has(id) or not Bag.describe(id).is_empty())
 	ok("every fish and every 20 scrap counts", str(Trade.for_stores(0, {"fish:3": 1, "scrap": 50, "hardware": 9})) == str([[2, "fish", 1], [1, "scrap", 2]]), Trade.for_stores(0, {"fish:3": 1, "scrap": 50, "hardware": 9}))
 
 
@@ -430,3 +435,72 @@ func _crew() -> void:
 			break
 	ok("infected come along the quay", most >= 3 and least < 100.0, [most, least, homes.rules.rows[1]["won"], homes.rules.rows[1]["lost"]])
 	ok("and it ends", not homes.rules.rows[1]["trouble"], homes.rules.rows[1]["left"])
+
+
+## Those in the church of Silver Gulch: pews across the porch, an open door, and a soft spot for
+## whoever wants to make up for something.
+func _chapel() -> void:
+	_wipe()
+	_disarm()
+	p.zone.atmosphere.set_time_of_day(14.0)
+	var frame := Town.frame_of(2)
+	put(frame * Vector3(2.9, 0.2, 7.1))
+	await ticks(600)
+	var life: Life = homes.lives.get(2)
+	ok("three people live in the church", life != null and life.people.size() == 3)
+	if life == null:
+		return
+	_ways(2)
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	for row: Array in [["pews shut off the porch, chest high", Vector3(-1.2, 0.9, 13.0), Vector3(-1.2, 0.9, 10.2), true], ["and open over that", Vector3(0.0, 1.45, 13.0), Vector3(0.0, 1.45, 4.0), false], ["the right end is open", Vector3(4.3, 0.9, 13.0), Vector3(4.3, 0.9, 9.4), false], ["so is the front door", Vector3(0.0, 0.9, 10.0), Vector3(0.0, 0.9, 5.0), false], ["the back is nailed shut", Vector3(3.2, 1.0, -11.0), Vector3(3.2, 1.0, -8.0), true]]:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p.zone.to_global(frame * (row[1] as Vector3)), p.zone.to_global(frame * (row[2] as Vector3)), 1))
+		ok(row[0], hit.is_empty() != row[3], hit.get("collider"))
+	ok("one stands on the boards there", absf(homes.here().y - frame.origin.y) < 0.2, homes.here().y - frame.origin.y)
+	ok("Lucille comes to the table", life.people[0].spot == "table" and life.people[0].there, life.people[0].spot)
+	homes.rules.rows[2]["stores"] = [70.0, 10.0, 60.0]
+	p.trading.goods.clear()
+	p.trading.goods["batteries"] = 2
+	p.trading.goods["soap"] = 1
+	await ticks(60)
+	ok("they are short of light", homes.best_gift(2) == [1, "batteries"], homes.best_gift(2))
+	ok("a battery goes on the table", homes.leave(2, 1, "batteries") and p.trading.goods["batteries"] == 1 and homes.rules.rows[2]["stores"][1] > 18.0, [p.trading.goods, homes.rules.rows[2]["stores"]])
+	ok("and soap", homes.leave(2, 2, "soap") and not p.trading.goods.has("soap"), p.trading.goods)
+	var gift := Standing.of(&"chapel")
+	ok("they remember", gift > 2.0 and Standing.deeds(&"chapel")[-1][0] == "gave_sick", [gift, Standing.deeds(&"chapel")])
+	_wipe()
+	Standing.did(&"chapel", &"shot", -60.0)
+	ok("who shot at them is not welcome", Standing.level(&"chapel") == Standing.Level.SHUT)
+	homes.leave(2, 1, "batteries")
+	homes.rules.rows[2]["stores"] = [70.0, 50.0, 10.0]
+	p.survival.satchel.bandages = 1
+	await ticks(60)
+	var low := Standing.of(&"chapel")
+	homes.leave(2, 2, "bandage")
+	ok("making up for it goes twice as fast here", Standing.of(&"chapel") - low > 8.0, Standing.of(&"chapel") - low)
+	for who: int in Town.GROUPS[2]["people"]:
+		_wipe()
+		homes.talk(2, life.find(who))
+		ok("%s says who they are" % life.find(who).folk.person["name"], life.find(who).folk.said == Town.LINES[&"chapel"]["talk"][who][0], life.find(who).folk.said)
+	for ends: Array in [["pulpit", "post0"], ["post1", "candles"], ["candles", "stove"]]:
+		var each: Life.Person = life.people[2]
+		each.spot = ends[0]
+		each.folk.position = frame * (Town.GROUPS[2]["spots"][ends[0]][0] as Vector3)
+		var made := Life.turns(2, 2, ends[0]).size() + Life.turns(2, 2, ends[1]).size() + 2
+		each.way.clear()
+		life._send_to(2, each, ends[1])
+		ok("from %s to %s by the aisle" % ends, each.way.size() == made, each.way.size())
+	p.zone.atmosphere.set_time_of_day(23.0)
+	put(frame * Vector3(0.0, 0.2, 6.0))
+	await ticks(120)
+	homes.rules.start(2, 1)
+	var most := 0
+	var least := 100.0
+	for i in 60 * 110:
+		await ticks(1)
+		p.player.health = p.player.max_health
+		most = maxi(most, homes.rules.rows[2]["foes"].size())
+		least = minf(least, homes.rules.rows[2]["wall"])
+		if not homes.rules.rows[2]["trouble"]:
+			break
+	ok("infected come up the street", most >= 3 and least < 100.0, [most, least, homes.rules.rows[2]["won"], homes.rules.rows[2]["lost"]])
+	ok("and it ends", not homes.rules.rows[2]["trouble"], homes.rules.rows[2]["left"])

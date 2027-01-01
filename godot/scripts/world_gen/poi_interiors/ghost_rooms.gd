@@ -8,6 +8,7 @@ extends RefCounted
 const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
 const Ghost := preload("res://scripts/world_gen/poi/poi_kit_ghost.gd")
 const City := preload("res://scripts/world_gen/poi_interiors/city_rooms.gd")
+const Farms := preload("res://scripts/world_gen/poi_interiors/farm_rooms.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const NONE := Vector3.ZERO
 const PAD := &"silver_gulch"
@@ -26,13 +27,18 @@ static func shells() -> Array[Array]:
 	for i in Ghost.CABINS.size():
 		found.append([PAD, Ghost.CABINS[i].x, Ghost.CABINS[i].y, Ghost.CABINS[i].z, Ghost.FLOOR, &"mine_shack_armed" if i == 4 else &"mine_shack"])
 	found.append([PAD, Ghost.LIVERY.x, Ghost.LIVERY.y, Ghost.LIVERY.z, Ghost.FLOOR, &"mill_barn"])
-	found.append([PAD, Ghost.CHURCH.x, Ghost.CHURCH.y, Ghost.CHURCH.z, Ghost.FLOOR, &"mill_church"])
+	found.append([PAD, Ghost.CHURCH.x, Ghost.CHURCH.y, Ghost.CHURCH.z, Ghost.FLOOR, &"gulch_church"])
 	return found
 
 
 ## An empty plan for a name that is not one of the ghost town's.
 static func plan_of(what: StringName) -> Dictionary:
 	match what:
+		&"gulch_church":  # As in Millbrook, but for those who live here now: settlements/chapel_place.gd.
+			var plan := Farms.plan_of(&"mill_church")
+			plan["furniture"] = [[&"stove", Vector3(-4.1, 0, 7.9), 135.0, Vector3(0, 5.6, 0), NONE], [&"chair", Vector3(-1.5, 0, 8.1), -150.0, NONE, OAK], [&"notices", Vector3(-2.7, 1.65, 8.68), 180.0, Vector3(1.5, 1.0, 0), NONE],
+				[&"coats", Vector3(3.6, 1.75, 8.68), 180.0, NONE, P.CHARCOAL], [&"mattress", Vector3(3.3, 0.24, -6.2), 4.0, NONE, NONE], [&"drip", Vector3(2.05, 0.24, -6.4), 0.0, NONE, NONE], [&"chair", Vector3(-4.2, 0.24, -7.0), 90.0, NONE, OAK]]
+			return plan
 		&"gulch_assay": return _shop(10.0, 12.0, [[&"tool_chest", Vector3(-3.6, 0, -5.4), 0.0], [&"supply_crate", Vector3(-1.4, 0, -5.25), 0.0]],
 			[[&"chair", Vector3(3.4, 0, 3.6), -120.0, NONE, OAK], [&"bookcase", Vector3(1.2, 0, -5.5), 0.0, Vector3(1.2, 1.9, 0.28), OAK],
 				[&"stove", Vector3(-4.1, 0, 4.8), 135.0, Vector3(0, 3.3, 0), NONE], [&"stool", Vector3(-1.8, 0, 0.0), 0.0, NONE, OAK], [&"barrel", Vector3(4.2, 0, 5.1), 0.0, NONE, P.TIMBER_DARK],

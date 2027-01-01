@@ -156,7 +156,7 @@ func _check_lean() -> void:
 	ok("Q without aiming still swaps shoulders", Boot.camera_left_shoulder != shoulder or not rig._gameplay_pointer_captured(), Boot.camera_left_shoulder)
 	shoulder = Boot.camera_left_shoulder
 	Input.action_press("weapon_aim")
-	await ticks(30)
+	await ticks(75)  # Until the view has settled, or the first lean is measured against a moving eye.
 	var eye: Vector3 = rig.camera.global_position
 	var right: Vector3 = me.cam_forward.cross(Vector3.UP).normalized()
 	var level: Vector3 = rig.camera.global_basis.x
@@ -177,7 +177,7 @@ func _check_lean() -> void:
 		ok("a shot starts from the leaned eye", (me._aim()["from"] as Vector3).distance_to(rig.camera.global_position) < 0.1)
 		key(row[0], false)
 		await ticks(50)
-		ok("letting go comes back to the middle", rig.lean_offset == Vector3.ZERO and rig.camera.global_position.distance_to(eye) < 0.02 and rig.camera.global_basis.x.angle_to(level) < 0.01)
+		ok("letting go comes back to the middle", rig.lean_offset == Vector3.ZERO and rig.camera.global_position.distance_to(eye) < 0.02 and rig.camera.global_basis.x.angle_to(level) < 0.01, "%s, %.3f m off, turned %.3f" % [rig.lean_offset, rig.camera.global_position.distance_to(eye), rig.camera.global_basis.x.angle_to(level)])
 	ok("the shoulder has not been swapped", Boot.camera_left_shoulder == shoulder)
 	# With the body against the wall on the right.
 	await stand(Vector3(Building.WIDE * 0.5 - 0.46, 0.25, 1.3))

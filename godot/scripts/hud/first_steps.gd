@@ -159,7 +159,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var there := _zone.to_global(_goal) if _goal.is_finite() else Vector3.INF
 	var gap := there.distance_to(_player.global_position) if _goal.is_finite() else 0.0
-	if camera == null or busy or not _goal.is_finite() or gap < CLOSE:
+	if camera == null or busy or TopBanners.pressing() or not _goal.is_finite() or gap < CLOSE:
 		_mark.visible = false
 	else:
 		_mark.point(camera, there + Vector3.UP * 1.6, "%s  %d m" % [_mark_words(), roundi(gap)], TINT)

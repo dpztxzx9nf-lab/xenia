@@ -328,6 +328,15 @@ func _check_books() -> void:
 		ok("once is enough", not p.logistics.use_item(pack, pack.find(book)))
 	skills.lessons.clear()
 	skills.tries["fine_tuning"] = 100000
+	skills.lessons.clear()
+	for style: StringName in p.stock.BOOKS:
+		var box: Node3D = p.stock.Box.new()
+		box.style = style
+		for id in SkillTrees.LESSONS:
+			skills.tries[id] = 100000
+		ok("%s holds the book that belongs there" % style, p.stock._book_in(box) == p.stock.BOOKS[style], p.stock._book_in(box))
+		box.free()
+	skills.tries["fine_tuning"] = 100000
 	var before: int = p.logistics.supplies.supplies.filter(func(one: Node) -> bool: return one.item == "book_guns").size()
 	var crate: Node3D = p.loot.crates[3]
 	var was := here()

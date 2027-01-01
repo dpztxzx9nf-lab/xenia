@@ -30,12 +30,12 @@ const FLOATERS: Array[Array] = [
 	["Floating Crate", "crate", 900.0, 3930.0], ["Salvage Buoy", "buoy", 430.0, 3950.0], ["Salvage Buoy", "buoy", 620.0, 3960.0],
 	["Salvage Buoy", "buoy", 2560.0, 5480.0], ["Floating Crate", "crate", -1010.0, 5275.0],
 ]
-## What each kind may hold: [least, most] scrap and cash, then the odds of the rest.
+## What each kind may hold: [least, most] scrap and worth of goods, then the odds of the rest.
 const PAY := {
-	"trawler": {"scrap": [18, 30], "cash": [70, 130], "ammo": 0.75, "medkit": 0.45, "part": 0.35},
-	"skiff": {"scrap": [12, 20], "cash": [40, 75], "ammo": 0.55, "medkit": 0.30, "part": 0.18},
-	"crate": {"scrap": [8, 16], "cash": [30, 60], "ammo": 0.60, "medkit": 0.30, "part": 0.12},
-	"buoy": {"scrap": [10, 18], "cash": [35, 70], "ammo": 0.40, "medkit": 0.20, "part": 0.28},
+	"trawler": {"scrap": [18, 30], "swap": [70, 130], "ammo": 0.75, "medkit": 0.45, "part": 0.35},
+	"skiff": {"scrap": [12, 20], "swap": [40, 75], "ammo": 0.55, "medkit": 0.30, "part": 0.18},
+	"crate": {"scrap": [8, 16], "swap": [30, 60], "ammo": 0.60, "medkit": 0.30, "part": 0.12},
+	"buoy": {"scrap": [10, 18], "swap": [35, 70], "ammo": 0.40, "medkit": 0.20, "part": 0.28},
 }
 const REACH := {"trawler": 4.2, "skiff": 3.0, "crate": 2.7, "buoy": 2.7}
 
@@ -207,16 +207,16 @@ func search(site: Dictionary) -> Dictionary:
 	return found
 
 
-## Scrap and cash every time. The rest is luck. What falls in the water floats.
+## Scrap and goods every time. The rest is luck. What falls in the water floats.
 func _spill(site: Dictionary) -> Dictionary:
 	var pay: Dictionary = PAY[site["kind"]]
-	var found := {"scrap": dice.randi_range(pay["scrap"][0], pay["scrap"][1]), "cash": dice.randi_range(pay["cash"][0], pay["cash"][1])}
+	var found := {"scrap": dice.randi_range(pay["scrap"][0], pay["scrap"][1]), "swap": dice.randi_range(pay["swap"][0], pay["swap"][1])}
 	for what: String in ["ammo", MEDKIT, "part"]:
 		found[PART if what == "part" else what] = int(dice.randf() < pay[what])
 	var rows: Array = []
 	for what: String in found:
 		if found[what] > 0:
-			rows.append(["rounds", Wrecks.AMMO] if what == "ammo" else [what, found[what]])
+			rows.append(["rounds", Wrecks.AMMO] if what == "ammo" else ["swap", found[what], "sea"] if what == "swap" else [what, found[what]])
 	_world.stock.open(site, to_global(mouth_of(site)), rows, "Shipwreck", to_global(Vector3.UP * Sea.LEVEL).y)
 	return found
 

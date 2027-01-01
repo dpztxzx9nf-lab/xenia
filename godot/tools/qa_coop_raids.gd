@@ -65,7 +65,7 @@ func _raid_rules() -> void:
 	raids.tick(0.3, bodies)
 	ok("the vault unlocks for Stage 3", raids.phase_of(1) == Raids.Phase.VAULT, raids.phase_of(1))
 	ok("claiming away from the cache is refused", not raids.claim(1, raids.site_at(1)))
-	ok("the cache pays Cash and Scrap", raids.claim(1, raids.vault_at(1)) and int(raids.last_reward.get("cash", 0)) >= Raids.CASH_PAY
+	ok("the cache pays Cash and Scrap", raids.claim(1, raids.vault_at(1)) and int(raids.last_reward.get("swap", 0)) >= Raids.WORTH_PAY
 		and int(raids.last_reward.get("scrap", 0)) >= Raids.SCRAP_PAY, raids.last_reward)
 	ok("the payout also includes ammo, medkits and rarity gear",
 		int(raids.last_reward.get("ammo", 0)) > 0 and int(raids.last_reward.get("medkit", 0)) > 0

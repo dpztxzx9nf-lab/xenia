@@ -68,7 +68,7 @@ const SEASONS := {
 
 ## `kg` is [small, usual, record]. `build` is one of fish_mesh.gd's and `deep` stretches it. `cm` is
 ## the length of one that weighs a kilo. `coat` is [back, side, belly, marks, fins, pattern].
-## `likes` is how much it cares for each bait, `each` the cash for one and `kilo` for each kilo.
+## `likes` is how much it cares for each bait, `each` the worth of one and `kilo` for each kilo.
 const FISH := {
 	"rainbow_trout": {"name": "Rainbow Trout", "in": [M, R], "when": DUSK, "rain": 0.5, "common": 10, "kg": [0.3, 1.0, 5.5], "cm": 44, "build": "trout", "deep": 1.0, "way": Way.FOLLOW, "fight": Fight.JUMP, "likes": {"fly": 1.0, "spinner": 0.7, "worm": 0.5}, "each": 6, "kilo": 7,
 		"coat": ["5F7A5C", "C9CDBE", "F0EBDD", "D8707A", "8F9A74", "rainbow"], "tip": "Mountain and upper river. Dawn and dusk, on a fly. It jumps."},
@@ -143,18 +143,18 @@ const FISH := {
 ## The one of its kind that everybody talks about. `at` is its hole, x and z in world metres, of which
 ## only z counts in the river, and `hours` is when it is in. Whoever lands it does not meet it again for REST_LEGEND of world time.
 const LEGENDS := {
-	"old_granite": {"name": "Old Granite", "fish": "brown_trout", "kg": 14.5, "at": Vector2(-478, -4900), "hours": Vector2(18, 24), "cash": 420, "tip": "A brown trout as old as the pines, far up the mountain river. Evenings."},
-	"ferryman": {"name": "The Ferryman", "fish": "flathead", "kg": 58.0, "at": Vector2(-322, 2060), "hours": Vector2(21, 5), "cash": 560, "tip": "A flathead catfish that took a ferry's anchor chain for a worm. The river below Main Town, at night."},
-	"the_deacon": {"name": "The Deacon", "fish": "sturgeon", "kg": 212.0, "at": Vector2(-150, 3560), "hours": Vector2(4, 9), "cash": 900, "tip": "A sturgeon longer than a rowing boat. The river mouth, early morning."},
-	"rustjaw": {"name": "Rustjaw", "fish": "muskie", "kg": 34.0, "at": Vector2(-262, 2900), "hours": Vector2(19, 1), "cash": 640, "infected": true, "tip": "A muskie with a dozen old lures in its jaw. It is not well, and it is not alive either."},
-	"long_tom": {"name": "Long Tom", "fish": "tuna", "kg": 455.0, "at": Vector2(450, 6900), "hours": Vector2(9, 16), "cash": 1500, "tip": "The bluefin that pulled three boats under. Far out south of the harbor, around noon."},
+	"old_granite": {"name": "Old Granite", "fish": "brown_trout", "kg": 14.5, "at": Vector2(-478, -4900), "hours": Vector2(18, 24), "worth": 420, "tip": "A brown trout as old as the pines, far up the mountain river. Evenings."},
+	"ferryman": {"name": "The Ferryman", "fish": "flathead", "kg": 58.0, "at": Vector2(-322, 2060), "hours": Vector2(21, 5), "worth": 560, "tip": "A flathead catfish that took a ferry's anchor chain for a worm. The river below Main Town, at night."},
+	"the_deacon": {"name": "The Deacon", "fish": "sturgeon", "kg": 212.0, "at": Vector2(-150, 3560), "hours": Vector2(4, 9), "worth": 900, "tip": "A sturgeon longer than a rowing boat. The river mouth, early morning."},
+	"rustjaw": {"name": "Rustjaw", "fish": "muskie", "kg": 34.0, "at": Vector2(-262, 2900), "hours": Vector2(19, 1), "worth": 640, "infected": true, "tip": "A muskie with a dozen old lures in its jaw. It is not well, and it is not alive either."},
+	"long_tom": {"name": "Long Tom", "fish": "tuna", "kg": 455.0, "at": Vector2(450, 6900), "hours": Vector2(9, 16), "worth": 1500, "tip": "The bluefin that pulled three boats under. Far out south of the harbor, around noon."},
 }
 const REST_LEGEND := 5760.0  # Seconds of the world's clock: two of its days.
 
 ## What lies on the bottom and can be hooked. It throws out what it holds, as every crate does.
 const SUNK := "sunk"
 
-const INFECTED_CASH := 14  # An infected fish is good for nothing but a jar at the Black Market.
+const INFECTED_WORTH := 14  # An infected fish is good for nothing but a jar at the Black Market.
 const TROPHY := 0.62  # From this share of the way to the record on, it is one.
 const LB := 2.20462
 const INCH := 2.54
@@ -221,11 +221,11 @@ static func weight_words(kilos: float) -> String:
 
 # What it is worth
 
-static func cash(id: String, kilos: float, infected := false, legend := "") -> int:
+static func worth(id: String, kilos: float, infected := false, legend := "") -> int:
 	if LEGENDS.has(legend):
-		return LEGENDS[legend]["cash"]
+		return LEGENDS[legend]["worth"]
 	if infected:
-		return INFECTED_CASH
+		return INFECTED_WORTH
 	var paid := float(FISH[id]["each"]) + float(FISH[id]["kilo"]) * minf(kilos, 90.0)
 	return roundi(paid * (1.35 if is_trophy(id, kilos) else 1.0))
 

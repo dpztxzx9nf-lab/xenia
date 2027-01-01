@@ -74,7 +74,7 @@ func _forget() -> void:
 	m.save()
 	for wounds: Dictionary in [m._burning, m._bleeding, m._shocked, m._snagged]:
 		wounds.clear()
-	p.trading.cash = 0
+	p.trading.hardware = 0
 	p.trading.scrap = 0
 
 
@@ -89,7 +89,7 @@ func until(what: Callable, seconds: float) -> bool:
 
 ## Know it, build it and wear it, whatever it costs.
 func give(kind: String, id: String) -> bool:
-	p.trading.cash = 9999
+	p.trading.hardware = 9999
 	p.trading.scrap = 9999
 	m.unlock(id)
 	return m.fit(kind, id) if m.built(kind, id) else m.craft(kind, id)
@@ -214,16 +214,16 @@ func _check_bench() -> void:
 	ok("without money the blueprint cannot be bought", ui.offer(Registry.COIL)[1] == false and not ui.press(Registry.COIL) and not m.knows(Registry.COIL), ui.offer(Registry.COIL))
 	var price: Array = Registry.SPECS[Registry.COIL]["price"]
 	var craft: Array = Registry.SPECS[Registry.COIL]["craft"]
-	p.trading.cash = price[0] + craft[0]
+	p.trading.hardware = price[0] + craft[0]
 	p.trading.scrap = price[1] - 1
-	ok("Cash alone is not enough", not ui.press(Registry.COIL) and p.trading.cash == price[0] + craft[0], [p.trading.cash, p.trading.scrap])
+	ok("Cash alone is not enough", not ui.press(Registry.COIL) and p.trading.hardware == price[0] + craft[0], [p.trading.hardware, p.trading.scrap])
 	p.trading.scrap = price[1] + craft[1]
 	ui._refresh()
 	ui._buttons[Registry.COIL].pressed.emit()
-	ok("Cash and Scrap together buy it", m.knows(Registry.COIL) and p.trading.cash == craft[0] and p.trading.scrap == craft[1], [p.trading.cash, p.trading.scrap])
+	ok("Cash and Scrap together buy it", m.knows(Registry.COIL) and p.trading.hardware == craft[0] and p.trading.scrap == craft[1], [p.trading.hardware, p.trading.scrap])
 	ok("then it can be built", "Build" in ui._buttons[Registry.COIL].text and not ui._buttons[Registry.COIL].disabled, ui._buttons[Registry.COIL].text)
 	ui._buttons[Registry.COIL].pressed.emit()
-	ok("which costs both again and bolts it on", m.is_fitted("crowbar", Registry.COIL) and p.trading.cash == 0 and p.trading.scrap == 0, [p.trading.cash, p.trading.scrap])
+	ok("which costs both again and bolts it on", m.is_fitted("crowbar", Registry.COIL) and p.trading.hardware == 0 and p.trading.scrap == 0, [p.trading.hardware, p.trading.scrap])
 	ui.press(Registry.COIL)
 	ok("taking it off is free", not m.is_fitted("crowbar", Registry.COIL) and m.built("crowbar", Registry.COIL))
 	ui.press(Registry.COIL)

@@ -87,9 +87,9 @@ func offer(id: String) -> Array:
 	if not Registry.fits(kind, id):
 		return ["Does not fit", false]
 	if not _mods.knows(id) and not _mods.built(kind, id):
-		return ["Buy blueprint\n$%d + %d scrap" % spec["price"], _mods.can_pay(spec["price"])]
+		return ["Buy blueprint\n%d hardware + %d scrap" % spec["price"], _mods.can_pay(spec["price"])]
 	if not _mods.built(kind, id):
-		return ["Build\n$%d + %d scrap" % _mods.craft_price(id), _mods.can_pay(_mods.craft_price(id))]
+		return ["Build\n%d hardware + %d scrap" % _mods.craft_price(id), _mods.can_pay(_mods.craft_price(id))]
 	return ["Take off" if _mods.is_fitted(kind, id) else "Bolt on", true]
 
 
@@ -192,7 +192,7 @@ func _refresh() -> void:
 	_panel.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_title.text = "%s mods" % String(Weapons.spec(kind).get("label", kind))
 	var held: Array = _mods.wallet()
-	_purse.text = "$%d   ·   %d scrap" % [held[0], held[1]]
+	_purse.text = "%d hardware   ·   %d scrap" % [held[0], held[1]]
 	_parts.visible = not Weapons.is_melee(kind)
 	for id in _buttons:
 		var next := offer(id)

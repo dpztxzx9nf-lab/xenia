@@ -158,8 +158,8 @@ func _check_fetch() -> void:
 	live(0.6)
 	var Spill := preload("res://scripts/world_gen/loot_spill.gd")
 	var at: Vector3 = p.zone.to_global(on_land(w.here + Vector3(12, 0, 0)))
-	var cash: float = p.trading.cash
-	var thing: Node3D = Spill.put(p, ["cash", 37], at + Vector3.UP * 0.3, at)
+	var cash: float = p.trading.hardware
+	var thing: Node3D = Spill.put(p, ["hardware", 37], at + Vector3.UP * 0.3, at)
 	thing.age = 5.0
 	await both(3)
 	ok("small loot can be brought", thing in w.crew.errands.light_things())
@@ -171,11 +171,11 @@ func _check_fetch() -> void:
 	live(12.0, func() -> bool: return dog.cargo == null)
 	ok("and lays it down before its person", dog.cargo == null and dog.errand == &"" and dog.skills[&"fetch"] > 0.02, dog.skills)
 	for i in 300:  # A busy machine takes longer over it.
-		if p.trading.cash != cash:
+		if p.trading.hardware != cash:
 			break
 		await both(1)
-	ok("who has it then", p.trading.cash == cash + 37, [cash, p.trading.cash])
-	var other: Node3D = Spill.put(p, ["cash", 5], at + Vector3.UP * 0.3, at)
+	ok("who has it then", p.trading.hardware == cash + 37, [cash, p.trading.hardware])
+	var other: Node3D = Spill.put(p, ["hardware", 5], at + Vector3.UP * 0.3, at)
 	other.age = 5.0
 	await both(2)
 	w.crew.errands.send_to(&"fetch", other, w.to_local(other.global_position))
@@ -193,7 +193,7 @@ func _check_fetch() -> void:
 			prize.hit_from = p.player.global_position
 			prize.take_hit(5.0)
 		else:
-			prize = Spill.put(p, ["cash", 5], at + Vector3.UP * 0.3, at)
+			prize = Spill.put(p, ["hardware", 5], at + Vector3.UP * 0.3, at)
 			prize.age = 5.0
 		await both(2)
 		for one: Dog in [dog, mate]:

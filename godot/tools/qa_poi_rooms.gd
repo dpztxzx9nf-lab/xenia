@@ -240,7 +240,7 @@ func _stores() -> Dictionary:
 	var food := 0
 	for id: String in p.survival.satchel.food:
 		food += int(p.survival.satchel.food[id])
-	return {"scrap": p.trading.scrap, "cash": p.trading.cash, "ammo": ammo, "food": food, "bandage": p.survival.satchel.bandages,
+	return {"scrap": p.trading.scrap, "cash": p.trading.hardware, "ammo": ammo, "food": food, "bandage": p.survival.satchel.bandages,
 		"medkit": p.logistics.pack.count("medkit"), "armor": p.player.armor}
 
 

@@ -283,11 +283,11 @@ func tooltip(item: Dictionary) -> Dictionary:
 	return {"title": title, "line": line, "value": value}
 
 
-func cash() -> int:
+func hardware() -> int:
 	if world == null:
 		return 0
 	var wallet: Variant = world.get("trading")
-	return int(wallet.cash) if wallet else 0
+	return int(wallet.hardware) if wallet else 0
 
 
 func rarity_of(kind: String) -> int:

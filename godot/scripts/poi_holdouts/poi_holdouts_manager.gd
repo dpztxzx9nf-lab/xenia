@@ -3,7 +3,7 @@ extends Node3D
 ##
 ## A grounded generator stands in each live place. [E] fires it up: a hum, a warm worklight,
 ## then escalating waves of human-scale zombies and infected hounds or wolves press the
-## building. Between waves there is a short breather. Each wave pays cash; finishing the
+## building. Between waves there is a short breather. Each wave pays hardware; finishing the
 ## holdout also drops an unlocked high-impact supply crate beside the generator. After that the
 ## place rests for this player, see holdout_rest.gd.
 ##
@@ -70,8 +70,8 @@ var phase := Phase.IDLE
 var wave := 0
 var waves_total := WAVES
 var active := -1
-var cash_paid := 0
-var last_cash := 0
+var hardware_paid := 0
+var last_hardware := 0
 var crate_open := false
 var crate_loot: Array[Array] = []
 var fast := false
@@ -297,8 +297,8 @@ func _start_alone(i: int) -> void:
 	_clear_crate()
 	active = i
 	wave = 0
-	cash_paid = 0
-	last_cash = 0
+	hardware_paid = 0
+	last_hardware = 0
 	crate_open = false
 	crate_loot.clear()
 	phase = Phase.LIVE
@@ -319,7 +319,7 @@ func open_crate(here: Vector3) -> bool:
 	_play("latch")
 	_give_crate()
 	if hud:
-		hud.announce("SUPPLY CRATE OPEN", "Cash, kit and a rare find.", "clear")
+		hud.announce("SUPPLY CRATE OPEN", "Goods, kit and a rare find.", "clear")
 	_leave_crate()
 	if not running():
 		_reset_idle()
@@ -739,8 +739,8 @@ func _keep_up() -> void:
 		active = row[0]
 		wave = 0
 		_fought = 0
-		cash_paid = 0
-		last_cash = 0
+		hardware_paid = 0
+		last_hardware = 0
 		phase = Phase.IDLE
 		_light_up(true)
 		_play("crank")
@@ -1016,17 +1016,17 @@ func _watch_wave() -> void:
 
 ## Each site pays a wave once until it has rested.
 func _pay_wave(number: int) -> void:
-	last_cash = 0
+	last_hardware = 0
 	if rest.paid(_pads[active]) >= number:
 		return
 	rest.note(_pads[active], number)
-	last_cash = Loot.wave_cash(number)
-	cash_paid += last_cash
-	_add_cash(last_cash, "Holdout")
+	last_hardware = Loot.wave_pay(number)
+	hardware_paid += last_hardware
+	_add_hardware(last_hardware, "Holdout")
 
 
 func _paid_words() -> String:
-	return "+$%d" % last_cash if last_cash > 0 else "Already paid here"
+	return "+%d hardware" % last_hardware if last_hardware > 0 else "Already paid here"
 
 
 ## Rounds for the next wave, so that a new player's pistol lasts to the end.
@@ -1049,14 +1049,14 @@ func _finish() -> void:
 		_reset_idle()
 		return
 	rest.note(_pads[active], Rest.HELD)
-	last_cash = Loot.FINISH_CASH
-	cash_paid += last_cash
-	_add_cash(last_cash, "Holdout")
+	last_hardware = Loot.FINISH_PAY
+	hardware_paid += last_hardware
+	_add_hardware(last_hardware, "Holdout")
 	phase = Phase.DONE
 	_spawn_crate()
 	_light_up(true)
 	if hud:
-		hud.announce("HOLDOUT HELD", "+$%d   ·   supply crate unlocked" % cash_paid, "clear")
+		hud.announce("HOLDOUT HELD", "+%d hardware   ·   supply crate unlocked" % hardware_paid, "clear")
 
 
 func _spawn_crate() -> void:
@@ -1086,10 +1086,10 @@ func _give_crate() -> void:
 	Spill.burst(host, _crate.global_position + Vector3.UP * 1.0, crate_loot, "Holdout crate")
 
 
-func _add_cash(amount: int, why: String, quiet := false) -> void:
+func _add_hardware(amount: int, why: String, quiet := false) -> void:
 	var trading: Variant = host.get("trading") if host else null
-	if trading and trading.has_method("add_cash"):
-		trading.add_cash(amount, why, quiet)
+	if trading and trading.has_method("add_hardware"):
+		trading.add_hardware(amount, why, quiet)
 
 
 func _check_leave() -> void:

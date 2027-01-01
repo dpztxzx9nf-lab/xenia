@@ -37,6 +37,7 @@ func _ready() -> void:
 		p.player.take_weapon("ak", 1, ["tactical", "stubby"])
 	else:
 		_check_travel()
+	_check_trade()
 	await _check_bench()
 	p.queue_free()
 	await ticks(5)
@@ -204,6 +205,24 @@ func _check_travel() -> void:
 	ok("the next start has the same guns", GunParts.on("scar") == on and GunParts.on("m4") == ["red_dot", "suppressor"], WeaponBuild.field)
 
 
+func _check_trade() -> void:
+	var bag := preload("res://scripts/trade/trade_bag.gd").new(p, p.player)
+	var pack: RefCounted = p.logistics.pack
+	pack.slots.clear()
+	pack.add("part_holo", 2)
+	p.player.take_weapon("ak", 1)
+	WeaponBuild.set_field("ak", [])
+	var bare: float = bag.about("gun:ak")["worth"]
+	WeaponBuild.set_field("ak", ["holo", "suppressor"])
+	ok("a trader gives more for a gun with parts on it", bag.about("gun:ak")["worth"] == bare + 2 * bag.LOOSE and "2 parts" in bag.about("gun:ak")["detail"], bag.about("gun:ak"))
+	var shown: Array = bag.rows().filter(func(row: Dictionary) -> bool: return row["id"] == "pack:part_holo")
+	ok("loose parts can be traded", shown.size() == 1 and shown[0]["n"] == 2 and shown[0]["detail"] != "" and bag.take("pack:part_holo", 1) and pack.count("part_holo") == 1, shown)
+	ok("the parts go with the gun", bag.take("gun:ak", 1) and GunParts.on("ak") == [] and pack.count("part_holo") == 1 and pack.count("part_suppressor") == 0, WeaponBuild.field)
+	bag.give("gun:ak", 1)
+	ok("one from a trader is bare", GunParts.on("ak") == [], WeaponBuild.field)
+	p.player.drop_weapon("ak")
+
+
 func _check_bench() -> void:
 	var bases: Node3D = p.player_bases
 	var purse: Node = p.trading
@@ -211,7 +230,7 @@ func _check_bench() -> void:
 	ok("a base goes up", bases.plant_core(_surface()), bases.last_error)
 	put(bases.core_at() + Vector3(5.6, 0.2, 0))
 	await ticks(30)
-	purse.add_cash(3000)
+	purse.add_hardware(300)
 	purse.add_scrap(600)
 	ok("with a Gunsmith", bases.place_or_upgrade("gunsmith", 0), bases.last_error)
 	p.player.equip_weapon("m4")

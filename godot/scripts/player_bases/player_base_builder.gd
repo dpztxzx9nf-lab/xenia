@@ -30,7 +30,7 @@ var on_spot := false  # Opened at an empty pad.
 
 var _dim: ColorRect
 var _drawer: PanelContainer
-var _cash: Label
+var _hardware: Label
 var _note: Label
 var _go: Button
 var _mend: Button
@@ -157,9 +157,9 @@ func refresh() -> void:
 	var mark := String(held.get_meta(MARK, "")) if held else ""
 	var trade: Variant = keeper.get("trade")
 	var money: Vector2i = trade.within_reach() if trade != null else Vector2i.ZERO
-	_cash.text = "$%d     %d scrap" % [money.x, money.y]
+	_hardware.text = "%d hardware     %d scrap" % [money.x, money.y]
 	if keeper == host and keeper.tier_of("generator") > 0:
-		_cash.text += "     Rig $%d of $%d" % [int(keeper.rig_cash), keeper.rig_room().x]
+		_hardware.text += "     Rig %d of %d" % [int(keeper.rig_hardware), keeper.rig_room().x]
 	for child in _kinds.get_children():
 		child.queue_free()
 	for kind in Catalog.KINDS:
@@ -206,7 +206,7 @@ func _show_mend() -> void:
 	_fighting = host.watch.fighting(keeper)
 	_mend.visible = not keeper.wear.is_empty()
 	_mend.disabled = _fighting
-	_mend.text = "Repair after this wave" if _fighting else "Repair everything for $%d and %d scrap" % [price.x, price.y]
+	_mend.text = "Repair after this wave" if _fighting else "Repair everything for %d hardware and %d scrap" % [price.x, price.y]
 
 
 ## What gives the base away, and what that will bring.
@@ -326,11 +326,11 @@ func _build() -> void:
 	col.add_child(top)
 	_title = Sheet.words("", 26, INK, 700)
 	top.add_child(_title)
-	_cash = _label("", 17, MUTED)
-	_cash.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_cash.clip_text = true
-	top.add_child(_cash)
+	_hardware = _label("", 17, MUTED)
+	_hardware.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hardware.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hardware.clip_text = true
+	top.add_child(_hardware)
 	top.add_child(_action("Close", close))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
@@ -484,7 +484,7 @@ func _kind_button(kind: String) -> Button:
 		btn.modulate.a = 0.6
 		inside.add_child(_label("Hold %d %s" % [nights, "night" if nights == 1 else "nights"], 14, MUTED))
 	elif next <= Catalog.max_tier(kind):
-		var price := _label("$%d + %d scrap" % [keeper.priced_cash(kind, next), keeper.priced_scrap(kind, next)], 14, INK)
+		var price := _label("%d hardware + %d scrap" % [keeper.priced_hardware(kind, next), keeper.priced_scrap(kind, next)], 14, INK)
 		price.custom_minimum_size.x = 124
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		inside.add_child(price)

@@ -286,21 +286,21 @@ func _check_screens() -> void:
 func _check_vault() -> void:
 	var bases: Node3D = p.player_bases
 	var purse: Node = p.trading
-	purse.add_cash(5000)
+	purse.add_hardware(5000)
 	purse.add_scrap(5000)
 	ok("a vault goes up", bases.place_or_upgrade("vault", 0), bases.last_error)
 	put(bases.core_at() + bases.Catalog.bay_offset(0).rotated(Vector3.UP, bases._yaw) + Vector3.UP * 0.1)
 	await ticks(20)
-	var cash: int = purse.cash
+	var cash: int = purse.hardware
 	var scrap: int = purse.scrap
 	await look_for("Store")
 	ok("it says what a tap and a hold do", "Store" in bases.offered(), offers())
 	await key(KEY_E)
 	await ticks(4)
 	var room: int = bases.vault_room()
-	ok("a tap stores all of both that fits", bases.stash_cash == room and purse.cash == cash - room and purse.scrap == scrap - room, [bases.stash_cash, purse.cash])
+	ok("a tap stores all of both that fits", bases.stash_hardware == bases.vault_shelf() and purse.hardware == cash - bases.vault_shelf() and purse.scrap == scrap - room, [bases.stash_hardware, purse.hardware])
 	await hold_key(1.3)
-	ok("holding the key counts some of it out again", bases.stash_cash > 0 and bases.stash_cash < room and purse.cash + bases.stash_cash == cash and purse.scrap + bases.stash_scrap == scrap, [bases.stash_cash, cash, purse.cash])
+	ok("holding the key counts some of it out again", bases.stash_hardware > 0 and bases.stash_hardware < bases.vault_shelf() and purse.hardware + bases.stash_hardware == cash and purse.scrap + bases.stash_scrap == scrap, [bases.stash_hardware, cash, purse.hardware])
 
 
 # Skills
@@ -336,7 +336,7 @@ func _check_new_start() -> void:
 	life.raw_meat = 4
 	life.save()
 	p.get_node(^"BlackMarket")._mods().grant_built("m4", "holo")
-	var cash: int = p.trading.cash
+	var cash: int = p.trading.hardware
 	var scrap: int = p.trading.scrap
 	var hunted: float = p.skill_trees.practice["hunting"]
 	var core: Vector3 = p.player_bases.core_at()
@@ -349,7 +349,7 @@ func _check_new_start() -> void:
 	ok("the perks are still known", p.skill_trees.has_perk("trail_pack") and p.skill_trees.has_perk("steady_ads"), p.skill_trees.unlocked)
 	ok("nothing fell out of the pack", p.logistics.pack.used() == full, [full, p.logistics.pack.used()])
 	ok("the meat is what was saved, and is no new hunt", p.get_node(^"Wildlife").raw_meat == 4 and is_equal_approx(p.skill_trees.practice["hunting"], hunted), [p.get_node(^"Wildlife").raw_meat, hunted, p.skill_trees.practice])
-	ok("the money is all there", p.trading.cash == cash and p.trading.scrap == scrap, [cash, p.trading.cash, scrap, p.trading.scrap])
+	ok("the money is all there", p.trading.hardware == cash and p.trading.scrap == scrap, [cash, p.trading.hardware, scrap, p.trading.scrap])
 
 
 ## How long a frame takes with nothing drawn, at each system's own place. Only worth comparing with

@@ -10,6 +10,7 @@ const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Market := preload("res://scripts/black_market/market_sites.gd")
 const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
 const Goods := preload("res://scripts/wildlife/hunt_goods.gd")
+const Trade := preload("res://scripts/trade/goods.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
@@ -90,7 +91,7 @@ static func on_board(board: int, window: int) -> Array[Dictionary]:
 	return made
 
 
-## {id, kind, title, line, at, cash, plan, part, board}, and what its kind needs: `site` of a holdout,
+## {id, kind, title, line, at, worth, pays, plan, part, board}, and what its kind needs: `site` of a holdout,
 ## `foe` with `who`, `to` which board, or `what` and `many` of a hunt. `at` is in world metres.
 static func of(id: int) -> Dictionary:
 	if not _known.has(id):
@@ -113,7 +114,7 @@ static func _draw(id: int) -> Dictionary:
 	var here: Vector3 = boards()[board]["at"].origin if board != HUB else Places.field_site(&"main_street")
 	# A stall leaves one kind out, another each time.
 	var kind := (i if board == HUB else posmod(window + board + i, Kind.size())) as Kind
-	var job := {"id": id, "kind": kind, "board": board, "plan": false, "part": "", "cash": PAY[kind]}
+	var job := {"id": id, "kind": kind, "board": board, "plan": false, "part": "", "worth": PAY[kind]}
 	match kind:
 		Kind.HOLDOUT:
 			var sites := range(Holdouts.count()).filter(func(n: int) -> bool: return Holdouts.pad_of(n) != &"camp")
@@ -140,7 +141,11 @@ static func _draw(id: int) -> Dictionary:
 		Kind.HUNT:
 			job.merge(_hunt(here, posmod(window + board, GAME.size()), dice), true)
 	# Far out they pay more.
-	job["cash"] = snappedi(Worth.pay(job["at"], roundi(job["cash"] * dice.randf_range(0.9, 1.15))), 10)
+	job["worth"] = snappedi(Worth.pay(job["at"], roundi(job["worth"] * dice.randf_range(0.9, 1.15))), 10)
+	# Everybody reads the same on the paper, so it is drawn with the job.
+	var purse := RandomNumberGenerator.new()
+	purse.seed = hash([id, 5023])
+	job["pays"] = Trade.draw(job["worth"], "pay", purse)
 	return job
 
 
@@ -155,7 +160,7 @@ static func _hunt(here: Vector3, first: int, dice: RandomNumberGenerator) -> Dic
 			var called := String(Goods.PELTS[game[0]]["label"])
 			var bear: bool = game[0] == "bear_pelt"
 			return {"what": game[0], "many": game[1], "at": Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y),
-				"cash": BEAR_PAY if bear else PAY[Kind.HUNT], "part": FROM_TARGET[dice.randi() % 3] if bear else "",
+				"worth": BEAR_PAY if bear else PAY[Kind.HUNT], "part": FROM_TARGET[dice.randi() % 3] if bear else "",
 				"title": "Bring in a %s" % called if game[1] == 1 else "Bring in %d %ss" % [game[1], called],
 				"line": "Tracks were seen %s. Hand it over at any board" % _where(Vector3(spot.x, 0, spot.y))}
 	return {"what": "deer_hide", "many": 3, "at": here, "title": "Bring in 3 Deer Hides", "line": "Hand them over at any board"}
@@ -224,15 +229,15 @@ static func _where(at: Vector3) -> String:
 static func crate_rows(id: int, bonus: float) -> Array:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([id, 91])
-	return [["cash", roundi(80 * bonus)], ["scrap", roundi(35 * bonus)], ["ammo", 1], ["medkit", 1],
+	return [["swap", roundi(80 * bonus), "workshop"], ["scrap", roundi(35 * bonus)], ["ammo", 1], ["medkit", 1],
 		["gun", 1, Pickup.RARE[dice.randi() % Pickup.RARE.size()], Rarity.roll("supply_drop", dice, bonus > 1.0)]]
 
 
-## As it stands on the paper: "$420, a blueprint".
+## As it stands on the paper: "8 hardware, 3 coffee and a blueprint".
 static func pay_words(job: Dictionary) -> String:
-	var words := "$%d" % job["cash"]
+	var words: Array = (job["pays"] as Array).map(func(row: Array) -> String: return Trade.row_words([row]))
 	if job["plan"]:
-		words += " and a blueprint"
+		words.append("a blueprint")
 	if job["part"] != "":
-		words += " and %s" % Registry.label_of(job["part"])
-	return words
+		words.append(Registry.label_of(job["part"]))
+	return Trade.joined(words)

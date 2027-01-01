@@ -1,8 +1,8 @@
 extends Node3D
 ## The Black Market: a handful of stalls that have to be walked up to, and nowhere else to trade
-## with them. They take Cash out of the one ledger there is, wallet.gd, and hand things over
-## through the systems that already keep them: weapon mods, the field pack, the weapon finishes.
-## They pay Cash for what a hunt brings home.
+## with them. Nobody takes cash: everything is paid for with other things, on the table of
+## trade/trade_screen.gd. What the stalls have on their shelves is in trade/stalls.gd. What only
+## they have is handed over here: contraband, attachments, blueprints and finishes.
 ##
 ## This node lies over the zone. wallet.gd asks it for the key before its own tills.
 
@@ -10,20 +10,24 @@ const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/black_market/market_catalog.gd")
 const Sites := preload("res://scripts/black_market/market_sites.gd")
 const Stall := preload("res://scripts/black_market/market_stall.gd")
-const Ui := preload("res://scripts/black_market/market_ui.gd")
+const Ui := preload("res://scripts/trade/trade_screen.gd")
+const Trader := preload("res://scripts/trade/trader.gd")
+const Table := preload("res://scripts/trade/trade_table.gd")
+const Bag := preload("res://scripts/trade/trade_bag.gd")
+const Stalls := preload("res://scripts/trade/stalls.gd")
+const Goods := preload("res://scripts/trade/goods.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Registry := Catalog.Registry
-const Trunk := Catalog.Trunk
-const Goods := Catalog.Goods
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
 const REACH := 1.9
 const LET_GO := 3.0  # Further from the stall than this, the trade is off.
 const NEON := Color("FF5C86")
-const SELL_TINT := Color("E2B36F")
+const FINISH := Color("D9C9F2")
 
-signal traded(id: String, cash: int)
+## `gave` and `got` are ids and how many of each, see trade/trade_bag.gd.
+signal traded(who: String, gave: Dictionary, got: Dictionary, worth: float)
 
 var world: Node
 var zone: Node3D
@@ -32,7 +36,7 @@ var stalls: Array[Stall] = []
 var prompt := LootHud.new()
 var ui := Ui.new()
 
-var _at: Stall  # Where the player is trading just now.
+var _at: Node3D  # Where the player is trading just now: a stall, or anybody else who trades.
 var _health := 0.0
 var _chalk_wait := 0.0
 
@@ -49,7 +53,7 @@ static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
 func _ready() -> void:
 	global_transform = zone.global_transform
 	add_child(prompt)
-	ui.setup(self)
+	ui.setup(player)
 	add_child(ui)
 	for row in Sites.all():
 		var stall := Stall.new()
@@ -77,7 +81,7 @@ func _tick_boards() -> void:
 		var words := ""
 		if not less.is_empty():
 			var gun: String = world.public_events.sale()["gun"]
-			words = "TODAY\n%s\n$%d\nwas $%d" % [Weapons.spec(gun)["label"].to_upper(), less["rare:" + gun], full_price("rare:" + gun)]
+			words = "TODAY\n%s\n%d mags\nwas %d" % [Weapons.spec(gun)["label"].to_upper(), roundi(less["rare:" + gun] / Goods.MAGAZINE), roundi(full_price("rare:" + gun) / Goods.MAGAZINE)]
 		stall.chalk(words)
 
 
@@ -122,9 +126,12 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func _wares(stall: Stall) -> String:
 	if not deals(stall.title).is_empty():
-		return "Flash sale: %s and more for less" % Weapons.spec(world.public_events.sale()["gun"])["label"]
+		return "Today only: %s and more for less" % Weapons.spec(world.public_events.sale()["gun"])["label"]
 	var guns := rare_at(stall.title).map(func(kind: String) -> String: return Weapons.spec(kind)["label"])
-	return "Attachments, blueprints and kits for Cash" if guns.is_empty() else "Contraband found nowhere else: %s" % ", ".join(guns)
+	var short := Stalls.trader(stall.title).likes(Bag.name_of)
+	if not guns.is_empty():
+		return "Has %s" % ", ".join(guns)
+	return "Looking for %s" % Goods.joined(short) if not short.is_empty() else "Goods for goods"
 
 
 ## The contraband that this stall has.
@@ -134,11 +141,11 @@ static func rare_at(place: String) -> Array:
 
 ## The stall that the player is trading at, or nothing.
 func _here() -> Stall:
-	return _at if ui.is_open() else stall_in_reach()
+	return _at as Stall if ui.is_open() else stall_in_reach()
 
 
-func _gap(stall: Stall) -> float:
-	var out := stall.front() - player.global_position
+func _gap(at: Node3D) -> float:
+	var out: Vector3 = (at.front() if at is Stall else at.global_position) - player.global_position
 	return Vector2(out.x, out.z).length() if absf(out.y) < 2.2 else INF
 
 
@@ -150,27 +157,43 @@ func stall_in_reach() -> Stall:
 
 
 func open_at(stall: Stall) -> bool:
-	if _gap(stall) > LET_GO or player.dying:
+	return trade_with(trader_of(stall), stall)
+
+
+## Opens the table with anybody who trades: see trade/trader.gd. `at` is where they stand. It shuts
+## when the player walks away from there, is hurt or goes down.
+func trade_with(trader: Trader, at: Node3D) -> bool:
+	if ui.is_open() or not is_instance_valid(at) or _gap(at) > LET_GO or player.dying:
 		return false
-	_at = stall
+	_at = at
 	_health = player.health
-	ui.open(stall.title)
+	ui.open(table_with(trader))
 	return true
+
+
+func table_with(trader: Trader) -> Table:
+	var table := Table.new(trader, Bag.new(world, player))
+	trader.struck.connect(func(gave: Dictionary, got: Dictionary, worth: float) -> void: traded.emit(trader.title, gave, got, worth))
+	return table
+
+
+func trader_of(stall: Stall) -> Trader:
+	var made := Stalls.trader(stall.title)
+	made.shelf = _shelf.bind(stall)
+	made.about = _about.bind(stall)
+	made.hindrance = hindrance.bind(stall)
+	made.hand = _grant
+	made.took = func(id: String, n: int) -> void:
+		if Bag.category(id) != "":
+			Stalls.note_sold(stall.title, id, n, world.trading.sold)
+			world.trading.save()
+	return made
 
 
 # What there is
 
-## What the player carries. A stall takes nothing else.
-func cash() -> int:
-	return int(world.trading.cash) if world.get("trading") else 0
-
-
 func _mods() -> Node3D:
 	return get_tree().get_first_node_in_group("weapon_mods") as Node3D
-
-
-func _life() -> Node3D:
-	return world.get_node_or_null(^"Wildlife") as Node3D
 
 
 func _weapon() -> String:
@@ -184,84 +207,51 @@ func deals(place: String) -> Dictionary:
 	return sale["deals"] if sale.get("place", "") == place else {}
 
 
-func hint(tab: String) -> String:
-	match tab:
-		Catalog.SALE:
-			var left := int(world.public_events.seconds_left())
-			return "Only here, and only for %d:%02d more. Attachments are for the weapon in your hands: %s" % [left / 60, left % 60, _weapon_label() if _weapon() != "" else "none"]
-		Catalog.RARE:
-			return "Better than Like New, with parts fitted. Each is sold at one stall. You pay with what you carry"
-		Catalog.PARTS, Catalog.SKINS:
-			return "For the weapon in your hands: %s" % (_weapon_label() if _weapon() != "" else "none. Draw one first")
-		Catalog.BLUEPRINTS:
-			return "Plans for good. Build them onto any weapon at a Weapon Bench"
-		Catalog.SUPPLIES:
-			var pack: Trunk = world.logistics.pack
-			return "Goes straight into your field pack: %d of %d slots used" % [pack.used(), pack.capacity]
-	return "Pelts, hides, meat and fish"
-
-
-func _weapon_label() -> String:
-	return Glass.title(_weapon())
-
-
-## Where else to look, for the foot of the screen.
-func elsewhere(place: String) -> String:
-	return "Other stalls: %s" % ", ".join(stalls.filter(func(stall: Stall) -> bool: return stall.title != place).map(func(stall: Stall) -> String: return stall.title))
-
-
-## The rows of a page: {id, label, detail, tint, price, button, can}.
-func goods(tab: String) -> Array[Dictionary]:
+## What is on the shelf: first what is cheaper just now, then what everybody needs, and then what
+## only these people have.
+func _shelf(stall: Stall) -> Array[Dictionary]:
 	var made: Array[Dictionary] = []
-	match tab:
-		Catalog.SALE:
-			for id: String in deals(_here().title if _here() else ""):
-				var what := id.get_slice(":", 1)
-				var row := _row(id, Weapons.spec(what)["label"] if id.begins_with("rare:") else Registry.label_of(what), "", Rarity.color_of(Rarity.Tier.CONTRABAND) if id.begins_with("rare:") else Registry.tint_of(what))
-				var kinds := {"rare": "Contraband, parts fitted", "part": "Attachment, ready built", "blueprint": "Blueprint"}
-				made.append(row.merged({"detail": "%s. $%d instead of $%d" % [kinds[id.get_slice(":", 0)], row["price"], full_price(id)]}, true))
-		Catalog.RARE:
-			# What this stall has first, and then what the others do.
-			var place := _here().title if _here() else ""
-			var kinds: Array = rare_at(place)
-			kinds.append_array(Catalog.CONTRABAND.keys().filter(func(kind: String) -> bool: return kind not in kinds))
-			for kind: String in kinds:
-				var parts := PackedStringArray(Catalog.CONTRABAND[kind]["parts"].map(func(id: String) -> String: return Registry.label_of(id)))
-				var words := "%s   $%d" % [Rarity.highlights(Rarity.Tier.CONTRABAND), price_of("rare:" + kind)]
-				made.append(_row("rare:" + kind, Weapons.spec(kind)["label"], words + ("\nWith %s" % ", ".join(parts) if not parts.is_empty() else ""),
-						Rarity.color_of(Rarity.Tier.CONTRABAND) if kind in rare_at(place) else Glass.SOFT))
-		Catalog.PARTS:
-			for id: String in Catalog.PART_PRICES:
-				var spec: Dictionary = Registry.SPECS[id]
-				made.append(_row("part:" + id, spec["label"], spec["effect"], spec["tint"]))
-		Catalog.BLUEPRINTS:
-			for id in Registry.ORDER:
-				var spec: Dictionary = Registry.SPECS[id]
-				made.append(_row("blueprint:" + id, spec["label"], "%s %s" % ["Hand weapons." if spec["melee"] else "Firearms.", spec["effect"]], spec["tint"]))
-		Catalog.SUPPLIES:
-			for id: String in Catalog.SUPPLY_PRICES:
-				made.append(_row("supply:" + id, Trunk.ITEMS[id]["label"], Catalog.SUPPLY_WORDS[id], Glass.INK))
-		Catalog.SKINS:
-			for id: String in Catalog.SKIN_PRICES:
-				made.append(_row("skin:" + id, Career._finish_label(id), "Yours for this weapon without the kills.", Glass.INK))
-		Catalog.SELL:
-			for id in _for_sale():
-				var count := stock(id)
-				made.append({"id": "sell:" + id, "label": _goods_label(id) if id.begins_with("fish:") else "%s  x%d" % [_goods_label(id), count], "detail": "Fresh from the water" if id.begins_with("fish:") else "$%d each" % _worth(id), "tint": SELL_TINT,
-					"price": _worth(id) * count, "button": "SELL   $%d" % (_worth(id) * count), "can": count > 0})
+	for id: String in deals(stall.title):
+		made.append({"id": id, "n": 1, "page": Catalog.SALE})
+	var guns: Array = player.owned_weapons.filter(func(kind: String) -> bool: return kind != "" and not Weapons.is_melee(kind))
+	made.append_array(Stalls.shelf(stall.title, guns, world.trading.sold))
+	# What this stall has first, and then where the others are to be had.
+	var kinds: Array = rare_at(stall.title)
+	kinds.append_array(Catalog.CONTRABAND.keys().filter(func(kind: String) -> bool: return kind not in kinds))
+	for kind: String in kinds:
+		made.append({"id": "rare:" + kind, "n": 1, "page": Catalog.RARE})
+	for id: String in Catalog.PART_PRICES:
+		made.append({"id": "part:" + id, "n": 1, "page": Catalog.PARTS})
+	for id in Registry.ORDER:
+		made.append({"id": "blueprint:" + id, "n": 1, "page": Catalog.BLUEPRINTS})
+	for id: String in Catalog.SKIN_PRICES:
+		made.append({"id": "skin:" + id, "n": 1, "page": Catalog.SKINS})
 	return made
 
 
-func _row(id: String, label: String, detail: String, tint: Color) -> Dictionary:
-	var price := price_of(id)
-	var why := hindrance(id)
-	var short := why == "" and cash() < price
-	return {"id": id, "label": label, "detail": detail, "tint": tint, "price": price, "button": why if why != "" else "$%d" % price, "can": why == "" and not short}
+func _about(id: String, stall: Stall) -> Dictionary:
+	var what := id.get_slice(":", 1)
+	var row := {"worth": price_of(id, stall), "picture": ""}
+	match id.get_slice(":", 0):
+		"rare":
+			var parts: Array = Catalog.CONTRABAND[what]["parts"].map(func(part: String) -> String: return Registry.label_of(part)) if Catalog.CONTRABAND.has(what) else []
+			return row.merged({"label": Glass.title(what), "picture": what, "tint": Rarity.color_of(Rarity.Tier.CONTRABAND),
+				"detail": "With %s" % ", ".join(parts) if not parts.is_empty() else Rarity.highlights(Rarity.Tier.CONTRABAND)}, true)
+		"part":
+			var held := _weapon()
+			return row.merged({"label": Registry.label_of(what), "tint": Registry.tint_of(what), "mod": what,
+				"detail": "For your %s. %s" % [Glass.title(held) if held != "" else "gun in hand", Registry.SPECS[what]["effect"]]}, true)
+		"blueprint":
+			return row.merged({"label": "%s Plans" % Registry.label_of(what), "tint": Registry.tint_of(what), "mod": what, "detail": Registry.SPECS[what]["effect"]}, true)
+		"skin":
+			return row.merged({"label": Career._finish_label(what), "tint": FINISH, "detail": "For your %s" % Glass.title(_weapon()) if _weapon() != "" else "For the gun in your hands"}, true)
+	return {}
 
 
-## What it costs at the stall they are at.
-func price_of(id: String) -> int:
-	var stall := _here()
+## What it costs at a stall, or at the one they are at.
+func price_of(id: String, stall: Stall = null) -> int:
+	if stall == null:
+		stall = _here()
 	return int(deals(stall.title).get(id, full_price(id))) if stall else full_price(id)
 
 
@@ -274,64 +264,38 @@ func full_price(id: String) -> int:
 			return Catalog.PART_PRICES.get(what, 0)
 		"blueprint":
 			return Catalog.blueprint_price(what) if what in Registry.ORDER else 0
-		"supply":
-			return Catalog.SUPPLY_PRICES.get(what, 0)
 		"skin":
 			return Catalog.SKIN_PRICES.get(what, 0)
 	return 0
 
 
 ## Why this cannot be had just now, apart from what it costs, or "".
-func hindrance(id: String) -> String:
+func hindrance(id: String, stall: Stall = null) -> String:
+	if stall == null:
+		stall = _here()
 	var what := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
 		"rare":
 			if not Catalog.CONTRABAND.has(what):
-				return "NOT FOR SALE"
+				return "Not for sale"
 			var place: String = Catalog.CONTRABAND[what]["place"]
-			if _here() == null or _here().title != place:
-				return "ONLY AT %s" % place.to_upper()
-			if player.get("carry") and not player.carry.can_take(what):
-				return "TOO HEAVY"
-			return "YOU CARRY IT" if what in player.owned_weapons and player.loot_rarity_of(what) == Rarity.Tier.CONTRABAND else ""
+			if stall == null or stall.title != place:
+				return "Only at %s" % place
+			return "You carry it" if what in player.owned_weapons and player.loot_rarity_of(what) == Rarity.Tier.CONTRABAND else ""
 		"part":
 			if _weapon() == "" or not Registry.fits(_weapon(), what):
-				return "DOES NOT FIT"
-			return "OWNED" if _mods().built(_weapon(), what) else ""
+				return "Does not fit"
+			return "You have it" if _mods().built(_weapon(), what) else ""
 		"blueprint":
-			return "KNOWN" if _mods().knows(what) else ""
-		"supply":
-			if what == "armor" and player.get("carry") and player.carry.plates_fit() < 1:
-				return "TOO HEAVY"
-			return "" if world.logistics.pack.room_for({"id": what, "n": 1}) > 0 else "PACK FULL"
+			return "You know it" if _mods().knows(what) else ""
 		"skin":
 			if not WeaponBuild.can_finish(_weapon()):
-				return "DOES NOT FIT"
-			return "OWNED" if Career.finish_unlocked(_weapon(), what) else ""
-	return "NOT FOR SALE"
+				return "Does not fit"
+			return "You have it" if Career.finish_unlocked(_weapon(), what) else ""
+	return ""
 
 
 # Settling it
-
-## Whatever a row stands for. Only at a stall.
-func trade(id: String) -> bool:
-	var done := false
-	if stall_in_reach() or ui.is_open():
-		done = sell(id.trim_prefix("sell:")) > 0 if id.begins_with("sell:") else _buy(id)
-	if player.get("_audio"):
-		player._audio.play_cue("buy" if done else "deny")
-	return done
-
-
-## The goods first and then the Cash, so that nobody ever pays for nothing.
-func _buy(id: String) -> bool:
-	var price := price_of(id)
-	if price <= 0 or cash() < price or hindrance(id) != "" or not _grant(id):
-		return false
-	world.trading.hand_over(price, 0)
-	traded.emit(id, -price)
-	return true
-
 
 func _grant(id: String) -> bool:
 	var what := id.get_slice(":", 1)
@@ -346,11 +310,6 @@ func _grant(id: String) -> bool:
 			return _mods().grant_built(_weapon(), what)
 		"blueprint":
 			return _mods().unlock(what)
-		"supply":
-			if world.logistics.pack.add(what) < 1:
-				return false
-			world.logistics._changed()
-			return true
 		"skin":
 			if not Career.grant_finish(_weapon(), what):
 				return false
@@ -358,56 +317,3 @@ func _grant(id: String) -> bool:
 			return true
 	return false
 
-
-func stock(id: String) -> int:
-	if id.begins_with("fish:"):
-		return 1 if int(id.trim_prefix("fish:")) < _creel().fish.size() else 0
-	var life := _life()
-	if life == null:
-		return 0
-	match id:
-		"raw":
-			return life.raw_meat
-		"cooked":
-			return life.cooked_meat
-	return int(life.pelts.get(id, 0))
-
-
-func _for_sale() -> Array[String]:
-	var made: Array[String] = ["raw", "cooked"]
-	made.append_array(Goods.PELTS.keys())
-	# Every fish has its own price.
-	for i in _creel().fish.size() if _creel() else 0:
-		made.append("fish:%d" % i)
-	return made
-
-
-## What the player has caught, or null.
-func _creel() -> RefCounted:
-	return world.fishing.creel if world.get("fishing") else null
-
-
-func _worth(id: String) -> int:
-	return _creel().worth(int(id.trim_prefix("fish:"))) if id.begins_with("fish:") else Catalog.worth(id)
-
-
-func _goods_label(id: String) -> String:
-	if id.begins_with("fish:"):
-		return _creel().label(int(id.trim_prefix("fish:")))
-	if Goods.PELTS.has(id):
-		return Goods.PELTS[id]["label"]
-	return "%s %s" % [id.capitalize(), _life().meat_words() if _life() else "Meat"]
-
-
-## Sells all there is of it. Returns the Cash it brought.
-func sell(id: String) -> int:
-	if id not in _for_sale() or stock(id) <= 0:
-		return 0
-	var paid := _worth(id)
-	if id.begins_with("fish:"):
-		_creel().give(int(id.trim_prefix("fish:")))
-	else:
-		paid *= _life().hand_over(id, stock(id))
-	world.trading.add_cash(paid, "Black Market")
-	traded.emit("sell:" + id, paid)
-	return paid

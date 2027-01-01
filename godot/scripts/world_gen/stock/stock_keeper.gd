@@ -11,6 +11,7 @@ extends Node
 const GRENADE_CHANCE := 0.12  # That an ammo crate holds a few 40 mm rounds next to the rest, and nothing to throw.
 const Rules := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
+const GunFind := preload("res://scripts/world_gen/gun_find.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Crate := preload("res://scripts/world_gen/loot_crate.gd")
@@ -90,6 +91,8 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 	# Deep Search: there is a bundle at the back of it.
 	if change and (thing is Searchable or thing is Crate or thing is Dictionary and thing.has("searched")) and randf() < SkillTrees.modifier("bundle_bonus"):
 		full.append(["bundle", 1])
+	if change and randf() < part_chance(thing):
+		full.append([GunFind.loose(), 1])
 	if change:
 		var book := _book_in(thing)
 		if book != "":
@@ -103,6 +106,17 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 		words["water"] = snappedf(zone.to_local(Vector3.UP * water).y, 0.01)
 	_send(words, _teller)
 	return [] as Array[Node3D]
+
+
+## How likely a loose gun part is in it.
+func part_chance(thing: Variant) -> float:
+	if thing is Crate:
+		return GunFind.IN_CRATE[clampi(thing.kind, 0, 2)]
+	if thing is Searchable:
+		return GunFind.IN_BOX[clampi(thing.kind, 0, 2)]
+	if thing is Dictionary:
+		return GunFind.IN_WRECK if thing.has("searched") else 0.0
+	return float(GunFind.INDOORS.get(thing.get("style"), 0.0)) if thing is Node else 0.0
 
 
 # A book that this player has not read, where such a book would lie. Every look that finds nothing

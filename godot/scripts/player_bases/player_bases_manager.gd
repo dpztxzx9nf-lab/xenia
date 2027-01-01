@@ -16,7 +16,8 @@ const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
 const LarderUi := preload("res://scripts/player_bases/larder_ui.gd")
 const Watch := preload("res://scripts/player_bases/base_attack_watch.gd")
-const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
+const Overlay := preload("res://scripts/gunsmith_field.gd")
+const ModBench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -65,6 +66,7 @@ var _map_known := 0  # How much of the map there was when this base was saved: s
 var builder: Builder
 var larder_ui: LarderUi
 var overlay: Overlay
+var mod_bench: ModBench
 var preview: Preview
 var prompt: LootHud
 var watch: Watch  # Attacks of infected on this base and the others.
@@ -145,6 +147,16 @@ func _ready() -> void:
 	add_child(larder_ui)
 	overlay = Overlay.new()
 	add_child(overlay)
+	mod_bench = ModBench.new()
+	add_child(mod_bench)
+	# The two screens lead to each other, with the gun that was being looked at.
+	overlay.mods_wanted.connect(func() -> void:
+		var gun: String = overlay.kind
+		overlay.close()
+		mod_bench.open_for(_player, gun))
+	mod_bench.parts_wanted.connect(func() -> void:
+		mod_bench.close()
+		overlay.open_for(_player, mod_bench.kind))
 	preview = Preview.new()
 	add_child(preview)
 	watch = Watch.new()
@@ -246,7 +258,7 @@ func _gives_up() -> bool:
 
 
 func ui_open() -> bool:
-	return (builder != null and builder.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (overlay != null and overlay.has_method("is_open") and overlay.is_open())
+	return (builder != null and builder.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (overlay != null and overlay.is_open()) or (mod_bench != null and mod_bench.is_open())
 
 
 func offered() -> String:
@@ -980,10 +992,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		if pressed and not Controller.in_hand():
 			larder_ui.close()
 		return
-	if overlay and overlay.has_method("is_open") and overlay.is_open():
+	if overlay and (overlay.is_open() or mod_bench.is_open()):
 		prompt.offer("", "")
-		if pressed:
+		if pressed and not Controller.in_hand():
 			overlay.close()
+			mod_bench.close()
 		return
 	if not free or _player == null or _zone == null:
 		_held = -1.0
@@ -1864,10 +1877,8 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 			prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, Tuning.words(_player, tier))
 			match _hold(pressed):
 				&"tap":
-					if _player and String(_player.weapon) != "":
-						overlay.open_for(_player)
-					else:
-						prompt.toast("Need a weapon on the bench", UiKit.AMBER)
+					if not overlay.open_for(_player):
+						prompt.toast("Bring a gun that takes parts", UiKit.AMBER)
 				&"held":
 					_tune(tier)
 		"vault":

@@ -7,6 +7,7 @@ extends RefCounted
 ## metres. How high the ground is where it lies is for each game to find out.
 
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
+const GunFind := preload("res://scripts/world_gen/gun_find.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Events := preload("res://scripts/world_gen/public_world_events.gd")
@@ -51,7 +52,7 @@ static func rows_of(kind: int, part: int, roll: RandomNumberGenerator, bonus: fl
 	var pay := func(worth: float, scrap: float) -> Array: return [["swap", roundi(worth * bonus), "pay"], ["scrap", roundi(scrap * bonus)]]
 	match [kind, part]:
 		[Kind.DROP, _]:
-			return pay.call(DROP_WORTH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
+			return pay.call(DROP_WORTH, DROP_SCRAP) + kit + [_gun(Pickup.RARE, roll, night), [GunFind.loose(roll), 1], ["skin", 1]] + ([["drone", 1]] if roll.randf() < DRONE_CHANCE else [["road_flare", 3]])
 		[Kind.CONVOY, 2]:
 			return pay.call(CARGO_WORTH * Weekly.goods_scale("convoy"), CARGO_SCRAP) + kit + [["ammo", 1], _gun(Pickup.HEAVY if night else Pickup.RARE, roll, night)]
 		[Kind.CONVOY, _]:
@@ -199,9 +200,11 @@ static func clean(row: Variant, most := 5000) -> Array:
 	var find := [what, clampi(int(row[1]), 1, most if what in ["swap", "hardware", "scrap"] else 200)]
 	match what:
 		"gun":
-			if row.size() != 4 or not which in Weapons.ORDER or not ClanPass.number(row[3]):
+			if row.size() < 4 or not which in Weapons.ORDER or not ClanPass.number(row[3]):
 				return []
 			find.append_array([which, Rarity.clamp_tier(int(row[3]))])
+			if row.size() > 4:
+				find.append(GunParts.clean(which, row[4]))
 		"food":
 			if not Pickup.Small.Food.FOOD.has(which):
 				return []

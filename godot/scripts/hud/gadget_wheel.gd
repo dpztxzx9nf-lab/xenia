@@ -1,16 +1,19 @@
 extends CanvasLayer
-## The gadget wheel: everything that hangs on the belt, in one ring. It is up while X is held, or
+## The gadget wheel: every gadget the player has on them, in one ring, and nothing they do not have,
+## see field_gear/field_gear.gd. It is up while X is held, or
 ## D-pad left on a controller. The mouse, the wheel or the right stick choose, and letting go does
 ## it. A tap on X still sends up the drone, and every gadget keeps a key of its own.
 ##
 ## Holding 1, 2 or 3, or Y on a controller, brings up the same ring with every weapon on the player.
 
 const Glass := preload("res://scripts/hud/glass.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 
 const RING := 233.0
 const CORE := 125.0
 const ICON := 38.0
+const LEAST := 3  # Slices, or a single gadget would fill the ring.
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
 const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "aid", "rod", "whistle", "send"]
 const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "aid": "First Aid", "rod": "Fishing Rod", "whistle": "Whistle", "send": "Send dog", "backpack": "Backpack"}
@@ -69,7 +72,7 @@ func open(key: Key, pad := -1, device := 0, weapons := false) -> void:
 	_key = key
 	_pad = pad
 	_device = device
-	items = world.hud.kit.bag.all_guns() if guns else ORDER.duplicate()
+	items = world.hud.kit.bag.all_guns() if guns else ORDER.filter(carried)
 	if pad >= 0 and not guns:
 		items.append("backpack")  # It has no button of its own.
 	at = -1
@@ -81,17 +84,45 @@ func open(key: Key, pad := -1, device := 0, weapons := false) -> void:
 	WorldSfx.play_2d("ui_click", -16.0)
 
 
+## Whether it is on the player, and so on the wheel.
+func carried(what: String) -> bool:
+	match what:
+		"grapple":
+			return is_instance_valid(world.player.get("grapple")) and world.player.grapple.is_owned()
+		"drone":
+			return _gear() != null and (_gear().has_drone() or _gear().broken)
+		"radio":
+			return Gear.has(world, Gear.RADIO) or is_instance_valid(world.get("radio")) and world.radio._car() != null
+		"flare":
+			return Gear.has(world, Gear.FLARE)
+		"rod":
+			return Gear.has(world, Gear.ROD)
+		"decoy":
+			var decoys: Variant = world.stealth.get("decoys") if world.get("stealth") else null
+			return is_instance_valid(decoys) and (decoys._first_held() != "" or decoys._scrap() >= decoys.CRAFT_COST)
+		"whistle", "send":
+			var animals: Variant = world.get("wildlife")
+			return is_instance_valid(animals) and not animals.crew.dogs.is_empty()
+		"food":
+			return is_instance_valid(world.get("survival")) and world.survival.wheel_state()[0] != "Nothing to eat or drink"
+		"aid":
+			return is_instance_valid(world.get("survival")) and (world.survival._medkits() > 0 or world.survival.next_aid() != "")
+	return true
+
+
 func close(take: bool) -> void:
 	if not visible:
 		return
 	hide()
 	is_open = false
-	if take and at >= 0 and _states[items[at]][1]:
+	if take and at >= 0 and at < items.size() and _states[items[at]][1]:
 		_do(items[at])
 
 
 func point(way: Vector2) -> void:
-	_go(posmod(roundi((way.angle() - _angle(0)) / TAU * items.size()), items.size()))
+	var goal := posmod(roundi((way.angle() - _angle(0)) / TAU * _slices()), _slices())
+	if goal < items.size():
+		_go(goal)
 
 
 func step(by: int) -> void:
@@ -106,8 +137,12 @@ func _go(goal: int) -> void:
 		_face.queue_redraw()
 
 
+func _slices() -> int:
+	return maxi(LEAST, items.size())
+
+
 func _angle(i: int) -> float:
-	return -PI * 0.5 + TAU * (i + 0.5) / items.size()
+	return -PI * 0.5 + TAU * (i + 0.5) / _slices()
 
 
 func _input(event: InputEvent) -> void:
@@ -177,17 +212,17 @@ func _read_states() -> void:
 	var lit: bool = is_instance_valid(light) and light.can_use()
 	_states["flashlight"] = ["Let go to switch off" if lit and light.on else "Let go to switch on", lit]
 	var wait: float = light.flare_wait if is_instance_valid(light) else 0.0
-	_states["flare"] = ["Let go to throw" if wait <= 0.0 else "Ready in %d s" % ceili(wait), lit and wait <= 0.0]
+	_states["flare"] = ["Let go to throw, %d left" % Gear.count(world, Gear.FLARE) if wait <= 0.0 else "Ready in %d s" % ceili(wait), lit and wait <= 0.0]
 	var winch: Variant = player.get("grapple")
 	var hooks: bool = is_instance_valid(winch) and winch.enabled
-	_states["grapple"] = ["Not unlocked yet" if not hooks else ("Let go to fire" if winch.is_ready() else ("Out of breath" if winch.wait <= 0.0 else "Ready in %d s" % ceili(winch.wait))), hooks and winch.can_use() and winch.is_ready()]
+	_states["grapple"] = ["Let go to fire" if winch.is_ready() else ("Out of breath" if winch.wait <= 0.0 else "Ready in %d s" % ceili(winch.wait)), hooks and winch.can_use() and winch.is_ready()]
 	var gear := _gear()
 	var flies: bool = gear != null and gear._can_use()
 	var said := "Let go to launch"
 	if gear and is_instance_valid(gear.drone):
 		said = "Let go to take over"
 	elif gear and gear.broken:
-		said = "Let go to rebuild"
+		said = "Let go to mend it, %d scrap" % gear.REBUILD_COST
 	elif gear and gear.battery < gear.LEAST_CHARGE:
 		said = "Charging, %d%%" % roundi(gear.battery * 100.0)
 		flies = false
@@ -253,7 +288,7 @@ func _draw_face() -> void:
 	var solid := smoothstep(0.0, 1.0, _grow)
 	_face.draw_rect(Rect2(Vector2.ZERO, _face.size), Color(0.03, 0.024, 0.047, 0.22 * solid))
 	_face.draw_set_transform(_face.size * 0.5, 0.0, Vector2.ONE * _size_now())
-	var half := PI / items.size()
+	var half := PI / _slices()
 	if at >= 0:
 		var ring := PackedVector2Array()
 		for i in 25:

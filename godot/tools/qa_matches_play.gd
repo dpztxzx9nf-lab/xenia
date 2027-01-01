@@ -411,7 +411,7 @@ func _begun() -> void:
 		["the skill screen", func() -> bool:
 			p.skill_panel.show_skills()
 			return p.skill_panel.ui_open(), func() -> bool: return not p.skill_panel.ui_open()],
-		["the drone", func() -> bool: return gear_box.deploy() and gear_box.piloting(), func() -> bool: return not gear_box.piloting() and not p.player.chat_controls_locked],
+		["the drone", func() -> bool: return preload("res://scripts/field_gear/field_gear.gd").give(p, "drone") > 0 and gear_box.deploy() and gear_box.piloting(), func() -> bool: return not gear_box.piloting() and not p.player.chat_controls_locked],
 	]:
 		await wait_for(func() -> bool: return m._state["bouts"].is_empty(), 12.0)
 		place(spot + Vector3.UP * 0.1)

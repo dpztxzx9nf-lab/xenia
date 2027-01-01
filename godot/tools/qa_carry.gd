@@ -194,7 +194,7 @@ func _check_keys() -> void:
 	await _pad(JOY_BUTTON_Y)
 	ok("a tap on Y still goes to the next slot", bag.active == 1, bag.active)
 	wheel.open(KEY_X)
-	ok("X still shows the gadgets", not wheel.guns and wheel.items == wheel.ORDER)
+	ok("X still shows the gadgets, not weapons", not wheel.guns and wheel.items == wheel.ORDER.filter(wheel.carried), wheel.items)
 	wheel.close(false)
 
 

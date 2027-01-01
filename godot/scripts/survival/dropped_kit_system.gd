@@ -596,6 +596,8 @@ func _strip_kit(kit: Dictionary) -> void:
 		for id in Gadgets.ORDER:
 			world.throwables.counts[id] = 0
 		world.throwables.save()
+	if world and world.get("stealth") and world.stealth.get("decoys"):
+		world.stealth.decoys.empty_pockets()
 	player.armor = 0.0
 	player.world_shield = 0.0
 	var purse := _purse()

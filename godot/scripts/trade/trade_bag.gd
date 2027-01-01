@@ -114,7 +114,7 @@ static func describe(id: String) -> Dictionary:
 		"gadget":
 			return _row(Gadgets.label_of(what), GADGETS[what], Gadgets.tint_of(what), what) if GADGETS.has(what) and Gadgets.is_one(what) else {}
 		"pack":
-			if PACK.has(what):
+			if PACK.has(what) and Trunk.ITEMS.has(what):
 				var row := _row(Trunk.ITEMS[what]["label"], PACK[what], Glass.INK, what)
 				row["detail"] = WHAT_FOR.get(what, "")
 				return row

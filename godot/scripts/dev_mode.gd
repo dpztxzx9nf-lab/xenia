@@ -59,6 +59,8 @@ static func load_saved() -> void:
 	_tiers.clear()
 	var file := ConfigFile.new()
 	if file.load(SAVE_PATH) != OK:
+		GunParts.begin()
+		WeaponBuild.field = {STARTER: GunParts.first.get(STARTER, [])}
 		return
 	for kind: Variant in file.get_value("loadout", "looted", PackedStringArray()):
 		var gun := Weapons.resolve(String(kind))
@@ -70,12 +72,36 @@ static func load_saved() -> void:
 			var gun := Weapons.resolve(String(kind))
 			if (gun in _looted or gun == STARTER) and tiers[kind] is int and tiers[kind] > 0:
 				_tiers[gun] = Rarity.clamp_tier(tiers[kind])
+	_load_parts(file)
+
+
+## What is on each gun. A save from before guns had parts of their own gets what the player had
+## made in the menu's Gunsmith, and keeps that for the guns that are put away somewhere.
+static func _load_parts(file: ConfigFile) -> void:
+	var first: Variant = file.get_value("loadout", "first_parts", null)
+	if first is Dictionary:
+		GunParts.first = first
+	else:
+		GunParts.begin()
+	var parts: Variant = file.get_value("loadout", "parts", {})
+	var on := {}
+	for kind: String in [STARTER] + _looted:
+		on[kind] = GunParts.clean(kind, parts.get(kind, []) if first is Dictionary and parts is Dictionary else GunParts.first.get(kind, []))
+	WeaponBuild.field = on
+	if first is not Dictionary:
+		save()
 
 
 static func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("loadout", "looted", PackedStringArray(_looted))
 	file.set_value("loadout", "tiers", _tiers)
+	file.set_value("loadout", "first_parts", GunParts.first)
+	var parts := {}
+	for kind: String in WeaponBuild.field:
+		if kind == STARTER or kind in _looted:
+			parts[kind] = WeaponBuild.field[kind]
+	file.set_value("loadout", "parts", parts)
 	if file.save(SAVE_PATH) != OK:
 		push_warning("Could not save the open world loadout")
 
@@ -108,6 +134,7 @@ static func forget(kind: String) -> void:
 		return
 	_looted.erase(kind)
 	_tiers.erase(kind)
+	WeaponBuild.drop_field(kind)
 	save()
 
 
@@ -166,6 +193,8 @@ static func apply_player(player: Node) -> void:
 	for kind: String in player.owned_weapons:
 		if not player.loot_rarity.has(kind) and tier_of(kind) > 0:
 			player.loot_rarity[kind] = tier_of(kind)
+		if not WeaponBuild.field.has(kind):
+			WeaponBuild.set_field(kind, GunParts.first.get(kind, []) if enabled() else [])
 	if enabled():
 		_top_up(player)
 	if held != "" and player.has_weapon(held):
@@ -179,6 +208,8 @@ static func apply_player(player: Node) -> void:
 static func begin_open_world(world: Node) -> void:
 	_world = world
 	load_saved()
+	GunParts.world = weakref(world)
+	WeaponBuild.in_field = true
 	if world == null or world.get("player") == null:
 		return
 	apply_player(world.player)
@@ -191,6 +222,8 @@ static func begin_open_world(world: Node) -> void:
 
 
 static func end_open_world() -> void:
+	WeaponBuild.in_field = false
+	GunParts.world = null
 	if _holds_season:
 		_holds_season = false
 		Climate.release()

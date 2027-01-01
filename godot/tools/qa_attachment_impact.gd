@@ -17,6 +17,12 @@ const FILES: Array[String] = ["user://qa_impact_mods.json", "user://qa_impact_bu
 var mods: Node3D
 
 
+## Put one part on the gun as it is in the world, whatever was in that place before.
+func _fit(kind: String, category: String, part: String) -> void:
+	var left := GunParts.on(kind).filter(func(other: String) -> bool: return GunParts.place_of(other) != category)
+	WeaponBuild.set_field(kind, left + [part])
+
+
 func _ready() -> void:
 	Engine.max_fps = 0
 	_clean_up()
@@ -62,10 +68,10 @@ func bare(kind := "m4") -> void:
 	mods.equipped.erase(kind)
 	mods.crafted.erase(kind)
 	mods._show()
-	WeaponBuild.apply_part(kind, "muzzle", "flash_hider")
-	WeaponBuild.apply_part(kind, "side", "none")
-	WeaponBuild.apply_part(kind, "magazine", "standard")
-	WeaponBuild.apply_part(kind, "optic", String(WeaponBuild.defaults(kind)["optic"]))
+	_fit(kind, "muzzle", "flash_hider")
+	_fit(kind, "side", "none")
+	_fit(kind, "magazine", "standard")
+	_fit(kind, "optic", String(WeaponBuild.defaults(kind)["optic"]))
 
 
 ## One real shot, and how far it carries.
@@ -84,7 +90,7 @@ func shot() -> float:
 func _check_radius() -> void:
 	bare()
 	var loud := shot()
-	WeaponBuild.apply_part("m4", "muzzle", "suppressor")
+	_fit("m4", "muzzle", "suppressor")
 	var quiet := shot()
 	mods.grant_built("m4", Registry.CAN)
 	var hushed := shot()
@@ -99,7 +105,7 @@ func _check_hearing() -> void:
 	bare()
 	var heard: Array[bool] = []
 	for muzzle: String in ["flash_hider", "suppressor"]:
-		WeaponBuild.apply_part("m4", "muzzle", muzzle)
+		_fit("m4", "muzzle", muzzle)
 		# Nothing of the last shot may still be in the air.
 		WorldStimuli._sounds.clear()
 		WorldStimuli._lures.clear()
@@ -138,11 +144,11 @@ func key(code: Key) -> void:
 
 func _check_rail() -> void:
 	bare()
-	WeaponBuild.apply_part("m4", "side", "laser")
+	_fit("m4", "side", "laser")
 	await ticks(3)
 	var hip := WeaponBuild.spread_scale("m4")
 	ok("a laser is on the weapon, switched on, and steadies the hip", devices("Laser").size() >= 1 and devices("Laser")[0].visible and hip < 1.0, [devices().size(), hip])
-	WeaponBuild.apply_part("m4", "side", "light")
+	_fit("m4", "side", "light")
 	await ticks(3)
 	var lamps := devices("Flashlight")
 	ok("a weapon light is a real light that reaches across a dark room", lamps.size() >= 1 and lamps[0] is SpotLight3D and lamps[0].spot_range >= 25.0 and lamps[0].light_energy >= 4.0 and not lamps[0].shadow_enabled, lamps.size())
@@ -176,9 +182,9 @@ func _check_rail() -> void:
 func _check_optics() -> void:
 	bare()
 	var factory := WeaponSights.zoom("m4")
-	WeaponBuild.apply_part("m4", "optic", "red_dot")
+	_fit("m4", "optic", "red_dot")
 	ok("a red dot is a clean dot with a light zoom", WeaponSights.gun("m4")["mark"][0] == "dot" and WeaponSights.zoom("m4") > 1.2 and not WeaponSights.scoped("m4"), [factory, WeaponSights.zoom("m4")])
-	WeaponBuild.apply_part("m4", "optic", "scope")
+	_fit("m4", "optic", "scope")
 	var slow := WeaponSights.raise_time("m4")
 	mods.grant_built("m4", Registry.ACOG)
 	var sight := WeaponSights.gun("m4")
@@ -204,7 +210,7 @@ func _check_magazines() -> void:
 	bare()
 	var base := int(Weapons.spec("m4")["mag"])
 	ok("a standard magazine is as it was", WeaponBuild.mag_size("m4", base) == base and WeaponBuild.reload_scale("m4") == 1.0)
-	WeaponBuild.apply_part("m4", "magazine", "extended")
+	_fit("m4", "magazine", "extended")
 	var size := WeaponBuild.mag_size("m4", base)
 	var load_time := WeaponBuild.reload_scale("m4")
 	ok("an extended one holds more and loads a little slower", size == 42 and load_time > 1.0 and load_time < 1.1, [size, load_time])

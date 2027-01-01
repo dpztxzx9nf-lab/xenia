@@ -5,6 +5,7 @@ extends RefCounted
 ## it mounts on at Y = 0.
 
 const PartMesh := preload("res://scripts/part_mesh.gd")
+const Shapes := preload("res://scripts/weapon_part_shapes.gd")
 const Sockets := preload("res://scripts/weapon_sockets.gd")
 const Finish := preload("res://scripts/weapon_finish.gd")
 const RailSwitch := preload("res://scripts/weapon_mods/rail_switch.gd")
@@ -18,6 +19,18 @@ const MAGNIFIER_AHEAD := 0.092
 # How far from the back of the rail the magnifier stands.
 const MAGNIFIER_BACK := 0.026
 const HINGE := Vector3(0.0, 0.0095, 0.0150)
+
+# How long and how wide each muzzle device is: shares of the can of this weapon's own table, or
+# of its width for the short ones.
+const CANS := {"short_can": Vector2(0.62, 0.94), "heavy_can": Vector2(1.16, 1.16)}
+const ENDS := {"brake": Vector2(3.3, 0.92), "flash_cone": Vector2(3.0, 0.86), "linear": Vector2(2.6, 1.0), "choke": Vector2(2.9, 0.94), "breacher": Vector2(2.4, 1.0)}
+# Where the hand goes on a grip: round it, or resting against it.
+const HOLDS := {"vertical": Vector2(-0.002, -0.050), "stubby": Vector2(0.000, -0.032), "skeleton_grip": Vector2(-0.006, -0.040), "grip_pod": Vector2(-0.002, -0.046)}
+const RESTS := {"angled": Vector2(-0.014, -0.016), "handstop": Vector2(-0.016, -0.010)}
+const LASERS := ["laser", "red_laser"]
+const RED_BEAM := Color("FF3B2E")
+# Brightness, reach and width of the beam.
+const LAMPS := {"light": Vector3(5.0, 28.0, 26.0), "mini_light": Vector3(3.6, 19.0, 32.0), "search_light": Vector3(8.0, 46.0, 16.0)}
 
 static var _meshes := {}
 static var _mask: ImageTexture
@@ -59,8 +72,9 @@ static func fit(rifle: Node3D, model: Node3D, kind: String, build: Dictionary, p
 	_fit_grip(rifle, root, kind, gun, String(build["underbarrel"]))
 	_fit_side(rifle, root, gun, String(build["side"]), int(build["side_slot"]))
 	_fit_mag(rifle, root, kind, gun, build, parts.get("mag"))
-	if String(build["stock"]) == "tactical" and gun.has("stock"):
-		_add(root, "Stock", _painted(_stock(kind, gun["stock"]), kind, build, true))
+	var stock := String(build["stock"])
+	if stock != "standard" and gun.has("stock"):
+		_add(root, "Stock", _painted(_stock(kind, gun["stock"], stock), kind, build, true))
 
 
 # --- Sights -----------------------------------------------------------------
@@ -190,6 +204,14 @@ static func _fit_muzzle(rifle: Node3D, root: Node3D, kind: String, gun: Dictiona
 	var long := float(spot[4])
 	if device == "suppressor":
 		mesh = _made("suppressor" + kind, _suppressor.bind(float(spot[2]), float(spot[3]), long))
+	elif CANS.has(device):
+		var size: Vector2 = CANS[device]
+		long *= size.x
+		mesh = _made(device + kind, _shaped.bind(Callable(Shapes, device).bind(float(spot[2]), float(spot[3]) * size.y, long)))
+	elif ENDS.has(device):
+		var size: Vector2 = ENDS[device]
+		long = float(spot[3]) * size.x
+		mesh = _made(device + kind, _shaped.bind(Callable(Shapes, device).bind(float(spot[2]), float(spot[3]) * size.y, long)))
 	else:
 		long = float(spot[3]) * 2.7
 		mesh = _made("compensator" + kind, _compensator.bind(float(spot[2]), float(spot[3]) * 0.92, long))
@@ -269,13 +291,21 @@ static func _fit_grip(rifle: Node3D, root: Node3D, kind: String, gun: Dictionary
 	var at := Vector3(spot[0], spot[1], 0.0)
 	var shape := {"vertical": _vertical_grip, "angled": _angled_grip, "bipod": _bipod}
 	var claw := Vector2(float(spot[2]), float(spot[3])) / k
-	var piece := _add(root, grip.capitalize() + "Grip" if grip != "bipod" else "Bipod", _made(grip + kind, (shape[grip] as Callable).bind(claw)), at, k)
+	var mesh := _made(grip + kind, (shape[grip] as Callable).bind(claw) if shape.has(grip) else _hung.bind(grip, claw))
+	var piece := _add(root, grip.to_pascal_case() + "Grip" if grip != "bipod" else "Bipod", mesh, at, k)
 	piece.rotation.z = float(spot[4])
 	piece.set_meta("seat", [[at, Vector3.UP], [at + Vector3(0.012 * k, 0.012 * k * float(spot[4]), 0.0), Vector3.UP]])
-	if grip == "vertical":
-		rifle.set_meta("grip_hold", at + Vector3(-0.002, -0.050, 0.0) * k)
-	elif grip == "angled":
-		rifle.set_meta("grip_rest", at + Vector3(-0.014, -0.016, 0.0) * k)
+	if HOLDS.has(grip):
+		rifle.set_meta("grip_hold", at + Vector3(HOLDS[grip].x, HOLDS[grip].y, 0.0) * k)
+	elif RESTS.has(grip):
+		rifle.set_meta("grip_rest", at + Vector3(RESTS[grip].x, RESTS[grip].y, 0.0) * k)
+
+
+static func _hung(grip: String, claw: Vector2) -> ArrayMesh:
+	var m := PartMesh.new()
+	_clamp(m, 0.060 if grip == "skeleton_grip" else 0.044, claw)
+	Callable(Shapes, grip).call(m)
+	return m.commit()
 
 
 ## The clamp that every underbarrel part hangs from, and its cross bolts.
@@ -387,8 +417,11 @@ static func _fit_side(rifle: Node3D, root: Node3D, gun: Dictionary, side: String
 		var tube: Array = gun["side"]["tube"]
 		var band := _add(root, "SideBand", _made("band%.4f" % float(tube[1]), _tube_band.bind(float(tube[1]))), Vector3(where.origin.x, tube[0], 0.0))
 		band.set_meta("barrel", [band.position, float(tube[1])])
-	var laser := side == "laser"
-	var piece := _add(root, "LaserModule" if laser else "LightModule", _made(side, _laser_module if laser else _light_module), where.origin, k)
+	var laser := side in LASERS
+	var shape := _shaped.bind(Callable(Shapes, side))
+	if side in ["laser", "light"]:
+		shape = _laser_module if laser else _light_module
+	var piece := _add(root, "LaserModule" if laser else "LightModule", _made(side, shape), where.origin, k)
 	piece.basis = where.basis.scaled(Vector3.ONE * k)
 	if not (gun["side"] as Dictionary).has("tube"):
 		piece.set_meta("seat", [[where.origin, where.basis.y]])
@@ -397,20 +430,23 @@ static func _fit_side(rifle: Node3D, root: Node3D, gun: Dictionary, side: String
 		beam.name = "Laser"
 		beam.set_script(LASER)
 		beam.position = Vector3(0.0375, -0.0165, -0.0085)
+		if side == "red_laser":
+			beam.position = Vector3(0.0280, -0.0125, 0.0)
+			beam.tint = RED_BEAM
 		RailSwitch.join(beam)
 		piece.add_child(beam)
 		return
-	add_lamp(rifle, root, where, k)
+	add_lamp(rifle, root, where, k, LAMPS[side])
 
 
 ## The light itself. Bright enough to search a dark room or a night road by.
-static func add_lamp(rifle: Node3D, root: Node3D, where: Transform3D, k: float) -> void:
+static func add_lamp(rifle: Node3D, root: Node3D, where: Transform3D, k: float, beam: Vector3 = LAMPS["light"]) -> void:
 	var lamp := SpotLight3D.new()
 	lamp.name = "Flashlight"
 	lamp.light_color = Color("FFF4D2")
-	lamp.light_energy = 5.0
-	lamp.spot_range = 28.0
-	lamp.spot_angle = 26.0
+	lamp.light_energy = beam.x
+	lamp.spot_range = beam.y
+	lamp.spot_angle = beam.z
 	lamp.spot_attenuation = 0.7
 	lamp.shadow_enabled = false
 	# The beam starts level with the muzzle, so it does not light the weapon's own barrel.
@@ -504,6 +540,23 @@ static func _fit_mag(rifle: Node3D, root: Node3D, kind: String, gun: Dictionary,
 		# It is part of the magazine, so it leaves and comes back with it on a reload.
 		_add(holder, "Extension", _painted(_made("extended" + kind, _extension.bind(shape, float(gun["scale"]))), kind, build))
 		return
+	if choice == "quick":
+		_add(holder, "PullLoop", _made("quick" + kind, _pull_loop.bind(shape, float(gun["scale"]))))
+		return
+	if choice == "coupled":
+		# The second one hangs beside the first, low enough to clear the well.
+		var slices: Array = shape["slices"]
+		var half := float(slices[0][3])
+		var down := float(slices[0][0]) - float(shape["well"]) + 0.0080
+		var lean := (float(slices[-1][1]) - float(slices[0][1])) / (float(slices[0][0]) - float(slices[-1][0]))
+		var twin := _add(holder, "SecondMag", mag.mesh, Vector3(down * lean, -down, -half * 2.0 - 0.0050))
+		twin.material_override = mag.material_override
+		_add(holder, "MagClamp", _made("coupled" + kind, _mag_clamp.bind(shape)))
+		return
+	if choice in ["drum", "short_mag"]:
+		mag.mesh = _painted(_made(choice + kind, (_drum if choice == "drum" else _short_mag).bind(shape)), kind, build)
+		mag.material_override = material()
+		return
 	mag.mesh = _painted(_made("window" + kind, _window_frame.bind(shape)), kind, build)
 	mag.material_override = material()
 	var rounds := _add(mag, "Rounds", _made("rounds" + kind, _rounds.bind(shape)))
@@ -575,6 +628,112 @@ static func _extension(shape: Dictionary, k: float) -> ArrayMesh:
 static func _foot_pad(m: PartMesh, slices: Array, bottom: float, grow: float, lean: float, k: float) -> void:
 	m.loft([_mag_ring(slices, bottom + 0.0030 * k, grow + 0.0012 * k, lean), _mag_ring(slices, bottom + 0.0016 * k, grow + 0.0028 * k, lean),
 		_mag_ring(slices, bottom - 0.0060 * k, grow + 0.0028 * k, lean), _mag_ring(slices, bottom - 0.0080 * k, grow + 0.0008 * k, lean)] as Array[PackedVector3Array])
+
+
+## A loop of webbing under the foot, to pull it out by.
+static func _pull_loop(shape: Dictionary, k: float) -> ArrayMesh:
+	var m := PartMesh.new()
+	var slices: Array = shape["slices"]
+	var foot := float(slices[-1][0])
+	var lean := _lean(slices)
+	var s := _slice(slices, foot)
+	m.paint = PartMesh.RUBBER
+	m.loft([_mag_ring(slices, foot + 0.0110 * k, 0.0012, lean * 0.8), _mag_ring(slices, foot + 0.0090 * k, 0.0026, lean * 0.9), _mag_ring(slices, foot - 0.0040 * k, 0.0026, lean), _mag_ring(slices, foot - 0.0060 * k, 0.0010, lean)] as Array[PackedVector3Array])
+	m.place = Transform3D(Basis(Vector3.BACK, lean), Vector3((s.x + s.y) * 0.5, foot - 0.0050 * k, 0.0))
+	var half := (s.y - s.x) * 0.36
+	var line := []
+	for i in 11:
+		var turn := PI * i / 10.0
+		line.append(Vector2(cos(turn) * half, -sin(turn) * 0.0240 * k))
+	for i in 10:
+		var a: Vector2 = line[i]
+		var b: Vector2 = line[i + 1]
+		var out := (a + b).normalized()
+		var thick := out * 0.0034 * k
+		m.plate(PackedVector2Array([a, b, b - thick, a - thick]), s.z * 0.62, 0.0006)
+	return m.commit()
+
+
+## The two halves of the clamp round a pair of magazines, with a bolt through them.
+static func _mag_clamp(shape: Dictionary) -> ArrayMesh:
+	var m := PartMesh.new()
+	var slices: Array = shape["slices"]
+	var half := float(slices[0][3])
+	var y := lerpf(float(shape["well"]), float(slices[-1][0]), 0.52)
+	var s := _slice(slices, y)
+	var mid := -half - 0.0025
+	m.place = Transform3D(Basis(Vector3.BACK, _lean(slices) * 0.6), Vector3((s.x + s.y) * 0.5, y, mid))
+	m.paint = PartMesh.COAT
+	var wide := s.y - s.x + 0.0060
+	m.box(Vector3.ZERO, Vector3(wide, 0.0170, half * 4.0 + 0.0100), 0.0022)
+	m.paint = PartMesh.SLATE
+	m.box(Vector3.ZERO, Vector3(wide + 0.0016, 0.0060, half * 4.0 + 0.0116), 0.0010)
+	for way: float in [-1.0, 1.0]:
+		m.screw(Vector3(0.0, 0.0, (half * 2.0 + 0.0058) * way), Vector3(0.0, 0.0, way), 0.0038)
+	return m.commit()
+
+
+## The same magazine cut short below the well.
+static func _short_mag(shape: Dictionary) -> ArrayMesh:
+	var m := PartMesh.new()
+	var slices: Array = shape["slices"]
+	# On the MP5 the slices begin below the mouth of the well.
+	var top := maxf(float(slices[0][0]), float(shape["well"]) + 0.0060)
+	var foot := lerpf(float(shape["well"]), float(slices[-1][0]), 0.46)
+	var lean := _lean(slices) * 0.5
+	m.paint = PartMesh.COAT
+	var rings: Array[PackedVector3Array] = []
+	for i in 7:
+		var t := i / 6.0
+		rings.append(_mag_ring(slices, lerpf(top, foot, t), 0.0, lean * t * t))
+	m.loft(rings)
+	m.paint = PartMesh.STIPPLE
+	for i in 3:
+		var y := foot + 0.0070 + i * 0.0062
+		m.loft([_mag_ring(slices, y + 0.0015, 0.0008, lean), _mag_ring(slices, y - 0.0015, 0.0008, lean)] as Array[PackedVector3Array])
+	m.paint = PartMesh.RUBBER
+	_foot_pad(m, slices, foot, 0.0004, lean, 1.0)
+	return m.commit()
+
+
+## A neck that goes into the well, and the drum the rounds wind round in.
+static func _drum(shape: Dictionary) -> ArrayMesh:
+	var m := PartMesh.new()
+	var slices: Array = shape["slices"]
+	var first: Array = slices[0]
+	var well := float(shape["well"])
+	var half := (float(first[2]) - float(first[1])) * 0.5
+	var at := _slice(slices, well - 0.030)
+	var radius := 0.0480
+	var middle := Vector3((at.x + at.y) * 0.5, well - radius - 0.0120, 0.0)
+	m.paint = PartMesh.COAT
+	var rings: Array[PackedVector3Array] = []
+	for i in 5:
+		rings.append(_mag_ring(slices, lerpf(maxf(float(first[0]), well + 0.0060), well - 0.030, i / 4.0), 0.0004, 0.0))
+	m.loft(rings)
+	m.paint = PartMesh.SLATE
+	m.loft([_mag_ring(slices, well - 0.0060, 0.0022, 0.0), _mag_ring(slices, well - 0.0200, 0.0040, 0.0)] as Array[PackedVector3Array])
+	var deep := maxf(half * 1.04, 0.0300)
+	m.place = Transform3D(Basis.IDENTITY, middle)
+	m.paint = PartMesh.POLYMER
+	m.lathe([Vector2(-deep, 0.0), Vector2(-deep, radius * 0.90), Vector2(-deep * 0.88, radius), Vector2(-deep * 0.10, radius), Vector2(-deep * 0.06, radius * 0.97), Vector2(deep * 0.06, radius * 0.97), Vector2(deep * 0.10, radius), Vector2(deep * 0.88, radius), Vector2(deep, radius * 0.90), Vector2(deep, 0.0)], 36)
+	for way: float in [-1.0, 1.0]:
+		# Spokes and a hub on both faces, and a wind-up key at the back.
+		m.paint = PartMesh.STIPPLE
+		for i in 6:
+			m.place = Transform3D(Basis(Vector3.RIGHT, TAU * i / 6.0), middle)
+			m.box(Vector3(deep * way, radius * 0.52, 0.0), Vector3(0.0036, radius * 0.56, 0.0075), 0.0010)
+		m.place = Transform3D(Basis.IDENTITY, middle)
+		m.paint = PartMesh.STEEL
+		m.screw(Vector3(deep * way, 0.0, 0.0), Vector3(way, 0.0, 0.0), radius * 0.22)
+	m.paint = PartMesh.STEEL
+	m.box(Vector3(-deep - 0.0050, 0.0, 0.0), Vector3(0.0050, 0.0055, radius * 0.66), 0.0012)
+	m.paint = PartMesh.SLATE
+	for i in 14:
+		m.place = Transform3D(Basis(Vector3.RIGHT, TAU * i / 14.0), middle)
+		m.box(Vector3(0.0, radius * 0.99, 0.0), Vector3(deep * 1.64, radius * 0.05, radius * 0.08), 0.0006)
+	m.place = Transform3D.IDENTITY
+	return m.commit()
 
 
 ## A window magazine runs from inside the well down to its foot.
@@ -687,8 +846,21 @@ static func show_rounds(rounds: MeshInstance3D, share: float) -> void:
 
 # --- Stock ------------------------------------------------------------------
 
-static func _stock(kind: String, spot: Array) -> ArrayMesh:
-	return _made("stock" + kind, _tactical_stock.bind(spot))
+static func _stock(kind: String, spot: Array, stock: String) -> ArrayMesh:
+	if stock == "tactical":
+		return _made("stock" + kind, _tactical_stock.bind(spot))
+	return _made(stock + kind, _shaped.bind(Callable(Shapes, stock).bind(spot)))
+
+
+static func _shaped(shape: Callable) -> ArrayMesh:
+	var m := PartMesh.new()
+	shape.call(m)
+	return m.commit()
+
+
+## A sight that is built here instead of loaded, by the name it has in WeaponBuild.OPTICS.
+static func sight_mesh(model: String) -> ArrayMesh:
+	return _made(model, _shaped.bind(Callable(Shapes, model.trim_prefix("made_"))))
 
 
 ## A skeleton stock: a tube, a comb with a cheek pad, a swept lower strut and a ribbed butt.
@@ -832,3 +1004,102 @@ static func _add(parent: Node3D, title: String, mesh: Mesh, at := Vector3.ZERO, 
 	piece.material_override = material()
 	parent.add_child(piece)
 	return piece
+
+
+# --- On their own -----------------------------------------------------------
+
+const CLOTH := Color(0.62, 0.50, 0.32, 3.5 / 16.0)
+# Small things are easy to miss, so what lies about is drawn larger than life.
+const LOOSE_SIZE := 1.7
+
+
+## One part by itself as it looks on a rifle, or on a weapon that takes it.
+static func alone(part: String) -> Node3D:
+	var category := GunParts.place_of(part)
+	var kind := "m4"
+	if not GunParts.fits(kind, part):
+		for other: String in ["mossberg", "svch", "scar"] + WeaponBuild.weapons():
+			if GunParts.fits(other, part):
+				kind = other
+				break
+	if part == "holo":
+		kind = "scar"
+	var rifle := Node3D.new()
+	var model := Node3D.new()
+	rifle.add_child(model)
+	rifle.set_meta("muzzle_local", Vector3.ZERO)
+	var gun := Sockets.of(kind)
+	var root := Node3D.new()
+	model.add_child(root)
+	var build := WeaponBuild.bare(kind)
+	build[category] = part
+	match category:
+		"optic":
+			var look: Dictionary = WeaponBuild.OPTICS[part]
+			var file := String(look["model"])
+			var made := file.begins_with("made_")
+			var sight := _add(root, "Optic", sight_mesh(file) if made else load(Finish.FOLDER + file + ".res") as Mesh)
+			if not made:
+				sight.material_override = load("res://scripts/rifle_mockup.gd").material_for(file)
+			if part == "magnifier":
+				var mount := _add(root, "Mount", _made("magnifier_mount", _magnifier_mount), Vector3(-MAGNIFIER_AHEAD, 0.0, 0.0))
+				_add(mount, "Magnifier", _made("magnifier", _magnifier), HINGE)
+		"muzzle":
+			_fit_muzzle(rifle, root, kind, gun, build)
+		"underbarrel":
+			_fit_grip(rifle, root, kind, gun, part)
+		"side":
+			_fit_side(rifle, root, gun, part, 0)
+		"magazine":
+			var mag := MeshInstance3D.new()
+			mag.mesh = body_mesh(kind + "_mag", kind, build)
+			mag.material_override = load("res://scripts/rifle_mockup.gd").material_for(kind)
+			model.add_child(mag)
+			_fit_mag(rifle, root, kind, gun, build, mag)
+		"stock":
+			_add(root, "Stock", _stock(kind, gun["stock"], part))
+	for what: String in ["Laser", "Flashlight", "SideBand"]:
+		for extra in rifle.find_children(what, "Node3D", true, false):
+			extra.free()
+	return rifle
+
+
+## The same as one mesh that lies on a folded cloth with its middle over the ground at (0, 0).
+static func loose(part: String) -> ArrayMesh:
+	var key := "loose " + part
+	if not _meshes.has(key):
+		var whole := alone(part)
+		var turn := Basis.IDENTITY if GunParts.place_of(part) in ["optic", "side"] else Basis(Vector3.RIGHT, -PI * 0.5)
+		if GunParts.place_of(part) == "side":
+			turn = Basis(Vector3.RIGHT, PI * 0.5)
+		var pieces := []
+		var box := AABB()
+		for piece: MeshInstance3D in whole.find_children("*", "MeshInstance3D", true, false):
+			if piece.mesh == null:
+				continue
+			var at := piece.transform
+			var over := piece.get_parent()
+			while over != whole:
+				at = (over as Node3D).transform * at
+				over = over.get_parent()
+			at = Transform3D(turn.scaled(Vector3.ONE * LOOSE_SIZE)) * at
+			pieces.append([piece.mesh, at, piece.material_override])
+			var size := at * piece.mesh.get_aabb()
+			box = box.merge(size) if box.has_surface() else size
+		var made := ArrayMesh.new()
+		var away := Transform3D(Basis.IDENTITY, Vector3(-box.get_center().x, 0.012 - box.position.y, -box.get_center().z))
+		for row: Array in pieces:
+			for i in (row[0] as Mesh).get_surface_count():
+				var tool := SurfaceTool.new()
+				tool.append_from(row[0], i, away * (row[1] as Transform3D))
+				tool.commit(made)
+				made.surface_set_material(made.get_surface_count() - 1, row[2])
+		var m := PartMesh.new()
+		m.paint = CLOTH
+		m.box(Vector3(0.0, 0.005, 0.0), Vector3(box.size.x + 0.09, 0.010, box.size.z + 0.09), 0.003)
+		m.box(Vector3(0.0, 0.009, (box.size.z + 0.03) * 0.5), Vector3(box.size.x + 0.086, 0.010, 0.030), 0.003)
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.commit().surface_get_arrays(0))
+		made.surface_set_material(made.get_surface_count() - 1, material())
+		whole.free()
+		_meshes[key] = made
+	return _meshes[key]

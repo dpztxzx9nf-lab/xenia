@@ -603,6 +603,12 @@ func _card_rows() -> Array[Array]:
 			said = Glass.title(String(item["weapon"])) + " ammo"
 		rows.append([said, 25, Glass.INK, 700, ""])
 		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else (PATCHES if item["id"] == "salvage" and _patches() else String(ABOUT.get(item["id"], ""))), 17, Glass.SOFT, 500, ""])
+		if GunParts.is_item(item["id"]):
+			var part := GunParts.part_of(item["id"])
+			rows[1][0] = GunParts.effect_words(part)
+			var guns := bag.guns_for(part)
+			rows.append(["Fits your %s" % ", ".join(guns.map(func(gun: String) -> String: return Glass.title(gun))) if not guns.is_empty() else "Fits none of your guns", 16, Glass.GREEN if not guns.is_empty() else Glass.SOFT, 500, ""])
+			rows.append(["Fit it at a Gunsmith or a weapon bench", 15, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))
@@ -613,11 +619,11 @@ func _card_rows() -> Array[Array]:
 			rows.append(["Next to your " + Glass.title(held), 16, Glass.SOFT, 500, ""])
 		for line in Glass.compared(kind, tier, held, bag.rarity_of(held)):
 			rows.append([line[1], 18, Glass.GREEN if line[0] else Glass.RED, 600, "better" if line[0] else "worse"])
+		var fitted := GunParts.in_row(kind, item)
+		if not fitted.is_empty():
+			rows.append([", ".join(fitted.map(GunParts.label_of)), 16, Glass.SOFT, 500, ""])
 	else:
-		var parts := PackedStringArray()
-		for chip: Dictionary in bag.mods_of(kind):
-			if String(chip["part"]) not in ["—", "factory", "flash_hider", "standard", "bare", "none"]:  # What it comes with is no news.
-				parts.append(String(chip["part"]).replace("_", " ").capitalize())
+		var parts := PackedStringArray(GunParts.on(kind).map(GunParts.label_of))
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows
 

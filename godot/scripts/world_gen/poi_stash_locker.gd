@@ -189,6 +189,7 @@ func bank_held() -> bool:
 		"rarity": _player.loot_rarity_of(kind),
 		"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
 		"reserve": _player.spare_with(kind),
+		"parts": GunParts.on(kind).duplicate(),
 	}
 	stash.append(row)
 	_player.drop_weapon(kind)
@@ -205,7 +206,7 @@ func withdraw(index: int) -> bool:
 	stash.remove_at(index)
 	var kind := String(row.get("weapon", "glock"))
 	var tier := int(row.get("rarity", 0))
-	_player.take_weapon(kind, tier)
+	_player.take_weapon(kind, tier, GunParts.in_row(kind, row))
 	if _player._ammo.has(kind):
 		_player._ammo[kind]["mag"] = int(row.get("mag", _player._ammo[kind]["mag"]))
 		_player._ammo[kind]["reserve"] = int(row.get("reserve", _player._ammo[kind]["reserve"]))
@@ -287,6 +288,7 @@ func secure_extract() -> int:
 			"rarity": _player.loot_rarity_of(kind),
 			"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
 			"reserve": int(_player._ammo.get(kind, {}).get("reserve", 0)),
+			"parts": [],  # Its parts stay on the one that is carried.
 		})
 		moved += 1
 	if _player.armor >= 10.0:
@@ -332,6 +334,7 @@ func load_stash() -> void:
 				"rarity": Rarity.clamp_tier(int(row.get("rarity", 0))),
 				"mag": maxi(0, int(row.get("mag", 0))),
 				"reserve": maxi(0, int(row.get("reserve", 0))),
+				"parts": GunParts.in_row(kind, row),
 			})
 			if stash.size() >= MOST:
 				break

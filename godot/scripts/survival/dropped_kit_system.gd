@@ -533,6 +533,7 @@ func snapshot_kit() -> Dictionary:
 			"rarity": player.loot_rarity_of(kind),
 			"mag": int(bag.get("mag", 0)),
 			"reserve": int(bag.get("reserve", 0)),
+			"parts": GunParts.on(kind).duplicate(),
 		})
 	if world and world.get("logistics") and world.logistics:
 		kit["pack"] = world.logistics.pack.pack_rows()
@@ -614,7 +615,13 @@ func _grant_kit(kit: Variant) -> void:
 			var kind := String(item.get("kind", ""))
 			if kind == "" or kind == STARTER:
 				continue
+			var carried: bool = kind in player.owned_weapons
 			DevMode.give_weapon(player, kind)
+			if carried:
+				GunParts.stripped(kind, GunParts.in_row(kind, item))
+			else:
+				WeaponBuild.set_field(kind, GunParts.in_row(kind, item))
+				DevMode.save()
 			player.set_loot_rarity(kind, int(item.get("rarity", 0)))
 			player._ensure_ammo(kind)
 			player._ammo[kind] = {

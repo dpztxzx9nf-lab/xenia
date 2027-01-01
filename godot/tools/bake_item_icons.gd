@@ -2,6 +2,7 @@ extends Node
 ## Takes the pictures of weapons and items that the HUD and the backpack show, from the real models.
 ## Needs a screen: godot --path godot res://tools/bake_item_icons.tscn
 ## They land in assets/icons/items. Run it again when a model changes or a weapon is added.
+## With `-- --only=part_` it takes just the pictures whose names begin like that.
 
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
@@ -9,10 +10,12 @@ const Throwables := preload("res://scripts/throwables/throwables_meshes.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Pick := preload("res://scripts/world_gen/loot_pickup.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const Attachments := preload("res://scripts/weapon_attachments.gd")
 const INTO := "res://assets/icons/items/"
 const GUN := Vector2i(384, 144)
 const THING := Vector2i(160, 160)
 const TILT := Vector3(20, 30, 0)
+const PART := Vector2i(192, 120)
 const OVER := 3  # Drawn this much larger, then shrunk, for clean edges.
 
 var _view := SubViewport.new()
@@ -61,6 +64,8 @@ func _ready() -> void:
 		await _snap(Goods.make(id), id, TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
+	for part in GunParts.all():
+		await _snap(Attachments.alone(part), GunParts.item_of(part), Vector3(16, 24, 0), PART)
 	print("bake_item_icons  DONE")
 	get_tree().quit()
 
@@ -86,6 +91,10 @@ static func _bounds(node: Node3D, by: Transform3D) -> AABB:
 
 
 func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
+	for word in OS.get_cmdline_user_args():
+		if word.begins_with("--only=") and not id.begins_with(word.trim_prefix("--only=")):
+			what.free()
+			return
 	_view.size = size * OVER
 	_rig.add_child(what)
 	_rig.rotation_degrees = turn
@@ -95,7 +104,7 @@ func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
 	_camera.position = box.get_center() + Vector3(0, 0, 4)
 	_camera.size = maxf(box.size.y, box.size.x * size.y / size.x) * 1.04
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	for i in 3:
+	for i in 8:  # The first with a new paint comes out empty while its shader is built.
 		await RenderingServer.frame_post_draw
 	var picture := _view.get_texture().get_image()
 	picture.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)

@@ -7,6 +7,8 @@ const MASK := 1 | 2
 
 var beam: MeshInstance3D
 var dot: MeshInstance3D
+## Its dot is a lighter shade of it.
+var tint := Color("39FF6A")
 var _beam_mesh: CylinderMesh
 
 
@@ -18,7 +20,7 @@ func _ready() -> void:
 	_beam_mesh.radial_segments = 8
 	beam = MeshInstance3D.new()
 	beam.mesh = _beam_mesh
-	beam.material_override = Boot.unshaded(Color("39FF6A"))
+	beam.material_override = Boot.unshaded(tint)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.top_level = true
 	add_child(beam)
@@ -29,7 +31,7 @@ func _ready() -> void:
 	spark.rings = 6
 	dot = MeshInstance3D.new()
 	dot.mesh = spark
-	dot.material_override = Boot.unshaded(Color("7CFF9A"))
+	dot.material_override = Boot.unshaded(tint.lerp(Color.WHITE, 0.3))
 	dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dot.top_level = true
 	add_child(dot)

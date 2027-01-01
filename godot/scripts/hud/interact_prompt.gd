@@ -25,6 +25,7 @@ const FADE_IN := 0.12
 const HOLD := 2.6
 const FADE_OUT := 0.35
 const BAR := Vector2(220, 5)
+const PART := Vector2(38, 26)
 const FIND := Vector2(330, 0)  # How wide the card of a found weapon is. It is as tall as its lines.
 const FIND_AT := Vector2(-560, 24)  # From the middle of the screen, beside the player.
 const TIERS := "COMMON|UNCOMMON|RARE|EPIC|LEGENDARY"
@@ -323,7 +324,7 @@ func _show_find(voice: Node) -> void:
 	var owns: bool = held != "" and voice.gun[0] in player.owned_weapons and not Weapons.is_melee(voice.gun[0])
 	if owns:
 		held = voice.gun[0]
-	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0, owns]
+	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0, owns, voice.gun[2] if voice.gun.size() > 2 else []]
 	if now != _found or voice.key != _find_key:
 		_found = now
 		_find_key = voice.key
@@ -353,7 +354,14 @@ func _draw_find() -> void:
 			_find.draw_texture_rect(Glass.icon("better" if verdict[0] > 0 else "worse"), Rect2(x, 77, 14, 14), false, tint)
 			x += 21.0
 		Glass.write(_find, Vector2(x, 90), said, 17, tint)
-	Glass.write(_find, Vector2(20.0 + Glass.key(_find, Vector2(20, tall - 25.0), _find_key) + 9.0, tall - 19.0), "Take the ammo" if _found[4] and _found[1] <= _found[3] else "Take", 17, INK, 0.0, 500)
+	Glass.write(_find, Vector2(20.0 + Glass.key(_find, Vector2(20, tall - 25.0), _find_key) + 9.0, tall - 19.0), "Take" if not _found[4] or _found[1] > _found[3] else ("Take the ammo" if _found[5].is_empty() else "Take ammo and parts"), 17, INK, 0.0, 500)
+	# What is bolted to it, from the right.
+	var right := FIND.x - 14.0
+	for part: String in _found[5]:
+		var picture := Glass.picture(GunParts.item_of(part))
+		if picture:
+			right -= PART.x
+			_find.draw_texture_rect(picture, Glass.fitted(picture, Rect2(Vector2(right, tall - PART.y - 8.0), PART)), false, Color(1.3, 1.3, 1.3))
 
 
 static func label(into: Control, size: int, tint: Color) -> Label:

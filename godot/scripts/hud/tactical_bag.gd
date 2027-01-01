@@ -308,12 +308,18 @@ func ammo_of(kind: String) -> String:
 	return ""
 
 
-func mods_of(kind: String) -> Array[Dictionary]:
+## The carried guns that take this part.
+func guns_for(part: String) -> Array:
+	return player.owned_weapons.filter(func(kind: String) -> bool: return GunParts.fits(kind, part)) if player else []
+
+
+## What is on the carried gun of this kind, or on one with these parts.
+func mods_of(kind: String, parts: Variant = null) -> Array[Dictionary]:
 	var chips: Array[Dictionary] = []
 	if kind == "" or Weapons.is_melee(kind) or not WeaponBuild.supports(kind):
 		return chips
-	var build: Dictionary = WeaponBuild.current(kind)
-	for pair: Array in [["optic", "OPTIC"], ["muzzle", "MUZZLE"], ["magazine", "MAG"], ["underbarrel", "GRIP"], ["side", "LIGHT"]]:
+	var build: Dictionary = WeaponBuild.build_with(kind, parts) if parts is Array else WeaponBuild.current(kind)
+	for pair: Array in [["optic", "OPTIC"], ["muzzle", "MUZZLE"], ["magazine", "MAG"], ["underbarrel", "GRIP"], ["side", "LIGHT"], ["stock", "STOCK"]]:
 		var id := String(pair[0])
 		if id not in WeaponBuild.slots(kind) and id != "side":
 			continue
@@ -375,12 +381,12 @@ func _equip_gun(index: int) -> bool:
 		return false
 	var previous := String(player.get("weapon"))
 	if player.has_method("take_weapon"):
-		player.take_weapon(kind, int(item.get("rarity", 0)))
+		player.take_weapon(kind, int(item.get("rarity", 0)), GunParts.in_row(kind, item))
 	else:
 		_equip_kind(kind)
 	tiles[index] = {}
 	if previous != "" and previous != kind:
-		var back := {"id": "weapon", "n": 1, "weapon": previous, "rarity": rarity_of(previous), "mag": 0, "reserve": 0}
+		var back := {"id": "weapon", "n": 1, "weapon": previous, "rarity": rarity_of(previous), "mag": 0, "reserve": 0, "parts": []}
 		if not _stash(back):
 			tiles[index] = item
 			_equip_kind(previous)
@@ -635,7 +641,7 @@ func _leave_in_world(item: Dictionary) -> void:
 				kind = Pickup.Kind.MEDKIT
 		var local: Vector3 = loot.to_local(at)
 		var hover := local + Vector3.UP * Pickup.HOVER
-		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)))
+		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)), GunParts.in_row(gun, item) if gun != "" else [])
 		if loot.get("loose") is Array:
 			loot.loose.append(pickup)
 		return

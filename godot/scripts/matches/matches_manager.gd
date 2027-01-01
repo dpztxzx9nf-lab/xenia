@@ -343,6 +343,7 @@ func _put_away() -> void:
 		"hands": [bag._held_primary, bag._held_secondary, bag._held_melee, bag.active] if bag else [],
 	}
 	player.in_match = true
+	WeaponBuild.in_field = false  # Everybody fights with what the menu's Gunsmith gives them.
 	SkillTrees.even_fight = true
 	player.collect_weapons = false
 	player.armor = 0.0
@@ -358,6 +359,7 @@ func _give_back(closing := false) -> void:
 		_down = false
 		player.lie_down(false)
 	player.in_match = false
+	WeaponBuild.in_field = true
 	player.match_hold = false
 	player.match_pace = 1.0
 	player.collect_weapons = _kit["collects"]

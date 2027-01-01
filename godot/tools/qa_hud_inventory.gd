@@ -53,7 +53,7 @@ class StubPlayer:
 		if has_weapon(kind):
 			weapon = kind
 
-	func take_weapon(kind: String, tier := -1) -> void:
+	func take_weapon(kind: String, tier := -1, _parts := []) -> void:
 		if kind not in owned_weapons:
 			owned_weapons.append(kind)
 		if tier >= 0:

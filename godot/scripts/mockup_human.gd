@@ -2429,6 +2429,7 @@ func _plant_feet(delta: float) -> void:
 	var gait: bool = GAIT_SPEED.has(_clip)
 	var ahead := 1.0 - _side_step.weight
 	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend) * ahead
+	_feet.look()
 	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, lerpf(1.0, _stride, ahead), lerpf(1.0, HIP_BOB, ahead), _clip in ["Jog_Fwd_Loop", "Sprint_Loop"] or ahead < 0.5)
 
 

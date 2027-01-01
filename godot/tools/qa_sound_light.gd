@@ -398,8 +398,10 @@ func _check_open_world() -> void:
 	ok("open world: the player carries the kit", kit != null)
 	if kit == null:
 		return
+	# Lamps and machines elsewhere hum on all the time, so only the horn is asked about.
 	WorldStimuli.horn(player.global_position)
-	ok("open world: noise in the camp draws nobody", world.zone.in_camp(player.global_position) and WorldStimuli.count() == 0)
+	var horns := WorldStimuli._sounds.filter(func(noise: Variant) -> bool: return noise.kind == WorldStimuli.Kind.HORN and noise.until > WorldStimuli.now())
+	ok("open world: noise in the camp draws nobody", world.zone.in_camp(player.global_position) and horns.is_empty(), [world.zone.in_camp(player.global_position), horns.size()])
 	for i in world._packs.size():
 		world._send_to_sleep(i)
 		world._packs[i].rest = 999.0

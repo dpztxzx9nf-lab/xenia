@@ -31,9 +31,17 @@ func ground(at: Vector3, up: Vector3) -> void:
 
 
 func drain() -> void:
+	if not spent:
+		age = 0.0
 	spent = true
 	_whole.mesh = Shapes.tank(true)
 	remove_from_group("barrels")
+
+
+## An empty one does not go up with what bursts beside it.
+func light(seconds: float) -> void:
+	if not spent and not gone:
+		super(seconds)
 
 
 func take_away() -> void:

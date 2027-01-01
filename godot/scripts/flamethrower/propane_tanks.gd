@@ -144,7 +144,7 @@ func _physics_process(delta: float) -> void:
 ## What is gone comes back in time, and what was left somewhere is cleared away. A world server says
 ## when, and otherwise each game for itself.
 func _grow_old(tank: Tank) -> void:
-	if tank.home and not tank.gone:
+	if tank.home and not tank.gone and not tank.spent:
 		return
 	tank.age += LOOK_EVERY
 	if tank.dead and tank._soot.visible and tank.age > Tank.SOOT_LASTS:
@@ -328,7 +328,7 @@ func fill(tank: Tank) -> void:
 	if tank.spent or tank.gone:
 		return
 	tank.drain()
-	_tell(tank, Desk.OFF)
+	_tell(tank, _word_of(tank))
 	_world.props._play("hiss", tank.aim_center())
 	_player.act("loot")
 	var rows: Array = []
@@ -373,7 +373,7 @@ func put_down() -> void:
 	var under: Dictionary = _world.props.floor_under(to_local(spot))
 	var at := to_local(under["position"]) if not under.is_empty() else to_local(_player.global_position)
 	var tank := _stand(at, _player.global_rotation.y, _hands_spent, under.get("normal", Vector3.UP))
-	_tell(tank, Desk.OFF if _hands_spent else Desk.ON)
+	_tell(tank, _word_of(tank))
 	_world.props._play("clank", tank.aim_center())
 
 
@@ -390,8 +390,10 @@ func _room_ahead() -> Vector3:
 ## A tank stands here from now on: the one that belongs here, or another.
 func _stand(at: Vector3, yaw: float, spent: bool, up := Vector3.UP) -> Tank:
 	var old := _tank_at(at)
-	if old and old.home and not spent:
+	if old and old.home and (old.gone or not spent):
 		old.respawn()
+		if spent:
+			old.drain()
 		return old
 	if old and not old.home:
 		_drop(old)
@@ -410,6 +412,14 @@ func _tank_at(at: Vector3) -> Tank:
 
 # With others
 
+## How one that stands is told. One that belongs there is WHOLE, ON once it is empty and OFF once it is
+## carried off. Any other is ON, OFF once it is empty and WHOLE once it is not there any more.
+func _word_of(tank: Tank) -> int:
+	if tank.home:
+		return Desk.ON if tank.spent else Desk.State.WHOLE
+	return Desk.OFF if tank.spent else Desk.ON
+
+
 func _tell(tank: Tank, state: int) -> void:
 	if _world.props.told.is_valid():
 		_world.props.told.call(tank, Desk.Kind.TANK, state)
@@ -421,11 +431,15 @@ func hear(at: Vector3, state: int, quiet: bool) -> void:
 	if tank and tank.home:
 		if not tank.grounded:
 			tank.gone = state == Desk.OFF or state == Desk.State.BROKEN
+			tank.spent = state == Desk.ON
 		elif state == Desk.State.BROKEN and not tank.gone:
 			_burn(tank, quiet)
 		elif state == Desk.OFF and not tank.gone:
 			tank.take_away()
-		elif tank.gone and (state == Desk.State.WHOLE or state == Desk.ON):
+		elif state == Desk.ON and (tank.gone or not tank.spent):
+			tank.respawn()
+			tank.drain()
+		elif state == Desk.State.WHOLE and (tank.gone or tank.spent):
 			tank.respawn()
 		return
 	match state:

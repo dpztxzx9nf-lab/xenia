@@ -247,6 +247,21 @@ func _check_tank() -> void:
 	ok("one that a friend carried off is gone", belongs.gone and not belongs._whole.visible)
 	all.hear(belongs.position, Desk.State.WHOLE, true)
 	ok("and comes back when the server says so", not belongs.gone and belongs._whole.visible)
+	all.hear(belongs.position, Desk.ON, true)
+	ok("one that a friend emptied stays, empty", not belongs.gone and belongs._whole.visible and belongs.spent)
+	belongs.light(0.1)
+	ok("and nothing sets an empty one off", belongs.fuse < 0.0)
+	all.hear(belongs.position, Desk.State.WHOLE, true)
+	var said: Array = []
+	var was: Callable = p.props.told
+	p.props.told = func(tank: Node3D, kind: int, state: int) -> void: said.append([tank, kind, state])
+	all.fill(belongs)
+	all.pick_up(belongs)
+	await ticks(30)
+	p.props.told = was
+	ok("filling from it and carrying it off are told apart", said.map(func(row: Array) -> int: return row[2]) == [Desk.ON, Desk.OFF], said)
+	all.put_down()
+	all.hear(belongs.position, Desk.State.WHOLE, true)
 	all.hear(belongs.position, Desk.State.BROKEN, true)
 	ok("one that blew up before is gone without a sound", belongs.dead and belongs.gone and not belongs._soot.visible)
 

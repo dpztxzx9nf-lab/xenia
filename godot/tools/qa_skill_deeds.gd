@@ -143,6 +143,14 @@ func _check_creeping() -> void:
 	other.player = p.player
 	await ticks(40)
 	ok("one that notices starts the row over", skills.tries.get("silent_kill", 0) == 0 and is_equal_approx(grown("stealth"), 6.0), skills.tries)
+	var late := infected(7.0, 2.0)
+	await ticks(40)
+	skills.tries["silent_kill"] = 3
+	late._chasing = true
+	late.player = p.player
+	late.global_position += -p.player.global_basis.z * 15.0
+	await ticks(40)
+	ok("so does one that notices and is out of reach at once", skills.tries.get("silent_kill", 0) == 0 and is_equal_approx(grown("stealth"), 6.0), skills.tries)
 	for i in 10:
 		var next := infected(7.0, i - 5.0)
 		await ticks(20)
@@ -209,6 +217,11 @@ func _check_fists() -> void:
 	await ticks(5)
 	p.player._hurt_combat_target(infected(1.5), 30.0, Zombies.Zone.MELEE)
 	await ticks(2)
+	var shooting := grown("shooting")
+	p.player._hurt_combat_target(infected(8.0), 30.0, Zombies.Zone.BODY, "crossbow")
+	await ticks(2)
+	ok("a bolt that lands with the crowbar drawn is still a shot", grown("shooting") > shooting, skills.practice)
+	skills.practice["shooting"] = 0.0
 	ok("a kill by hand is Close combat", is_equal_approx(grown("brawling"), 6.0) and grown("shooting") == 0.0, skills.practice)
 	ok("and a quiet one is Stealth as well", is_equal_approx(grown("stealth"), 10.0), skills.practice)
 	for i in 4:

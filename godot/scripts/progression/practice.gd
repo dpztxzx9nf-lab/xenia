@@ -63,7 +63,12 @@ func killed(zombie: Node3D, zone: int) -> void:
 	if zone == ZombieScript.Zone.BLAST:
 		SkillTrees.practise("blast_kill")
 		return
-	if zone == ZombieScript.Zone.MELEE or player.weapon == "" or Weapons.is_melee(player.weapon):
+	# What the blow was struck with. A bolt or the word of a server may land after they have drawn
+	# something else.
+	var by_hand: bool = player.weapon == "" or Weapons.is_melee(player.weapon)
+	if is_instance_valid(zombie):
+		by_hand = zombie.get_meta(&"by_hand", by_hand)
+	if zone == ZombieScript.Zone.MELEE or by_hand:
 		# What a dog or a car did somewhere else is no blow of theirs.
 		if gap > 5.0:
 			return
@@ -112,8 +117,11 @@ func _look_round() -> void:
 			if _near.has(id):
 				if _near[id]:
 					_done[id] = true
-					SkillTrees.practise("slip")
-					SkillTrees.went_through("ten_past")
+					if unaware(zombie, player):
+						SkillTrees.practise("slip")
+						SkillTrees.went_through("ten_past")
+					elif low:
+						SkillTrees.start_over("ten_past")
 				_near.erase(id)
 			continue
 		if not unaware(zombie, player):

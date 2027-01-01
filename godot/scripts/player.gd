@@ -2294,6 +2294,8 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		amount *= SkillTrees.modifier("melee_damage_mult")
 	# A swing at the head comes with its zone, and is a swing all the same.
 	var by_hand := with == "" and (zone == Zombie.Zone.MELEE or zone == Zombie.Zone.HEAD and (weapon == "" or Weapons.is_melee(weapon)))
+	if node is Zombie:
+		node.set_meta(&"by_hand", by_hand or zone == Zombie.Zone.MELEE)
 	if node is Zombie and by_hand:
 		if _close_infected() == 1:
 			amount *= SkillTrees.modifier("duel_damage_mult")

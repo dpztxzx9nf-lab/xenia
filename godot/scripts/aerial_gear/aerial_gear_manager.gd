@@ -10,6 +10,7 @@ const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
 const Parachute := preload("res://scripts/aerial_gear/parachute_controller.gd")
 const Model := preload("res://scripts/aerial_gear/recon_drone_mesh.gd")
 const ReconHud := preload("res://scripts/aerial_gear/recon_drone_hud.gd")
+const FriendsAir := preload("res://scripts/aerial_gear/friends_air.gd")
 const GearHud := preload("res://scripts/aerial_gear/aerial_gear_hud.gd")
 const Sounds := preload("res://scripts/aerial_gear/aerial_gear_audio.gd")
 const FX := preload("res://scripts/combat_fx.gd")
@@ -35,6 +36,7 @@ var zone: Node3D
 var player: CharacterBody3D
 var parachute: Parachute
 var drone: Drone
+var friends: FriendsAir
 var battery := 1.0
 var chassis := Drone.HEALTH
 var broken := false
@@ -71,6 +73,9 @@ func _ready() -> void:
 	parachute = Parachute.new()
 	parachute.setup(self, player)
 	player.add_child(parachute)
+	friends = FriendsAir.new()
+	friends.setup(self)
+	add_child(friends)
 	hud = GearHud.new()
 	hud.tags = tags
 	add_child(hud)
@@ -86,6 +91,7 @@ func shift_world(by: Vector3) -> void:
 	if is_instance_valid(drone):
 		drone.global_position += by
 		drone.force_update_transform()
+	friends.shift_world(by)
 	for tag in tags:
 		tag["at"] += by
 

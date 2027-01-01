@@ -38,6 +38,7 @@ const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const CoopRaids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
+const SharedAir := preload("res://scripts/coop/shared_air.gd")
 const SharedThrows := preload("res://scripts/coop/shared_throws.gd")
 const FireSquare := preload("res://scripts/fire_grid/fire_cell.gd")
 const RaiderDesk := preload("res://scripts/coop/raider_desk.gd")
@@ -116,6 +117,7 @@ var raids: CoopRaids
 var raiders: Node3D  # coop/raider_desk.gd
 var noise: SharedNoise
 var throws := SharedThrows.new()
+var air := SharedAir.new()
 var boats: BoatDesk
 var grid: GridDesk
 var props := PropDesk.new()
@@ -552,6 +554,22 @@ func _pass_throw(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> voi
 	for other: Dictionary in _by_id.values():
 		if other["peer"] != from and other.get("body") and spots.any(func(spot: Vector3) -> bool: return other["body"].global_position.distance_to(spot) < SharedThrows.SHOWN):
 			_link.send_to(other["peer"], word, true)
+
+
+## The parachute or the drone that somebody has up, to whoever is near enough to see it.
+func _pass_air(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var body: Node3D = rec.get("body")
+	if body == null or not air.may(int(rec["id"])):
+		return
+	var good := SharedAir.checked(data, body.global_position)
+	var gone := good.is_empty()
+	var spots: Array[Vector3] = [body.global_position]
+	if good.has("d"):
+		spots.append(WorldNet.vec3(good["d"]))
+	good.merge({"op": SharedAir.OP, "id": rec["id"]})
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other.get("body") and (gone or spots.any(func(spot: Vector3) -> bool: return other["body"].global_position.distance_to(spot) < SharedAir.SHOWN)):
+			_link.send_to(other["peer"], good, gone)
 
 
 ## Everybody's own game throws it. What draws the infected to it comes as a noise.
@@ -1056,6 +1074,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 					_link.send_to(from, word, true)  # Nobody is left with one of their own.
 		SharedThrows.OP, SharedThrows.FIRES:
 			_pass_throw(from, rec, data)
+		SharedAir.OP:
+			_pass_air(from, rec, data)
 		"ow_flare":
 			_accept_flare(from, rec, data)
 		"ow_boat":
@@ -1575,6 +1595,7 @@ func _forget_player(rec: Dictionary) -> void:
 		boats.leave(id)
 		noise.forget(id)
 		throws.forget(id)
+		air.forget(id)
 		props.forget(id)
 		_by_id.erase(id)
 		siege.forget(id)

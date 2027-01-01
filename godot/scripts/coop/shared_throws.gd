@@ -8,9 +8,11 @@ extends RefCounted
 
 const OP := "ow_throw"
 const FIRES := "ow_fires"
-enum What { FRAG, BOTTLE, CHARGE, WIRE, BURST, BROKE, STUCK, BLAST, TRIPPED }
+enum What { FRAG, BOTTLE, CHARGE, WIRE, BURST, BROKE, STUCK, BLAST, TRIPPED, ROCK, CAN, NOISEMAKER }
 ## Those that leave a hand. The rest happens where the thing has got to.
-const FROM_HAND: Array[int] = [What.FRAG, What.BOTTLE, What.CHARGE, What.WIRE]
+const FROM_HAND: Array[int] = [What.FRAG, What.BOTTLE, What.CHARGE, What.WIRE, What.ROCK, What.CAN, What.NOISEMAKER]
+## What is thrown to draw the infected away, by the names of stealth_decoy_body.gd. That they hear it comes as a noise.
+const DECOYS: Dictionary[int, String] = { What.ROCK: "rock", What.CAN: "can", What.NOISEMAKER: "noisemaker" }
 
 const ARM := 8.0  # Metres from the thrower's middle to where a throw may begin.
 const FASTEST := 34.0

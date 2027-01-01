@@ -16,6 +16,8 @@ var bases: Node3D
 var siege: Siege
 var _sums := {}
 var _last := 0
+var _scripts := 0  # Microseconds since the last look.
+var _steps := 0
 var _came: Array[String] = []
 var _before: Array[String] = []
 
@@ -26,6 +28,8 @@ func _ready() -> void:
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await _wait(90)
+	process_priority = -2000000
+	_clock()
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Settings.values["dev_weather"] = "Clear"
@@ -44,6 +48,8 @@ func _ready() -> void:
 	get_tree().node_added.connect(func(node: Node) -> void:
 		_came.append("%s %s" % [node.get_class(), node.get_script().resource_path.get_file() if node.get_script() else node.name]))
 	_last = Time.get_ticks_usec()
+	_scripts = 0
+	_steps = 0
 	print("COST GPU %s size %s" % [RenderingServer.get_video_adapter_name(), get_viewport().size])
 	bases.walls_tier = 3
 	bases.nights_held = 4
@@ -135,10 +141,32 @@ func _process(_delta: float) -> void:
 		return
 	var now := Time.get_ticks_usec()
 	if now - _last > 30000:
-		print("COST SLOW %.0f ms  at %.2f s  phase %s  zombies %d  new %s" % [(now - _last) / 1000.0, now / 1e6, siege.rows.get(0, {}).get("phase"), p._zombies.size(), (_before + _came).slice(0, 24)])
+		print("COST SLOW %.0f ms (scripts %.0f, physics %.0f, drawing and waiting the rest)  at %.2f s  phase %s  zombies %d  new %s" % [(now - _last) / 1000.0, _scripts / 1000.0, _steps / 1000.0, now / 1e6, siege.rows.get(0, {}).get("phase"), p._zombies.size(), (_before + _came).slice(0, 24)])
+	_scripts = 0
+	_steps = 0
 	_last = now
 	_before = _came
 	_came = []
+
+
+## Measures how long the scripts of a frame take, from the first that is asked to the last.
+func _clock() -> void:
+	for last: bool in [false, true]:
+		var mark := Mark.new()
+		mark.last = last
+		mark.tool = self
+		mark.process_priority = 1000000 if last else -1000000
+		mark.process_physics_priority = mark.process_priority
+		add_child(mark)
+
+
+class Mark extends Node:
+	var last := false
+	var tool: Node
+	func _process(_delta: float) -> void:
+		tool._scripts += Time.get_ticks_usec() * (1 if last else -1)
+	func _physics_process(_delta: float) -> void:
+		tool._steps += Time.get_ticks_usec() * (1 if last else -1)
 
 
 func _wait(frames: int) -> void:

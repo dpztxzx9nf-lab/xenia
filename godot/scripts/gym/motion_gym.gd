@@ -10,6 +10,7 @@ const Presets := preload("res://scripts/gym/gym_presets.gd")
 const Course := preload("res://scripts/gym/gym_course.gd")
 const Dummies := preload("res://scripts/gym/gym_dummies.gd")
 const Figures := preload("res://scripts/gym/gym_figures.gd")
+const Locks := preload("res://scripts/gym/gym_locks.gd")
 const GymPanel := preload("res://scripts/gym/gym_panel.gd")
 const Replay := preload("res://scripts/gym/gym_replay.gd")
 const Probe := preload("res://scripts/anim_lab_probe.gd")
@@ -17,10 +18,11 @@ const PACES: Array[float] = [1.0, 0.5, 0.25, 0.1]
 const HIDDEN_BODY := 1 << 19  # LOCAL_AVATAR_OCCLUDED_LAYER of orbit_camera.gd: the game's camera leaves it out.
 const HIDDEN_ARMS := 1 << 17  # And these are for the game's camera alone.
 
-const CAR_TRACK := 13  # In the stations. The one after it is the drift area.
+const CAR_TRACK := 14  # In the stations. The one after it is the drift area.
 
 var course: Course
 var dummies: Dummies
+var locks := Locks.new()
 var figures := Figures.new()
 var panel: GymPanel
 var replay: Replay
@@ -59,6 +61,10 @@ func _ready() -> void:
 	panel.gym = self
 	add_child(panel)
 	course.track.park(player)
+	locks.setup(self, player)
+	locks.position = Course.LOCKS
+	locks.rotation.y = PI
+	add_child(locks)
 	if "--track" in OS.get_cmdline_user_args():
 		go_to(CAR_TRACK)
 

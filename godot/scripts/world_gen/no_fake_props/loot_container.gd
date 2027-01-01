@@ -95,6 +95,7 @@ func mind_lock(key: int) -> void:
 	_lock_known = true
 	if lock_spot().is_finite() and Padlock.falls_on(key):
 		lock = Padlock.new()
+		lock.hard = Padlock.grade_of(key)
 		lock.position = lock_spot()
 		lock.visible = not looted
 		lock.opens = func() -> void: get_tree().call_group(&"lock_keepers", &"force_open", self)

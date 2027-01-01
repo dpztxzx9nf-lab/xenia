@@ -5,6 +5,7 @@ extends Node3D
 ## This node lies over the zone, so a place in here is a place in world metres.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
 
 const SETTLE_RANGE := 220.0
@@ -101,7 +102,7 @@ func weigh(look: RefCounted) -> void:
 ## Set something down for good at a place in the scene: what a search turned up. It waits there
 ## until somebody has taken all of it.
 func leave(item: String, amount: int, at: Vector3) -> Supply:
-	var old := supplies.filter(func(supply: Supply) -> bool: return supply.once and not supply.ask.is_valid())
+	var old := supplies.filter(func(supply: Supply) -> bool: return supply.once and not supply.ask.is_valid() and not CarParts.is_item(supply.item))
 	if old.size() >= MOST_LEFT:
 		_drop(old[0])
 	var supply := Supply.new()

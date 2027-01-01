@@ -15,6 +15,7 @@ const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
 const Flare := preload("res://scripts/world_gen/supply_drops/horizon_flare.gd")
 const Rules := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
@@ -68,6 +69,7 @@ var _me := 0
 var _teller := 0
 var _ask_wait := 0.0
 var _things: Dictionary[int, Dictionary] = {}  # What lies on the ground for everybody, as drop_loot.gd has it, with its node.
+var _takes := false  # It also takes what somebody lays down.
 var _lays := false  # The world we are in throws out loot that is everybody's.
 var _asked_at: Dictionary[StringName, float] = {}
 var _look_wait := 0.0
@@ -359,7 +361,7 @@ func accept(from: int, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
 			if _runs_world():
-				_send({"lays": true, "rows": rules.pack()}, from)
+				_send({"lays": true, "takes": true, "rows": rules.pack()}, from)
 				for words: Dictionary in rules.loot.whole():
 					_send(words, from)
 		"open":
@@ -368,6 +370,10 @@ func accept(from: int, data: Dictionary) -> void:
 			var body: Variant = host.remotes.get(from)
 			if is_instance_valid(body) and not body.is_down() and rules.open(int(data["kind"]), int(data["part"]), zone.to_local(body.global_position), 1.4):
 				_spread()
+		"put":
+			var body: Variant = host.remotes.get(from)
+			if _runs_world() and is_instance_valid(body):
+				rules.loot.lay(data.get("row"), data.get("at"), zone.to_local(body.global_position))
 		"take":
 			if _runs_world() and ClanPass.number(data.get("id")):
 				var body: Variant = host.remotes.get(from)
@@ -378,6 +384,7 @@ func accept(from: int, data: Dictionary) -> void:
 			if Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]:
 				if data.get("rows") is Array:
 					_lays = data.get("lays") == true
+					_takes = _takes or data.get("takes") == true
 					_hear(data["rows"])
 				else:
 					_hear_loot(data)
@@ -420,6 +427,7 @@ func _tick_shared(delta: float) -> void:
 	if _runs_world():
 		_knows = true
 		_lays = true
+		_takes = true
 		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))):
 			_spread()
 		rules.loot.flush(func(words: Dictionary) -> void:
@@ -441,6 +449,7 @@ func _put_down() -> void:
 	flare.guarded = true
 	_shown = [[-1, 0], [-1, 0], [-1, 0]]
 	_lays = false
+	_takes = false
 	for id: int in _things.keys():
 		_forget_thing(id)
 
@@ -541,7 +550,11 @@ func _end_thing(id: int, mine: bool) -> void:
 ## What goes into the field pack, on the belt or among the blueprints.
 func _hand_over(node: Node3D) -> bool:
 	if node is Supply:
-		return host.logistics.collect(node)
+		if host.logistics.collect(node):
+			return true
+		if CarParts.is_item(node.item):  # Their hands were full by then.
+			lay_down([node.item, 1], node.global_position + Vector3.UP * 0.5, node.global_position)
+		return false
 	if node is Gadget:
 		return host.throwables.take(node)
 	return host.get_node(^"WeaponMods").take(node)
@@ -620,6 +633,17 @@ func spill(rows: Array, from: Vector3, spot: Vector3) -> void:
 		rules.loot.spill(rows, from, spot)
 	elif not Net.is_online():
 		spill_here(rows, from)
+
+
+## Lays something big on the ground, at a place in the scene, for everybody if there is anybody.
+func lay_down(row: Array, from: Vector3, at: Vector3) -> void:
+	var spot := zone.to_local(at)
+	if _runs_world():
+		rules.loot.lay(row, WorldNet.pack_vec3(spot), zone.to_local(player.global_position))
+	elif Net.is_online() and _takes:
+		_send({"do": "put", "row": row, "at": WorldNet.pack_vec3(spot)}, _teller)
+	else:
+		Spill.put(host, row, from, at)
 
 
 ## True if the world we are in throws out loot for everybody. An older one does not.

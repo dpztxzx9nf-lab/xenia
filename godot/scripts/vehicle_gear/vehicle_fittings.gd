@@ -1,24 +1,30 @@
 extends Node
-## What a garage welds onto a vehicle for good: armor, a bigger tank and more room for cargo. It is
-## bought at the garage pad of a player's base, see player_bases_manager.gd, and each player's own game
-## keeps it, by vehicle.
+## What each player has bolted onto their vehicles, and the spare parts on the shelf of their garage.
+## Each player's own game keeps it, by vehicle. car_parts.gd says what there is and what it does; the
+## work itself is done at the garage pad of a base, see garage_screen.gd.
 
-const Look := preload("res://scripts/vehicle_gear/vehicle_fittings_mesh.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const Look := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
+const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 
+signal changed
+
 const PATH := "user://xenia_vehicle_fittings.json"
-## In the order in which they are offered: [name, price in Scrap, what it is called].
-const PARTS: Array[Array] = [["armor", 35, "Armor and a Bullbar"], ["fuel", 30, "a Bigger Fuel Tank"], ["trunk", 28, "a Cargo Rack"]]
-const TRUNK_EXTRA := 4
-const FUEL_GAIN := 1.4
-const ARMOR_SCALE := 0.62
-const RAM_GAIN := 1.35
+## Kept beside the vehicles in the same file. No vehicle can have these names.
+const SHELF := "_shelf"
+const HELD := "_held"
+const REACH := 6.0  # How near this player has to be for the others to be told what is on it.
 
 static var path := PATH
 
+var shelf: Array[String] = []
+var held := ""  # The part that was in their hands when they left.
+
 var _world: Node
 var _who := ""
-var _fits: Dictionary = {}  # Vehicle id -> {armor, fuel, trunk}.
+var _builds: Dictionary[String, int] = {}  # Vehicle id -> build.
+var _tell_left := 2.0
 
 
 func setup(world: Node, who: String) -> void:
@@ -28,54 +34,35 @@ func setup(world: Node, who: String) -> void:
 	take_in(_all().get(_who, {}), false)
 
 
-func fittings(id: String) -> Dictionary:
-	return _fits.get(id, {"armor": false, "fuel": false, "trunk": false})
+func build_of(id: String) -> int:
+	return _builds.get(id, 0)
 
 
-## The next part that this vehicle can get, as a row of PARTS, or [].
-func next_for(craft: Node3D) -> Array:
-	var id := vehicle_id(craft)
-	if id != "":
-		for part in PARTS:
-			if not fittings(id)[part[0]]:
-				return part
-	return []
+static func kind_of(id: String) -> String:
+	return Parts.HELI if id.begins_with("air_") else Highway.class_of(id)
 
 
-func price_of(part: Array) -> int:
-	return SkillTrees.scaled_cost(part[1])
-
-
-## Weld the next part on. False if there is none, or not enough Scrap for it.
-func fit_next(craft: Node3D) -> bool:
-	var part := next_for(craft)
-	var trade: Variant = _world.get("trading")
-	if part.is_empty() or not is_instance_valid(trade) or not trade.spend_scrap(price_of(part)):
-		return false
-	var id := vehicle_id(craft)
-	var fit := fittings(id).duplicate()
-	fit[part[0]] = true
-	_fits[id] = fit
-	apply_to(craft, id)
-	_save()
-	WorldSfx.play_3d("weld", craft.global_position + Vector3.UP * 0.6, -4.0, 40.0, 8.0)
-	return true
-
-
-## Rows from a file. Whatever is fitted already stays.
+## Rows from a file. An old one says {armor, fuel, trunk}, and becomes the parts that do the same or
+## more. Whatever is fitted already stays.
 func take_in(rows: Variant, keep := true) -> void:
 	if rows is not Dictionary or (rows as Dictionary).is_empty():
 		return
 	for id: Variant in rows:
 		var row: Variant = rows[id]
-		if row is Dictionary:
-			var had := fittings(str(id))
-			var fit := {}
-			for part in PARTS:
-				fit[part[0]] = had[part[0]] or row.get(part[0]) == true
-			_fits[str(id)] = fit
+		if str(id) == SHELF:
+			if row is Array:
+				for part: Variant in row:
+					if part is String and Parts.known(part):
+						shelf.append(part)
+		elif str(id) == HELD:
+			held = row if row is String and Parts.known(row) else ""
+		elif row is Dictionary:
+			var build := Parts.from_old(row, kind_of(str(id)))
+			if row.get("build") is float or row.get("build") is int:
+				build = Parts.over(Parts.checked(int(row["build"]), kind_of(str(id))), build)
+			_builds[str(id)] = Parts.over(build_of(str(id)), build)
 	if keep:
-		_save()
+		save()
 
 
 func apply_all() -> void:
@@ -87,21 +74,122 @@ func apply_all() -> void:
 func apply_to(craft: Node3D, id: String) -> void:
 	if not is_instance_valid(craft):
 		return
-	var fit := fittings(id)
-	craft.set_meta(&"garage_fit", fit)
-	craft.set("fuel_max", 100.0 * FUEL_GAIN if fit["fuel"] else 100.0)
-	craft.set("health_max", 100.0)
-	craft.set("damage_scale", ARMOR_SCALE if fit["armor"] else 1.0)
-	craft.set("ram_power", RAM_GAIN if fit["armor"] else 1.0)
-	craft.trunk.capacity = _trunk_of(craft) + (TRUNK_EXTRA if fit["trunk"] else 0)
-	craft.fuel = minf(craft.fuel, craft.get("fuel_max") if craft.get("fuel_max") != null else 100.0)
-	craft.health = minf(craft.health, craft.get("health_max") if craft.get("health_max") != null else 100.0)
-	Look.fit_kit(craft, fit["armor"], fit["trunk"])
+	var build := build_of(id)
+	if craft.has_method("fit_own"):
+		craft.fit_own(build)
+		return
+	# A helicopter.
+	craft.fuel_max = 100.0 * Parts.scale(build, "fuel")
+	craft.damage_scale = Parts.scale(build, "hurt")
+	craft.trunk.capacity = int(craft.PLAN["trunk"]) + Parts.more_slots(build)
+	craft.fuel = minf(craft.fuel, craft.fuel_max)
+	Look.wear(craft, build)
 
 
 func vehicle_id(craft: Node3D) -> String:
 	var id: Variant = _vehicles().find_key(craft)
 	return id if id is String else ""
+
+
+# Work on a vehicle
+
+## Bolts a part on. What was in its place goes on the shelf.
+func bolt_on(craft: Node3D, part: String) -> bool:
+	var id := vehicle_id(craft)
+	if id == "" or why_not(craft, part) != "":
+		return false
+	var build := build_of(id)
+	var old := Parts.at(build, Parts.slot_of(part))
+	if old != "":
+		shelf.append(old)
+	_refit(craft, id, Parts.with(build, part), Parts.with(_worn(craft, build), part))
+	return true
+
+
+## Takes the part in this place off and lays it on the shelf.
+func take_off(craft: Node3D, slot: String) -> bool:
+	var id := vehicle_id(craft)
+	var part := Parts.at(build_of(id), slot)
+	if part == "" or why_keep(craft, slot) != "":
+		return false
+	shelf.append(part)
+	_refit(craft, id, Parts.without(build_of(id), slot), Parts.without(_worn(craft, build_of(id)), slot))
+	return true
+
+
+## Why a part cannot go on this one, in words for the screen, or "".
+func why_not(craft: Node3D, part: String) -> String:
+	var id := vehicle_id(craft)
+	if id == "" or not Parts.fits(part, kind_of(id)):
+		return "Does not fit this vehicle"
+	if Parts.at(build_of(id), Parts.slot_of(part)) == part:
+		return "Already on it"
+	return _too_full(craft, Parts.with(build_of(id), part))
+
+
+func why_keep(craft: Node3D, slot: String) -> String:
+	return _too_full(craft, Parts.without(build_of(vehicle_id(craft)), slot))
+
+
+func _too_full(craft: Node3D, next: int) -> String:
+	var room: int = craft.trunk.capacity + Parts.more_slots(next) - Parts.more_slots(build_of(vehicle_id(craft)))
+	return "Empty the trunk first" if craft.trunk.used() > room else ""
+
+
+func _worn(craft: Node3D, otherwise: int) -> int:
+	return craft.parts if craft.get("parts") != null else otherwise
+
+
+func _refit(craft: Node3D, id: String, mine: int, all: int) -> void:
+	_builds[id] = mine
+	apply_to(craft, id)
+	if craft.has_method("fit_own"):
+		craft.wear(all)
+		craft.sync.ask("parts%d" % all)
+	WorldSfx.play_3d("weld", craft.global_position + Vector3.UP * 0.6, -4.0, 40.0, 8.0)
+	save()
+	changed.emit()
+
+
+# The shelf
+
+func put_up(part: String) -> void:
+	shelf.append(part)
+	save()
+	changed.emit()
+
+
+func take_down(part: String) -> bool:
+	if part not in shelf:
+		return false
+	shelf.erase(part)
+	save()
+	changed.emit()
+	return true
+
+
+func hold(part: String) -> void:
+	if held != part:
+		held = part
+		save()
+
+
+# Every now and then
+
+## A parked vehicle that starts afresh online knows nothing of what this player bolted on, so beside it
+## their game says so again.
+func _process(delta: float) -> void:
+	_tell_left -= delta
+	if _tell_left > 0.0:
+		return
+	_tell_left = 2.0
+	var me: Variant = _world.get("player")
+	if not is_instance_valid(me) or _world.get("buggies") is not Dictionary:
+		return
+	for id: String in _builds:
+		var craft: Variant = _world.buggies.get(id)
+		if is_instance_valid(craft) and craft.following and craft.occupant(0) == null and craft.sync.told_parts != craft.parts and craft.global_position.distance_to(me.global_position) < REACH - 0.5:
+			craft.sync.ask("parts%d" % craft.parts)
 
 
 func _vehicles() -> Dictionary:
@@ -115,13 +203,6 @@ func _vehicles() -> Dictionary:
 	return all
 
 
-static func _trunk_of(craft: Node3D) -> int:
-	if craft.is_in_group("aircraft"):
-		return int(craft.PLAN["trunk"]) if craft.get("PLAN") is Dictionary else 10
-	var profile: Variant = craft.get("profile")
-	return int(profile["trunk"]) if profile is Dictionary else craft.trunk.capacity
-
-
 static func _all() -> Dictionary:
 	if path == PATH and DisplayServer.get_name() == "headless" or not FileAccess.file_exists(path):
 		return {}  # Without a screen it is a test or a server, never a player.
@@ -129,10 +210,17 @@ static func _all() -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-func _save() -> void:
+func save() -> void:
 	if path == PATH and DisplayServer.get_name() == "headless":
 		return
+	var rows := {}
+	for id in _builds:
+		rows[id] = {"build": _builds[id]}
+	if not shelf.is_empty():
+		rows[SHELF] = shelf
+	if held != "":
+		rows[HELD] = held
 	var all := _all()
-	all[_who] = _fits
+	all[_who] = rows
 	if not QuietSave.put(path, JSON.stringify(all, "\t")):
 		push_warning("Could not save the vehicle fittings")

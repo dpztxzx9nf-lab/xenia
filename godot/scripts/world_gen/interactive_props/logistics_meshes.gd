@@ -3,6 +3,8 @@ extends RefCounted
 ## They stand on y = 0 with their broad front to +z.
 
 const Kit := preload("res://scripts/map_kit.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const CarMeshes := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
 
 const RED := Color("C22A1F")
 const RED_LIGHT := Color("D9402F")
@@ -32,6 +34,8 @@ static func paint() -> ShaderMaterial:
 
 
 static func mesh_of(item: String) -> Mesh:
+	if CarParts.is_item(item):
+		return CarMeshes.loose(CarParts.of_item(item))
 	if not _meshes.has(item):
 		var kit := Kit.new()
 		kit.ground_shade = false
@@ -66,7 +70,7 @@ static func mesh_of(item: String) -> Mesh:
 static func make(item: String) -> MeshInstance3D:
 	var shown := MeshInstance3D.new()
 	shown.mesh = mesh_of(item)
-	shown.material_override = paint()
+	shown.material_override = CarMeshes.coat() if CarParts.is_item(item) else paint()
 	return shown
 
 

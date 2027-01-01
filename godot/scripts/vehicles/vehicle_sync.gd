@@ -8,6 +8,7 @@ extends Node
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const VERSION := 1
 const FUEL_MAX := 140.0  # A garage tank holds 40% more than the stock 100.
 const SEND_RATE := 15.0
@@ -41,6 +42,7 @@ var post: Callable
 var local_id := 0
 ## Seconds that only go forwards. Tests that run faster than real time bring their own.
 var clock: Callable
+var told_parts := 0  # The build in the last state from elsewhere.
 
 var _runner := 0  # Whose game runs it. 0 until anyone has touched it.
 var _claim := 0
@@ -147,6 +149,16 @@ func ask(action: String) -> void:
 	if not is_live() or _runner == my_id():
 		return
 	_send(0 if Net.using_dedicated else _runner, {"t": "vehicle_ask", "id": vehicle_id, "do": action})
+
+
+## Somebody beside a vehicle says what they bolted on: "parts" and the number of the build.
+static func build_in(wish: String) -> int:
+	var number := wish.trim_prefix("parts")
+	return clampi(int(number), 0, Parts.MOST) if number.is_valid_int() and number.length() < 9 else -1
+
+
+static func can_refit(wish: String, driver: int) -> bool:
+	return driver == 0 and build_in(wish) >= 0
 
 
 func _take_over() -> void:
@@ -291,6 +303,9 @@ func _hear_ask(from: int, wish: String) -> void:
 		_ when wish.begins_with("tune"):
 			if who and buggy.seat_of(who) >= 0:
 				buggy.work(wish, from)
+		_ when wish.begins_with("parts"):
+			if who and can_refit(wish, int(buggy._seats[0].get("id", 0))) and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
+				buggy.wear(build_in(wish))
 		"fuel":
 			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
 				buggy.add_fuel(Condition.CAN)
@@ -318,6 +333,7 @@ func place(state: Dictionary) -> void:
 	# The quickest message so far shows how far apart the two clocks are.
 	_lag = minf(_lag + 0.0002, now - sent) if is_finite(_lag) else now - sent
 	state["when"] = sent + _lag
+	told_parts = int(state.get("m", 0))
 	_buffer.append(state)
 	while _buffer.size() > 30:
 		_buffer.pop_front()
@@ -400,6 +416,8 @@ static func checked(state: Dictionary) -> Dictionary:
 	for extra: String in ["x", "w", "c", "t", "s"]:
 		if state.has(extra) and (not _is_number(state[extra], 255.0) or state[extra] < 0):
 			return {}
+	if state.has("m") and (not _is_number(state["m"], Parts.MOST) or state["m"] < 0):
+		return {}
 	if not state.get("g") is String or not state["g"] in GEARS:
 		return {}
 	var q := Quaternion(state["q"][0], state["q"][1], state["q"][2], state["q"][3])
@@ -430,6 +448,9 @@ static func checked(state: Dictionary) -> Dictionary:
 	# The radio station. Older games leave it out, and one added later is left out here.
 	if state.has("s") and Stations.known(int(state["s"])):
 		clean["s"] = int(state["s"])
+	# What is bolted on. Older games leave it out.
+	if state.has("m"):
+		clean["m"] = int(state["m"])
 	if state.get("_at") is float:
 		clean["_at"] = state["_at"]
 	return clean

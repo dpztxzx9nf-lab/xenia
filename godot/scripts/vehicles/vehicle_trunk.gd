@@ -6,10 +6,11 @@ extends RefCounted
 ## out whatever does not make sense.
 
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 
 ## The name on the screen, and how many go in one slot. Ammo goes by the gun; see stack_of().
 const GRENADES := 12  # 40 mm rounds in one slot.
-const ITEMS := {
+const GOODS := {
 	"fuel_can": {"label": "Fuel Can", "stack": 1},
 	"repair_kit": {"label": "Repair Kit", "stack": 1},
 	"medkit": {"label": "Medkit", "stack": 2},
@@ -30,17 +31,31 @@ const ITEMS := {
 	"weapon": {"label": "Weapon", "stack": 1},
 }
 const AMMO_MAGS := 6  # Magazines of one gun's ammo in a slot.
+## The same, and every part for a vehicle. Those are big: each takes "size" slots, and no pack holds one.
+static var ITEMS: Dictionary = _all_items()
 
 var capacity := 6
 var slots: Array[Dictionary] = []
+var on_a_back := false  # A pack, which has no room for anything big.
 
 
 func _init(room := 6) -> void:
 	capacity = room
 
 
+static func _all_items() -> Dictionary:
+	var all := GOODS.duplicate()
+	for id: String in CarParts.PARTS:
+		all[CarParts.ITEM + id] = {"label": CarParts.label_of(id), "stack": 1, "size": CarParts.PARTS[id]["size"]}
+	return all
+
+
+static func size_of(slot: Dictionary) -> int:
+	return int(ITEMS[slot["id"]].get("size", 1))
+
+
 func used() -> int:
-	return slots.size()
+	return slots.reduce(func(sum: int, slot: Dictionary) -> int: return sum + size_of(slot), 0)
 
 
 func count(id: String) -> int:
@@ -73,8 +88,12 @@ static func _alike(a: Dictionary, b: Dictionary) -> bool:
 
 ## How many of these would still fit.
 func room_for(item: Dictionary) -> int:
+	var size := size_of(item)
+	if on_a_back and size > 1:
+		return 0
 	var stack := stack_of(item)
-	var room := maxi(0, capacity - slots.size()) * stack
+	@warning_ignore("integer_division")
+	var room := maxi(0, capacity - used()) / size * stack
 	for slot in slots:
 		if _alike(slot, item):
 			room += maxi(0, stack - int(slot["n"]))
@@ -143,7 +162,7 @@ func load_rows(rows: Variant) -> void:
 		return
 	for row: Variant in rows:
 		var clean := checked(row)
-		if not clean.is_empty() and slots.size() < capacity:
+		if not clean.is_empty() and used() + size_of(clean) <= capacity and not (on_a_back and size_of(clean) > 1):
 			slots.append(clean)
 
 

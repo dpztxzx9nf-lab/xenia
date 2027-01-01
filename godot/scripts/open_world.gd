@@ -192,6 +192,7 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
+var part_carrier: Node3D  # Parts for vehicles in the hands: vehicle_gear/part_carrier.gd.
 var propane: Node3D  # Tanks, grills and racks: flamethrower/propane_tanks.gd.
 var props: InteractiveProps
 var no_fake: NoFakeProps
@@ -578,6 +579,8 @@ func _furnish() -> void:
 	add_child(BurningInfected.boot(player))
 	propane = preload("res://scripts/flamethrower/propane_tanks.gd").boot(self, zone, player)
 	add_child(propane)
+	part_carrier = preload("res://scripts/vehicle_gear/part_carrier.gd").boot(self, player)
+	add_child(part_carrier)
 	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	skill_trees = SkillTrees.boot(self, player)
@@ -2391,7 +2394,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, hideouts, benches, landmarks, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid", ^"BuriedStashes", ^"PropaneTanks"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text), part_carrier])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2415,6 +2418,8 @@ func _add_to_state(st: Dictionary) -> void:
 		st["rv"] = _reviving
 	if propane.carrying():
 		st["pt"] = propane.held_word()
+	elif part_carrier.carrying():
+		st["pt"] = part_carrier.word()
 	if lift.carrying != 0:
 		st["lf"] = lift.carrying
 	if is_instance_valid(player.gun_post):

@@ -7,6 +7,7 @@ const Old := preload("res://scripts/world_gen/old_camps.gd")
 const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
 const Tactical := preload("res://scripts/hud/tactical_hud.gd")
 const Lockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Fittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
 
 
@@ -47,14 +48,13 @@ func _ready() -> void:
 	ok("and the supplies", p.stash.supplies["ammo"] >= 4 and p.stash.supplies["armor"] >= 2 and p.stash.supplies["meds"] >= 4, p.stash.supplies)
 	ok("the scrap is paid", p.trading.scrap >= DUE, p.trading.scrap)
 	var truck: Node3D = p.buggies["town_hub"]
-	ok("the truck keeps its armor and its rack", truck.damage_scale < 1.0 and truck.trunk.capacity == int(truck.profile["trunk"]) + 4 and p.fittings.next_for(truck)[0] == "fuel", [truck.damage_scale, truck.trunk.capacity])
-	var had: int = p.trading.scrap
-	ok("the tank it lacks can be bought", p.fittings.fit_next(truck) and truck.fuel_max > 100.0 and p.trading.scrap < had and p.fittings.next_for(truck).is_empty())
+	ok("the truck keeps its armor and its rack", truck.damage_scale < 1.0 and truck.trunk.capacity == int(truck.profile["trunk"]) + 4 and Parts.at(truck.parts, "tank") == "", [truck.damage_scale, truck.trunk.capacity])
+	ok("the tank it lacks can be bolted on", p.fittings.bolt_on(truck, "long_tank") and truck.fuel_max > 100.0)
 	await _check_scrap()
 	var bird: Node3D = p.aircraft.helicopters.values()[0]
 	var stood := bird.global_transform
 	var pad: Vector3 = p.zone.to_local(bird.global_position) + Vector3(8, 0, 0)
-	ok("a helicopter beside the garage pad is served there", bird.grounded and p.player_bases._vehicle_on_pad(pad) == bird and not p.fittings.next_for(bird).is_empty())
+	ok("a helicopter beside the garage pad is served there", bird.grounded and p.player_bases._vehicle_on_pad(pad) == bird and p.fittings.why_not(bird, "steel_plates") == "")
 	ok("but not one farther off", p.player_bases._vehicle_on_pad(pad + Vector3(8, 0, 0)) == null and bird.global_transform.is_equal_approx(stood))
 	ok("the lockers read all ten back", _reread() >= 10, _reread())
 	var blade: Array = range(p.stash.stash.size()).filter(func(k: int) -> bool: return p.stash.stash[k]["weapon"] == "machete")
@@ -76,6 +76,7 @@ func _ready() -> void:
 
 ## Raw salvage and steel are broken up from the backpack, with no smelter for it any more.
 func _check_scrap() -> void:
+	p.trading.spend_scrap(p.trading.scrap - 5)  # Room in the pouch.
 	var hud: Node = p.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node.get_script() == Tactical)[0]
 	var bag: RefCounted = hud.bag
 	for id: String in ["steel", "salvage"]:

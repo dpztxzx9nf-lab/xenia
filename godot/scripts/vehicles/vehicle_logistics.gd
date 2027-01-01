@@ -18,6 +18,7 @@ const Save := preload("res://scripts/vehicles/logistics_save.gd")
 const Sounds := preload("res://scripts/vehicles/logistics_sounds.gd")
 const Supplies := preload("res://scripts/world_gen/interactive_props/logistics_supplies.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
@@ -68,6 +69,7 @@ func setup(world: Node, zone: Node3D, player: CharacterBody3D) -> void:
 	name = "VehicleLogistics"
 	_world = world
 	_zone = zone
+	pack.on_a_back = true
 	_player = player
 
 
@@ -243,6 +245,8 @@ func job_near() -> Dictionary:
 	for craft: Node3D in vehicles().values():
 		if craft.global_position.distance_squared_to(_player.global_position) > WORK_SIGHT * WORK_SIGHT or not _at_rest(craft):
 			continue
+		if craft.get("front_is_work") != null:
+			craft.front_is_work = _act_for(craft) != ""
 		var look := Aim.at_craft(craft, _player)
 		if look == null or look.score >= Aim.bar or least and look.score >= least.score:
 			continue
@@ -320,6 +324,12 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 			if pack.room_for({"id": _pack_name(spare), "n": 1}) > 0:
 				look.place(spare, spare.global_position, 0.24, Aim.REACH, spare)
 	var found: Variant = look.take()
+	if found is Supplies.Supply and CarParts.is_item(found.item):
+		var part := CarParts.of_item(found.item)
+		hud.offer(key, "Carry " + CarParts.label_of(part), GOLD, CarParts.words_of(part))
+		if pressed:
+			collect(found)
+		return true
 	if found is Supplies.Supply:
 		var supply: Supplies.Supply = found
 		var label: String = Trunk.ITEMS[supply.item]["label"]
@@ -347,6 +357,8 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 func collect(supply: Supplies.Supply) -> bool:
 	if not supply.waiting():
 		return false
+	if CarParts.is_item(supply.item):
+		return _carry(supply)
 	if supply.ask.is_valid():
 		if pack.room_for({"id": supply.item, "n": 1}) >= supply.amount:
 			supply.ask.call()
@@ -362,8 +374,25 @@ func collect(supply: Supplies.Supply) -> bool:
 	return true
 
 
+## A part for a vehicle is too big for the pack. It goes into both hands.
+func _carry(supply: Supplies.Supply) -> bool:
+	var hands: Node = _world.get("part_carrier")
+	if not is_instance_valid(hands) or not hands.hands_free():
+		return _refuse("Your hands are full")
+	if supply.ask.is_valid():
+		supply.ask.call()
+		return false
+	hands.take(CarParts.of_item(supply.item))
+	supplies.collect(supply)
+	hud.offer("", "")
+	return true
+
+
 ## Somebody else had it first.
 func _give_back(item: String) -> void:
+	if CarParts.is_item(item):
+		_world.part_carrier.lose(CarParts.of_item(item))
+		return
 	for i in pack.slots.size():
 		if pack.slots[i]["id"] == item:
 			pack.take(i)
@@ -428,6 +457,14 @@ func withdraw(trunk: Trunk, index: int) -> bool:
 			return _take_weapon(trunk, index)
 		"ammo":
 			return _take_ammo(trunk, index)
+	if CarParts.is_item(slot["id"]):
+		if not _world.part_carrier.hands_free():
+			return _refuse("Your hands are full")
+		trunk.take(index)
+		close_trunk()
+		_world.part_carrier.take(CarParts.of_item(slot["id"]))
+		_changed()
+		return true
 	return _move(trunk, pack, index, "Your field pack is full")
 
 

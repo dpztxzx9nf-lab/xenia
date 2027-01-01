@@ -17,6 +17,7 @@ const SPARK := Color("FFB648")
 const FAR := 90.0
 
 var popped: Array[bool] = []
+var tough := 0.0  # Run-flat tires, from 0 to 1: how much of the harm of a flat they spare.
 var sparked := 0
 
 var _sparks: Array[CPUParticles3D] = []
@@ -64,11 +65,11 @@ func any() -> bool:
 
 
 func grip_of(i: int) -> float:
-	return GRIP if i < popped.size() and popped[i] else 1.0
+	return lerpf(GRIP, 1.0, tough) if i < popped.size() and popped[i] else 1.0
 
 
 func speed_share() -> float:
-	return maxf(0.42, 1.0 - SLOW * float(blown()))
+	return maxf(0.42, 1.0 - SLOW * (1.0 - tough) * float(blown()))
 
 
 ## Positive pulls to the right, the same sign as steer.
@@ -76,12 +77,12 @@ func pull(wheels: Array) -> float:
 	var lean := 0.0
 	for i in mini(popped.size(), wheels.size()):
 		if popped[i]:
-			lean += signf((wheels[i] as Vector3).x) * PULL
+			lean += signf((wheels[i] as Vector3).x) * PULL * (1.0 - tough)
 	return clampf(lean, -0.55, 0.55)
 
 
 func flatten(i: int) -> float:
-	return FLAT if i < popped.size() and popped[i] else 1.0
+	return lerpf(FLAT, 1.0, tough) if i < popped.size() and popped[i] else 1.0
 
 
 func burst(i: int) -> void:
@@ -99,13 +100,13 @@ func follow(wheels: Array[Node3D], pace: float, delta: float) -> void:
 	for i in mini(popped.size(), wheels.size()):
 		if i < _sparks.size() and is_instance_valid(wheels[i]):
 			_sparks[i].global_position = wheels[i].global_position
-		if popped[i] and absf(pace) > 2.4:
+		if popped[i] and absf(pace) > 2.4 and tough < 0.5:
 			scraping = true
 			if i < _sparks.size() and not _sparks[i].emitting:
 				_sparks[i].emitting = true
 		elif i < _sparks.size() and _sparks[i].emitting and _sparks[i].one_shot:
 			pass
-		elif i < _sparks.size() and not popped[i]:
+		elif i < _sparks.size() and (not popped[i] or tough >= 0.5):
 			_sparks[i].emitting = false
 	if scraping:
 		_scrape -= delta

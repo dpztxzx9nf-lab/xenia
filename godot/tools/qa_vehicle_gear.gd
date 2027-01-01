@@ -4,7 +4,8 @@ extends Node3D
 
 const Gear := preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd")
 const Winch := preload("res://scripts/vehicle_gear/winch_cable.gd")
-const Ram := preload("res://scripts/vehicle_gear/ram_bar_system.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const Look := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
 const Flood := preload("res://scripts/vehicle_gear/roof_floodlight_bar.gd")
 const MeshKit := preload("res://scripts/vehicle_gear/vehicle_gear_mesh.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
@@ -66,7 +67,6 @@ func _build_stage() -> void:
 	fence.ground(Vector3(-2.2, 0, -6.5), Vector3(2.2, 0, -6.5))
 	gear = Gear.new()
 	gear.listen_keys = false
-	gear.scrap_override = 80
 	gear.setup(self, null, null)
 	add_child(gear)
 
@@ -128,28 +128,25 @@ func _check_winch() -> void:
 
 
 func _check_ram() -> void:
-	ok("ram bar starts unfitted", not gear.ram.fitted(tug) and gear.ram.mesh_of(tug) == null)
+	ok("nothing is on the front to begin with", not gear.ram.fitted(tug))
 	var before := gear.ram.ram_power_of(tug)
-	ok("ram bar installs cleanly", gear.install_ram(tug) and gear.ram.fitted(tug))
-	ok("ram bar 3D mesh is on the bumper", gear.ram.mesh_of(tug) != null and gear.ram.mesh_of(tug).get_child_count() >= 4)
-	ok("ram bar boosts ram power", gear.ram.ram_power_of(tug) > before * 1.4, [before, gear.ram.ram_power_of(tug)])
-	ok("ram bar cuts front-end damage scale", is_equal_approx(gear.ram.front_scale(tug), Ram.FRONT_KEEP))
+	tug.wear(Parts.build_of(["ram_plow"]))
+	ok("a plow goes on", gear.ram.fitted(tug) and Look.on(tug, "ram_plow"))
+	ok("and hits harder", gear.ram.ram_power_of(tug) > before * 1.4, [before, gear.ram.ram_power_of(tug)])
 	tug.health = 100.0
-	tug.velocity = Vector3(0, 0, -12)
+	tug.velocity = Vector3(0, 0, 12)
 	tug.apply_vehicle_damage(20.0)
 	var raw := tug.health
 	tug.health = 100.0
-	gear.ram._health[tug.get_instance_id()] = 100.0
+	tug.velocity = Vector3(0, 0, -12)
 	tug.apply_vehicle_damage(20.0)
-	gear.ram._watch_front(tug)
-	ok("ram bar reduces front impact damage", tug.health > raw + 8.0, [raw, tug.health])
+	ok("it takes the blow in front", tug.health > raw + 8.0, [raw, tug.health])
 	var fence_health := fence.health
 	tug.global_position = Vector3(0, 0.4, -4.6)
 	tug.velocity = Vector3(0, 0, -10)
 	tug.rotation.y = 0.0
 	gear.ram._ram_breakables(tug)
-	ok("ram bar splinters a wooden fence", fence.broken or fence.health < fence_health, [fence.health, fence.broken])
-	ok("scrap field-install spends stock", gear.spend(Ram.FIELD_COST) and gear.scrap() == 80 - Ram.FIELD_COST, gear.scrap())
+	ok("and splinters a wooden fence", fence.broken or fence.health < fence_health, [fence.health, fence.broken])
 
 
 func _check_flood() -> void:

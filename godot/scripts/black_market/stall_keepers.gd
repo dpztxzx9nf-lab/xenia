@@ -73,10 +73,7 @@ func _mind(title: String, each: Keeper) -> void:
 		each.folk.setup(Regulars.person(title))
 		add_child(each.folk)
 		# Or a post, the awning and the sign would hide their name and what they say.
-		for tag: Label3D in [each.folk._name_tag, each.folk._line]:
-			tag.no_depth_test = true
-			tag.render_priority = 3
-			tag.outline_render_priority = 2
+		each.folk.always_in_front = true
 		# What they say ends over their head, clear of the sign beside it.
 		each.folk._line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		each.folk._line.offset.x = 50.0

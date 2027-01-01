@@ -66,6 +66,11 @@ func _ready() -> void:
 	p.zone.pois.flush()
 	await _wait(60, 20)
 	await _wait(60)
+	# For some seconds after a jump the far ground is still drawn, and it lies higher.
+	for i in 40:
+		if p.zone.terrain.is_settled():
+			break
+		await _wait(30)
 	if what == "eyes":
 		p.player.camera_rig.set_first_person(true)
 	if what == "log":

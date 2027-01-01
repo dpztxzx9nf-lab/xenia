@@ -164,9 +164,15 @@ func _check_base() -> void:
 	for gone: String in ["stash_hardware", "stash_goods", "rig_hardware", "old_cash"]:
 		old.erase(gone)
 	old["stash_cash"] = 735
+	old["away"] = [77, 2, 205, 3]
+	old["loose"] = [105, 0]
 	old["rig_cash"] = 120.0
 	Homes.write(old)
 	bases.load_state()
+	ok("what raiders had taken of it by then counts in hardware too", bases._heard_away == [77, 2, 20, 3] and bases.loose.x == 10, [bases._heard_away, bases.loose])
+	const Book := preload("res://scripts/coop/base_book.gd")
+	var away: Dictionary = Book._clean_away({"n": 77, "rev": 3, "cash": 305, "scrap": 4})
+	ok("and so does what the server still has to tell", away["hardware"] == 30 and away["scrap"] == 4 and Book._clean_away(away) == away, away)
 	ok("a base from when there was cash has hardware for it", bases.stash_hardware == 74 and is_equal_approx(bases.rig_hardware, 12.0) and bases.old_cash.map(func(each: Variant) -> int: return int(each)) == [735, 120], [bases.stash_hardware, bases.rig_hardware, bases.old_cash])
 	Homes.write(kept)
 	bases.load_state()

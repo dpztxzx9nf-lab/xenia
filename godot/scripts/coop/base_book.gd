@@ -314,6 +314,7 @@ static func _clean_away(told: Variant) -> Dictionary:
 				news.append([line[0], line[1], int(line[2]), int(line[3])])
 	return {
 		"n": int(told["n"]), "news": news, "rev": maxi(1, int(told["rev"])) if ClanPass.number(told.get("rev")) else 1,
-		"hardware": maxi(0, int(told["hardware"])) if ClanPass.number(told.get("hardware")) else 0,
+		# Written down while there was cash, and not heard by the owner yet.
+		"hardware": maxi(0, int(told["hardware"])) if ClanPass.number(told.get("hardware")) else Rules.cash_lost(told.get("cash")),
 		"scrap": maxi(0, int(told["scrap"])) if ClanPass.number(told.get("scrap")) else 0,
 	}

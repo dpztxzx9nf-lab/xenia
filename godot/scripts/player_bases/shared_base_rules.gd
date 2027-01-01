@@ -64,7 +64,7 @@ static func clean(raw: Variant) -> Dictionary:
 	var scrap := _whole(raw.get("stash_scrap"), MOST_STORED)
 	var told: Array = raw["loose"] if raw.get("loose") is Array and (raw["loose"] as Array).size() == 2 else [0, 0]
 	return {
-		"wear": wear, "loose": [_whole(told[0], hardware), _whole(told[1], scrap)],
+		"wear": wear, "loose": [_whole(told[0] if raw.has("stash_hardware") else cash_lost(told[0]), hardware), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
 		"clan": ClanTag.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
@@ -79,6 +79,11 @@ static func clean(raw: Variant) -> Dictionary:
 		"folk": clean_folk(raw.get("folk")),
 		"stash_hardware": hardware, "stash_scrap": scrap, "larder": Larder.clean(raw.get("larder")),
 	}
+
+
+## What was taken of it, rounded the other way, so that nobody loses more than they had lost.
+static func cash_lost(told: Variant) -> int:
+	return maxi(0, int(told)) / Goods.HARDWARE if ClanPass.number(told) else 0
 
 
 ## A vault from when there was cash, in Hardware of the same worth or a little more.

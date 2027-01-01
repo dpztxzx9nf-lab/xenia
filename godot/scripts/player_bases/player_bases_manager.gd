@@ -905,9 +905,12 @@ func load_state() -> void:
 	_heard_away = [0, 0, 0, 0]
 	if data.get("away") is Array and (data["away"] as Array).size() == 4 and (data["away"] as Array).all(ClanPass.number):
 		_heard_away.assign((data["away"] as Array).map(func(each: Variant) -> int: return int(each)))
+		if data.has("stash_cash") and not data.has("stash_hardware"):
+			_heard_away[2] = Rules.cash_lost(_heard_away[2])
 	loose = Vector2i.ZERO
 	if data.get("loose") is Array and (data["loose"] as Array).size() == 2 and (data["loose"] as Array).all(ClanPass.number):
-		loose = Vector2i(clampi(int(data["loose"][0]), 0, stash_hardware), clampi(int(data["loose"][1]), 0, stash_scrap))
+		var out: int = Rules.cash_lost(data["loose"][0]) if data.has("stash_cash") and not data.has("stash_hardware") else int(data["loose"][0])
+		loose = Vector2i(clampi(out, 0, stash_hardware), clampi(int(data["loose"][1]), 0, stash_scrap))
 	wear = {}
 	if data.get("wear") is Dictionary:
 		for part: Variant in data["wear"]:

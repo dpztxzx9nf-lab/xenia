@@ -8,6 +8,17 @@ const Balance := preload("res://scripts/zombie_balance.gd")
 const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 
+# Somebody to take hold of.
+class Prey extends CharacterBody3D:
+	var health := 500.0
+	var felt := 0
+	var bites := 0
+	func gripped(_by: Node3D) -> void:
+		felt += 1
+	func take_damage(amount: float) -> void:
+		health -= amount
+		bites += 1
+
 # Speaks up once everybody has posed for this frame.
 class Last extends Node:
 	signal posed
@@ -51,6 +62,9 @@ func _ready() -> void:
 	await _check_dying()
 	await _check_copies()
 	await _check_toughness()
+	await _check_pile()
+	await _check_crowd()
+	await _check_grabs()
 	print("ZOMBIE BALANCE: %d passed, %d failed, %d checks" % [passed, failed, passed + failed])
 	get_tree().quit(1 if failed > 0 or passed == 0 else 0)
 
@@ -336,7 +350,210 @@ func _check_copies() -> void:
 	await _clear()
 
 
+func _check_pile() -> void:
+	# Five die on the same spot, one after the other.
+	seed(4)
+	var dead: Array = []
+	for i in 5:
+		var one := _add(Vector3(0.05 * i, 0, 0.1 * i))
+		one._spent = true
+		await ticks(5)
+		one.health = 0.5
+		_hit(one, "ak", 2.1, Zombie.Zone.HEAD)
+		dead.append(one)
+		await ticks(100)
+		for lies: CharacterBody3D in dead:
+			lies._die_t = 7.0  # For as long as it takes.
+	var heights := dead.map(func(z: CharacterBody3D) -> float: return z.lies_at().y)
+	ok("the dead lie on each other", heights.max() > heights.min() + 0.06 and heights.max() < 0.9, heights)
+	var lumps := dead.filter(func(z: CharacterBody3D) -> bool: return is_instance_valid(z.humanoid._ragdoll) and is_instance_valid(z.humanoid._ragdoll._lump)).size()
+	ok("also once they have come to rest", lumps > 0, lumps)
+	# A blast takes the lowest away. Nobody stays up in the air.
+	var resting := func(z: CharacterBody3D) -> bool: return not z.humanoid._ragdoll.is_simulating()
+	await ticks(200)
+	dead.sort_custom(func(a: CharacterBody3D, b: CharacterBody3D) -> bool: return a.lies_at().y < b.lies_at().y)
+	var here: Vector3 = dead[0].lies_at()
+	var above := dead.filter(func(z: CharacterBody3D) -> bool: return resting.call(z) and z.lies_at().y > here.y + 0.03 and z.lies_at().distance_to(here) < 1.15)
+	dead[0].thrown_by_blast(here + Vector3(0.4, 0, 0), 0.01, 0.0)
+	ok("those that lose what they lie on come down", above.size() > 0 and not above.any(resting), above.size())
+	for i in 300:
+		await ticks(1)
+		for z: CharacterBody3D in dead:
+			z._die_t = 7.0
+	var walker := _add(Vector3(0, 0, 3))
+	var prey := Node3D.new()
+	add_child(prey)
+	prey.position = Vector3(0, 0, -40)
+	walker.player = prey
+	walker.arena_speed = 1.5
+	var most := 0.0
+	var jump := 0.0
+	var was := 0.0
+	for i in 300:
+		await ticks(1)
+		most = maxf(most, walker.humanoid.position.y)
+		jump = maxf(jump, absf(walker.humanoid.position.y - was))
+		was = walker.humanoid.position.y
+	ok("whoever comes that way goes over them", most > 0.12 and jump < 0.04 and walker.position.z < -1.0, [most, jump, walker.position.z])
+	ok("and is down on the ground again behind them", walker.humanoid.position.y == 0.0)
+	for i in dead.size():
+		if is_instance_valid(dead[i]):
+			dead[i]._die_t = minf(dead[i]._die_t, 1.3)
+		await ticks(90)
+	ok("they leave nothing behind", get_tree().root.find_children("*", "StaticBody3D", true, false).filter(func(b: StaticBody3D) -> bool: return b.collision_layer == Ragdoll.BODIES).is_empty())
+	# Five die across one that is only down, and that gets up under them.
+	seed(4)
+	var under := _add(Vector3(6, 0, 0))
+	await ticks(5)
+	under._knock_flat(60.0, Vector3(0, 0, 1.5))
+	await ticks(120)
+	var over: Array = []
+	for i in 5:
+		var one := _add(under.lies_at() * Vector3(1, 0, 1) + Vector3(0.12 * i - 0.24, 0, 0.3))
+		one._spent = true
+		await ticks(5)
+		one.health = 0.5
+		_hit(one, "ak", 2.1, Zombie.Zone.HEAD)
+		over.append(one)
+		await ticks(240)
+		for lies: CharacterBody3D in over:
+			lies._die_t = 7.0
+	here = under.lies_at()
+	above = over.filter(func(z: CharacterBody3D) -> bool: return resting.call(z) and z.lies_at().y > here.y + 0.03 and z.lies_at().distance_to(here) < 1.15)
+	under._get_up()
+	ok("so do those on one that gets up", above.size() > 0 and not above.any(resting), above.size())
+	under.queue_free()
+	for one: CharacterBody3D in over:
+		one.humanoid.leave_pile()
+		one.queue_free()
+	await ticks(3)
+	prey.queue_free()
+	await _clear()
+
+
+func _check_crowd() -> void:
+	var prey := Node3D.new()
+	add_child(prey)
+	prey.position = Vector3(0, 0, -60)
+	var slow := _add(Vector3(0.1, 0, 0))
+	slow.player = prey
+	slow.arena_speed = 1.0
+	# Most get past it, so there are a few of them.
+	for i in 4:
+		var quick := _add(Vector3(0.1 * i, 0, 5 + 3 * i), Zombie.Kind.RUNNER)
+		quick.player = prey
+		quick.arena_speed = 5.0
+	var shaken := 0.0
+	for i in 220:
+		await ticks(1)
+		shaken = maxf(shaken, maxf(slow.balance.strain(), float(slow.humanoid.felled)))
+	ok("a runner that hits another one shoves it", shaken > 0.1, shaken)
+	await _clear()
+	prey.queue_free()
+	# What one game sees of somebody else's shots.
+	var real := _add()
+	var copy := _add(Vector3(5, 0, 0), 0, true)
+	await ticks(10)
+	_hit(real, "ak", 1.9)
+	await ticks(1)
+	copy.show_state(real.pack_state())
+	await ticks(3)
+	ok("somebody else's hit is seen on the copy", real.pack_state() & Variants.REELS != 0 and copy.balance.strain() > 0.1, copy.balance.strain())
+	await _clear()
+
+
 # What another game guessed is given this long on the clock on the wall.
+func _held_one(at: Vector3, prey: Node3D) -> CharacterBody3D:
+	var one := _add(at)
+	one.player = prey
+	one.arena_speed = 2.0
+	one.rotation.y = 0.0
+	for i in 90:
+		await ticks(1)
+		if one.grips():
+			break
+	return one
+
+
+func _check_grabs() -> void:
+	_clear()
+	await ticks(2)
+	var was := Zombie.GRABS
+	Zombie.GRABS = 100.0
+	var prey := Prey.new()
+	add_child(prey)
+	var one := await _held_one(Vector3(0, 0, 1.4), prey)
+	ok("it takes hold of somebody", one.grips() and prey.bites == 0, prey.bites)
+	ok("and others hear of it", one.pack_state() & Variants.GRIPS != 0)
+	await ticks(20)
+	var hands := (_seen(one, "hand_l") + _seen(one, "hand_r")) * 0.5
+	ok("its hands are on them", hands.distance_to(prey.global_position + Vector3.UP * 1.36) < 0.25, hands)
+	ok("they feel it", prey.felt > 10, prey.felt)
+	var second := _add(Vector3(0.9, 0, 0))
+	ok("nobody else takes hold too", not second._may_hold(prey))
+	await ticks(100)
+	ok("it bites as long as it holds", prey.bites >= 1 and prey.bites <= 3, prey.bites)
+	# They walk, and it comes along until it slips off.
+	var walked := 0.0
+	while one.grips() and walked < 8.0:
+		prey.global_position.z -= 1.5 / 60.0
+		walked += 1.5 / 60.0
+		await ticks(1)
+	ok("pulling gets them loose", walked > Zombie.PULLS_FREE * 0.8 and walked < Zombie.PULLS_FREE * 1.4, walked)
+	ok("and it is left off balance", not one.balance.is_still() or one.humanoid.felled)
+	ok("who got away is left alone for a while", not one._may_hold(prey))
+	prey.remove_meta(&"gripped_again")
+	one.queue_free()
+	second.queue_free()
+	await ticks(2)
+	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
+	var held: bool = one.grips()
+	_hit(one, "mossberg", 4.2)
+	await ticks(3)
+	ok("a hard hit breaks the hold", held and not one.grips(), held)
+	prey.remove_meta(&"gripped_again")
+	one.queue_free()
+	await ticks(2)
+	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
+	held = one.grips()
+	one.take_hit(999.0, 1)
+	ok("so does death", held and not one.grips() and one.pack_state() & Variants.GRIPS == 0, held)
+	# A door shuts between them.
+	prey.remove_meta(&"gripped_again")
+	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
+	held = one.grips()
+	var door := StaticBody3D.new()
+	var leaf := CollisionShape3D.new()
+	leaf.shape = BoxShape3D.new()
+	(leaf.shape as BoxShape3D).size = Vector3(2, 4, 0.05)
+	door.add_child(leaf)
+	add_child(door)
+	door.global_position = (one.global_position + prey.global_position) * 0.5
+	await ticks(3)
+	ok("so does a door between them", held and not one.grips(), held)
+	door.queue_free()
+	one.queue_free()
+	await ticks(2)
+	# One that strikes at nothing goes after its own arm.
+	Zombie.GRABS = 0.0
+	prey.remove_meta(&"gripped_again")
+	one = _add(prey.global_position + Vector3(0, 0, 1.4))
+	one.player = prey
+	one.arena_speed = 2.0
+	for i in 90:
+		await ticks(1)
+		if one._swing_in >= 0.0:
+			break
+	prey.global_position += Vector3(0, 0, -6)
+	var off := 0.0
+	for i in 60:
+		await ticks(1)
+		off = maxf(off, one.balance.strain())
+	ok("a blow at nothing takes it along", off > 0.2, off)
+	Zombie.GRABS = was
+	prey.queue_free()
+
+
 func _wait_ms(time: int) -> void:
 	var from := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - from < time:

@@ -53,6 +53,8 @@ func _ready() -> void:
 	clear_all()
 	for squad: Patrol in p.get_node("Raiders").squads:
 		squad.rest = 9999.0
+	# Nor do others come along, draw the infected away or shoot them.
+	p.get_node("Raiders").process_mode = Node.PROCESS_MODE_DISABLED
 	hud = p.find_children("*", "Control", true, false).filter(func(node: Node) -> bool: return node is Hud)[0]
 	rig = p.player.camera_rig
 	add_child(ear)
@@ -67,6 +69,8 @@ func _ready() -> void:
 	await _check_view_model()
 	await _check_brass_and_flash()
 	await _check_zombies()
+	await _check_grabs()
+	p.get_node("Raiders").process_mode = Node.PROCESS_MODE_INHERIT
 	await _check_raiders()
 	print("%s  qa_gunplay_feel fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
@@ -391,6 +395,63 @@ func _check_zombies() -> void:
 	heavy.hit_by = "glock"
 	heavy.take_hit(0.1, Zombie.Zone.HEAD)
 	ok("a brute takes it standing", heavy._stunned == 0.0)
+
+
+# How far the player gets on foot in this many steps.
+func _walks(count: int) -> float:
+	var from: Vector3 = p.player.global_position
+	Input.action_press("move_forward")
+	await ticks(count)
+	Input.action_release("move_forward")
+	return (p.player.global_position - from).slide(Vector3.UP).length()
+
+
+# One comes up from behind, and takes hold.
+func _gripped() -> Zombie:
+	p.player.remove_meta(&"gripped_again")
+	p.player.health = 100.0
+	var z := infected(-1.2)
+	z.chase_speed = 2.0
+	z.born_as = 0
+	z._take_hold.call_deferred()
+	z.player = p.player
+	z.wits = null
+	await ticks(6)
+	return z
+
+
+func _check_grabs() -> void:
+	await tidy()
+	p.player.armor = 0.0
+	rig.set_first_person(true)
+	var free := await _walks(30)
+	await tidy()
+	var z := await _gripped()
+	ok("one in the real game has hold of the player", z.grips() and p.player.is_gripped())
+	await ticks(20)
+	ok("who sees it and not through it", p.player._near_fade < 0.5, p.player._near_fade)
+	var held := await _walks(30)
+	ok("and hardly gets away from it", held < free * 0.62 and held > free * 0.15, "%.2f of %.2f m" % [held, free])
+	await ticks(50)
+	ok("it bites", p.player.health < 100.0, p.player.health)
+	z.hit_by = "glock"
+	z.take_hit(999.0, Zombie.Zone.HEAD)
+	await ticks(40)
+	ok("once it is dead nothing holds the player any more", not p.player.is_gripped() and p.player._near_fade == 1.0)
+	# The same as another game runs it.
+	await tidy()
+	z = infected(-0.9, 0.0, true)
+	z.show_state(z.pack_state() | Zombie.Variants.GRIPS)
+	await ticks(5)
+	ok("one that has somebody else leaves the player alone, however near", not p.player.is_gripped())
+	z.show_held(p.player)
+	await ticks(5)
+	ok("one that another game runs holds the player too", p.player.is_gripped())
+	z.show_state(z.pack_state() & ~Zombie.Variants.GRIPS)
+	await ticks(6)
+	ok("until that game says that it let go", not p.player.is_gripped())
+	rig.set_first_person(false)
+	await tidy()
 
 
 func _raider(z: float) -> Raider:

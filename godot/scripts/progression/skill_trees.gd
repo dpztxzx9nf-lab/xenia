@@ -57,6 +57,9 @@ const DEEDS := {
 	"legend": ["hunting", 50.0],
 	"slip": ["stealth", 6.0],
 	"quiet_kill": ["stealth", 10.0],
+	"clean": ["bench", 8.0],
+	"unjam": ["bench", 3.0],
+	"haul": ["running", 3.0],
 	"ground": ["running", 2.0],
 	"climb": ["running", 2.0],
 	"hand_kill": ["brawling", 6.0],
@@ -152,6 +155,10 @@ const PERK_MODS := {
 	"thick_skin": {"bite_mult": 0.50},
 	"slow_bleed": {"bleed_mult": 0.50},
 	"last_stand": {"last_stand_bonus": 1.0},
+	"gun_care": {"gun_work_mult": 0.50, "dirt_mult": 0.67},
+	"tinkerer": {"drone_time_mult": 1.50, "drone_mend_mult": 0.50, "hook_bonus": 6.0},
+	"can_maker": {"can_maker_bonus": 1.0},
+	"strong_back": {"carry_bonus": 25.0},
 }
 
 const DEFAULTS := {
@@ -213,6 +220,12 @@ const DEFAULTS := {
 	"bite_mult": 1.0,
 	"bleed_mult": 1.0,
 	"last_stand_bonus": 0.0,
+	"gun_work_mult": 1.0,
+	"dirt_mult": 1.0,
+	"drone_time_mult": 1.0,
+	"drone_mend_mult": 1.0,
+	"hook_bonus": 0.0,
+	"can_maker_bonus": 0.0,
 	"lock_feel": 0.0,  # 0 for a beginner and 1 for a master. See _rebuild_mods().
 }
 

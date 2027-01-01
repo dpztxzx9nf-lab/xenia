@@ -21,7 +21,7 @@ func _ready() -> void:
 	await _shot(p, "new", "")
 	_some(skills)
 	await _shot(p, "some", "")
-	await _shot(p, "capstone", "silent_kill")
+	await _shot(p, "capstone", "can_maker")
 	await _shot(p, "path", "@gunsmith")
 	p.skill_panel._told.clear()
 	p.skill_panel._on_learned("night_owl")
@@ -32,7 +32,7 @@ func _ready() -> void:
 
 
 func _some(skills: SkillTrees) -> void:
-	var far := {"shooting": 760.0, "bench": 180.0, "mechanic": 340.0, "searching": 300.0, "hunting": 60.0, "stealth": 560.0, "running": 430.0, "brawling": 245.0, "survival": 130.0}
+	var far := {"shooting": 760.0, "bench": 180.0, "mechanic": 340.0, "searching": 300.0, "hunting": 60.0, "stealth": 760.0, "running": 430.0, "brawling": 245.0, "survival": 130.0}
 	var sides := {"shooting": "iron_grip", "mechanic": "nest_optics", "stealth": "night_owl", "running": "long_legs"}
 	skills.teach("sure_feet")
 	skills.teach("one_breath")

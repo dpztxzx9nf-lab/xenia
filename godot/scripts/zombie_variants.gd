@@ -92,6 +92,10 @@ const FLOORED := 1 << 25
 const BURNS := 1 << 26
 ## It was taken for dead once. The first time others hear of it, with FLOORED, it lies there and does not stir.
 const PLAYS_DEAD := 1 << 27
+## It was hit hard enough to fight for its balance.
+const REELS := 1 << 28
+## It has somebody by the shoulders, or by the ankle.
+const GRIPS := 1 << 29
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

@@ -2,12 +2,14 @@ extends "res://tools/qa_open_world.gd"
 ## The ranch family: what is in the barn, what they say to whom, the table, what they remember, a gun
 ## in hand, taking what is theirs, shooting at them, and a night when infected come.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_settlements.tscn -- --no-signin
-## Add --only=trust, place, people, table, gun, night or crew for one part.
+## Add --only=trust, place, people, table, trade, gun, night or crew for one part.
 
 const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const Rules := preload("res://scripts/settlements/settlement_rules.gd")
 const Standing := preload("res://scripts/settlements/standing.gd")
 const Life := preload("res://scripts/settlements/group_life.gd")
+const Trade := preload("res://scripts/settlements/group_trade.gd")
+const Bag := preload("res://scripts/trade/trade_bag.gd")
 const Level := Standing.Level
 const WHO := &"ranch"
 
@@ -29,7 +31,7 @@ func _ready() -> void:
 	clear_all()
 	homes = p.settlements
 	p.zone.atmosphere.set_time_of_day(14.0)
-	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["gun", _gun], ["night", _night], ["crew", _crew]]:
+	for part: Array in [["trust", _trust], ["place", _place], ["people", _people], ["table", _table], ["trade", _trade], ["gun", _gun], ["night", _night], ["crew", _crew]]:
 		if only in ["", part[0]]:
 			await part[1].call()
 	_wipe()
@@ -122,6 +124,16 @@ func _people() -> void:
 	ok("she says who she is first", Town.LINES[WHO]["talk"][Town.JUNE][0] in heard)
 	ok("and has more to say", heard.size() >= 5, heard.keys())
 	ok("they have met", Standing.flag(WHO, "met"))
+	# Raiders who come by see the player as ever, and leave these people alone.
+	var band: Node = get_tree().get_first_node_in_group(&"raider_manager")
+	var raider: Node3D = band.enlist(band.squads[0], 0, 0, p.zone.to_global(at(Vector3(-1.2, 0, 30.0))), 0.0)
+	band._threats_at = -1.0
+	var seen: Variant = band.threats()
+	ok("raiders near them still see the player", seen is Array and p.player in seen, seen)
+	ok("and do not go for the family", seen is Array and not life.people.any(func(each: Life.Person) -> bool: return each.folk in seen))
+	ok("whoever raiders look for can say if they are down", get_tree().get_nodes_in_group(&"settlers").all(func(each: Node) -> bool: return each.has_method("is_down")))
+	band._put_away(band.squads[0])
+	ok("the raider is gone again", not is_instance_valid(raider) or raider.is_queued_for_deletion())
 	# By night.
 	p.zone.atmosphere.set_time_of_day(1.0)
 	homes.rules.rows[0]["rest"] = 1e9
@@ -141,8 +153,8 @@ func _table() -> void:
 	await ticks(60)
 	ok("they want what they are shortest of", homes.best_gift(0) == [0, "bandage"], homes.best_gift(0))
 	await turn_to(p.zone.to_global(at(Vector3(2.6, 0.85, 2.5))))
-	await look_for("Leave")
-	ok("the table asks for it", "Leave a bandage" in homes.offered(), homes.offered())
+	await look_for("Trade")
+	ok("the table is for trading and for gifts", "Trade with The Hales" in homes.offered(), homes.offered())
 	var lying: int = p.loot.loose.size()
 	Input.action_press("interact")
 	await ticks(90)
@@ -194,6 +206,69 @@ func _table() -> void:
 	homes.talk(0, life.people[1])
 	homes.talk(0, life.people[1])
 	ok("family is given a rifle, once", p.loot.loose.size() == lying + 1 and Standing.flag(WHO, "rifle"), p.loot.loose.size() - lying)
+
+
+func _trade() -> void:
+	_wipe()
+	_disarm()
+	await go(Vector3(2.6, 0, 3.6), 420)
+	homes.rules.rows[0]["stores"] = [20.0, 60.0, 90.0]
+	p.survival.satchel.clear()
+	p.survival.satchel.add_bandages(6)
+	p.trading.sold = {}
+	p.trading.scrap = 100
+	await ticks(60)
+	var ui: Node = p.trading.market.ui
+	await turn_to(p.zone.to_global(at(Vector3(2.6, 0.85, 2.5))))
+	await look_for("Trade")
+	Input.action_press("interact")
+	await ticks(4)
+	Input.action_release("interact")
+	await ticks(4)
+	ok("a short press opens the trade", ui.is_open() and p.survival.satchel.bandages == 6, [ui.is_open(), homes.offered()])
+	if not ui.is_open():
+		return
+	var table: RefCounted = ui.table
+	ok("with what they say they need", table.trader.line == Town.LINES[WHO]["need"]["medicine"], table.trader.line)
+	ok("what they are short of is worth more, and what they have plenty of less", table.trader.want("med:bandage", "meds") > 1.3 and table.trader.want("meat:raw", "food") < 0.7 and table.trader.want("scrap", "metal") == 1.0, table.trader.wants)
+	var rows: Array = table.shelf()
+	ok("corn is there for anybody", rows.any(func(row: Dictionary) -> bool: return row["id"] == "food:corn" and row["why"] == ""), rows.map(func(row: Dictionary) -> String: return row["id"]))
+	ok("a medkit only for those they trust", rows.any(func(row: Dictionary) -> bool: return row["id"] == "pack:medkit" and row["why"] != ""))
+	var stranger: float = table.asks("food:corn")
+	table.want("food:corn", 2)
+	table.put("med:bandage", 4)
+	var before := Standing.of(WHO)
+	ok("it is struck", table.is_fair() and table.strike(), table.hitch())
+	ok("both sides have it", p.survival.satchel.bandages == 2 and p.survival.satchel.count("corn") == 2, [p.survival.satchel.bandages, p.survival.satchel.count("corn")])
+	ok("the bandages are in their store", homes.rules.rows[0]["stores"][0] > 60.0, homes.rules.rows[0]["stores"])
+	ok("they think better of it, but not as of a gift", Standing.of(WHO) - before > 2.0 and Standing.of(WHO) - before <= 5.0 and Standing.deeds(WHO)[-1][0] == "traded", Standing.of(WHO) - before)
+	var left: Array = table.shelf().filter(func(row: Dictionary) -> bool: return row["id"] == "food:corn")
+	ok("and it is gone from their shelf", left.is_empty() or left[0]["n"] <= 8, left)
+	Standing.did(WHO, &"stood", 50.0)
+	ok("a friend is asked less, and may have the medkit", table.asks("food:corn") <= stranger and table.shelf().any(func(row: Dictionary) -> bool: return row["id"] == "pack:medkit" and row["why"] == ""), [stranger, table.asks("food:corn")])
+	homes.rules.rows[0]["stores"] = [95.0, 60.0, 20.0]
+	homes._hear(homes.rules.pack())
+	await ticks(3)
+	ok("an open trade goes by what they have now", table.trader.want("med:bandage", "meds") < 0.7 and table.trader.want("meat:raw", "food") > 1.3 and "Gives little for bandages" in ui._wants.text, [table.trader.wants, ui._wants.text])
+	for each in life.people:
+		each.folk.down = true
+	homes._mind_trade()
+	ok("with nobody on their feet it is off", not ui.is_open() and homes._deal == null)
+	for each in life.people:
+		each.folk.down = false
+	ok("and may be opened again", homes.trade(0) and ui.is_open())
+	homes._foes[0] = [p.player]
+	homes._mind_trade()
+	ok("when infected come it is off", not ui.is_open())
+	homes._foes[0] = []
+	Standing.did(WHO, &"shot", -200.0)
+	await ticks(10)
+	ok("nobody trades with somebody they want gone", not homes.may_trade(0) and not homes.trade(0))
+	_wipe()
+	for i in Town.GROUPS.size():
+		for id: String in Trade.shelf(i, [], {}).map(func(row: Dictionary) -> String: return row["id"]) + Trade.wants(i, [0.0, 0.0, 0.0]).keys():
+			ok("%s is something that is traded" % id, id == "fish" or not Bag.describe(id).is_empty())
+	ok("every fish and every 20 scrap counts", str(Trade.for_stores(0, {"fish:3": 1, "scrap": 50, "hardware": 9})) == str([[2, "fish", 1], [1, "scrap", 2]]), Trade.for_stores(0, {"fish:3": 1, "scrap": 50, "hardware": 9}))
 
 
 func _gun() -> void:
@@ -328,6 +403,15 @@ func _crew() -> void:
 		_wipe()
 		homes.talk(1, crew.find(who))
 		ok("%s says who they are" % crew.find(who).folk.person["name"], crew.find(who).folk.said == Town.LINES[&"crew"]["talk"][who][0], crew.find(who).folk.said)
+	# A line that a mission puts an end to.
+	var line: String = Town.UNTIL.keys()[0]
+	ok("what is only true for a while is still one of her lines", line in Town.LINES[&"crew"]["talk"][Town.HESTER] and homes._still_true(line), line)
+	var until: int = Town.UNTIL[line]
+	if until < p.stories.Plan.MISSIONS.size():
+		var had: Dictionary = p.stories.steps.duplicate()
+		p.stories.steps[until] = p.stories.Plan.count_of(until)
+		ok("and no longer after that mission", not homes._still_true(line))
+		p.stories.steps.assign(had)
 	for group: Dictionary in Town.GROUPS:
 		var said: Dictionary = Town.LINES[group["id"]]
 		ok("%s have words for all of it" % group["name"], said.keys().size() == Town.LINES[WHO].keys().size() and group["stores"].all(func(row: Dictionary) -> bool: return said["need"].has(row["id"]) and said["recall"].has("gave_%s" % row["id"])) and group["people"].all(func(who: int) -> bool: return said["talk"].has(who) and said["night"].has(who)))

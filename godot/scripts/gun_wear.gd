@@ -70,7 +70,7 @@ func wants_cleaning(kind: String) -> bool:
 func shot(kind: String, tier: int, rounds_left: int) -> bool:
 	if not fouls(kind):
 		return false
-	var now := minf(of(kind) + per_shot(kind, tier), 1.0)
+	var now := minf(of(kind) + per_shot(kind, tier) * SkillTrees.modifier("dirt_mult"), 1.0)
 	dirt[kind] = now
 	if rounds_left > 0 and dice.randf() < jam_chance(kind, tier, now):
 		jams[kind] = true

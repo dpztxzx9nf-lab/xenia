@@ -22,6 +22,11 @@ var _shown: Array[int] = []
 static var _made: Dictionary[String, ArrayMesh] = {}
 
 
+## Where the table itself is: this node lies at the middle of their room.
+func middle() -> Node3D:
+	return _rows[0]
+
+
 func setup(i: int) -> void:
 	index = i
 	name = "Table%d" % i

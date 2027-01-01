@@ -12,11 +12,11 @@ const PATHS: Array[Dictionary] = [
 		{"id": "shooting", "title": "Shooting", "how": "Kill infected with guns. Headshots and long shots teach more.", "steps": [
 			["steady_ads"], ["quick_reload"], ["iron_grip", "quick_hands"], ["steady_aim"], ["one_breath"],
 		]},
-		{"id": "bench", "title": "Bench work", "how": "Build weapon parts and tune guns.", "steps": [
-			["bench_hand"], ["master_smith"], ["hand_loader", "demolitionist"], ["fine_tuning"],
+		{"id": "bench", "title": "Bench work", "how": "Build weapon parts, tune guns, and clean them when they are dirty.", "steps": [
+			["bench_hand"], ["master_smith"], ["hand_loader", "demolitionist"], ["gun_care"], ["fine_tuning"],
 		]},
 		{"id": "mechanic", "title": "Mechanic", "how": "Repair vehicles, patch armor and build at your base.", "steps": [
-			["grease_monkey"], ["field_repair"], ["nest_optics", "cheap_frames"], ["limp_home"],
+			["grease_monkey"], ["field_repair"], ["nest_optics", "cheap_frames"], ["tinkerer"], ["limp_home"],
 		]},
 	]},
 	{"id": "scavenger", "title": "Scavenger", "blurb": "Finds it first, and is never seen.", "branches": [
@@ -27,12 +27,12 @@ const PATHS: Array[Dictionary] = [
 			["tracker"], ["keen_harvest"], ["trail_pack", "light_eater"], ["apex_hunter"],
 		]},
 		{"id": "stealth", "title": "Stealth", "how": "Creep past infected that never notice you.", "steps": [
-			["quiet_step"], ["cool_head"], ["night_owl", "still_life"], ["silent_kill"],
+			["quiet_step"], ["cool_head"], ["night_owl", "still_life"], ["can_maker"], ["silent_kill"],
 		]},
 	]},
 	{"id": "fighter", "title": "Fighter", "blurb": "Goes further, hits harder, gets up again.", "branches": [
-		{"id": "running", "title": "Running", "how": "Sprint and climb through places you have not just been.", "steps": [
-			["iron_lungs"], ["parkour_flow"], ["second_wind", "long_legs"], ["sure_feet"],
+		{"id": "running", "title": "Running", "how": "Sprint and climb through places you have not just been, or walk far with a heavy load.", "steps": [
+			["iron_lungs"], ["parkour_flow"], ["second_wind", "long_legs"], ["strong_back"], ["sure_feet"],
 		]},
 		{"id": "brawling", "title": "Close combat", "how": "Kill infected with hand weapons, fists and boots.", "steps": [
 			["heavy_hitter"], ["steady_swing"], ["crowd_fighter", "duelist"], ["hard_shove"],
@@ -54,11 +54,13 @@ const PERKS := {
 	"master_smith": {"title": "Waste nothing", "icon": "recycle", "tip": "Everything you craft takes 20% less scrap."},
 	"hand_loader": {"title": "Hand loader", "icon": "stack-push", "tip": "Turn 3 raw salvage into a magazine for the gun in your hands, anywhere."},
 	"demolitionist": {"title": "Demolitionist", "icon": "bomb", "tip": "Your explosives reach 20% further and hit 20% harder."},
+	"gun_care": {"title": "Gun care", "icon": "spray", "tip": "You clean a gun and clear a jam in half the time, and your guns stay clean half as long again."},
 	"fine_tuning": {"title": "Fine tuning", "icon": "adjustments", "tip": "You tune guns one step past what your bay allows, for 20% less."},
 	"grease_monkey": {"title": "Grease monkey", "icon": "engine", "tip": "Your repairs do 25% more, and fuel lasts 25% longer."},
 	"field_repair": {"title": "Field repair", "icon": "shield-plus", "tip": "Patch your armor with raw salvage from your backpack."},
 	"nest_optics": {"title": "Turret hand", "icon": "radar-2", "tip": "Your turrets hit 20% harder and see 20% further."},
 	"cheap_frames": {"title": "Good bones", "icon": "building-warehouse", "tip": "Everything you build at your base costs 15% less."},
+	"tinkerer": {"title": "Tinkerer", "icon": "drone", "tip": "Your drone flies 50% longer and takes half the scrap to mend. Your grapple reaches 6 meters further."},
 	"limp_home": {"title": "Limp home", "icon": "steering-wheel", "tip": "A wrecked engine still turns for you, slowly. Enough to get home."},
 	"salvage_eye": {"title": "Salvage eye", "icon": "eye-search", "tip": "You spot what nobody has searched yet."},
 	"scavenger": {"title": "Scavenger", "icon": "coins", "tip": "You find 25% more in containers and wrecks."},
@@ -74,11 +76,13 @@ const PERKS := {
 	"cool_head": {"title": "Cool head", "icon": "eye-off", "tip": "Infected have to be 15% closer to make you out."},
 	"night_owl": {"title": "Night owl", "icon": "moon", "tip": "In the dark they have to be another 30% closer."},
 	"still_life": {"title": "Still life", "icon": "trees", "tip": "Crouch and keep still, and they have to be another 40% closer."},
+	"can_maker": {"title": "Suppressor maker", "icon": "volume-off", "tip": "At any Gunsmith you can build a suppressor out of scrap, for every gun that takes one."},
 	"silent_kill": {"title": "Silent kill", "icon": "slice", "tip": "A blow from behind with a hand weapon kills any infected that has not noticed you, also when you are on your feet. Only brutes survive it."},
 	"iron_lungs": {"title": "Iron lungs", "icon": "run", "tip": "20% more stamina, and it comes back faster."},
 	"parkour_flow": {"title": "Parkour flow", "icon": "stairs-up", "tip": "You climb and get up from a slide 15% faster."},
 	"second_wind": {"title": "Second wind", "icon": "wind", "tip": "Every kill gives back stamina."},
 	"long_legs": {"title": "Long legs", "icon": "run-sprint", "tip": "You hold a full sprint 60% longer."},
+	"strong_back": {"title": "Strong back", "icon": "weight", "tip": "You can carry 25 lb more."},
 	"sure_feet": {"title": "Sure feet", "icon": "shoe", "tip": "You land like a cat: your legs take a drop half as deep again before they break."},
 	"heavy_hitter": {"title": "Heavy hitter", "icon": "hammer-drill", "tip": "Hand weapons hit 25% harder and stagger more."},
 	"steady_swing": {"title": "Easy swing", "icon": "rotate-clockwise-2", "tip": "Swings and kicks cost 30% less stamina."},

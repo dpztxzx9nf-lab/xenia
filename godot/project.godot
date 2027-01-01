@@ -253,6 +253,10 @@ gl_compatibility/item_buffer_size=1024
 
 [shader_globals]
 
+near_fade={
+"type": "float",
+"value": 1.0
+}
 style_lift={
 "type": "float",
 "value": 0.0

@@ -33,6 +33,10 @@ func _ready() -> void:
 	p.zone.atmosphere.snap()
 	put(Town.frame_of(0) * Vector3(3.9, 0.2, 4.0))
 	await ticks(400)
+	if only.begins_with("trade"):
+		await _trade()
+		get_tree().quit()
+		return
 	if only.begins_with("crew"):
 		await _crew()
 		get_tree().quit()
@@ -68,17 +72,43 @@ func _night() -> void:
 	await still("8_night_out", Vector3(7.0, 2.4, 13.0), Vector3(-1.2, 1.0, 5.0))
 
 
+## The trade screen at each of their tables.
+func _trade() -> void:
+	for i in Town.GROUPS.size():
+		if only.length() > 5 and only != "trade%d" % i:
+			continue
+		p.zone.atmosphere.set_time_of_day(14.0)
+		p.zone.atmosphere.snap()
+		put(Town.frame_of(i) * ((Town.GROUPS[i]["table"] as Vector3) + Vector3(0.0, 0.2, 1.1)))
+		await ticks(260)
+		p.survival.satchel.add_bandages(6)
+		p.survival.satchel.add("corn", 5)
+		p.trading.scrap = 100
+		p.trading.sold = {}
+		print("TRADE ", p.settlements.trade(i))
+		var table: RefCounted = p.trading.market.ui.table
+		table.put("med:bandage", 2)
+		table.want(table.shelf()[0]["id"], 2)
+		RenderingServer.render_loop_enabled = true
+		for k in 6:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(out.path_join("2%d_trade.jpg" % i), 0.9)
+		print("WROTE trade ", i)
+		RenderingServer.render_loop_enabled = false
+		p.trading.market.ui.close()
+
+
 func _crew() -> void:
 	p.settlements.rules.rows[1]["stores"] = [40.0, 60.0, 80.0]
 	p.settlements.rules.rows[1]["rest"] = 1e9
 	put(Town.frame_of(1) * Vector3(3.9, 0.2, 4.4))
 	await ticks(600)
 	if only == "crew":
+		await still("15_inside", Vector3(4.2, 2.3, 5.4), Vector3(-4.0, 0.7, 1.4), 1)
 		await still("11_quay", Vector3(4.5, 2.6, 17.0), Vector3(-1.5, 1.0, 4.0), 1)
 		await still("12_wall", Vector3(-4.5, 1.7, 11.0), Vector3(-1.5, 1.2, 4.0), 1)
 		await still("13_board", Vector3(4.2, 1.6, 9.2), Vector3(3.4, 1.4, 6.4), 1)
 		await still("14_table", Vector3(1.9, 1.65, 4.9), Vector3(2.7, 0.95, 2.0), 1)
-		await still("15_inside", Vector3(4.2, 2.3, 5.4), Vector3(-4.0, 0.7, 1.4), 1)
 		await still("16_above", Vector3(9.0, 8.0, 12.0), Vector3(-2.0, 0.0, 2.0), 1)
 		return
 	p.zone.atmosphere.set_time_of_day(23.3)

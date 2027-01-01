@@ -312,6 +312,8 @@ func _check_deaths() -> void:
 		var ray := PhysicsRayQueryParameters3D.create(chest + Vector3(0, 0.6, 1.2), chest - Vector3(0, 0.1, 0.0), 0xFFFFFFFF)
 		var met: Dictionary = z.get_world_3d().direct_space_state.intersect_ray(ray)
 		ok("%s blocks nothing" % row[0], z.collision_layer == 0 and z._hull.disabled and met.get("collider") != z and not z in p.player.combat_targets())
+		z.queue_free()  # Or the next one lies on top of it.
+		await ticks(1)
 	ok("a shell throws further than a pistol", gone["mossberg"] > gone["glock"] + 0.3, "%.2f m and %.2f m" % [gone["mossberg"], gone["glock"]])
 
 

@@ -50,6 +50,7 @@ const HEAVY_SHOVE := 4.0
 const HEADSHOT := 2.0
 const FELT_MS := 100  # Hits this close together belong to one shot or blow.
 const ATTACKER_NOTE_MS := 100
+const GRIPPED_FADE := 0.35  # How near one that holds this player gets before it fades, against any other.
 const ATTACKER_REACH := 5.0
 const ATTACKER_SWINGS := 2.5  # Metres nearer that one in the middle of an attack counts as.
 const ARMOR_BREAK_MS := 700  # A break the host reports this soon after a hit was this player's.
@@ -243,6 +244,8 @@ var _landing_air := 0.0
 var _jump_asked := 0.0
 var _since_floor := INF
 var _land_slow := 0.0
+var _gripped_at := -100
+var _near_fade := 1.0
 ## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
 var traversal: Node3D
 var _holstered := ""
@@ -465,6 +468,36 @@ func lie_down(down: bool) -> void:
 func note_attacker(at: Vector3) -> void:
 	_attacker_at = at
 	_attacker_ms = Time.get_ticks_msec()
+
+
+## One of the infected has this player in its hands, and says so in every step that it does.
+func gripped(by: Node3D) -> void:
+	var now := Engine.get_physics_frames()
+	var fresh := now - _gripped_at > 20
+	if is_blocking() and Shield.covers(-global_basis.z, global_position, by.global_position, _movement_up()):
+		return  # It has the shield.
+	_gripped_at = now
+	if fresh:
+		note_attacker(by.global_position)
+		velocity += (by.global_position - global_position).slide(_movement_up()).normalized() * 1.4
+		if camera_rig:
+			camera_rig.add_shake(0.030, 0.012, 9.0)
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set(&"near_fade", 1.0)
+
+
+# In the eyes of this player the one that has them is solid, however near it is.
+func _see_what_grips(delta: float) -> void:
+	var want := GRIPPED_FADE if is_gripped() and camera_rig and camera_rig.first_person else 1.0
+	if _near_fade != want:
+		_near_fade = move_toward(_near_fade, want, delta * 4.0)
+		RenderingServer.global_shader_parameter_set(&"near_fade", _near_fade)
+
+
+func is_gripped() -> bool:
+	return Engine.get_physics_frames() - _gripped_at <= 3
 
 
 ## Whether what has just hurt this player is one of the infected, a person or an animal, close by.
@@ -954,7 +987,7 @@ func _start_work(what: StringName) -> void:
 	_work = what
 	# A jam is cleared with the last part of a reload: the hand goes to the bolt and works it.
 	var from := 0.7 if what == &"jam" else 0.0
-	_work_time = GunWear.CLEARING / (1.0 - from) if what == &"jam" else GunWear.CLEANING
+	_work_time = (GunWear.CLEARING / (1.0 - from) if what == &"jam" else GunWear.CLEANING) * SkillTrees.modifier("gun_work_mult")
 	_reload_dry = true
 	_reload_rounds = 1
 	_reloading = true
@@ -1821,7 +1854,10 @@ func _finish_reload() -> void:
 	if _work != &"":
 		if _work == &"jam":
 			wear.clear_jam(weapon)
+			SkillTrees.practise("unjam")
 		else:
+			if wear.is_dirty(weapon):
+				SkillTrees.practise("clean")
 			wear.clean(weapon)
 			_save_wear(weapon)
 		_work = &""
@@ -2811,6 +2847,7 @@ func _tick_passenger_ride(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_see_what_grips(delta)
 	_melee_cd = max(_melee_cd - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
 	if dying:
@@ -2946,6 +2983,8 @@ func _physics_process(delta: float) -> void:
 		if humanoid.blocking:
 			speed *= Shield.PACE
 	speed *= match_pace * (burden_pace if hands_full else 1.0)
+	if is_gripped():
+		speed *= Zombie.HELD_PACE
 	if _land_slow > 0.0:
 		speed *= 1.0 - 0.28 * _land_slow
 		_land_slow = maxf(0.0, _land_slow - delta * 2.4)

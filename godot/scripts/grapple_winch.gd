@@ -247,13 +247,18 @@ func find_target() -> Dictionary:
 	return target_along(from, ahead)
 
 
+## Metres that the cable lets out.
+func reach() -> float:
+	return REACH + SkillTrees.modifier("hook_bonus")
+
+
 func target_along(from: Vector3, ahead: Vector3) -> Dictionary:
 	refused = ""
 	var up := player.up_direction
 	var chest := player.global_position + up * 1.4
-	var hit := _ray(from, from + ahead * (REACH + 40.0))
-	var gap := chest.distance_to(hit["position"]) if not hit.is_empty() else REACH
-	if _someone_along(from, ahead, minf(gap, REACH)):
+	var hit := _ray(from, from + ahead * (reach() + 40.0))
+	var gap := chest.distance_to(hit["position"]) if not hit.is_empty() else reach()
+	if _someone_along(from, ahead, minf(gap, reach())):
 		return _refuse("living")
 	if hit.is_empty():
 		return _refuse("sky")
@@ -261,7 +266,7 @@ func target_along(from: Vector3, ahead: Vector3) -> Dictionary:
 	var why := _why_not(on)
 	if why != "":
 		return _refuse(why)
-	if gap > REACH:
+	if gap > reach():
 		return _refuse("range")
 	if gap < NEAREST:
 		return _refuse("close")
@@ -306,7 +311,7 @@ func _refuse(why: String) -> Dictionary:
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~(FOOTING_LAYER | CAMERA_LAYER), [player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~(FOOTING_LAYER | CAMERA_LAYER | 1 << 12), [player.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
@@ -396,7 +401,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _fly(delta: float) -> void:
-	if not _anchored() or anchor().distance_to(player.global_position) > REACH + 6.0:
+	if not _anchored() or anchor().distance_to(player.global_position) > reach() + 6.0:
 		_finish("lost")
 		return
 	_flown += HOOK_SPEED * delta
@@ -429,7 +434,7 @@ func _fly(delta: float) -> void:
 ## Asked by the player while this has hold of them. Returns the way they face.
 func carry(delta: float) -> Vector3:
 	var up := player.up_direction
-	if not _anchored() or player.global_position.distance_to(anchor()) > REACH + 8.0:
+	if not _anchored() or player.global_position.distance_to(anchor()) > reach() + 8.0:
 		_finish("lost")
 		return _into
 	if not player.chat_controls_locked and not player.overlay_locked and Input.is_action_just_pressed("jump") and not player._modal_held_actions.has(&"jump"):
@@ -440,7 +445,7 @@ func carry(delta: float) -> Vector3:
 	var left := off.length()
 	_stall = 0.0 if left < _best - 0.03 else _stall + delta
 	_best = minf(_best, left)
-	if left < ARRIVED or _stall > STALLED or _held > REACH / 6.0:
+	if left < ARRIVED or _stall > STALLED or _held > reach() / 6.0:
 		_arrive()
 		return _into
 	# Up a little ahead of the straight line, so the way there is a shallow arc over the ground.

@@ -27,7 +27,7 @@ const TAG_REACH := 220.0
 const MOST_TAGS := 12
 const RECHARGE := 60.0  # Seconds from empty to full.
 const LEAST_CHARGE := 0.12
-const REBUILD_COST := 35
+const REBUILD_SCRAP := 35
 const BAIL_HOLD := 0.5
 const BAIL_HEIGHT := 12.0
 const LOOK := 0.0025
@@ -309,6 +309,11 @@ func _pack() -> void:
 	_clear_drone()
 
 
+## In scrap.
+static func rebuild_cost() -> int:
+	return roundi(REBUILD_SCRAP * SkillTrees.modifier("drone_mend_mult"))
+
+
 func _wreck() -> void:
 	_give_controls_back()
 	battery = drone.battery
@@ -317,7 +322,7 @@ func _wreck() -> void:
 	Sounds.play("wreck", drone.global_position, -3.0, 80.0)
 	for i in 3:
 		FX.burst(world, drone.global_position, Vector3.UP.rotated(Vector3.RIGHT, i - 1.0), "metal")
-	hud.say("DRONE DESTROYED  -  [X] Rebuild for %d Scrap" % REBUILD_COST if broken else "DRONE DESTROYED")
+	hud.say("DRONE DESTROYED  -  [X] Rebuild for %d Scrap" % rebuild_cost() if broken else "DRONE DESTROYED")
 	_clear_drone()
 
 
@@ -333,8 +338,8 @@ func rebuild() -> bool:
 	if not broken:
 		return false
 	var purse: Variant = world.get("trading")
-	if is_instance_valid(purse) and purse.has_method("spend_scrap") and not purse.spend_scrap(REBUILD_COST):
-		hud.say("Rebuild needs %d Scrap" % REBUILD_COST)
+	if is_instance_valid(purse) and purse.has_method("spend_scrap") and not purse.spend_scrap(rebuild_cost()):
+		hud.say("Rebuild needs %d Scrap" % rebuild_cost())
 		Sounds.play("miss", player.global_position, -10.0)
 		return false
 	broken = false
@@ -609,7 +614,7 @@ func _pill_text() -> String:
 	if is_instance_valid(drone):
 		return "[X] Drone returning"
 	if broken:
-		return "[X] Rebuild Drone  %d Scrap" % REBUILD_COST
+		return "[X] Rebuild Drone  %d Scrap" % rebuild_cost()
 	return "[X] Drone %d%%   Hold: Gadgets" % roundi(battery * 100.0)
 
 

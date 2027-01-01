@@ -224,7 +224,7 @@ func _read_states() -> void:
 	if gear and is_instance_valid(gear.drone):
 		said = "Let go to take over"
 	elif gear and gear.broken:
-		said = "Let go to mend it, %d scrap" % gear.REBUILD_COST
+		said = "Let go to mend it, %d scrap" % gear.rebuild_cost()
 	elif gear and gear.battery < gear.LEAST_CHARGE:
 		said = "Charging, %d%%" % roundi(gear.battery * 100.0)
 		flies = false

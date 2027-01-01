@@ -15,6 +15,10 @@ const Trader := preload("res://scripts/trade/trader.gd")
 const Table := preload("res://scripts/trade/trade_table.gd")
 const Bag := preload("res://scripts/trade/trade_bag.gd")
 const Stalls := preload("res://scripts/trade/stalls.gd")
+const Regulars := preload("res://scripts/trade/regulars.gd")
+const Keepers := preload("res://scripts/black_market/stall_keepers.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Goods := preload("res://scripts/trade/goods.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -24,6 +28,9 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const REACH := 1.9
 const LET_GO := 3.0  # Further from the stall than this, the trade is off.
 const NEON := Color("FF5C86")
+const ROB_REACH := 5.0
+const ROB_HOLD := 2.2
+const GRABS := 5  # So many kinds of what lies there, and half of each.
 const FINISH := Color("D9C9F2")
 
 ## `gave` and `got` are ids and how many of each, see trade/trade_bag.gd.
@@ -35,10 +42,13 @@ var player: CharacterBody3D
 var stalls: Array[Stall] = []
 var prompt := LootHud.new()
 var ui := Ui.new()
+var keepers := Keepers.new()
 
 var _at: Node3D  # Where the player is trading just now: a stall, or anybody else who trades.
 var _health := 0.0
 var _chalk_wait := 0.0
+var _robbing := 0.0
+var _chats := 0
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
@@ -60,12 +70,18 @@ func _ready() -> void:
 		add_child(stall)
 		stall.setup(row["name"], row["at"], row["covered"])
 		stalls.append(stall)
+	keepers.setup(stalls, player)
+	keepers.transform = transform
+	world.add_child.call_deferred(keepers)
+	player.net_shot.connect(_on_shot)
 	if world.get("trading"):
 		world.trading.market = self
 
 
 func _exit_tree() -> void:
 	ui.close()
+	if is_instance_valid(keepers) and keepers.get_parent() == null:
+		keepers.free()
 	Stall.clear()
 
 
@@ -108,6 +124,9 @@ func offered() -> String:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
+	if free and not ui.is_open() and _tick_robbery(key):
+		return
+	_robbing = 0.0
 	var look := Aim.new(player)
 	if free and not ui.is_open():
 		for each in stalls:
@@ -118,7 +137,13 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if stall == null:
 		prompt.offer("", "")
 		return
-	prompt.offer(key, "Trade at the Black Market", NEON, _wares(stall))
+	if keepers.is_down(stall.title):
+		prompt.say("Nobody is minding the stall", NEON)
+		return
+	if Regulars.level(stall.title) == Regulars.Level.SHUT:
+		prompt.offer(key, "Make It Right", UiKit.BAD, Regulars.words(stall.title))
+	else:
+		prompt.offer(key, "Trade at the Black Market", NEON, _wares(stall))
 	if pressed:
 		prompt.offer("", "")
 		open_at(stall)
@@ -157,7 +182,7 @@ func stall_in_reach() -> Stall:
 
 
 func open_at(stall: Stall) -> bool:
-	return trade_with(trader_of(stall), stall)
+	return not keepers.is_down(stall.title) and trade_with(trader_of(stall), stall)
 
 
 ## Opens the table with anybody who trades: see trade/trader.gd. `at` is where they stand. It shuts
@@ -182,12 +207,138 @@ func trader_of(stall: Stall) -> Trader:
 	made.shelf = _shelf.bind(stall)
 	made.about = _about.bind(stall)
 	made.hindrance = hindrance.bind(stall)
-	made.hand = _grant
+	made.standing = Regulars.words.bind(stall.title)
+	made.deal = Regulars.asks.bind(stall.title)
+	made.hand = func(id: String) -> bool: return _make_up(stall.title) if id == Regulars.AMENDS else _grant(id)
+	made.struck.connect(func(_gave: Dictionary, got: Dictionary, worth: float) -> void:
+		if not got.has(Regulars.AMENDS):
+			_risen(stall.title, Regulars.traded.bind(stall.title, worth)))
 	made.took = func(id: String, n: int) -> void:
 		if Bag.category(id) != "":
 			Stalls.note_sold(stall.title, id, n, world.trading.sold)
 			world.trading.save()
 	return made
+
+
+# What they make of the player
+
+## Somebody who points a gun at whoever keeps a stall is asked no more questions. Whether that took
+## the key.
+func _tick_robbery(key: String) -> bool:
+	var gun := String(player.weapon)
+	if gun == "" or Weapons.is_melee(gun) or not player.is_aiming() or player.dying or player.in_match:
+		return false
+	var look := Aim.new(player)
+	look.exact = true
+	for stall in stalls:
+		var folk := keepers.folk_of(stall.title)
+		if folk and not folk.down and folk.global_position.distance_to(player.global_position) < ROB_REACH:
+			look.area(stall, folk.global_transform, folk.bulk(), ROB_REACH, folk)
+	var stall: Stall = look.take()
+	if stall == null:
+		return false
+	keepers.scare(stall.title)
+	if Regulars.level(stall.title) == Regulars.Level.SHUT:
+		prompt.say("Nothing is left out for you to take", UiKit.BAD)
+		return true
+	_robbing = _robbing + get_process_delta_time() if Input.is_action_pressed("interact") else 0.0
+	prompt.offer(key, "Hold to Rob %s" % Regulars.first_name(stall.title), UiKit.BAD, "Every trader will hear of it")
+	prompt.progress(_robbing / ROB_HOLD)
+	if _robbing >= ROB_HOLD:
+		_robbing = 0.0
+		prompt.offer("", "")
+		rob(stall)
+	return true
+
+
+## Half of some of what lies there goes on the ground, and that was the last trade for a long while.
+func rob(stall: Stall) -> void:
+	var loot := loot_of(stall)
+	for got in loot:
+		Stalls.note_sold(stall.title, got[2], got[1], world.trading.sold)
+	world.trading.save()
+	Spill.burst(world, stall.to_global(Vector3(-0.5, 1.0, 0.9)), loot.map(func(got: Array) -> Array: return got[0]), "Robbed")
+	keepers.says(stall.title, Regulars.line("robbed", _next()))
+	_fallen(stall.title, &"robbed", Regulars.ROBBED)
+
+
+## [what loot_spill.gd calls it, how many, what the shelf calls it] of what somebody could grab.
+func loot_of(stall: Stall) -> Array[Array]:
+	var made: Array[Array] = []
+	var left := Stalls.shelf(stall.title, [], world.trading.sold)
+	left.shuffle()
+	var may := Regulars.LOOT_WORTH
+	for told in left:
+		var each := float(Bag.describe(told["id"])["worth"])
+		var n := mini(ceili(told["n"] * 0.5), int(may / each))
+		var row := _as_loot(told["id"], n) if n > 0 else []
+		if made.size() < GRABS and not row.is_empty():
+			made.append([row, row[1], told["id"]])
+			may -= each * row[1]
+	return made
+
+
+## The same thing as loot_spill.gd calls it, or nothing for what can't lie on the ground.
+static func _as_loot(id: String, n: int) -> Array:
+	var what := Bag.what_of(id)
+	match Bag.kind_of(id):
+		"hardware", "scrap":
+			return [Bag.kind_of(id), n]
+		"good", "med", "pack":
+			return [what, n] if what != "armor" else []  # Plates on the ground are counted in points.
+		"gadget":
+			return [what, 1]
+		"food":
+			return ["food", n, what]
+		"gun":
+			return ["gun", 1, what, Rarity.Tier.COMMON]
+	return []
+
+
+func _on_shot(from: Vector3, ends: Array) -> void:
+	for end: Vector3 in ends:
+		var title := keepers.struck(Keepers.Life.sight(player, end, from), end)
+		if title == "":
+			title = keepers.struck(from, end)
+		if title != "":
+			keepers.drop(title)
+			if ui.is_open():
+				ui.close()
+			_fallen(title, &"shot", Regulars.SHOT)
+			return
+
+
+func _fallen(title: String, deed: StringName, worth: float) -> void:
+	Regulars.did(title, deed, worth)
+	prompt.toast("%s won't deal with you any more, and word gets around" % Regulars.first_name(title), UiKit.BAD)
+
+
+## A contract of the board beside this stall was done.
+func note_job(number: int) -> void:
+	if number < 0 or number >= stalls.size():
+		return
+	var title := stalls[number].title
+	if Regulars.level(title) != Regulars.Level.SHUT:
+		keepers.says(title, Regulars.line("job", _next()))
+	_risen(title, Regulars.did.bind(title, &"job", Regulars.JOB))
+
+
+func _risen(title: String, deed: Callable) -> void:
+	var before := Regulars.level(title)
+	deed.call()
+	if Regulars.level(title) > before:
+		prompt.toast(Regulars.words(title), NEON)
+
+
+func _make_up(title: String) -> bool:
+	Regulars.make_up(title)
+	keepers.says(title, Regulars.line("amends", 0))
+	return true
+
+
+func _next() -> int:
+	_chats += 1
+	return _chats
 
 
 # What there is
@@ -211,10 +362,19 @@ func deals(place: String) -> Dictionary:
 ## only these people have.
 func _shelf(stall: Stall) -> Array[Dictionary]:
 	var made: Array[Dictionary] = []
+	if Regulars.level(stall.title) == Regulars.Level.SHUT:
+		return [{"id": Regulars.AMENDS, "n": 1, "page": Ui.SHELF}]
 	for id: String in deals(stall.title):
 		made.append({"id": id, "n": 1, "page": Catalog.SALE})
 	var guns: Array = player.owned_weapons.filter(func(kind: String) -> bool: return kind != "" and not Weapons.is_melee(kind))
-	made.append_array(Stalls.shelf(stall.title, guns, world.trading.sold))
+	var under := Regulars.under(stall.title)
+	var more := {}
+	for id: String in under:
+		more[id] = under[id]["n"]
+	for told in Stalls.shelf(stall.title, guns, world.trading.sold, more):
+		if under.has(told["id"]):
+			told["page"] = Catalog.UNDER
+		made.append(told)
 	# What this stall has first, and then where the others are to be had.
 	var kinds: Array = rare_at(stall.title)
 	kinds.append_array(Catalog.CONTRABAND.keys().filter(func(kind: String) -> bool: return kind not in kinds))
@@ -230,6 +390,8 @@ func _shelf(stall: Stall) -> Array[Dictionary]:
 
 
 func _about(id: String, stall: Stall) -> Dictionary:
+	if id == Regulars.AMENDS:
+		return {"label": "Another Chance", "detail": "For what you did. Then they deal with you again", "worth": Regulars.AMENDS_WORTH, "picture": ""}
 	var what := id.get_slice(":", 1)
 	var row := {"worth": price_of(id, stall), "picture": ""}
 	match id.get_slice(":", 0):
@@ -273,6 +435,8 @@ func full_price(id: String) -> int:
 func hindrance(id: String, stall: Stall = null) -> String:
 	if stall == null:
 		stall = _here()
+	if stall and Regulars.is_kept_back(stall.title, id):
+		return "When they trust you"
 	var what := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
 		"rare":

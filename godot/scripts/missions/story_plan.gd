@@ -28,6 +28,9 @@ extends RefCounted
 ##   trust   [whose, deed, worth] that it means to a settlement, see standing.gd
 ##   picture what the place looks like. It is held up once the player is somewhere near
 ##   hints   what somebody says about it who is asked: {number: words}
+##   veil    it is not shown. The screen goes dark, and whoever did it is at this spot after that
+##   toward  (also of other steps than a BEARING) a line to there is on the map from then on
+##   airs    [pause before it, line] of what is heard while a board runs, one after the other
 ##
 ## A step is known by one number, its leg. These are in saves and are sent between games, so new
 ## missions go at the end, and a mission that is out keeps its steps in their order.
@@ -80,6 +83,8 @@ const CLEAN_PLAN := "MAINS UNDER KELP BAY. L. MARSH, WATER WORKS\n\nThere is not
 const HORN_NOTE := "THE REED IS IN THIS BOX\n\nWithout it the horn is only a pipe.\n\nIt goes into the brass case on the side of the horn house. After that it is always in this order. Open the drain, or she spits water. Start the engine. Let the air in. The horn comes last.\n\nIt calls boats. It calls everything else too, so stand with your back to the wall.\n\nThere was a boat out here on Thursday, going round and round in the fog. I shouted until I had no voice left. Nobody can hear an old man in this.\n\nI have a pair of oars, and I know these rocks. I am going out to show them the way. If the fog is still here tomorrow and I am not, somebody will have to sound it for me.\n\nM. Brandt"
 const BOY_NOTE := "NUMBER 41 IS MINE\n\nit is a marble. it is blue\n\nI did not take it becaus there were people and I dont know them\n\nMr Osei let me sleep where the boxes are when he was the gard. he showed me how the big door goes. I still sleep there when nobody is in it\n\nif you are nice you can bring it. I will look at you first"
 const BOY_SLIP := "YOU SNORE\n\nI looked at you for a long time. you had my envelope and you did not open it. so I think you are nice\n\nI cant stay in the bank today. they came down the pipes and they are where my things are\n\nyou go down in the cellar under the bank and then you follow my arrows. I made them with chalk so I dont get lost\n\ndont tell anybody"
+
+const LISTENING := "THOSE WHO CALLED. H. OKAFOR\n\nSince the tower fell my set only hears. It can not answer. So I write them down.\n\n31.4   Farm people. The set was left on in a kitchen. Two of them, shouting about a cow. It was the night after the child.\n\n27.2   A child. Never a word. Only breathing, and the button, pressed twice. The same evening as the woman, but late, when she had gone to bed.\n\n39.6   A woman on a mountain. She counts headlights out loud. I got her at dusk.\n\n42.0   An old man at a light. He gives the weather at five in the morning. He had been on for an hour before I ever found anybody else.\n\nAll four of them asked if somebody was there, each in their own way. Somebody ought to call them back, in the order that they asked. It is only manners.\n\nAda would do it better than me.\n\n46.8   Mine. Nobody has called it yet."
 
 const GATE_BACK := "GRANDDAD'S GATE\n\nDad took it. T and W would not stand still, so he took the view.\n\nAnd in newer ink:\n\nWren. They ship us out tomorrow and I can not get up to the farm first. What I kept for you is in the ground at the foot of the post, the one with our letters on it.\n\nYou were too small to remember the road. You do not need the road. Stand where Dad stood.\n\nTom"
 const GATE_PICTURE := "res://assets/story/gate.jpg"
@@ -285,7 +290,34 @@ const MISSIONS: Array[Dictionary] = [
 				"pays": [["antibiotics", 2], ["medkit", 3], ["scrap", 100], ["blueprint", 2]]},
 		],
 	},
+	{
+		"id": &"was_listening", "title": "I Was Listening", "after": 8, "call": "listen_call",
+		"tells": "Ada Okafor wants to bury her father", "ends": "Four people got an answer, and Henry Okafor got a call",
+		"steps": [
+			{"do": Do.FIND, "spot": [&"post", &"scrub_gas", Vector3(-1.4, 0.1, -3.9), 90.0], "prop": &"listening_book", "later": true, "prompt": "Look in the lid of his case",
+				"title": "Go back to Henry Okafor", "line": "Route Gas. Ada says he kept a book in the lid of his case", "note": ["In the lid of his case", LISTENING]},
+			{"do": Do.FETCH, "spot": [&"post", &"scrub_gas", Vector3(-1.4, 0.1, -3.9), 90.0], "prop": &"headset", "later": true, "item": "headset", "prompt": "Take his headset",
+				"title": "Take his headset", "line": "It lies beside him. Ada asked for it"},
+			{"do": Do.DIG, "spot": [&"land", 1916.0, 101.0, 150.0], "prop": &"plot", "later": true, "spits": 6, "wake": 45.0, "prompt": "Dig",
+				"title": "Dig him a grave", "line": "On the grass beside Route Gas, where he can look along his line",
+				"guards": [[Zombie.Kind.WALKER, [&"land", 1901.0, 92.0, 60.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", 1924.0, 84.0, 320.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"land", 1899.0, 108.0, 100.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", 1908.0, 80.0, 0.0], Variants.PLAIN, ""]]},
+			{"do": Do.USE, "spot": [&"post", &"scrub_gas", Vector3(-1.4, 0.1, -3.9), 90.0], "prop": &"blanket", "later": true, "prompt": "Wrap him in the blanket and carry him over", "veil": [&"land", 1917.3, 98.7, 150.0], "toward": AIR_SPOT,
+				"title": "Bury Henry Okafor", "line": "Carry him over to the grave"},
+			{"do": Do.DELIVER, "spot": AIR_SPOT, "prop": &"ada", "lost": true, "later": true, "item": "headset", "prompt": "Give Ada the headset", "voice": "listen_ada", "greets": ["listen_here", Vector3(0, 1.95, -0.9)],
+				"title": "Go and meet Ada", "line": "She is where he was walking to. His line is on your map again, and she is at the far end of it"},
+			{"do": Do.BOARD, "spot": [&"land", 2372.8, -697.6, 30.0], "prop": &"calls", "later": true, "prompt": "Put it through", "levers": ["27.2", "31.4", "39.6", "42.0"], "order": [3, 2, 0, 1],
+				"title": "Put the callers through", "line": "The switches stand outside the trailer. His book says who called first", "runs": 80.0, "running": "Keep them off Ada while she talks", "voice": "listen_end",
+				"airs": [[1.5, "listen_calls"], [3.0, "listen_brandt"], [3.0, "listen_ruth"], [3.0, "listen_child"], [3.0, "listen_june"]],
+				"ways": [[&"land", 2346.0, -682.0, 0.0], [&"land", 2402.0, -726.0, 0.0], [&"land", 2342.0, -716.0, 0.0], [&"land", 2406.0, -690.0, 0.0], [&"land", 2370.0, -664.0, 0.0]],
+				"pays": [["swap", 800, "pay"], ["scrap", 120], ["medkit", 3], ["armor", 3], ["blueprint", 2]]},
+		],
+	},
 ]
+
+## What stands at a step of an earlier mission, once a later one has come there: leg -> [the later
+## mission, from which step of it there is nothing more to do with it, from which step it is gone].
+const PASSED := {2 * STEPS + 2: [11, 0, 4], 2 * STEPS + 4: [11, 4, STEPS], 11 * STEPS: [11, STEPS, 4], 11 * STEPS + 3: [11, STEPS, 4]}
 
 ## The step that is done once Dr. Reyes is free, see reyes_wanted() of the rules.
 const REYES := 1 * STEPS
@@ -360,6 +392,6 @@ static func _work_out(spot: Array) -> Transform3D:
 	return Transform3D.IDENTITY
 
 
-## A place to come from, on the ground: [place, x, z]. Under it, a room as in frame_of().
+## A place to come from, on the ground: [place, x, z], or a room or open land as in frame_of().
 static func way_in(row: Array) -> Vector3:
-	return frame_of(row).origin if row[0] == &"room" else Places.stand(row)
+	return frame_of(row).origin if row[0] in [&"room", &"land"] else Places.stand(row)

@@ -37,6 +37,9 @@ WHO = {
     "Henry Okafor": ("am_michael", 0.86, TAPE),
     "Wren Adair": ("af_heart", 0.94, NEAR),
     "M. Brandt": ("bm_lewis", 0.9, TAPE),
+    "Brandt": ("bm_lewis", 0.92, RADIO),
+    "Ada": ("af_sarah", 0.92, NEAR),
+    "June Hale": ("af_nova", 0.94, RADIO),
 }
 LINES = {
     "relief_call": ("Dispatch", [
@@ -240,6 +243,61 @@ LINES = {
         "And he went and buried it for me anyway.",
         "All right, Tom. All right.",
         "Take what we can spare. And if you are ever hurt, you come here. You hear me?",
+    ]),
+    "listen_call": ("Ada Okafor", [
+        "This is Ada. This one is for whoever brought me the tin.",
+        "I said that you do not have to tell me where he is.",
+        "I have changed my mind. I want him in the ground, with his name on it.",
+        "They will put me ashore for one night, and I know where I have to be. So I can not get to him. But you can.",
+        "He always kept a book in the lid of his case. Read that first, please.",
+        "And would you bring me his headset?",
+    ]),
+    "listen_here": ("Ada", [
+        "It is only me. It is Ada.",
+        "I have only ever seen you from a boat.",
+    ]),
+    "listen_ada": ("Ada", [
+        "He mended this himself. Look, that is my hair band.",
+        "So this is how far he still had to go. He never saw it. He only heard it.",
+        "You have read his book. Four people called, and his set could not answer them. Mine can.",
+        "The switches are outside. Put them through to me in the order that they called. He would be fussy about that.",
+        "It is going to be loud. You keep them off me, and I will do the talking.",
+    ]),
+    "listen_calls": ("Ada Okafor", [
+        "This is Ada Okafor, for four people who called in the first weeks, and never got an answer.",
+        "My father heard you. He wrote every one of you down. He just had no way to tell you.",
+        "So I am calling you back. Is anybody there?",
+    ]),
+    "listen_brandt": ("Brandt", [
+        "Forty-two. That is me. This is Brandt.",
+        "I read the weather to nobody, every morning at five, for two months.",
+        "And he had it all written down?",
+        "Well. It was mostly fog.",
+    ]),
+    "listen_ruth": ("Ruth Calder", [
+        "This is Ruth Calder. I used to count headlights out loud, so that I would not hear the wind.",
+        "I thought that I was talking to the wall.",
+        "Somebody was listening to that? Good.",
+        "Good.",
+    ]),
+    "listen_child": ("Ada Okafor", [
+        "Twenty-seven two. You do not have to say anything.",
+        "If you are there, just press the button.",
+        "One. Two.",
+        "I heard that. Hello to you too.",
+    ]),
+    "listen_june": ("June Hale", [
+        "June Hale, at the farm. We left the set on? That night?",
+        "Then the whole county heard me and my brother go on about that cow.",
+        "She is still out there, by the way. And I was right.",
+    ]),
+    "listen_end": ("Ada Okafor", [
+        "That is all four. There is one more number, at the very bottom of the page.",
+        "Forty-six eight. Mine. Nobody has called it yet.",
+        "This is Ada, on forty-six eight, for Henry Okafor.",
+        "I was listening too, Dad.",
+        "I think that I will stay. Somebody has to pick up.",
+        "So if you are alone tonight, call. I will write you down.",
     ]),
 }
 

@@ -1023,6 +1023,12 @@ func fire() -> void:
 		_rifle.fire()
 
 
+## How worn the gun in the hands looks, see gun_wear.gd.
+func set_worn(much: float) -> void:
+	if _rifle:
+		_rifle.worn = much
+
+
 ## Keep the bolt, slide or rocket in step with the ammunition.
 ## `rounds` is how many are going in, for a gun loaded one at a time.
 func set_empty(empty: bool, rounds: int = 0) -> void:

@@ -116,6 +116,13 @@ var use_saved_build := false
 var preview_spec: Dictionary = {}
 var preview_active := ""
 
+## How worn it looks, from 0 as it left the factory to 1. See gun_wear.gd.
+var worn := 0.0:
+	set(value):
+		if not is_equal_approx(worn, value):
+			worn = value
+			_show_wear()
+
 var _kind := ""
 var _mag: MeshInstance3D
 var _spent: Node3D  # The old magazine, while it falls.
@@ -230,6 +237,13 @@ func _dress_skin(model: Node3D, kind: String, build: Dictionary) -> void:
 	elif use_saved_build:
 		finish = WeaponBuild.finish_of(kind)
 	Finish.dress_skin(self, finish)
+	if worn > 0.0:
+		_show_wear()
+
+
+func _show_wear() -> void:
+	for piece: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		piece.set_instance_shader_parameter(&"worn", worn)
 
 
 func _add_part(model: Node3D, title: String, file: String, build: Dictionary) -> MeshInstance3D:

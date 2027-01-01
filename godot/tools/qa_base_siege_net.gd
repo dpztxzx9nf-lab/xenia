@@ -128,7 +128,8 @@ func _sets_out() -> void:
 		ok("everybody hears of it, and of the same", not told.is_empty() and told[-1]["rows"].size() == 1 and int(told[-1]["rows"][0][0]) == _owner.id and int(told[-1]["rows"][0][1]) == Siege.Phase.COMING and int(told[-1]["rows"][0][5]) > 200, told[-1]["rows"] if not told.is_empty() else [])
 	ok("what is sent passes the check of the game that gets it", Siege.checked(heard(_friend)[-1]["rows"]).size() == 1)
 	var base: Node3D = walls()[_owner.id]
-	ok("a second one of the clan brings more of them", Siege.size_for(base, 2) == Siege.size_for(base, 1) + 4, Siege.size_for(base, 1))
+	ok("a second one of the clan brings more of them", Siege.size_for(base, 2, _server._packs, 400.0) > Siege.size_for(base, 1, _server._packs, 400.0), Siege.size_for(base, 1, _server._packs, 400.0))
+	ok("everybody hears how many the next one brings", heard(_friend)[-1].get("due") is Array, heard(_friend)[-1].get("due"))
 	bring()
 
 

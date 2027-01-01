@@ -9,24 +9,19 @@ extends RefCounted
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Pull := preload("res://scripts/player_bases/base_pull.gd")
 
-## The order is sent to other players, so only ever add to the end.
-enum Cause { GENERATOR, LIGHTS, SHOTS, ENGINE, NOISE, SIEGE }
+const Cause := Pull.Cause
 const WORDS := {
 	Cause.GENERATOR: "They heard your generator", Cause.LIGHTS: "They saw your lights",
 	Cause.SHOTS: "They heard the shooting", Cause.ENGINE: "They heard an engine", Cause.NOISE: "They heard a noise",
-	Cause.SIEGE: "The night horde",
+	Cause.SIEGE: "The night horde", Cause.COOKING: "They smelled your cooking", Cause.PEOPLE: "They heard voices",
 }
-## Metres that each tier of the generator is heard, on a still night a quarter further.
-const HUM: Array[float] = [190.0, 240.0, 290.0]
-const NIGHT_AIR := 0.25
-const GLOW := 240.0  # In full darkness.
-const DARK_FROM := 0.3
 ## A short noise is heard this much further than infected nearby jump at it, see world_stimuli.gd.
 const FAR := 4.0
 const TURRET := 55.0
 ## How much of its patience one right beside the source would lose in a second.
-const STIRS := {Cause.GENERATOR: 1.0 / 400.0, Cause.LIGHTS: 1.0 / 400.0, Cause.SHOTS: 1.0 / 25.0, Cause.ENGINE: 1.0 / 120.0, Cause.NOISE: 1.0 / 60.0}
+const STIRS := {Cause.GENERATOR: 1.0 / 400.0, Cause.LIGHTS: 1.0 / 400.0, Cause.SHOTS: 1.0 / 25.0, Cause.ENGINE: 1.0 / 120.0, Cause.NOISE: 1.0 / 60.0, Cause.COOKING: 1.0 / 400.0, Cause.PEOPLE: 1.0 / 500.0}
 const LASTS := 4.0  # Seconds that a short noise is on their mind.
 const FORGETS := 1.0 / 240.0
 const PATIENCE := Vector2(0.75, 1.3)  # No two packs are alike.
@@ -52,18 +47,16 @@ var _patience: Dictionary[int, float] = {}
 
 
 ## Something at this base could be heard `reach` metres off by infected nearby.
-func noise(whose: int, cause: Cause, reach: float) -> void:
+func noise(whose: int, cause: Pull.Cause, reach: float) -> void:
 	var here: Dictionary = _noises.get_or_add(whose, {})
 	here[cause] = [maxf(reach * FAR, here[cause][0] if here.has(cause) else 0.0), LASTS]
 
 
 ## All that this base gives away now: cause -> metres.
 func signals(whose: int, base: Node3D) -> Dictionary:
-	var out := {}
-	if base.powered():
-		out[Cause.GENERATOR] = HUM[clampi(base.tier_of("generator"), 1, 3) - 1] * (1.0 + NIGHT_AIR * WorldStimuli.darkness)
-		if WorldStimuli.darkness > DARK_FROM:
-			out[Cause.LIGHTS] = GLOW * WorldStimuli.darkness
+	var out := Pull.given(base, WorldStimuli.darkness, whose < 0)
+	# Voices bring nobody out of the next town. They only count for the night, see base_siege.gd.
+	out.erase(Cause.PEOPLE)
 	for cause: int in _noises.get(whose, {}):
 		out[cause] = _noises[whose][cause][0]
 	return out
@@ -94,7 +87,7 @@ func listen(whose: int, base: Node3D, step: float, open: bool, room: int) -> Arr
 					stirred += share
 					if share > most:
 						most = share
-						why = cause as Cause
+						why = cause as Pull.Cause
 		var level := float(mind.get(index, 0.0)) + (stirred if stirred > 0.0 else -FORGETS) * step
 		if level <= 0.0:
 			mind.erase(index)

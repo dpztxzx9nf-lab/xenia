@@ -325,7 +325,7 @@ func _lead(who: int, at: Vector3, yaw: float) -> Walker:
 		var row := People.of(who)
 		News.tell(_walk_id(who), {"title": "%s is down" % row["name"], "line": "Get to them before they bleed out", "at": walker.position, "tint": BAD, "urgent": true, "ends": Walker.BLEEDS, "say": true}))
 	walker.died.connect(func() -> void:
-		News.over(_walk_id(who), "%s is dead" % People.of(who)["name"], "You could not get them home")
+		News.over(_walk_id(who), "%s is dead" % People.of(who)["name"], "You could not get them home", "", true)
 		walkers.erase(walker)
 		_keep())
 	return walker
@@ -362,7 +362,7 @@ func _try_home(walker: Walker) -> void:
 	var life: CampLife = lives.get(base.get_instance_id())
 	if life:
 		life.welcome(walker.seed, walker.position, walker.rotation.y)
-	News.over(_walk_id(walker.seed), "%s has moved in" % person["name"], "Your %s %s" % [String(person["title"]).to_lower(), person["past"]])
+	News.over(_walk_id(walker.seed), "%s has moved in" % person["name"], "Your %s %s" % [String(person["title"]).to_lower(), person["past"]], "", true)
 	world.player._audio.play_cue("buy")
 
 
@@ -371,7 +371,7 @@ func _leave_at_camp(walker: Walker) -> void:
 	var from := walker.global_position + Vector3.UP * 1.0
 	_part(walker)
 	Spill.burst(world, from, THANKS, "Thanks from %s" % walker.folk.person["name"])
-	News.over(_walk_id(walker.seed), "%s is safe" % walker.folk.person["name"], "They stay at the camp")
+	News.over(_walk_id(walker.seed), "%s is safe" % walker.folk.person["name"], "They stay at the camp", "", true)
 
 
 func _part(walker: Walker) -> void:

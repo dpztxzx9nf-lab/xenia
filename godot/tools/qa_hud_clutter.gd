@@ -6,6 +6,7 @@ extends "res://tools/qa_core_loop.gd"
 
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
+const News := preload("res://scripts/world_gen/world_news.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
 
@@ -116,6 +117,21 @@ func _check_messages() -> void:
 	await get_tree().create_timer(6.0).timeout
 	ok("the night is back when it is quiet", TopBanners.Row.NIGHT in rows.call(), rows.call())
 	night.queue_free()
+	# A new player hears what came of their own work, past what goes on far away.
+	var first := Label.new()
+	first.text = "SEARCH A SUPPLY CRATE"
+	p.hud.add_child(first)
+	TopBanners.join(first, TopBanners.Row.FIRST)
+	News.over(&"qa_far", "A plane is down", "Somewhere far away")
+	News.over(&"qa_own", "Contract done", "Collect it at any board", "", true)
+	var told: Node = p.find_child("WorldNews", true, false)
+	for i in 200:
+		await get_tree().create_timer(0.1).timeout
+		if told._big.text == "Contract done" and told._left > 1.0:
+			break
+	await get_tree().create_timer(0.3).timeout
+	ok("and so is what came of their own work", _news() == [TopBanners.Row.BASE_NEWS], [_news(), told._big.text])
+	first.queue_free()
 	var map: Control = p._full_map._world
 	var view := map.get_viewport_rect().size
 	map._sheet.position.y = 32.0

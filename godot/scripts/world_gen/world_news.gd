@@ -60,11 +60,12 @@ static func tell(id: StringName, what: Dictionary) -> void:
 		_say(row["title"], row["line"], what.get("voice", ""), row["tint"], row["urgent"], row["waits"], id)
 
 
-## It has ended, and that is news too.
-static func over(id: StringName, title: String, line: String, voice := "") -> void:
+## It has ended, and that is news too. `own` is for what this player has done or owns. What was urgent,
+## or would not wait, is theirs anyway.
+static func over(id: StringName, title: String, line: String, voice := "", own := false) -> void:
 	var row: Dictionary = _known.get(id, {})
 	forget(id)
-	_say(title, line, voice, row.get("tint", UiKit.AMBER), false, row.get("waits", true))
+	_say(title, line, voice, row.get("tint", UiKit.AMBER), false, row.get("waits", true), &"", own or row.get("urgent", false) or not row.get("waits", true))
 
 
 ## It has ended and nobody needs to be told.
@@ -96,8 +97,8 @@ static func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-static func _say(title: String, line: String, voice: String, tint: Color, urgent: bool, waits: bool, of := &"") -> void:
-	var said := {"of": of, "title": title, "line": line, "voice": voice, "tint": tint, "urgent": urgent, "waits": waits, "since": _now()}
+static func _say(title: String, line: String, voice: String, tint: Color, urgent: bool, waits: bool, of := &"", own := false) -> void:
+	var said := {"of": of, "own": own or urgent or not waits, "title": title, "line": line, "voice": voice, "tint": tint, "urgent": urgent, "waits": waits, "since": _now()}
 	if urgent:
 		_queue.push_front(said)
 	else:
@@ -151,8 +152,8 @@ func _put_out(what: Dictionary) -> void:
 	_small.text = what["line"]
 	_big.add_theme_color_override(&"font_color", what["tint"])
 	_small.add_theme_color_override(&"font_color", UiKit.INK)
-	# What is urgent is about this player's own base, and their first steps wait for it.
-	_place.row = TopBanners.Row.BASE_NEWS if what["urgent"] else TopBanners.Row.EVENT
+	# A player's first steps, and news from far away, wait for what is about their own base, work and people.
+	_place.row = TopBanners.Row.BASE_NEWS if what["own"] else TopBanners.Row.EVENT
 	# A voice says how far off it is, which is no longer so when this had to wait.
 	var line: String = what["voice"] if not what["waits"] or _now() - what["since"] < STALE else ""
 	var lasts := TONE

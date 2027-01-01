@@ -625,9 +625,11 @@ func _take(player: Node3D, seat: int, id: int) -> void:
 		Passenger.holster(player)
 		if player.get("match_controls_locked") != null:
 			player.match_controls_locked = true
-		# The local player walks in physics steps; a remote one follows its messages every frame.
-		player.set_physics_process(false)
-		if not is_local:
+		# The local player walks in physics steps; a remote one follows its messages every frame, and
+		# its own physics step sees to it that the body is still posed in the seat.
+		if is_local:
+			player.set_physics_process(false)
+		else:
 			player.set_process(false)
 		record["passenger"] = false
 	for stale: String in ["net_speed", "net_sprinting", "net_tactical", "net_crouching", "net_raising"]:

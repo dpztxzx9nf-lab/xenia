@@ -332,7 +332,7 @@ func _check_cars() -> void:
 	for seat in 2:
 		car._take(friend, seat, FRIEND)
 		await ticks(30)
-		ok("a friend in a car sits too, in seat %d" % seat, legs(friend) < 0.65, legs(friend))
+		ok("a friend in a car sits too, in seat %d" % seat, legs(friend) < 0.5 and friend.humanoid.is_processing(), legs(friend))
 		car._release(seat, car.global_position + Vector3(3, 0, 0))
 		await ticks(5)
 

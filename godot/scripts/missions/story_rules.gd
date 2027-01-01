@@ -126,7 +126,8 @@ func take_done() -> Array[Array]:
 	return all
 
 
-## Somebody at `spot`, in world metres, does what there is to do. `part` is which lever.
+## Somebody at `spot`, in world metres, does what there is to do. `part` is which lever, or the
+## number that a lock was set to.
 func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	if not Plan.is_leg(leg):
 		return false
@@ -136,11 +137,11 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	match step["do"]:
 		Do.FIND when not step.has("pays"):  # Those that pay are for whoever is at them.
 			_finish(leg, who)
-		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING:
-			if not holders.get(leg, {}).has(who):
+		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING, Do.STAY, Do.LOCK:
+			if not holders.get(leg, {}).has(who) or step["do"] == Do.LOCK and part != step["code"]:
 				return false
 			_finish(leg, who)
-		Do.BOARD, Do.SIGNAL:
+		Do.BOARD, Do.SIGNAL, Do.BEACON:
 			return _throw(leg, part)
 		_:
 			return false

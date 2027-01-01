@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 		_tick_boards()
 	if not ui.is_open():
 		return
-	if player.health < _health or player.dying or player.in_match or Boot.map_open or not is_instance_valid(_at) or _gap(_at) > LET_GO:
+	if player.health < _health - 0.5 or player.dying or player.in_match or Boot.map_open or not is_instance_valid(_at) or _gap(_at) > LET_GO:
 		ui.close()
 	_health = player.health
 

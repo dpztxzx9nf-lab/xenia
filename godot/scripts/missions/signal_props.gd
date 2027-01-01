@@ -72,6 +72,7 @@ static func raise_loop(on: Node3D) -> Node3D:
 		for spot: Vector3 in [Vector3(0.24, 0.72, 0.06), Vector3(0.22, 0.95, 0.04), Vector3(0.05, 1.12, 0.02)]:
 			kit.tube(from, spot, 0.006, DARK, 6)
 			from = spot)
+	on._words("COUNTY RADIO 46.8", Vector3(0, 0.545, 0.1185), 26, PAPER.lightened(0.2))
 	on._solid(Vector3(0, 0.55, 0), Vector3(0.45, 1.1, 0.45))
 	var head := Node3D.new()
 	head.position.y = LOOP_HIGH
@@ -119,6 +120,7 @@ static func park_trailer(on: Node3D) -> Array[StandardMaterial3D]:
 		on._solid(row[0], row[1])
 	on._words("COUNTY EMERGENCY RADIO", Vector3(-1.0, 1.95, -0.137), 74, Color("8E2F22"))
 	on._words("UNIT 2", Vector3(1.37, 1.95, -0.137), 74, Color("8E2F22"))
+	on._words("46.8", Vector3(-1.0, 1.76, -0.137), 110, Color("8E2F22"))
 	var lamps: Array[StandardMaterial3D] = []
 	for row: Array in [[Vector3(-2.35, MAST + 0.06, -1.0), 0.07, Color("FF4330"), 400.0], [Vector3(-0.09, 1.52, -1.62), 0.011, Color("7BE08A"), 20.0], [Vector3(-0.04, 1.52, -1.62), 0.011, Color("FFB347"), 20.0]]:
 		var paint := StandardMaterial3D.new()

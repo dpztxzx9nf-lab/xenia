@@ -8,6 +8,7 @@ const Human := preload("res://scripts/mockup_human.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
 const Switches := preload("res://scripts/missions/switch_board.gd")
 const Signals := preload("res://scripts/missions/signal_props.gd")
+const Camps := preload("res://scripts/missions/camp_props.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
 const FAN := Vector3(-1.75, 1.02, 0.0)
@@ -49,6 +50,7 @@ var _beam: SpotLight3D
 var _shows: Array[int] = []  # Flashes of somebody else that are still to be seen here.
 var _shows_for := 0.0
 var _lid: Node3D
+var _fire: Node3D
 
 
 func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
@@ -73,6 +75,11 @@ func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
 			_glass = made[0]
 			_beam = made[1]
 		&"crate": _lid = Signals.leave_crate(self)
+		&"post": Camps.nail_note(self)
+		&"camp": Camps.pitch(self)
+		&"pyre": _fire = Camps.stack_pyre(self)
+		&"strongbox": _lid = Camps.put_box(self)
+		&"basket": Camps.hang_basket(self)
 
 
 static func clear() -> void:
@@ -117,6 +124,14 @@ func set_running(on: bool) -> void:
 		else:
 			voice.stop()
 	flash(on)
+	if _fire:
+		_fire.burn(on)
+
+
+## It has burnt down, and only glows.
+func burn_out() -> void:
+	if _fire:
+		_fire.sink()
 
 
 ## The loop is turned this way.

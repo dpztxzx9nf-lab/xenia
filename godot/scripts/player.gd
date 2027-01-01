@@ -2029,9 +2029,10 @@ func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3
 		met = {"position": end}
 		if best != null:
 			_went_in(best)
+			var held := _breath_shot  # The shot that is being fired still has its kick to come.
 			_breath_shot = shell.breath
 			var dealt := _hurt_combat_target(best, _round * one.left * BallisticsManager.keep_before(self, (_picked_contact - one.at).dot(way)), _picked_zone)
-			_breath_shot = false
+			_breath_shot = held
 			met["dealt"] = dealt
 			met["zone"] = _picked_zone
 			if dealt > 0.0:

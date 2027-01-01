@@ -390,7 +390,7 @@ func _check_trust() -> void:
 	ok("which costs more than there was to take", t.make_fair() and t.given() >= Regulars.AMENDS_WORTH and t.strike(), t.hitch())
 	ok("and then they start over", Regulars.level(stall.title) == Regulars.Level.STRANGER and not row("pack:barricade").is_empty(), Standing.of(who))
 	var chest: Vector3 = folk.global_position + Vector3.UP * 1.1
-	p.player.net_shot.emit(chest + Vector3(0, 0.1, 3), [chest + Vector3(0, 2.5, -3)])
+	p.player.rounds_landed.emit(chest + Vector3(0, 0.1, 3), [chest + Vector3(0, 2.5, -3)])
 	ok("a shot over their head hits nobody", not m.keepers.is_down(stall.title))
 	Standing.did(who, &"stood", 100.0)
 	p.player._ammo["m4"] = {"mag": 30, "reserve": 90}

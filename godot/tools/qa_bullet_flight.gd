@@ -114,6 +114,12 @@ func floating(from: Vector3, away: float) -> CharacterBody3D:
 
 func _check_bodies() -> void:
 	clear_zombies()
+	var close := await floating(high(), 5.0)
+	me._breath_shot = true
+	shoot("m4", close.global_position + Vector3(-5.0, 1.15, 0.0))
+	ok("a held breath still steadies the gun after a close hit", me._breath_shot and close.health < 60.0, close.health)
+	me._breath_shot = false
+	clear_zombies()
 	var hurt := {}
 	for away: float in [8.0, 150.0]:
 		for kind: String in ["glock", "m4"]:

@@ -17,6 +17,7 @@ var told := 0.0  # Seconds in which the server may still give it one after it ha
 var own := true  # Dropped in this game, which says where it came down.
 
 const SIZE := 0.5  # Beside a crate from the freighter. It has to fit under a helicopter.
+const ROUNDS := 200  # Most that the server takes as one find, see clean() in drop_loot.gd.
 const CANOPY := 0.34
 const SMOKE_TALL := 15.0
 const SIGNAL_AT := Vector3(0.75, 0, 0.35)
@@ -136,7 +137,9 @@ static func finds(load: Array[Dictionary]) -> Array:
 		var n := maxi(1, int(row.get("n", 1)))
 		match String(row.get("id", "")):
 			"weapon": rows.append(["gun", 1, row["weapon"], int(row.get("rarity", 0)), GunParts.in_row(row["weapon"], row)])
-			"ammo": rows.append(["rounds", n, row.get("weapon", "")])
+			"ammo":
+				for from in range(0, n, ROUNDS):
+					rows.append(["rounds", mini(ROUNDS, n - from), row.get("weapon", "")])
 			"armor":
 				for i in n:
 					rows.append(["armor", 50])

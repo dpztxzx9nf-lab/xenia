@@ -360,6 +360,19 @@ func _check_crates() -> void:
 	await ticks(4)
 	ok("and once it lies there gives out what was in it, once", spilled.size() == 1 and spilled[0][0] == [["medkit", 2]] and spilled[0][1].distance_to(crate.global_position + p.zone.frame) < 0.1 and p.loot.loose.size() == lying and desk.crates.is_empty(), spilled)
 	var had: int = craft.cargo.drops.size()
+	# The fullest loads there are get through whole.
+	var full: Array = crate.finds([{"id": "ammo", "n": 530, "weapon": "m4"}] as Array[Dictionary])
+	for i in 10:
+		full.append_array(crate.finds([{"id": "armor", "n": 10}] as Array[Dictionary]))
+	desk.crates.clear()
+	desk.rows["airfield"]["e"] &= ~Sync.DOWN
+	desk.rows["airfield"]["dropped"] = -INF
+	desk.hear(ME, p.player.global_position, true, {"id": "airfield", "do": "drop", "p": desk.rows["airfield"]["p"], "rows": full.slice(3)}, time)
+	desk.rows["airfield"]["dropped"] = -INF
+	desk.hear(ME, p.player.global_position, true, {"id": "airfield", "do": "drop", "p": desk.rows["airfield"]["p"], "rows": full.slice(0, 3)}, time)
+	var got: Array = desk.crates.values().map(func(one: Dictionary) -> Array: return one["rows"])
+	ok("a bay full of plates or belts of rounds arrives whole", got.size() == 2 and got[0].size() == 100 and got[1].reduce(func(sum: int, row: Array) -> int: return sum + int(row[1]), 0) == 530, got.size())
+	desk.crates.clear()
 	# The word of the server may come after it has landed.
 	var slow: Node3D = craft.cargo._let_go([{"id": "medkit", "n": 1}] as Array[Dictionary], craft.global_position + Vector3(0, -1, 0))
 	var tell_before: Callable = craft.sync.tell

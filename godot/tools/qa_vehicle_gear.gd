@@ -113,6 +113,8 @@ func _check_winch() -> void:
 	ok("crate winch detaches cleanly", not crate_cable.attached)
 	var post := gear.attach_winch(tug, anchor, true)
 	ok("winch attaches to a roadside anchor", post != null and post.attached)
+	var ends: Array = gear.told()
+	ok("the others are told of both its ends", ends.size() == 6 and Vector3(ends[3], ends[4], ends[5]).distance_to(post.point_b()) < 0.02, ends)
 	var rest := post.rest_length
 	post.reel(0.4)
 	ok("reel shortens the cable", post.rest_length < rest, [rest, post.rest_length])

@@ -228,6 +228,19 @@ func _check_hook() -> void:
 	await _hold(0.5)
 	ok("it goes when they let go", not hook.visible)
 	wall.free()
+	var far := func(words: Variant) -> void:
+		friend.push_state({"p": [0, 0, 0], "q": [0, 0, 0, 1], "fl": true, "wc": words})
+		for i in 4:
+			await get_tree().physics_frame
+	friend.global_position = Vector3.ZERO
+	friend.set_process(false)  # At the wheel.
+	await far.call([2, 0.5, 0, 2, 0.5, -12])
+	ok("the winch cable of a friend at the wheel is seen", friend._winch != null and friend._winch.visible and friend._winch._hook.global_position.distance_to(Vector3(2, 0.5, -12)) < 0.1)
+	for junk: Variant in [[1, 2], "x", [1, 2, NAN, 1, 1, 1], [2, 0, 0, 900, 0, 0], null]:
+		await far.call(junk)
+		ok("no cable for %s" % str(junk), not friend._winch.visible)
+	friend.set_process(true)
+	await _hold(0.3)
 	for junk: Variant in [null, 3, [], [1, 2, 3], [1, 2, NAN, 1], ["a", 1, 1, 1], {"a": 1}]:
 		ok("nonsense is no cable %s" % str(junk), not friend.FriendHook.is_told(junk))
 

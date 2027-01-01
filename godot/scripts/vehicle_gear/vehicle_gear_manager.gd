@@ -113,6 +113,17 @@ func cable_of(craft: Node3D) -> Winch:
 	return null
 
 
+## Both ends of a cable that is out, for the games of the others, or [].
+func told() -> Array:
+	for cable in cables:
+		if cable.attached and is_instance_valid(cable.tug) and is_instance_valid(cable.target):
+			var ends: Array = []
+			for end: Vector3 in [cable.point_a(), cable.point_b()]:
+				ends.append_array([snappedf(end.x, 0.01), snappedf(end.y, 0.01), snappedf(end.z, 0.01)])
+			return ends
+	return []
+
+
 func flood_of(craft: Node3D) -> Flood:
 	if craft == null:
 		return null

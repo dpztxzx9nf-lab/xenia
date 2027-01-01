@@ -176,13 +176,20 @@ func _ensure_look() -> void:
 
 
 func _draw() -> void:
-	if _mesh == null:
-		return
-	var a := point_a()
-	var b := point_b()
+	if _mesh:
+		_lay(point_a(), point_b(), attached)
+
+
+## The cable of somebody who plays elsewhere. Only seen here: their own game does the pulling.
+func show_between(a: Vector3, b: Vector3) -> void:
+	_ensure_look()
+	_lay(a, b, true)
+
+
+func _lay(a: Vector3, b: Vector3, hooked: bool) -> void:
 	var gap := a.distance_to(b)
-	_mesh.visible = attached and gap > 0.05
-	_hook.visible = attached
+	_mesh.visible = hooked and gap > 0.05
+	_hook.visible = hooked
 	if not _mesh.visible:
 		return
 	var mid := (a + b) * 0.5

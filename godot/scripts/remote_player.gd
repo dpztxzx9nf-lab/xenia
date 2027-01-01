@@ -45,6 +45,7 @@ const MoveTech := preload("res://scripts/anim_move_tech.gd")
 const Melee := preload("res://scripts/melee.gd")
 const SAW_STATES: Array[String] = ["", "idle", "rev", "cut"]  # As in player.gd.
 const SMASH_LATE := 0.3  # Seconds in which a blow held back before a smash may still be told of.
+const WinchCable := preload("res://scripts/vehicle_gear/winch_cable.gd")
 const FriendHook := preload("res://scripts/friend_hook.gd")
 const FriendLamp := preload("res://scripts/friend_lamp.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
@@ -57,6 +58,8 @@ var _reload_phase := -1.0
 var _flames: Node3D
 var _lamp: FriendLamp
 var _hook: FriendHook
+var _winch: WinchCable
+var _winch_ends: Array[Vector3] = []
 var _roped := false
 var _wound_up := false
 var _smash_left := 0.0
@@ -412,9 +415,33 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+## The cable of the winch that they let out, which goes on while they sit at the wheel.
+func _tick_winch(delta: float) -> void:
+	var told: Variant = _buf[-1].get("wc") if not _buf.is_empty() else null
+	var on: bool = told is Array and told.size() == 6 and told.all(func(part: Variant) -> bool: return (part is float or part is int) and is_finite(part))
+	var from := _here(told.slice(0, 3)) if on else Vector3.ZERO
+	var to := _here(told.slice(3, 6)) if on else Vector3.ZERO
+	# As far as a winch reaches, and from a bumper that they are near.
+	if not on or from.distance_to(to) > WinchCable.MAX_REACH + 5.0 or from.distance_to(global_position) > 12.0:
+		if _winch and _winch.visible:
+			_winch.visible = false
+		return
+	if _winch == null:
+		_winch = WinchCable.new()
+		add_child(_winch)
+		_winch.visible = false
+	if not _winch.visible:
+		_winch_ends = [from, to]
+		_winch.visible = true
+	var ease := 1.0 - exp(-12.0 * delta)
+	_winch_ends = [_winch_ends[0].lerp(from, ease), _winch_ends[1].lerp(to, ease)]
+	_winch.show_between(_winch_ends[0], _winch_ends[1])
+
+
 ## Whoever takes a seat is moved by the vehicle and no longer by _process(). What they had going
 ## would stay behind where they got in.
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_tick_winch(delta)
 	if is_processing():
 		return
 	if _lamp and _lamp.visible:

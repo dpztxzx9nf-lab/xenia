@@ -38,6 +38,7 @@ const ABOUT := {
 	"road_flare": "Light that draws the infected", "salvage": "Break it up for scrap", "steel": "Break it up for scrap",
 	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town", "horn_reed": "For the horn beside Kelp Bay Light", "marble": "One marble. It is not yours to open",
 	"book_guns": "How to tune a gun past its limits", "book_cars": "How to keep a wrecked engine turning", "book_locks": "How a lock feels from the inside",
+	"lockpick": "Opens padlocks and safes without a sound",
 	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"painkillers": "No limp and a steady hand for three minutes. They mend nothing", "adrenaline": "Runs you hard for 20 seconds, and then you are worn out",

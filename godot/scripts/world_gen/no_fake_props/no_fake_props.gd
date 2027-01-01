@@ -113,7 +113,6 @@ var _built: Dictionary[StringName, int] = {}  # How many openings of each place 
 var _hung: Dictionary[StringName, bool] = {}  # The places whose crates and drums stand.
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
-var _work := Searchable.Padlock.Work.new()
 var _offered: Node3D  # What the prompt was for on the last frame.
 
 
@@ -427,20 +426,25 @@ func floor_under(spot: Vector3) -> Dictionary:
 
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
+	if busy():
+		var box := _offered
+		if get_parent().locks.tick(self, hud, key, pressed, box, get_process_delta_time(), _play):
+			use(box)
+		return
 	var target := _in_reach() if free else null
 	if target == null:
-		_work.stop()
+		_rest_lock()
 		hud.offer("", "")
 		_offered = null
 		return
 	if target is Searchable and target.locked():
-		if _work.tick(hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
+		if get_parent().locks.tick(self, hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
 			use(target)
 			hud.offer("", "")
 			target = null
 		_offered = target
 		return
-	_work.stop()
+	_rest_lock()
 	hud.offer(key, words_for(target))
 	# Only what was already on offer: a press that has just opened a crate, and so taken its
 	# prompt away, is not for the door behind it as well.
@@ -462,6 +466,18 @@ func words_for(target: Node3D) -> String:
 	if target is Boarded:
 		return (target as Boarded).words()
 	return "Search " + (target as Searchable).title()
+
+
+## The player has a pick in one of the locks here, so the key is for that.
+func busy() -> bool:
+	var locks: Variant = get_parent().get("locks")
+	return is_instance_valid(locks) and locks.busy(self)
+
+
+func _rest_lock() -> void:
+	var locks: Variant = get_parent().get("locks")
+	if is_instance_valid(locks):
+		locks.rest(self)
 
 
 ## Its padlock has been knocked off.
@@ -772,7 +788,6 @@ func search(container: Searchable) -> bool:
 	var names: Array[String] = ["gun", "ammo", "armor", "medkit"]
 	var rows: Array = found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]])
 	if container.lock:
-		SkillTrees.practise("lock")
 		rows.append_array(Searchable.Padlock.extra(_player, dice, to_local(container.global_position), _zone.atmosphere.is_night()))
 	get_parent().stock.open(container, mouth, rows)
 	return true

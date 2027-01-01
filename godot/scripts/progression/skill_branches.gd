@@ -20,7 +20,7 @@ const PATHS: Array[Dictionary] = [
 		]},
 	]},
 	{"id": "scavenger", "title": "Scavenger", "blurb": "Finds it first, and is never seen.", "branches": [
-		{"id": "searching", "title": "Searching", "how": "Search containers and wrecks, and open what is locked.", "steps": [
+		{"id": "searching", "title": "Searching", "how": "Search containers and wrecks, and pick locks.", "steps": [
 			["salvage_eye"], ["scavenger"], ["deep_search", "deep_pockets"], ["lock_picks"],
 		]},
 		{"id": "hunting", "title": "Hunting", "how": "Hunt animals and catch fish.", "steps": [
@@ -64,7 +64,7 @@ const PERKS := {
 	"scavenger": {"title": "Scavenger", "icon": "coins", "tip": "You find 25% more in containers and wrecks."},
 	"deep_search": {"title": "Deep search", "icon": "package", "tip": "One container in three also holds a supply bundle."},
 	"deep_pockets": {"title": "Deep pockets", "icon": "stack-2", "tip": "You carry 30% more spare rounds."},
-	"lock_picks": {"title": "Lock picks", "icon": "lock-open", "tip": "Padlocks open in a second, without a sound."},
+	"lock_picks": {"title": "Lock picks", "icon": "lock-open", "tip": "You feel every pin as it sets, and your picks hardly ever snap."},
 	"tracker": {"title": "Tracker", "icon": "paw", "tip": "You see the tracks that animals leave."},
 	"keen_harvest": {"title": "Keen harvest", "icon": "meat", "tip": "You get 25% more from what you hunt."},
 	"trail_pack": {"title": "Trail pack", "icon": "backpack", "tip": "6 more backpack slots, and you can carry 20 lb more."},

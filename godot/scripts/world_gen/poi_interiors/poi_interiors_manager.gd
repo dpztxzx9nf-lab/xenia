@@ -56,7 +56,6 @@ var loot: LootCrates
 
 var _zone: Node3D
 var _player: CharacterBody3D
-var _work := Room.Box.Padlock.Work.new()
 var _offered: Node3D
 var _stream_wait := 0.0
 var _mend_wait := 0.0
@@ -315,6 +314,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if _player and _player.traversal:
 		hud.offer("" if _player.gun_post else _jump_name(), "Let Go")  # A gun on a wall says so itself.
 		return
+	if busy():
+		var box := _offered
+		if get_parent().locks.tick(self, hud, key, pressed, box, get_process_delta_time(), _play):
+			use(box)
+		return
 	var target := _in_reach() if free else null
 	if target == null:
 		if free:
@@ -323,18 +327,18 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 					hud.offer(_jump_name(), "Let Go")
 					_offered = building.ladder
 					return
-		_work.stop()
+		_rest_lock()
 		hud.offer("", "")
 		_offered = null
 		return
 	if target is Room.Box and target.locked():
-		if _work.tick(hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
+		if get_parent().locks.tick(self, hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
 			use(target)
 			hud.offer("", "")
 			target = null
 		_offered = target
 		return
-	_work.stop()
+	_rest_lock()
 	hud.offer(key, words_for(target))
 	if target is Ladder and (target as Ladder).try_walk_up(_player):
 		hud.offer(_jump_name(), "Let Go")
@@ -461,9 +465,21 @@ func _in_reach() -> Node3D:
 	return look.take()
 
 
+## The player has a pick in one of the locks here, so the key is for that.
+func busy() -> bool:
+	var locks: Variant = get_parent().get("locks")
+	return is_instance_valid(locks) and locks.busy(self)
+
+
+func _rest_lock() -> void:
+	var locks: Variant = get_parent().get("locks")
+	if is_instance_valid(locks):
+		locks.rest(self)
+
+
 ## Its padlock has been knocked off.
 func force_open(target: Node3D) -> void:
-	if target in boxes():
+	if target is Room.Box and target in boxes():
 		search(target)
 
 
@@ -484,7 +500,6 @@ func search(box: Room.Box) -> bool:
 		elif row[0] == "cash" and purse:
 			row[1] = purse.worth_here(row[1])
 	if box.lock:
-		SkillTrees.practise("lock")
 		found.append_array(Room.Box.Padlock.extra(_player, dice, to_local(box.global_position), atmosphere != null and atmosphere.is_night()))
 	world.stock.open(box, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
 	var skills: Variant = world.get("skill_trees")

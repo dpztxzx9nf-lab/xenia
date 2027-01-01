@@ -42,6 +42,7 @@ const WORN := 0.6
 const PERFECT := 1.5
 const DIRT := 0.1  # What the most dirt there is takes off how good it is.
 const PART := 40.0  # Each part on it.
+const LOOSE := 30.0  # A Gunsmith part, loose or bolted on.
 
 const CATEGORIES := {"goods": "comforts", "metal": "hardware", "meds": "medicine", "food": "food", "hides": "hides",
 	"fish": "fish", "ammo": "ammo", "guns": "guns", "pack": "supplies"}
@@ -117,6 +118,10 @@ static func describe(id: String) -> Dictionary:
 		"gadget":
 			return _row(Gadgets.label_of(what), GADGETS[what], Gadgets.tint_of(what), what) if GADGETS.has(what) and Gadgets.is_one(what) else {}
 		"pack":
+			if GunParts.is_item(what) and Trunk.ITEMS.has(what):
+				var loose := _row(Trunk.ITEMS[what]["label"], LOOSE, Glass.INK, what)
+				loose["detail"] = GunParts.effect_words(GunParts.part_of(what))
+				return loose
 			if PACK.has(what) and Trunk.ITEMS.has(what):
 				var row := _row(Trunk.ITEMS[what]["label"], PACK[what], Glass.INK, what)
 				row["detail"] = WHAT_FOR.get(what, "")
@@ -151,8 +156,9 @@ func about(id: String) -> Dictionary:
 			var i := int(what)
 			return _row(creel.label(i), creel.worth(i), Color("9FB8C4"), "fish") if creel and i < creel.fish.size() else {}
 		"gun":
-			var on := Parts.on(what).size()
-			var row := _row(Glass.title(what), gun_worth(what, quality(what), on), Rarity.color_of(player.loot_rarity_of(what)), what)
+			var bolted := GunParts.on(what).size()  # They go along with it.
+			var on := Parts.on(what).size() + bolted
+			var row := _row(Glass.title(what), gun_worth(what, quality(what), on - bolted) + LOOSE * bolted, Rarity.color_of(player.loot_rarity_of(what)), what)
 			var state := Rarity.tier_name(player.loot_rarity_of(what)).capitalize()
 			if Weapons.is_melee(what):
 				state = ""
@@ -171,6 +177,7 @@ func rows() -> Array[Dictionary]:
 	ids.append_array(Hunt.PELTS.keys().map(func(id: String) -> String: return "hide:" + id))
 	ids.append_array(GADGETS.keys().map(func(id: String) -> String: return "gadget:" + id))
 	ids.append_array(PACK.keys().map(func(id: String) -> String: return "pack:" + id))
+	ids.append_array(GunParts.all().map(func(part: String) -> String: return "pack:" + GunParts.item_of(part)))
 	for i in _creel().fish.size() if _creel() else 0:
 		ids.append("fish:%d" % i)
 	var calibers: Array[String] = []

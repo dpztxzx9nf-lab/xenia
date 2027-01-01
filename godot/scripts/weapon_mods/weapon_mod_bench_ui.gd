@@ -43,12 +43,13 @@ func is_open() -> bool:
 	return _open
 
 
-func open_for(who: Node) -> bool:
+## With the weapon in hand, or with another one that is carried.
+func open_for(who: Node, gun := "") -> bool:
 	player = who
 	_mods = get_tree().get_first_node_in_group("weapon_mods") as Node3D
 	if player == null or _mods == null or _open:
 		return false
-	kind = String(player.get("weapon"))
+	kind = gun if gun != "" else String(player.get("weapon"))
 	if Registry.for_weapon(kind).is_empty():
 		return false
 	_open = true

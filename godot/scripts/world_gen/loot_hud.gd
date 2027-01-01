@@ -46,10 +46,10 @@ func offer(button: String, line: String, colour := GOLD, more := "") -> void:
 
 
 ## A weapon that lies here, and what the key does with it.
-func offer_gun(button: String, line: String, colour: Color, more: String, kind: String, rarity: int) -> void:
-	if gun.size() != 2 or gun[0] != kind or gun[1] != rarity or key == "":
+func offer_gun(button: String, line: String, colour: Color, more: String, kind: String, rarity: int, parts := []) -> void:
+	if gun != [kind, rarity, parts] or key == "":
 		_set_offer("", "", GOLD, "")
-		gun = [kind, rarity]
+		gun = [kind, rarity, parts]
 	_set_offer(button, line, colour, more, gun)
 
 

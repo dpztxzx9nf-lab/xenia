@@ -189,6 +189,7 @@ func bank_held() -> bool:
 		"rarity": _player.loot_rarity_of(kind),
 		"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
 		"reserve": _player.spare_with(kind),
+		"parts": GunParts.on(kind).duplicate(),
 		"dirt": Carry.dirt_on(_player, kind),
 	}
 	stash.append(row)
@@ -209,10 +210,13 @@ func withdraw(index: int) -> bool:
 		return false
 	stash.remove_at(index)
 	var tier := int(row.get("rarity", 0))
-	Carry.take_used(_player, kind, tier, float(row.get("dirt", 0.0)))
+	Carry.take_used(_player, kind, tier, float(row.get("dirt", 0.0)), GunParts.in_row(kind, row))
 	if _player._ammo.has(kind):
-		_player._ammo[kind]["mag"] = int(row.get("mag", _player._ammo[kind]["mag"]))
-		_player._ammo[kind]["reserve"] = int(row.get("reserve", _player._ammo[kind]["reserve"]))
+		# A gun of the same kind that is carried stays as it is, and may have a smaller magazine.
+		var loaded := int(row.get("mag", _player._ammo[kind]["mag"]))
+		var fits: int = mini(loaded, _player.mag_capacity(kind))
+		_player._ammo[kind]["mag"] = fits
+		_player._ammo[kind]["reserve"] = int(row.get("reserve", _player._ammo[kind]["reserve"])) + loaded - fits
 	save_stash()
 	_refresh_ui()
 	_say("Withdrew %s [%s]" % [Weapons.spec(kind).get("label", kind), Rarity.tier_name(tier)])
@@ -291,6 +295,7 @@ func secure_extract() -> int:
 			"rarity": _player.loot_rarity_of(kind),
 			"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
 			"reserve": int(_player._ammo.get(kind, {}).get("reserve", 0)),
+			"parts": [],  # Its parts stay on the one that is carried.
 			"dirt": Carry.dirt_on(_player, kind),
 		})
 		moved += 1
@@ -337,6 +342,7 @@ func load_stash() -> void:
 				"rarity": Rarity.clamp_tier(int(row.get("rarity", 0))),
 				"mag": maxi(0, int(row.get("mag", 0))),
 				"reserve": maxi(0, int(row.get("reserve", 0))),
+				"parts": GunParts.in_row(kind, row),
 				"dirt": clampf(float(row.get("dirt", 0.0)), 0.0, 1.0),
 			})
 			if stash.size() >= MOST:

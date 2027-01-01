@@ -28,6 +28,7 @@ func _ready() -> void:
 	_check_beams()
 	_check_attachments()
 	await _check_benches()
+	WeaponBuild.in_field = false  # What the menu saved, not what the guns in the world have on them.
 	_check_persist()
 	_reset_builds()
 	print("DONE fails=", fails)
@@ -150,7 +151,10 @@ func _check_benches() -> void:
 	await ticks(4)
 	ok("E opens the attachment overlay", p.benches.ui_open())
 	ok("the overlay fitted the M4 in hand", p.benches.overlay.kind == "m4", p.benches.overlay.kind)
-	p.benches.overlay._pick("muzzle", "suppressor")
+	p.logistics.pack.add("part_suppressor")
+	p.benches.overlay.studio._select_category("muzzle")
+	p.benches.overlay.studio._pick_part("suppressor")
+	ok("the part came out of the pack", p.logistics.pack.count("part_suppressor") == 0)
 	ok("the overlay writes the suppressor onto the M4", WeaponBuild.suppressed("m4"))
 	ok("the held M4 now draws zombies from a shorter range",
 		is_equal_approx(WorldStimuli.gun_radius("m4", WeaponBuild.suppressed("m4")), WorldStimuli.gun_radius("m4") * 0.40))

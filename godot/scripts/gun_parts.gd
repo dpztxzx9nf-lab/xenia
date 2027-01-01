@@ -167,6 +167,8 @@ static func _settle(kind: String, parts: Array) -> void:
 			if player.loaded_round(kind) == "":
 				player._ammo[kind]["reserve"] += had - room
 			else:
+				DevMode.note_special(kind, player.loaded_round(kind), room)
+				DevMode.save_special()
 				AmmoTypes.pocket(AmmoTypes.item_of(kind, player.loaded_round(kind)), had - room)
 	DevMode.save()
 

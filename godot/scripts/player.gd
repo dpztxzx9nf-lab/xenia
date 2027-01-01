@@ -1439,6 +1439,7 @@ func unload_special(kind: String) -> void:
 	if in_match:
 		return  # What they had is put away by then, with the rounds in it. See matches_manager.gd.
 	DevMode.note_special(kind, "", 0)
+	DevMode.save_special()
 	AmmoTypes.pocket(AmmoTypes.item_of(kind, round), n)
 
 
@@ -1458,6 +1459,7 @@ func lose_special() -> void:
 			_ammo[kind]["mag"] = 0
 			_ammo[kind].erase("round")
 			DevMode.note_special(kind, "", 0)
+	DevMode.save_special()
 
 
 func unload_all() -> void:

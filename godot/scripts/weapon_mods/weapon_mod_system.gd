@@ -254,6 +254,8 @@ func _wear(kind: String, worn: Array[String]) -> void:
 		if _player.loaded_round(kind) == "":
 			_player._ammo[kind]["reserve"] += over
 		else:
+			DevMode.note_special(kind, _player.loaded_round(kind), int(_player._ammo[kind]["mag"]))
+			DevMode.save_special()
 			AmmoTypes.pocket(AmmoTypes.item_of(kind, _player.loaded_round(kind)), over)
 
 

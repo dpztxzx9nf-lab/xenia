@@ -298,10 +298,31 @@ func _check_loading() -> void:
 	me._ammo.erase("m4")
 	me._ensure_ammo("m4")
 	ok("and so does the gun the next time", me.loaded_round("m4") == "hp" and bag_of("m4")["mag"] == n)
+	# Closed at any moment, no round is both in the gun and in the pack the next time.
+	GunParts._settle("m4", ["short_mag"])
+	var short := int(bag_of("m4")["mag"])
+	ok("a smaller magazine is saved with what it holds", short < n and on_file("m4") == ["hp", short], [n, short, on_file("m4")])
+	GunParts._settle("m4", [])
+	me.pick_round("m4", "")
+	await loaded()
+	ok("ordinary rounds in, and the file has no special ones left in the gun", me.loaded_round("m4") == "" and on_file("m4") == [], on_file("m4"))
+	me.pick_round("m4", "hp")
+	await loaded()
+	n = int(bag_of("m4")["mag"])
+	me._shoot(me.loaded_gun())
+	DevMode.save_special()
+	ok("what was fired is gone on the way out", on_file("m4") == ["hp", n - 1], on_file("m4"))
 	# A match has none of it.
 	me.in_match = true
 	ok("in a match there is no choice", me.round_choices("m4").size() == 1)
 	me.in_match = false
+
+
+## What a restart would find in this gun.
+func on_file(kind: String) -> Array:
+	var file := ConfigFile.new()
+	file.load(DevMode.SAVE_PATH)
+	return file.get_value("loadout", "special", {}).get(kind, [])
 
 
 func _check_single() -> void:

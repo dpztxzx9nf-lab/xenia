@@ -1,5 +1,5 @@
 extends Node3D
-## Fishing, anywhere there is water. Everybody has a travel rod. The use key takes it out where the
+## Fishing, anywhere there is water. The rod is an item, see field_gear/field_gear.gd. The use key takes it out where the
 ## player looks at water from the bank, or the gadget wheel does. The attack key casts at the
 ## crosshair, works the bait, sets the hook and reels; leaning against a fish tires it.
 ##
@@ -26,6 +26,7 @@ const Guest := preload("res://scripts/fishing/fish_guest.gd")
 const Fight := preload("res://scripts/fishing/fish_fight.gd")
 const FishMesh := preload("res://scripts/fishing/fish_mesh.gd")
 const Shadows := preload("res://scripts/fishing/fish_shadows.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Rod := preload("res://scripts/fishing/fishing_rod.gd")
 const RodPose := preload("res://scripts/fishing/rod_pose.gd")
 const Creel := preload("res://scripts/fishing/fish_creel.gd")
@@ -204,7 +205,8 @@ func _find() -> Variant:
 		if other.wants_help() and other.place().distance_to(player.global_position) < BESIDE + 1.0:
 			look.place(id, other.place() + Vector3.UP * 1.1, 0.5)
 	look.later = 40.0
-	_spot = aimed_water()
+	# A hand on somebody else's rod is all that anybody can lend without one.
+	_spot = aimed_water() if Gear.has(world, Gear.ROD) else Vector3.INF
 	if _spot.is_finite() and _stand > 0.35:
 		var gap := (zone.to_local(player.global_position) - _spot).length()
 		var camera := get_viewport().get_camera_3d()
@@ -265,7 +267,7 @@ func _level_near(here: Vector3, flat: Vector2) -> float:
 # Taking it out and putting it away
 
 func take_out() -> bool:
-	if phase != Phase.AWAY or not may_fish():
+	if phase != Phase.AWAY or not may_fish() or not Gear.has(world, Gear.ROD):
 		return false
 	burden.swimmer = world.water.swimmer if world.get("water") else null
 	hold = RodPose.Hold.new()
@@ -385,6 +387,9 @@ func _process(delta: float) -> void:
 		_tick_help()
 	_show_fish(delta)
 	if phase == Phase.AWAY:
+		return
+	if not Gear.has(world, Gear.ROD):
+		stow()  # It was put down or put away.
 		return
 	_read_attack(delta)
 	match phase:

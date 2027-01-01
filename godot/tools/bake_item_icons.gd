@@ -1,7 +1,7 @@
 extends Node
 ## Takes the pictures of weapons and items that the HUD and the backpack show, from the real models.
 ## Needs a screen: godot --path godot res://tools/bake_item_icons.tscn
-## They land in assets/icons/items. Run it again when a model changes or a weapon is added.
+## With -- --only=drone,grapple it takes these alone. They land in assets/icons/items. Run it again when a model changes or a weapon is added.
 
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
@@ -18,14 +18,9 @@ const OVER := 3  # Drawn this much larger, then shrunk, for clean edges.
 var _view := SubViewport.new()
 var _rig := Node3D.new()
 var _camera := Camera3D.new()
-var _only := ""  # Only what starts with this, with --only=
 
 
 func _ready() -> void:
-	var only := ""
-	for arg in OS.get_cmdline_user_args():
-		only = arg.trim_prefix("--only=") if arg.begins_with("--only=") else only
-	_only = only
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(INTO))
 	_view.own_world_3d = true
 	_view.transparent_bg = true
@@ -62,8 +57,8 @@ func _ready() -> void:
 		shown.mesh = Pick.mesh_of(pair[0])
 		shown.material_override = Pick.paint_of(pair[0])
 		await _snap(shown, pair[1], TILT, THING)
-	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine", "book_guns", "book_cars", "book_locks"]:
-		await _snap(Goods.make(id), id, TILT, THING)
+	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine", "book_guns", "book_cars", "book_locks"] + Goods.Gadgets.IDS.filter(func(id: String) -> bool: return id != "road_flare"):
+		await _snap(Goods.make(id), id, Vector3(12, 12, 42) if id == "fishing_rod" else TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
 	print("bake_item_icons  DONE")
@@ -91,9 +86,10 @@ static func _bounds(node: Node3D, by: Transform3D) -> AABB:
 
 
 func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
-	if not id.begins_with(_only):
-		what.free()
-		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only=") and id not in arg.get_slice("=", 1).split(","):
+			what.free()
+			return
 	_view.size = size * OVER
 	_rig.add_child(what)
 	_rig.rotation_degrees = turn

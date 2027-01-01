@@ -275,6 +275,9 @@ func finds_of(wreck: Dictionary) -> Array[Array]:
 	if rarity_dice.randf() < 0.34 + Weekly.rare_salvage_chance():
 		var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
 		found.append(["gun", 1, Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()], Worth.tier("wreck", rarity_dice, wreck["node"].position, night)])
+	# Plates to patch armor with. Only somebody who can do that knows what to take.
+	if SkillTrees.modifier("field_repair_bonus") + SkillTrees.modifier("hand_load_bonus") >= 0.5:
+		found.append(["salvage", rarity_dice.randi_range(2, 4)])
 	return found
 
 

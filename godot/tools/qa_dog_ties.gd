@@ -15,6 +15,8 @@ func _ready() -> void:
 	TradeSave.path = FILES[1]
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
+	for id: String in ["fishing_rod"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(p, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	await ticks(10)
 	w = p.get_node("Wildlife")
 	p.zone.atmosphere.day_length_seconds = 1.0e9

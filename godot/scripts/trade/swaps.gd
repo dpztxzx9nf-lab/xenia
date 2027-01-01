@@ -38,6 +38,7 @@ var _me := 0
 var _hush := 0.0
 var _health := 0.0
 var _laid := []
+var _lays := 0  # How many piles this player has laid at this table.
 
 
 static func boot(host: Node, live_zone: Node3D, who: Node) -> Node:
@@ -93,9 +94,11 @@ func ask(id: int) -> void:
 
 
 func agree(ok := true) -> void:
-	if table == null or ok and (table.hitch() != "" or table.wait > 0.0):
+	if table == null:
 		return
 	_lay()  # Or the yes would be for what lay there before.
+	if ok and (table.hitch() != "" or not table.settled()):
+		return
 	if ok:
 		_said = {"n": _n, "rev": _rev, "give": table.mine.duplicate(), "got": table.theirs.duplicate(), "more": table.more.duplicate(true)}
 	# Without an ok it may be too late, so what was said still stands until the next pile or the end.
@@ -164,7 +167,10 @@ func _lay() -> void:
 	if table.rows() != _laid:
 		_laid = table.rows().duplicate(true)
 		table.yes = false
-		_ask({"do": "lay", "n": _n, "rows": _laid})
+		# Until this one is heard of, a yes would still be for the pile before it.
+		_lays += 1
+		table.unheard = true
+		_ask({"do": "lay", "n": _n, "k": _lays, "rows": _laid})
 
 
 func _tick_world(delta: float) -> void:
@@ -251,6 +257,7 @@ func _sit_down(n: int, other: int) -> void:
 	_said = {}
 	_n = n
 	_rev = 0
+	_lays = 0
 	_health = player.health
 	if player.dying or player.in_match or player.overlay_locked:  # Something else is open by now.
 		_leave()
@@ -262,7 +269,8 @@ func _sit_down(n: int, other: int) -> void:
 func _lies(data: Dictionary) -> void:
 	_rev = int(data["rev"])
 	table.they_yes = data.get("yes") == true
-	table.yes = data.get("me") == true
+	table.unheard = not ClanPass.number(data.get("k")) or int(data["k"]) != _lays
+	table.yes = data.get("me") == true and not table.unheard
 	table.lie(Rules.clean(data.get("rows")))
 
 

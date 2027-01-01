@@ -19,6 +19,7 @@ var yes := false
 var they_yes := false
 var name_of_them := ""
 var strange := false  # Something lies there that this game does not know.
+var unheard := false  # The last pile of mine has not been heard of yet by the one between us.
 var wait := 0.0  # Nobody says yes to a pile in the moment it changes.
 
 
@@ -141,6 +142,11 @@ func lie(told_rows: Array) -> void:
 	changed.emit()
 
 
+## Whether this is a moment in which to say yes.
+func settled() -> bool:
+	return wait <= 0.0 and not unheard
+
+
 func cool(delta: float) -> void:
 	if wait > 0.0:
 		wait -= delta
@@ -185,7 +191,7 @@ func _rounds_hitch() -> String:
 		if Bag.kind_of(id) == "ammo":
 			coming[_caliber(what)] = coming.get(_caliber(what), 0) + theirs[id]
 		elif Bag.kind_of(id) == "gun" and not Weapons.is_melee(what):
-			coming[_caliber(what)] = coming.get(_caliber(what), 0) + int(more.get(id, {}).get("spare", 0))
+			coming[_caliber(what)] = coming.get(_caliber(what), 0) + int(more.get(id, {}).get("spare", 0)) + maxi(0, int(more.get(id, {}).get("mag", 0)) - int(Weapons.spec(what)["mag"]))
 	for caliber in coming:
 		var n := coming[caliber]
 		if n <= 0:
@@ -256,8 +262,11 @@ static func _take_gun(who: Node, kind: String, of: Dictionary) -> void:
 	Carry.take_used(who, kind, Rarity.clamp_tier(int(of.get("tier", 0))), clampf(float(of.get("dirt", 0.0)), 0.0, 1.0), GunParts.clean(kind, of.get("parts")))
 	if Weapons.is_melee(kind) or not who._ammo.has(kind):
 		return
-	var spare := maxi(had, mini(had + int(of.get("spare", 0)), SkillTrees.most_reserve(kind)))
-	who._ammo[kind]["mag"] = mini(int(of.get("mag", 0)), who.mag_capacity(kind))
+	# Their magazine may have held more than this one does. The rest is loose.
+	var loaded := mini(int(of.get("mag", 0)), who.mag_capacity(kind))
+	var loose := int(of.get("spare", 0)) + int(of.get("mag", 0)) - loaded
+	var spare := maxi(had, mini(had + loose, SkillTrees.most_reserve(kind)))
+	who._ammo[kind]["mag"] = loaded
 	_set_spare(who, kind, spare)
 
 

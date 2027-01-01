@@ -19,7 +19,7 @@ const BEAT := 0.25
 var where: Callable
 var tell: Callable
 var busy: Callable
-## By number: {who: [a, b], piles: [[], []], rev, yes: [false, false]}.
+## By number: {who: [a, b], piles: [[], []], rev, laid: [0, 0], yes: [false, false]}.
 var tables: Dictionary[int, Dictionary] = {}
 var asked: Dictionary[Array, float] = {}  # [from, to] -> how long that still stands.
 
@@ -74,7 +74,7 @@ func _ask(from: int, to: int) -> void:
 		if from in pair or to in pair:
 			asked.erase(pair)
 	_next += 1
-	tables[_next] = {"who": [to, from], "piles": [[], []], "rev": 0, "yes": [false, false]}
+	tables[_next] = {"who": [to, from], "piles": [[], []], "rev": 0, "laid": [0, 0], "yes": [false, false]}
 	for i in 2:
 		tell.call(tables[_next]["who"][i], {"do": "open", "n": _next, "with": tables[_next]["who"][1 - i]})
 
@@ -85,6 +85,8 @@ func _lay(from: int, data: Dictionary) -> void:
 		return
 	var table := tables[n]
 	table["piles"][table["who"].find(from)] = clean(data.get("rows"))
+	# Said back to them, so that they know that this one has arrived.
+	table["laid"][table["who"].find(from)] = clampi(int(data["k"]), 0, 1 << 30) if ClanPass.number(data.get("k")) else 0
 	table["rev"] += 1
 	table["yes"] = [false, false]
 	_say(n)
@@ -112,7 +114,7 @@ func _agree(from: int, data: Dictionary) -> void:
 func _say(n: int) -> void:
 	var table := tables[n]
 	for i in 2:
-		tell.call(table["who"][i], {"do": "lies", "n": n, "rev": table["rev"], "rows": table["piles"][1 - i], "yes": table["yes"][1 - i], "me": table["yes"][i]})
+		tell.call(table["who"][i], {"do": "lies", "n": n, "rev": table["rev"], "k": table["laid"][i], "rows": table["piles"][1 - i], "yes": table["yes"][1 - i], "me": table["yes"][i]})
 
 
 func _shut(n: int, why: String, by := 0) -> void:

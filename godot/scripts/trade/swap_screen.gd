@@ -81,7 +81,7 @@ func _weigh() -> void:
 			_verdict.text += ". %s agrees" % table.name_of_them
 	_verdict.add_theme_color_override("font_color", tint)
 	_strike.text = "Take It Back" if table.yes else "Agree"
-	_strike.disabled = (hitch != "" or table.wait > 0.0) and not table.yes
+	_strike.disabled = (hitch != "" or not table.settled()) and not table.yes
 	_fair.disabled = table.theirs.is_empty() or table.is_fair() and table.given() <= table.asked() + 0.01
 	_clear.disabled = table.mine.is_empty()
 

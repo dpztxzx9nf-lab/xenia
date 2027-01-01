@@ -11,6 +11,7 @@ extends RefCounted
 ##   voice   a line of story_clips.gd that is heard when the step is done
 ##   guards  infected that wait there: [kind, spot, variant, which look or ""]. The first has a name if `who` is set
 ##   air     [spot, metres]: until this step is done, whoever is on the mission cannot breathe there
+##   ends    (of the mission) what the last word on it is
 ##   pays    what is thrown onto the ground when it is done, see loot_spill.gd
 ##   lost    no pin leads there. What was found has to
 ##   later   nothing is there before the player has come this far
@@ -23,6 +24,7 @@ extends RefCounted
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Under := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Spots := preload("res://scripts/survivors/hiding_spots.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := Zombie.Variants
 
@@ -53,7 +55,7 @@ const LAMP_BOAT := "To the one who answered\n\nWe have been fourteen since the s
 const MISSIONS: Array[Dictionary] = [
 	{
 		"id": &"relief_two", "title": "Relief Two", "after": -1, "call": "relief_call",
-		"tells": "A convoy with medicine never reached Kelp Bay", "over": "You found out what became of them",
+		"tells": "A convoy with medicine never reached Kelp Bay", "ends": "You found out what became of them",
 		"steps": [
 			{"do": Do.FIND, "spot": [&"post", &"valley_checkpoint", Vector3(-4.7, 0.1, -2.6), 25.0], "prop": &"soldier",
 				"title": "Look around Checkpoint 1", "line": "Relief Two's beacon is sending from there", "prompt": "Search the soldier", "note": ["In his breast pocket", RELIEF_ORDER]},
@@ -74,8 +76,16 @@ const MISSIONS: Array[Dictionary] = [
 		],
 	},
 	{
+		"id": &"reyes", "title": "The Last Doctor", "after": 0, "call": "reyes_call",
+		"tells": "Dr. Reyes is on the radio, and in trouble", "ends": "Dr. Reyes is out of there. Get her home",
+		"steps": [
+			{"do": Do.OTHER, "spot": [&"hiding", Spots.CHURCH, Vector3.ZERO, 0.0],
+				"title": "Get Dr. Reyes out", "line": "She is shut in at the church in Millbrook"},
+		],
+	},
+	{
 		"id": &"dead_air", "title": "Dead Air", "after": -1, "call": "air_call",
-		"tells": "The same voice, over and over, on the county band", "over": "Ada Okafor got out, and her voice is still on the air",
+		"tells": "The same voice, over and over, on the county band", "ends": "Ada Okafor got out, and her voice is still on the air",
 		"steps": [
 			{"do": Do.FIND, "spot": [&"post", &"valley_ranger", Vector3(-5.2, 0.1, 5.4), 0.0], "prop": &"book",
 				"title": "See how far the radio man got", "line": "He worked out of the ranger post north of Main Town", "prompt": "Read the field book", "note": ["On the table, beside a headset", AIR_BOOK]},
@@ -96,8 +106,8 @@ const MISSIONS: Array[Dictionary] = [
 		],
 	},
 	{
-		"id": &"low_water", "title": "Low Water", "after": 1, "call": "water_call",
-		"tells": "Somebody out at sea is asking the lighthouse a question", "over": "They know that somebody is still here",
+		"id": &"low_water", "title": "Low Water", "after": 2, "call": "water_call",
+		"tells": "Somebody out at sea is asking the lighthouse a question", "ends": "They know that somebody is still here",
 		"steps": [
 			{"do": Do.FIND, "spot": [&"pad", &"lighthouse", Vector3(28.84, 1.175, 60.59), 210.0], "prop": &"card",
 				"title": "Look in the keeper's cottage", "line": "The keeper at Kelp Bay Light used to talk to the boats", "prompt": "Read the signal card", "note": ["The keeper's card", LAMP_CARD]},
@@ -111,6 +121,9 @@ const MISSIONS: Array[Dictionary] = [
 		],
 	},
 ]
+
+## The step that is done once Dr. Reyes is free, see reyes_wanted() of the rules.
+const REYES := 1 * STEPS
 
 static var _frames: Dictionary[Array, Transform3D] = {}
 
@@ -141,6 +154,7 @@ static func at_of(leg: int) -> Transform3D:
 ##   [&"post", roadside stop, metres in its own space, yaw]
 ##   [&"room", room of drain_plan.gd, metres from its middle, yaw]
 ##   [&"land", x, z, yaw], which stands on the ground there
+##   [&"hiding", row of hiding_spots.gd, metres, yaw]
 ##   [&"way", way in of drain_plan.gd, metres in its own space, yaw], which stands on the ground there.
 static func frame_of(spot: Array) -> Transform3D:
 	if not _frames.has(spot):
@@ -162,6 +176,8 @@ static func _work_out(spot: Array) -> Transform3D:
 			return Transform3D(turn, Under.stand_in(spot[1], spot[2]))
 		&"land":
 			return Transform3D(turn, Vector3(spot[1], Places.height_at(spot[1], spot[2]), spot[2]))
+		&"hiding":
+			return Transform3D(turn, Spots.ROWS[spot[1]][1])
 		&"way":
 			for way in Under.ways():
 				if way["id"] == spot[1]:

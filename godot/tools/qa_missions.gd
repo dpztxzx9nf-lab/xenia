@@ -11,8 +11,8 @@ const Rules := Stories.Rules
 const Lies := preload("res://tools/loot_on_ground.gd")
 const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
-const AIR := 1 * Plan.STEPS  # The first legs of Dead Air and of Low Water.
-const LOW := 2 * Plan.STEPS
+const AIR := 2 * Plan.STEPS  # The first legs of Dead Air and of Low Water.
+const LOW := 3 * Plan.STEPS
 const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json"]
 
 var s: Stories
@@ -86,6 +86,8 @@ func _check_plan() -> void:
 	var wrong: Array = []
 	for mission in Plan.MISSIONS.size():
 		ok("a mission has at most %d steps" % Plan.STEPS, Plan.count_of(mission) <= Plan.STEPS)
+		if not Stories.Voice.Lines.CLIPS.has(Plan.MISSIONS[mission]["call"]):
+			wrong.append(Plan.MISSIONS[mission]["call"])
 		for step in Plan.count_of(mission):
 			var leg := Plan.leg_of(mission, step)
 			var at := Plan.at_of(leg)

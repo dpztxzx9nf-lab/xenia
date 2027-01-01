@@ -24,6 +24,13 @@ const PASTS := {
 	Trade.GUARD: ["was a park ranger", "worked security at a mall", "hunted all their life", "served two tours"],
 }
 
+## Somebody out of a story, by a number that nobody else is given: see rescue_rules.gd.
+const DOCTOR := 900001
+const NAMED := {
+	DOCTOR: {"woman": true, "trade": Trade.MEDIC, "title": "Doctor", "name": "Dr. Reyes", "skin": "rhea", "past": "ran the hospital in Kelp Bay", "lively": 0.3,
+		"freed": "You are the one with the case. I should have known."},
+}
+
 const HIDING: Array[String] = ["Is somebody there? In here!", "Quiet. They're right outside.", "Please. I can't get past them alone.", "Don't shoot. I'm not bitten."]
 const FREED: Array[String] = ["Lead the way. I'm right behind you.", "I thought nobody would come.", "Okay. Okay. Let's go.", "Thank you. Just get me out of here."]
 const WAITS: Array[String] = ["I'll stay low. Don't be long.", "Right here. Got it."]
@@ -47,6 +54,8 @@ static func is_one(told: Variant) -> bool:
 
 ## {seed, name, woman, skin, trade, title, past, lively}
 static func of(number: int) -> Dictionary:
+	if NAMED.has(number):
+		return {"seed": number}.merged(NAMED[number])
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(number * 7919 + 13)
 	var trade := dice.randi_range(0, 2) as Trade

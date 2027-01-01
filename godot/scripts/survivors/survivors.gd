@@ -99,6 +99,7 @@ static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
 func _ready() -> void:
 	global_transform = zone.global_transform
 	rules.setup(world, zone)
+	rules.wanted = func() -> Array: return world.stories.rules.wanted() if world.stories else []
 	add_child(prompt)
 	_load()
 
@@ -272,6 +273,8 @@ func _hear(rows: Array) -> void:
 		now[row[0]] = true
 		if row[0] in before:
 			continue
+		if Rules.is_named(row[0]) and world.stories and not world.stories.legs().is_empty():
+			continue  # The mission has its own mark there.
 		var spot: Array = Spots.ROWS[Rules.spot_of(row[0])]
 		var near := (spot[1] as Vector3).distance_to(here()) < HEARD
 		News.tell(_news_id(row[0]), {"title": "Survivor trapped", "line": "Somebody is holding out in %s" % spot[4], "at": spot[1], "tint": TINT, "say": near and not _first, "waits": true})
@@ -289,7 +292,7 @@ func _hear_freed(rows: Array) -> void:
 			continue
 		var spot: Array = Spots.ROWS[Rules.spot_of(row[0])]
 		var walker := _lead(who, spot[1], spot[2])
-		walker.says(People.FREED)
+		walker.says([People.of(who)["freed"]] as Array[String] if People.NAMED.has(who) else People.FREED)
 		prompt.toast("%s is with you. Bring them home alive" % People.of(who)["name"], TINT)
 		_keep()
 
@@ -560,6 +563,9 @@ func _tick_shared(delta: float) -> void:
 
 func _flush(news: bool) -> void:
 	var freed := rules.take_freed()
+	for row: Array in freed:
+		if world.stories:
+			world.stories.rules.got_out(row[0])
 	if not freed.is_empty():
 		_hear_freed(freed)
 	if news or not freed.is_empty():

@@ -212,7 +212,7 @@ func _mark(mission: int, say: bool) -> void:
 	_draw_bearings(mission)
 	if is_done(mission):
 		if say:
-			News.over(id, Plan.MISSIONS[mission]["title"], Plan.MISSIONS[mission]["over"])
+			News.over(id, Plan.MISSIONS[mission]["title"], Plan.MISSIONS[mission].get("ends", "You found out what became of them"))
 		else:
 			News.forget(id)
 		return

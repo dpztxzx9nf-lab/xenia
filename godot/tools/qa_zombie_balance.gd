@@ -356,6 +356,18 @@ func _check_pile() -> void:
 	ok("the dead lie on each other", heights.max() > heights.min() + 0.06 and heights.max() < 0.9, heights)
 	var lumps := dead.filter(func(z: CharacterBody3D) -> bool: return is_instance_valid(z.humanoid._ragdoll) and is_instance_valid(z.humanoid._ragdoll._lump)).size()
 	ok("also once they have come to rest", lumps > 0, lumps)
+	# A blast takes the lowest away. Nobody stays up in the air.
+	var resting := func(z: CharacterBody3D) -> bool: return not z.humanoid._ragdoll.is_simulating()
+	await ticks(200)
+	dead.sort_custom(func(a: CharacterBody3D, b: CharacterBody3D) -> bool: return a.lies_at().y < b.lies_at().y)
+	var here: Vector3 = dead[0].lies_at()
+	var above := dead.filter(func(z: CharacterBody3D) -> bool: return resting.call(z) and z.lies_at().y > here.y + 0.03 and z.lies_at().distance_to(here) < 1.15)
+	dead[0].thrown_by_blast(here + Vector3(0.4, 0, 0), 0.01, 0.0)
+	ok("those that lose what they lie on come down", above.size() > 0 and not above.any(resting), above.size())
+	for i in 300:
+		await ticks(1)
+		for z: CharacterBody3D in dead:
+			z._die_t = 7.0
 	var walker := _add(Vector3(0, 0, 3))
 	var prey := Node3D.new()
 	add_child(prey)

@@ -1717,8 +1717,9 @@ func _lets_down() -> void:
 		if other == self or not is_instance_valid(other) or other._die_t < SINK_TIME:
 			continue
 		var gap: Vector3 = other.lies_at() - here
-		if gap.length_squared() < 1.4 and gap.dot(_movement_up()) > 0.08:
+		if gap.length_squared() < 1.4 and gap.dot(_movement_up()) > 0.03 and other.humanoid.leave_pile():
 			other.humanoid.shock_ragdoll(here, 0.01, 0.0)
+			other._lets_down()
 
 
 func lies_at() -> Vector3:
@@ -1726,7 +1727,10 @@ func lies_at() -> Vector3:
 
 
 func thrown_by_blast(at: Vector3, radius: float, power: float) -> void:
+	var bore: bool = humanoid.leave_pile()
 	humanoid.shock_ragdoll(at, radius, power)
+	if bore:
+		_lets_down()
 
 
 # How high the ground is under the body, and which way it slopes.

@@ -37,6 +37,9 @@ const SCENES: Array[Array] = [
 	["fitted2", "ak", [], 0.8, [[0.0, "parts:scope,brake,bipod,tactical"], [0.0, "paint:od"]]],
 	["fitted3", "glock", [], 0.8, [[0.0, "parts:micro,suppressor,extended"], [0.0, "paint:silver"]]],
 	["painted", "katana", [], 0.8, [[0.0, "paint:prisma"]]],
+	["modded", "nail_bat", [], 0.8, [[0.0, "mod:battery_coil"]]],
+	["bottle", "glock", ["weapon_aim"], 0.8, [[0.0, "parts:bottle"]]],
+	["pipe", "pipe_shotgun", [], 0.8, []],
 	["down", "m4", ["weapon_aim"], 0.9, [[0.0, "pitch:-0.6"]]],
 ]
 
@@ -186,6 +189,9 @@ func _do(what: String) -> void:
 	elif what.begins_with("parts:"):
 		WeaponBuild.in_field = true
 		WeaponBuild.set_field(_player.weapon, Array(what.trim_prefix("parts:").split(",")))
+	elif what.begins_with("mod:"):
+		WeaponBuild.Mods.fitted = {_player.weapon: [what.trim_prefix("mod:")]}
+		WeaponBuild.mods_changed()
 	elif what.begins_with("paint:"):
 		WeaponBuild.apply_finish(_player.weapon, what.trim_prefix("paint:"))
 		WeaponBuild.changed.emit()

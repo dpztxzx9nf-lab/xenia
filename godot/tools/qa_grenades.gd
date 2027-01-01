@@ -154,7 +154,7 @@ func _check_found() -> void:
 	p.player.drop_weapon("mgl")
 	await ticks(3)
 	ok("no launcher is carried now", p.player.gun_for("40mm") == "")
-	var says: String = loot._take_grenades(3)
+	var says: String = loot._take_own_kind("40mm", 3)
 	ok("without one they go to the backpack", "backpack" in says, says)
 	await _check_boot()
 	ok("other rounds never turn into rockets or grenades", Crates.ammo_name("mgl") == "40mm Grenades")

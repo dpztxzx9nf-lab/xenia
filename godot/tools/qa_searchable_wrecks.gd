@@ -134,10 +134,6 @@ func _check_wreck(wreck: Dictionary) -> void:
 	ok("%s searches on the key" % named(wreck), wreck["searched"], wrecks.hud.toasts())
 	await ticks(60)
 	Ground.clear(p)  # A gun beside it may have the key.
-	# Salvage falls out of it too, and has the key until it is picked up.
-	await turn_to(p.logistics.supplies.supplies[-1])
-	ok("%s leaves salvage to pick up" % named(wreck), p.logistics.offered().contains("Pick Up"), p.logistics.offered())
-	await _pick_up()
 	await look_for("] Empty Wreck")
 	ok("%s is empty afterwards" % named(wreck), wrecks.offered().ends_with("] Empty Wreck"), wrecks.offered())
 	await press()

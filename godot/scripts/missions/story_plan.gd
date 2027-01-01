@@ -14,9 +14,13 @@ extends RefCounted
 ##   ends    (of the mission) what the last word on it is
 ##   pays    what is thrown onto the ground when it is done, see loot_spill.gd
 ##   lost    no pin leads there. What was found has to
+##   hideout  which one a STAY is in. Its spot is the bed, since it counts from there
+##   lacks   what is said at a board that does nothing before the step ahead of it is done
+##   stands  it is there for everybody, whether they are after it or not
 ##   later   nothing is there before the player has come this far
 ##   greets  a line that is heard by whoever comes near, and where it comes from in the step's space
 ##   wake    metres at which the guards are there, for places that are seen from afar
+##   chalk   [room of drain_plan.gd, metres from its middle, yaw, which way the arrow goes] of each mark on a wall
 ##   trail   [x, z] of each mark that leads to it, in order, see story_trail.gd
 ##   item    what goes into the field pack, or comes out of it
 ##
@@ -66,6 +70,10 @@ const BOX_LETTER := "Ada\n\nYour mother's ring is in the tin. So is the tape of 
 const NAMES_BOOK := "SAFE KEEPING. LAST DAY\n\nThe vault is full. So I said give it to me, one envelope each, and I will write it down.\n\n1. A. Lindqvist. Two rings.\n2. The Marsh family. Letters.\n9. J. Adair. A watch, for Tom if he asks.\n17. Mrs. Bell. Reading glasses.\n23. P. Reyes. A house key.\n41. A boy, would not say his name. One marble.\n\nForty-one. I told every one of them that they will get it back.\n\nDay 12. This door will hold, but I will not. I am taking the box home to Silver Gulch. Ask for me at the telegraph office.\n\nT. Osei, guard"
 const NAMES_LAST := "I did not think that I would get this far with that arm.\n\nI can not leave forty-one envelopes on a counter. People dig up everything now. Gardens, cellars, other people's floors.\n\nBut I have noticed one thing. They do not dig where there is a name on it.\n\nSo I went up the hill, where my grandmother is, and I made one more. It took all day. The name on it is mine, and by the time you read this it will be nearly true.\n\nI am not in it. I want to sit outside, and look at the street.\n\nThere is a board in Main Town, across from the fountain, where people look for each other. That is where it should go.\n\nT. Osei"
 const CLEAN_PLAN := "MAINS UNDER KELP BAY. L. MARSH, WATER WORKS\n\nThere is nothing wrong with the water. It is the pipes. Nobody has opened a tap in months, and what stands in them has gone bad. All it needs is a good hard flush.\n\nThree wheels in the valve chamber: North, Harbor, Hill. Each of them opens its own main, and takes from the one to the left of it. The first takes from the last.\n\nSomebody painted green marks on the gauges, years ago. Get all three needles on their green at once, and the whole city flushes itself.\n\nIt is loud. I got two of them right, and then they came down the tunnels, and I ran.\n\nI am going back tomorrow. If it works, open the hydrant on the square. I left my key on it. You will see by the color.\n\nLena"
+
+const HORN_NOTE := "THE REED IS IN THIS BOX\n\nWithout it the horn is only a pipe.\n\nIt goes into the brass case on the side of the horn house. After that it is always in this order. Open the drain, or she spits water. Start the engine. Let the air in. The horn comes last.\n\nIt calls boats. It calls everything else too, so stand with your back to the wall.\n\nThere was a boat out here on Thursday, going round and round in the fog. I shouted until I had no voice left. Nobody can hear an old man in this.\n\nI have a pair of oars, and I know these rocks. I am going out to show them the way. If the fog is still here tomorrow and I am not, somebody will have to sound it for me.\n\nM. Brandt"
+const BOY_NOTE := "NUMBER 41 IS MINE\n\nit is a marble. it is blue\n\nI did not take it becaus there were people and I dont know them\n\nMr Osei let me sleep where the boxes are when he was the gard. he showed me how the big door goes. I still sleep there when nobody is in it\n\nif you are nice you can bring it. I will look at you first"
+const BOY_SLIP := "YOU SNORE\n\nI looked at you for a long time. you had my envelope and you did not open it. so I think you are nice\n\nI cant stay in the bank today. they came down the pipes and they are where my things are\n\nyou go down in the cellar under the bank and then you follow my arrows. I made them with chalk so I dont get lost\n\ndont tell anybody"
 
 ## The way that Ruth Calder went, down from the lookout.
 const TAPE: Array[Vector2] = [Vector2(1478, -4758), Vector2(1456, -4766), Vector2(1432, -4776), Vector2(1408, -4790), Vector2(1382, -4801), Vector2(1354, -4807), Vector2(1326, -4818), Vector2(1300, -4836), Vector2(1273, -4850), Vector2(1246, -4863), Vector2(1226, -4885), Vector2(1205, -4906), Vector2(1181, -4921), Vector2(1158, -4937), Vector2(1133, -4949)]
@@ -158,7 +166,7 @@ const MISSIONS: Array[Dictionary] = [
 		"id": &"night_watch", "title": "Night Watch", "after": 3, "call": "night_call",
 		"tells": "Ada Okafor is on the radio, and asks for you", "ends": "Ada knows that he was listening",
 		"steps": [
-			{"do": Do.STAY, "spot": [&"hideout", 2, Vector3.ZERO, 0.0], "hideout": 2, "voice": "night_tape",
+			{"do": Do.STAY, "spot": [&"hideout", 2, Vector3(-1.84, 0, 1.84), 0.0], "hideout": 2, "voice": "night_tape",
 				"title": "Spend a night in the control tower", "line": "Red Mesa Airfield. Make it safe, and sleep there"},
 			{"do": Do.LOCK, "spot": [&"pad", &"maple_heights", Vector3(-9.73, 0.855, 160.05), -178.0], "prop": &"strongbox", "later": true, "item": "keepsake", "code": 468, "wake": 55.0,
 				"title": "Open the box in Henry's shed", "line": "Cedar Court, Maple Heights. The lock is the county's frequency", "prompt": "Try the padlock", "again": "Take the tin", "note": ["On top, in the box", BOX_LETTER],
@@ -185,7 +193,7 @@ const MISSIONS: Array[Dictionary] = [
 					[Zombie.Kind.BRUTE, [&"pad", &"silver_gulch", Vector3(117.0, 0.1, 51.5), 270.0], Variants.PLAIN, ""]]},
 			{"do": Do.FETCH, "spot": [&"pad", &"silver_gulch", Vector3(105.8, 0.02, 49.8), 0.0], "prop": &"deposits", "later": true, "item": "envelopes",
 				"title": "Take the box", "line": "It lies open in the grave on the hill", "prompt": "Lift the box out"},
-			{"do": Do.DELIVER, "spot": [&"pad", &"main_street", Vector3(-18.5, 0.1, 13.4), 180.0], "prop": &"board", "item": "envelopes",
+			{"do": Do.DELIVER, "spot": [&"pad", &"main_street", Vector3(-18.5, 0.1, 13.4), 180.0], "prop": &"board", "stands": true, "item": "envelopes",
 				"title": "Bring the box to the board", "line": "Main Town, across from the fountain", "prompt": "Put the box on the shelf", "voice": "names_end",
 				"pays": [["swap", 900, "pay"], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
 		],
@@ -202,6 +210,48 @@ const MISSIONS: Array[Dictionary] = [
 			{"do": Do.USE, "spot": [&"pad", &"kelp_bay_city", Vector3(21.0, 0.16, -10.7), 0.0], "prop": &"hydrant", "prompt": "Open the hydrant", "voice": "clean_end",
 				"title": "Open the hydrant", "line": "On the square, beside Center Street. See what color it runs",
 				"pays": [["swap", 1000, "pay"], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+		],
+	},
+	{
+		"id": &"fog_horn", "title": "The Horn", "after": 7, "call": "horn_call",
+		"tells": "The Marguerite is lost in the fog", "ends": "The Marguerite is past the rocks, and the keeper is with her",
+		"steps": [
+			{"do": Do.STAY, "spot": [&"hideout", 3, Vector3(-2.3, 0, -0.7), 0.0], "hideout": 3, "voice": "horn_tape",
+				"title": "Spend a night at the lighthouse", "line": "Kelp Bay Light. Get into the keeper's room, make it safe, and sleep there"},
+			{"do": Do.FIND, "spot": [&"pad", &"kelp_bay_port", Vector3(-100.4, -4.48, 367.7), 200.0], "prop": &"mooring", "wake": 70.0,
+				"title": "Walk to the end of the breakwater", "line": "Kelp Bay Harbor. That is where he took the reed", "prompt": "Read the note", "note": ["Under his boots", HORN_NOTE],
+				"guards": [[Zombie.Kind.WALKER, [&"pad", &"kelp_bay_port", Vector3(-106.4, -4.48, 350.0), 0.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"pad", &"kelp_bay_port", Vector3(-107.9, -4.48, 335.0), 180.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"pad", &"kelp_bay_port", Vector3(-104.8, -4.48, 362.0), 20.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"pad", &"kelp_bay_port", Vector3(-109.4, -4.48, 320.0), 180.0], Variants.PLAIN, ""]]},
+			{"do": Do.FETCH, "spot": [&"pad", &"kelp_bay_port", Vector3(-99.3, -4.48, 368.7), 215.0], "prop": &"reed", "item": "horn_reed",
+				"title": "Take the reed", "line": "In the box beside his boots", "prompt": "Take the reed"},
+			{"do": Do.DELIVER, "spot": [&"pad", &"lighthouse", Vector3(95.67, -0.42, 57.64), -30.0], "prop": &"horn_case", "stands": true, "item": "horn_reed", "prompt": "Put the reed in",
+				"title": "Put the reed back into the horn", "line": "The brass case on the side of the horn house, beside Kelp Bay Light"},
+			{"do": Do.BOARD, "spot": [&"pad", &"lighthouse", Vector3(97.05, -0.42, 58.44), -30.0], "prop": &"horn", "prompt": "Throw the lever", "lacks": "The horn has no reed",
+				"title": "Sound the horn", "line": "The keeper's note says in what order", "levers": ["Horn", "Air", "Drain", "Engine"], "order": [2, 3, 1, 0], "runs": 85.0, "running": "Hold on until they are past the rocks", "voice": "horn_end",
+				"ways": [[&"lighthouse", 26.0, 26.0], [&"lighthouse", 60.0, 20.0], [&"lighthouse", 52.0, 92.0], [&"lighthouse", 40.0, 80.0], [&"lighthouse", 84.0, 30.0]],
+				"pays": [["scrap", 120], ["medkit", 3], ["armor", 3], ["blueprint", 2], ["gun", 1, "scar", 3]]},
+		],
+	},
+	{
+		"id": &"one_marble", "title": "One Marble", "after": 6, "call": "marble_call",
+		"tells": "Somebody has pinned a note to the board in Main Town", "ends": "Number forty-one has a name",
+		"steps": [
+			{"do": Do.FIND, "spot": [&"pad", &"main_street", Vector3(-18.02, 0.1, 13.4), 180.0], "prop": &"scrawl", "later": true,
+				"title": "Read the new note on the board", "line": "Main Town, across from the fountain", "prompt": "Read the note", "note": ["Pinned up low, in pencil", BOY_NOTE]},
+			{"do": Do.FETCH, "spot": [&"pad", &"main_street", Vector3(-18.95, 0.1, 13.4), 180.0], "prop": &"envelope", "item": "marble",
+				"title": "Take envelope 41", "line": "It stands on the shelf of the board", "prompt": "Take envelope 41"},
+			{"do": Do.STAY, "spot": [&"hideout", 1, Vector3(-4.35, 0, -9.7), 0.0], "hideout": 1,
+				"title": "Spend a night in the bank vault", "line": "Kelp Bay City. He will want to have a look at you first"},
+			{"do": Do.FIND, "spot": [&"hideout", 1, Vector3(0.7, 0.0, -8.1), 0.0], "prop": &"slip", "later": true,
+				"title": "See what was pushed under the door", "line": "On the floor of the vault", "prompt": "Read the slip", "note": ["Pushed under the door", BOY_SLIP]},
+			{"do": Do.CLEAR, "spot": [&"room", &"kc_ne", Vector2.ZERO, 0.0], "lost": true,
+				"chalk": [[&"kc_bank", Vector2(-3.97, -2.7), 90.0, -1.0], [&"kc_valves", Vector2(3.8, -4.97), 0.0, -1.0], [&"kc_n", Vector2(4.97, 3.8), -90.0, -1.0]],
+				"title": "Follow the chalk arrows", "line": "They start in the cellar under the bank. Get rid of what is down there",
+				"guards": [[Zombie.Kind.WALKER, [&"room", &"kc_ne", Vector2(2.2, -1.6), 250.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"room", &"kc_ne", Vector2(-1.6, 2.4), 120.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"room", &"kc_ne", Vector2(0.4, 3.2), 30.0], Variants.PLAIN, ""], [Zombie.Kind.BRUTE, [&"room", &"kc_ne", Vector2(3.0, 1.8), 300.0], Variants.PLAIN, ""]]},
+			{"do": Do.DELIVER, "spot": [&"room", &"kc_ne", Vector2(-3.55, -3.55), 45.0], "prop": &"den", "item": "marble", "voice": "marble_end",
+				"title": "Leave him his marble", "line": "In the corner where he keeps his things", "prompt": "Put the marble on the crate",
+				"pays": [["scrap", 110], ["medkit", 3], ["armor", 2], ["blueprint", 2]]},
 		],
 	},
 ]

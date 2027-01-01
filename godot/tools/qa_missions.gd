@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The missions with a story, in a world of the player's own: the call, every step of Relief Two
 ## with real keys, what is lost and fetched again, and what is still there after a new start.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..8]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..10]
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
@@ -18,6 +18,8 @@ const TAPE := 4 * Plan.STEPS
 const NIGHT := 5 * Plan.STEPS
 const NAMES := 6 * Plan.STEPS
 const CLEAN := 7 * Plan.STEPS
+const HORN := 8 * Plan.STEPS
+const MARBLE := 9 * Plan.STEPS
 const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json"]
 
 var s: Stories
@@ -46,7 +48,7 @@ func _ready() -> void:
 		s.steps.clear()
 		await _check_dead_air()
 		_forget()
-	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean]]:
+	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean], ["9", _check_horn], ["10", _check_marble]]:
 		if part in ["all", each[0]]:
 			if is_instance_valid(p.first_steps):
 				p.first_steps.queue_free()
@@ -612,8 +614,8 @@ func _check_night() -> void:
 	ok("it comes after Low Water", Plan.MISSIONS[NIGHT / Plan.STEPS]["id"] == &"night_watch" and Plan.MISSIONS[NIGHT / Plan.STEPS]["after"] == LOW / Plan.STEPS)
 	s.steps[3] = Plan.count_of(3)
 	s.start(5)
-	var tower := Plan.at_of(NIGHT).origin
-	ok("the tower is the hideout's own room", tower.distance_to(Stories.Plan.Hideouts.frame_of(2).origin) < 0.01)
+	var tower: Vector3 = Stories.Plan.Hideouts.frame_of(2).origin
+	ok("the night counts from the bed in the tower", absf(Plan.at_of(NIGHT).origin.distance_to(tower) - 2.6) < 0.05)
 	put(Plan.at_of(NIGHT + 2) * Vector3(3, 0.1, 0.5))
 	await ticks(60)
 	ok("no basket yet, and no boat", not s.props.has(NIGHT + 2) and not s.boat.visible)
@@ -716,8 +718,8 @@ func _check_names() -> void:
 	await _paid()
 
 
-func _paid() -> void:
-	ok("it pays", Lies.amount(p, "swap") >= 360, Lies.amount(p, "swap"))
+func _paid(what := "swap", least := 360) -> void:
+	ok("it pays", Lies.amount(p, what) >= least, Lies.amount(p, what))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
 
@@ -762,3 +764,116 @@ func _check_clean() -> void:
 	await ticks(90)
 	ok("which ends it", s.is_done(7) and s.voice.spoken.back() == "clean_end" and s.props[at + 1]._water.visible, [s.steps, s.voice.spoken])
 	await _paid()
+
+
+# The Horn
+
+func _check_horn() -> void:
+	ok("it comes after Clean Water", Plan.MISSIONS[8]["id"] == &"fog_horn" and Plan.MISSIONS[8]["after"] == 7)
+	s.call_out(8)
+	var early: String = await stand_at(HORN + 4, Vector3(0.0, 0, 1.4))
+	await press()
+	ok("without its reed the horn does nothing, and says so", "no reed" in early and not s.boards.has(HORN + 4), [early, here(), s.boards])
+	put(Plan.at_of(HORN).origin + Vector3(0.9, 0.2, 0.9))
+	await ticks(120)
+	p.hideouts.sleep(3)
+	await ticks(300)
+	ok("at five in the morning the keeper is heard", s.step_at(8) == 1 and s.voice.spoken.back() == "horn_tape", [s.steps, s.voice.spoken])
+	await guarded(HORN + 1, Vector3(0.0, 0.1, 1.5), 4)
+	await note_at(HORN + 1, Vector3(0.3, 0, 1.2), "Read the note")
+	var pack: RefCounted = p.logistics.pack
+	var words: String = await stand_at(HORN + 2, Vector3(0.0, 0, 1.2))
+	ok("the reed can be taken", "Take the reed" in words, [words, here(), Plan.at_of(HORN + 2).origin])
+	await press()
+	await ticks(60)
+	ok("there is one of it", s.step_at(8) == 3 and pack.count("horn_reed") == 1 and not s.props[HORN + 2].visible, [s.steps, pack.count("horn_reed")])
+	pack.take(pack.find("horn_reed"))
+	await ticks(60)
+	ok("lost, it can be had again", s._aim_step(8) == 2 and s.props[HORN + 2].visible and "Take the reed" in s.offered(), s.offered())
+	await press()
+	words = await stand_at(HORN + 3, Vector3(0.0, 0, 1.3))
+	ok("the case waits for it", "Put the reed in" in words and not s.props[HORN + 3]._brought.visible, [words, here(), Plan.at_of(HORN + 3).origin])
+	await press()
+	ok("it is in there", s.step_at(8) == 4 and pack.count("horn_reed") == 0 and s.props[HORN + 3]._brought.visible, s.steps)
+	var at := HORN + 4
+	words = await stand_at(at, Vector3(0.0, 0, 1.4))
+	ok("the levers can be thrown", "Throw the lever" in words, [words, here(), Plan.at_of(at).origin])
+	s._report(at, 0)
+	await ticks(6)
+	ok("the horn first does nothing but trip", s.boards[at][2] == 1 and s.boards[at][0].is_empty(), s.boards)
+	ok("and no boat yet", not s.boat.visible)
+	for lever: int in Plan.step_of(at)["order"]:
+		s._report(at, lever)
+		await ticks(6)
+	await ticks(60)
+	ok("in his order it sounds", s.boards[at][1] > 70.0 and s.props[at].running and s.props[at]._blast > 5.0, [s.boards, s.props[at]._blast])
+	s.rules.boards[at]["left"] = 48.0
+	await ticks(90)
+	ok("the boat comes out of the fog", s.boat.visible and s.boat._where == s.boat.OFF_LIGHT and s.boat.lit, [s.boat.visible, s.boat._where])
+	await hold_on(at, 3600)
+	await ticks(90)
+	ok("which ends it", s.is_done(8) and s.voice.spoken.back() == "horn_end" and not s.props[at].running, [s.steps, s.voice.spoken])
+	ok("and she is still there", s.boat.visible)
+	await _paid("scrap", 80)
+
+
+# One Marble
+
+func _check_marble() -> void:
+	ok("it comes after Forty-One Names", Plan.MISSIONS[9]["id"] == &"one_marble" and Plan.MISSIONS[9]["after"] == 6)
+	put(Plan.at_of(MARBLE) * Vector3(0.3, 0.1, 4.0))
+	await ticks(120)
+	ok("the board is there for everybody, and his note is not", s.props.has(NAMES + 4) and not s.props.has(MARBLE) and not s.props.has(MARBLE + 1), s.props.keys())
+	s.call_out(9)
+	await note_at(MARBLE, Vector3(0.1, 0, 1.3), "Read the note")
+	var pack: RefCounted = p.logistics.pack
+	var words: String = await stand_at(MARBLE + 1, Vector3(0.0, 0, 1.3))
+	ok("his envelope is on the shelf", "Take envelope 41" in words, [words, here(), Plan.at_of(MARBLE + 1).origin])
+	await press()
+	await ticks(60)
+	ok("once", s.step_at(9) == 2 and pack.count("marble") == 1 and not s.props[MARBLE + 1].visible, [s.steps, pack.count("marble")])
+	put(Stories.Plan.Hideouts.frame_of(1) * Vector3(-5.3, 0.2, -9.5))  # Between the cot and the wall.
+	await ticks(120)
+	ok("nothing under the door yet", not s.props.has(MARBLE + 3))
+	p.hideouts.sleep(1)
+	await ticks(300)
+	ok("a night later there is", s.step_at(9) == 3 and s.props.has(MARBLE + 3), [s.steps, s.props.keys()])
+	await note_at(MARBLE + 3, Vector3(0.0, 0.05, -1.1), "Read the slip")
+	ok("no pin says where the arrows lead", s.step_at(9) == 4 and not Stories.News.knows(Stories._news_id(9)), s.steps)
+	var seen := 0
+	for i in s.trail._walls.size():
+		var wall: Transform3D = s.trail._walls[i][0]
+		put(wall * Vector3(0, -0.9, 2.5))
+		await ticks(90)
+		var from: Vector3 = p.zone.to_global(wall * Vector3(0, 0, 2.0))
+		var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, p.zone.to_global(wall * Vector3(0, 0, -0.5)), 1))
+		if s.trail.arrows[i] and not hit.is_empty() and absf((hit["position"] as Vector3).distance_to(from) - 2.0) < 0.12:
+			seen += 1
+		else:
+			print("  arrow ", i, " ", wall.origin, " ", hit.get("position", "no wall"), " ", p.zone.to_global(wall.origin))
+	ok("every arrow is on a wall", seen == s.trail._walls.size() and seen == 3, seen)
+	put(Plan.at_of(MARBLE + 4) * Vector3(0, 0.1, -3.0))
+	for i in 300:
+		await ticks(1)
+		p.player.health = 100.0
+		if s.rules.guards.has(MARBLE + 4) and s.rules.guards[MARBLE + 4].all(func(row: Dictionary) -> bool: return row["id"] != 0):
+			break
+	ok("four of them are where his things are", s.rules.guards.has(MARBLE + 4) and s.rules.guards[MARBLE + 4].size() == 4, s.rules.guards)
+	for row: Dictionary in s.rules.guards.get(MARBLE + 4, []).duplicate():
+		var body: Node3D = p._zombies.get(row["id"])
+		while is_instance_valid(body) and p._zombies.has(body.arena_id):
+			p.player.health = 100.0
+			p._land_hit(Net.local_id, body.arena_id, 90.0, 0)
+			await ticks(1)
+	for i in 120:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.step_at(9) == 5:
+			break
+	ok("then it is safe", s.step_at(9) == 5, s.steps)
+	words = await stand_at(MARBLE + 5, Vector3(0.5, 0, 1.4))
+	ok("his crate waits for it", "Put the marble on the crate" in words, [words, here(), Plan.at_of(MARBLE + 5).origin])
+	await press()
+	await ticks(90)
+	ok("which ends it", s.is_done(9) and pack.count("marble") == 0 and s.voice.spoken.back() == "marble_end" and s.props[MARBLE + 5]._brought.visible, [s.steps, s.voice.spoken])
+	await _paid("scrap", 80)

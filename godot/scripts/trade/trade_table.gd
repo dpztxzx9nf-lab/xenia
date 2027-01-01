@@ -170,6 +170,10 @@ static func _turn(id: String) -> float:
 	return 0.0
 
 
+static func _place(id: String) -> int:
+	return 0 if Bag.kind_of(id) in ["part", "skin"] else 2 if Bag.kind_of(id) in ["gun", "rare"] else 1
+
+
 func strike() -> bool:
 	if hitch() != "":
 		return false
@@ -189,9 +193,10 @@ func strike() -> bool:
 	ids.sort_custom(func(a: String, b: String) -> bool: return _turn(a) < _turn(b))
 	for id: String in ids:
 		bag.take(id, gave[id])
-	# What is for the gun in hand before any other gun comes to hand.
+	# What is for the gun in hand before any other gun comes to hand. And rounds before the gun they are
+	# for, which fills up what is missing and no more.
 	var things: Array = got.keys()
-	things.sort_custom(func(a: String, b: String) -> bool: return int(Bag.kind_of(a) in ["part", "skin"]) > int(Bag.kind_of(b) in ["part", "skin"]))
+	things.sort_custom(func(a: String, b: String) -> bool: return _place(a) < _place(b))
 	for id: String in things:
 		if trader.hand.is_valid() and Bag.category(id) == "":
 			trader.hand.call(id)

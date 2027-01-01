@@ -379,7 +379,11 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 			"":
 				pass
 			_:
-				if room(id) + int(given.get(id, 0)) < n:
+				var space := room(id) + int(given.get(id, 0))
+				if kind_of(id) == "ammo" and given.has("gun:" + what_of(id)):
+					# The spare ones go with the gun, and its next owner starts with the usual lot.
+					space = SkillTrees.most_reserve(what_of(id)) - int(Weapons.spec(what_of(id))["reserve"])
+				if space < n:
 					return "You can't carry more %s" % name_of(id)
 	if heavy > 0.0 and _satchel().pounds() - light + heavy > Food.CARRY + Food.A_MEAL:
 		return "That is more food than you can carry"

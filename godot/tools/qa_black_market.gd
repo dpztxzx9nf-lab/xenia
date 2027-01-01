@@ -275,6 +275,10 @@ func _check_selling() -> void:
 	ok("what is too heavy stays on the table", "Too heavy" in loaded and "Too heavy" in hub.bag.lacks_room({}, {"pack:armor": 1}), [loaded, carry.words()])
 	ok("unless enough goes the other way", "Too heavy" not in hub.bag.lacks_room({"pack:armor": 3}, {"gun:rpg": 1}), hub.bag.lacks_room({"pack:armor": 3}, {"gun:rpg": 1}))
 	ok("a gun that is given away does not hide the weight of its better one", "Too heavy" in hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "pack:armor": 1}), hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "pack:armor": 1}))
+	var most: int = SkillTrees.most_reserve("m4")
+	var usual: int = Weapons.spec("m4")["reserve"]
+	ok("rounds for a gun that is swapped leave room for those it comes with", hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "ammo:m4": most - usual + 1}) != "" and hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "ammo:m4": most - usual}) == "", [most, usual])
+	ok("rounds are handed over before the gun", hub._place("part:x") < hub._place("ammo:m4") and hub._place("ammo:m4") < hub._place("rare:m4"))
 	for i in filler:
 		p.logistics.pack.slots.pop_back()
 	var both: Array = m.Stalls.shelf("Vault Hub", ["m79", "mgl"], {}).filter(func(each: Dictionary) -> bool: return String(each["id"]).begins_with("ammo:"))

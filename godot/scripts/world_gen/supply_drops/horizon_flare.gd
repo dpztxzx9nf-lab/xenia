@@ -39,6 +39,7 @@ var _blink := 0.0
 var _crackle := 0.0
 var _lure_id := 0
 var _voice: AudioStreamPlayer3D
+var _lot := 0  # Counts up with every lot of guards that comes or goes.
 var _next_guard := 9300
 
 
@@ -175,6 +176,7 @@ func clear() -> void:
 	_stash = null
 	_light = null
 	guards.clear()
+	_lot += 1
 
 
 func _raise_stash() -> void:
@@ -193,7 +195,13 @@ func _raise_stash() -> void:
 
 
 func _raise_cluster() -> void:
+	_lot += 1
+	var lot := _lot
 	for i in GUARDS:
+		if i > 0:
+			await get_tree().physics_frame  # One at a time. All at once would cost a slow frame.
+			if lot != _lot:
+				return
 		var angle := float(i) * TAU / float(GUARDS)
 		var local := site + Vector3(cos(angle) * 5.4, 0.08, sin(angle) * 5.4)
 		local.y = Places.height_at(local.x, local.z) + 0.08

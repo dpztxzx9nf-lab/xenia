@@ -11,6 +11,9 @@ const PATCH_TRIANGLES := 64
 const PATCH_ACROSS := 0.2  # Metres from corner to corner.
 const BUNCH := 8  # Patches that are ruled out together.
 const REACH := 1.6  # nothing on a body is further than this from its hips
+const LIMBS: Array[Array] = [["pelvis", "spine_03", "Head"], ["upperarm_l", "lowerarm_l", "hand_l", "middle_03_l"], ["upperarm_r", "lowerarm_r", "hand_r", "middle_03_r"],
+	["thigh_l", "calf_l", "foot_l", "ball_l"], ["thigh_r", "calf_r", "foot_r", "ball_r"]]
+const AROUND := 0.34  # Nothing is further than this from the lines through its limbs. The widest body has 0.28.
 const SLACK := 0.004
 const STRETCH := 1.05  # Bones that are a little longer than at rest.
 const LONG := 100.0
@@ -22,6 +25,9 @@ var _skeleton: Skeleton3D
 var _groups: Array = []
 var _hips := -1
 var _binds := PackedInt32Array()
+var _joints := PackedInt32Array()  # Two for each line.
+var _lines := PackedVector3Array()
+var _lines_frame := -1
 var _frame := -1
 var _moves: Array[Transform3D] = []
 var _bounds: Array[AABB] = []
@@ -62,6 +68,11 @@ func setup(part: MeshInstance3D, skeleton: Skeleton3D) -> void:
 	_part = part
 	_skeleton = skeleton
 	_hips = skeleton.find_bone("pelvis")
+	for limb in LIMBS:
+		for i in limb.size() - 1:
+			_joints.append(skeleton.find_bone(limb[i]))
+			_joints.append(skeleton.find_bone(limb[i + 1]))
+	_lines.resize(_joints.size())
 	for i in part.skin.get_bind_count():
 		var title := part.skin.get_bind_name(i)
 		_binds.append(skeleton.find_bone(title) if not title.is_empty() else part.skin.get_bind_bone(i))
@@ -77,6 +88,8 @@ func intersect(from: Vector3, to: Vector3) -> Dictionary:
 	var b := inverse * to
 	var hips := _skeleton.get_bone_global_pose(_hips).origin
 	if Geometry3D.get_closest_point_to_segment(hips, a, b).distance_squared_to(hips) > REACH * REACH:
+		return {}
+	if not _near_limbs(a, b):
 		return {}
 	if _frame != Engine.get_process_frames():
 		_follow_pose()
@@ -126,6 +139,19 @@ func intersect(from: Vector3, to: Vector3) -> Dictionary:
 			rest = points[own[i]] * share.x + points[own[i + 1]] * share.y + points[own[i + 2]] * share.z
 			along = _along(patch, i, share)
 	return {"position": place * b, "surface": _part.name, "rest": rest, "along": along} if found else {}
+
+
+# In a crowd most of those near a shot are only passed by. This tells without looking at their skin.
+func _near_limbs(a: Vector3, b: Vector3) -> bool:
+	if _lines_frame != Engine.get_process_frames():
+		_lines_frame = Engine.get_process_frames()
+		for i in _joints.size():
+			_lines[i] = _skeleton.get_bone_global_pose(_joints[i]).origin
+	for i in range(0, _lines.size(), 2):
+		var gap := Geometry3D.get_closest_points_between_segments(_lines[i], _lines[i + 1], a, b)
+		if gap[0].distance_squared_to(gap[1]) < AROUND * AROUND:
+			return true
+	return false
 
 
 # How far along the shot it can first meet this patch or bunch, or INF where it passes by.

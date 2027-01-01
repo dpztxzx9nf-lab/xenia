@@ -104,11 +104,11 @@ func _crew() -> void:
 	put(Town.frame_of(1) * Vector3(3.9, 0.2, 4.4))
 	await ticks(600)
 	if only == "crew":
+		await still("15_inside", Vector3(4.2, 2.3, 5.4), Vector3(-4.0, 0.7, 1.4), 1)
 		await still("11_quay", Vector3(4.5, 2.6, 17.0), Vector3(-1.5, 1.0, 4.0), 1)
 		await still("12_wall", Vector3(-4.5, 1.7, 11.0), Vector3(-1.5, 1.2, 4.0), 1)
 		await still("13_board", Vector3(4.2, 1.6, 9.2), Vector3(3.4, 1.4, 6.4), 1)
 		await still("14_table", Vector3(1.9, 1.65, 4.9), Vector3(2.7, 0.95, 2.0), 1)
-		await still("15_inside", Vector3(4.2, 2.3, 5.4), Vector3(-4.0, 0.7, 1.4), 1)
 		await still("16_above", Vector3(9.0, 8.0, 12.0), Vector3(-2.0, 0.0, 2.0), 1)
 		return
 	p.zone.atmosphere.set_time_of_day(23.3)

@@ -33,7 +33,7 @@ const NAMED := {
 	900002: {"woman": true, "trade": Trade.MEDIC, "title": "Runs the farm", "name": "June Hale", "skin": "ember", "past": "grew up on this farm", "lively": 0.2},
 	900003: {"woman": false, "trade": Trade.GUARD, "title": "Keeps watch", "name": "Cole Hale", "skin": "field", "past": "hunted this valley since he was a boy", "lively": 0.3},
 	900004: {"woman": true, "trade": Trade.MECHANIC, "title": "Fixes things, people too", "name": "Wren Adair", "skin": "mina", "past": "was going to be a vet", "lively": 0.7},
-	900005: {"woman": true, "trade": Trade.GUARD, "title": "Skipper", "name": "Hester Quill", "skin": "imani", "past": "has fished out of Gull Cove since she was ten", "lively": 0.3},
+	900005: {"woman": true, "trade": Trade.GUARD, "title": "Skipper", "name": "Hester Quill", "skin": "june", "past": "has fished out of Gull Cove since she was ten", "lively": 0.3},
 	900006: {"woman": false, "trade": Trade.MECHANIC, "title": "Mends the pots", "name": "Amos Bell", "skin": "bone", "past": "fished these waters since he left school", "lively": 0.2},
 	900007: {"woman": false, "trade": Trade.GUARD, "title": "Deckhand", "name": "Jory Quill", "skin": "niko", "past": "was about to leave for college", "lively": 0.7},
 	# Those who keep a Black Market stall, see trade/regulars.gd.

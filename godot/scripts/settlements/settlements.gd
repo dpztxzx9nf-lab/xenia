@@ -545,8 +545,14 @@ func talk(i: int, each: Life.Person) -> void:
 	if (hour() > 21.0 or hour() < 5.0) and turn % 2:
 		each.folk.says(_one_of(said["night"][each.number]))
 		return
-	var all: Array = said["talk"][each.number]
+	var all: Array = said["talk"][each.number].filter(_still_true)
 	each.folk.says(all[(turn - turn / 4) % all.size()] if not fresh else all[0])
+
+
+## Some of what they say is over once this player has done a certain mission.
+func _still_true(line: String) -> bool:
+	var stories: Variant = world.get("stories")
+	return not Town.UNTIL.has(line) or stories == null or not stories.is_started(Town.UNTIL[line]) or not stories.is_done(Town.UNTIL[line])
 
 
 ## The nearest hideout that this player has not made their own yet, on the map for a while.

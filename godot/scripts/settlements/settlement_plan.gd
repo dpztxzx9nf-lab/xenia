@@ -191,6 +191,10 @@ const LINES := {
 }
 
 
+## What one of them says -> the mission after which it is no longer so, as in missions/story_plan.gd.
+const UNTIL := {"There's a boat called Marguerite off the long pier. Ada Okafor keeps to it. We leave fish on her rail.": 11}
+
+
 static func number(told: Variant) -> bool:
 	return ClanPass.number(told) and int(told) >= 0 and int(told) < GROUPS.size()
 

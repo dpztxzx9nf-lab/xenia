@@ -389,6 +389,15 @@ func _crew() -> void:
 		_wipe()
 		homes.talk(1, crew.find(who))
 		ok("%s says who they are" % crew.find(who).folk.person["name"], crew.find(who).folk.said == Town.LINES[&"crew"]["talk"][who][0], crew.find(who).folk.said)
+	# A line that a mission puts an end to.
+	var line: String = Town.UNTIL.keys()[0]
+	ok("what is only true for a while is still one of her lines", line in Town.LINES[&"crew"]["talk"][Town.HESTER] and homes._still_true(line), line)
+	var until: int = Town.UNTIL[line]
+	if until < p.stories.Plan.MISSIONS.size():
+		var had: Dictionary = p.stories.steps.duplicate()
+		p.stories.steps[until] = p.stories.Plan.count_of(until)
+		ok("and no longer after that mission", not homes._still_true(line))
+		p.stories.steps.assign(had)
 	for group: Dictionary in Town.GROUPS:
 		var said: Dictionary = Town.LINES[group["id"]]
 		ok("%s have words for all of it" % group["name"], said.keys().size() == Town.LINES[WHO].keys().size() and group["stores"].all(func(row: Dictionary) -> bool: return said["need"].has(row["id"]) and said["recall"].has("gave_%s" % row["id"])) and group["people"].all(func(who: int) -> bool: return said["talk"].has(who) and said["night"].has(who)))

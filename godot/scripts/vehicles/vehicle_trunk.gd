@@ -16,6 +16,7 @@ const ITEMS := {
 	"armor": {"label": "Armor Plate", "stack": 10},
 	"barricade": {"label": "Wood Barricade", "stack": 2},
 	"roadblock": {"label": "Metal Roadblock", "stack": 2},
+	"lockpick": {"label": "Lock Pick", "stack": 10},
 	"road_flare": {"label": "Road Flare", "stack": 6},
 	# The gadgets, see field_gear/field_gear.gd.
 	"grapple": {"label": "Grapple", "stack": 1},
@@ -35,6 +36,9 @@ const ITEMS := {
 	"medicine": {"label": "Medicine Case", "stack": 1},
 	"keepsake": {"label": "Henry's Tin", "stack": 1},
 	"envelopes": {"label": "Box of Envelopes", "stack": 1},
+	"book_guns": {"label": "The Gunsmith's Handbook", "stack": 1},
+	"book_cars": {"label": "Roadside Repairs", "stack": 1},
+	"book_locks": {"label": "A Locksmith's Notebook", "stack": 1},
 	# What goes on a gun, see gun_parts.gd. There is one row for every part of the Gunsmith.
 	"part_reflex": {"label": "Reflex", "stack": 3},
 	"part_red_dot": {"label": "Red Dot", "stack": 3},

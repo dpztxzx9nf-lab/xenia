@@ -423,8 +423,11 @@ func _simulate(delta: float) -> void:
 
 func _tick_player(rec: Dictionary, delta: float) -> void:
 	if rec.get("downed", false):
-		if not _help_near(rec):
-			rec["down_left"] = minf(float(rec["down_left"]), TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0)
+		rec["down_for"] = float(rec.get("down_for", 0.0)) + delta
+		# Their game is told first, and only then says whether this is a last stand.
+		if not _help_near(rec) and float(rec["down_for"]) > WorldNet.DOWN_WORD:
+			var alone := TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0
+			rec["down_left"] = minf(float(rec["down_left"]), WorldNet.LAST_STAND_TIME if _can_rise(rec) else alone - WorldNet.DOWN_WORD)
 		if not rec.get("helped", false):
 			rec["down_left"] = float(rec["down_left"]) - delta * (WorldNet.LIFTED_BLEEDS if int(rec.get("lifted_by", 0)) != 0 else 1.0)
 		if float(rec["down_left"]) <= 0.0:
@@ -461,6 +464,25 @@ func _tick_revives(delta: float) -> void:
 		other["health"] = REVIVE_HEALTH
 		other["body"].set_meta("downed", false)
 		_link.broadcast({"op": "revived", "id": target, "health": REVIVE_HEALTH, "by": rec["id"], "tick": _tick}, true)
+
+
+## Last stand, with nobody near: whoever still has a pistol out gets up by a kill of their own.
+func _can_rise(rec: Dictionary) -> bool:
+	return _stands_last(rec) and Time.get_ticks_msec() >= int(rec.get("rise_ok", 0))
+
+
+func _stands_last(rec: Dictionary) -> bool:
+	return rec.get("downed", false) and rec.get("pose", {}).get("ls", false) == true and _gun_of(rec) in Weapons.SIDEARMS
+
+
+func _rise_by_kill(rec: Dictionary) -> void:
+	if not _can_rise(rec) or _help_near(rec):
+		return
+	rec["rise_ok"] = Time.get_ticks_msec() + int(WorldNet.LAST_STAND_REST * 1000.0)
+	rec["downed"] = false
+	rec["health"] = REVIVE_HEALTH
+	rec["body"].set_meta("downed", false)
+	_link.broadcast({"op": "revived", "id": rec["id"], "health": REVIVE_HEALTH, "by": rec["id"], "tick": _tick}, true)
 
 
 ## Whoever is carried is where their carrier is, until one of them is up, down, seated or gone.
@@ -914,6 +936,7 @@ func _pick_targets() -> void:
 		pressed.append(body)
 	for rec in _by_id.values():
 		open.append_array(WalkNet.prey(rec, zone, Time.get_ticks_msec()))
+	open.append_array(shared.settled.prey())
 	var others: Array[Node3D] = raiders.prey()
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
@@ -993,6 +1016,7 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}, from := Ve
 func _put_down(rec: Dictionary, by: Dictionary = {}) -> void:
 	rec["downed"] = true
 	rec["down_left"] = WorldNet.DOWNED_RESPAWN
+	rec["down_for"] = 0.0
 	rec["body"].set_meta("downed", true)
 	_leave_buggy(int(rec["id"]))
 	_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
@@ -1037,6 +1061,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_hits(rec, data)
 		"ow_raid_hit":
 			raiders.hear(rec, data)
+		"rise":  # Infected of a holdout die in the games of the players.
+			_rise_by_kill(rec)
 		"reviving", "revive", "ow_revive":
 			_handle_revive(rec, data)
 		"lift":
@@ -1097,7 +1123,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job", "ow_folk", "ow_story", "ow_town":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
@@ -1355,6 +1381,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	body.set_meta("crouching", data.get("cr", false) == true)
 	body.set_meta("prone", data.get("pr", false) == true)
 	body.set_meta("lamp", data.get("lamp", false) == true)
+	body.set_meta(&"unseen", Zombie.Wits.heard_unseen(data.get("un")))
 	body.set_meta(&"masked", Wounds.heard(data.get("wd", 0)) & Wounds.MASKED != 0)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 
@@ -1367,7 +1394,7 @@ func _hear_shot(rec: Dictionary, quiet: bool) -> void:
 
 
 func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
-	if rec.get("downed", false):
+	if rec.get("downed", false) and not _stands_last(rec):
 		return
 	var rows = data.get("h", [])
 	if typeof(rows) != TYPE_ARRAY:
@@ -1400,6 +1427,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0,
 	_deaths.append([[id, rec["id"], zone_hit, zombie.death_word()], DEATH_SENDS])
 	_link.send_to(rec["peer"], {"op": "kill", "kills": rec["kills"]}, true)
 	_feed("kill", {"id": rec["id"], "name": rec.get("name", "Survivor"), "what": "zombie"})
+	_rise_by_kill(rec)
 
 
 func _handle_revive(rec: Dictionary, data: Dictionary) -> void:
@@ -1471,8 +1499,8 @@ func _broadcast_snapshots() -> void:
 				"drops": int(other.get("drops", 0)), "ping": _peer_ping(other),
 				"em": String(other.get("emote", "")),
 			})
-			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod does and what wounds show pass through as sent.
-			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt"]:
+			# Tactical moves (slide, dive, prone, vault, mantle), gestures, the kind of reload, the place in a pod, what a fishing rod or a lock pick does and what wounds show pass through as sent.
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an", "rd", "cab", "mg", "rod", "wd", "bl", "fs", "pt", "ls", "lp"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

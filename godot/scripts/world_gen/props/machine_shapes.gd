@@ -504,7 +504,9 @@ static func safe_door() -> MeshInstance3D:
 			var way := Vector3(sin(k * TAU / 3.0), cos(k * TAU / 3.0), 0)
 			kit.tube(Vector3(0.2, -0.07, 0.054), Vector3(0.2, -0.07, 0.054) + way * 0.07, 0.008, Kit.BRASS, 8)
 			kit.tube(Vector3(0.2, -0.07, 0.054) + way * 0.066, Vector3(0.2, -0.07, 0.054) + way * 0.084, 0.012, Kit.INK, 8)
-		kit.box(Vector3(0.2, -0.155, 0.0295), Vector3(0.1, 0.022, 0.003), Kit.BRASS, Basis.IDENTITY, 0.0))
+		kit.box(Vector3(0.2, -0.155, 0.0295), Vector3(0.1, 0.03, 0.003), Kit.BRASS, Basis.IDENTITY, 0.0)
+		kit.tube(Vector3(0.2, -0.155, 0.03), Vector3(0.2, -0.155, 0.0325), 0.0105, Kit.STEEL, 12)
+		kit.box(Vector3(0.2, -0.155, 0.033), Vector3(0.0035, 0.013, 0.001), Kit.INK, Basis.IDENTITY, 0.0))
 
 
 # Supplies

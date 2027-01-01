@@ -30,6 +30,7 @@ const BULLPUP: Array[String] = ["optic", "muzzle", "underbarrel", "side", "magaz
 const PISTOL: Array[String] = ["optic", "muzzle", "side", "magazine", "finish"]
 const SHOTGUN: Array[String] = ["optic", "muzzle", "side", "finish"]
 const MARKSMAN: Array[String] = ["optic", "muzzle", "underbarrel", "magazine", "finish"]
+const BOW: Array[String] = ["finish"]
 const CROSSBOW: Array[String] = ["optic", "underbarrel", "side", "finish"]
 const SUPPORT: Array[String] = ["optic", "muzzle", "underbarrel", "side", "finish"]
 
@@ -295,6 +296,7 @@ const GUNS := {
 		"side": {"at": [0.1450], "below": [0.0500]},
 		"cuts": {},
 	},
+	"bow": {"slots": BOW, "look": "metal", "scale": 1.0, "optics": ["iron"], "cuts": {}},
 	"crossbow": {
 		"slots": CROSSBOW, "look": "metal", "scale": 1.0,
 		"optics": ["iron", "reflex", "red_dot", "holo", "holo2", "scope"],

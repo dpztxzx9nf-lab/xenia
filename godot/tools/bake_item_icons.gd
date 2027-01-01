@@ -47,9 +47,11 @@ func _ready() -> void:
 		model.use_saved_build = false
 		_view.add_child(model)
 		model.show_kind(kind)
+		if kind == "bow":
+			model._round.hide()  # Across the bow it would make everything else small.
 		_view.remove_child(model)
 		# From the front; edge on there is nothing to see of a shield.
-		await _snap(model, kind, Vector3(-90, 0, 0) if kind == "riot_shield" else Vector3.ZERO, GUN)
+		await _snap(model, kind, Vector3(-90, 0, 0) if kind == "riot_shield" else Vector3(0, 0, -90) if kind == "bow" else Vector3.ZERO, GUN)
 	for id in Gadgets.ORDER:
 		await _snap(Throwables.shown(id), id, TILT, THING)
 	for pair: Array in [[Pick.Kind.AMMO, "ammo"], [Pick.Kind.ARMOR, "armor"], [Pick.Kind.MEDKIT, "medkit"]]:

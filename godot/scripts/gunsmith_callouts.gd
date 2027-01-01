@@ -10,7 +10,7 @@ const NAMES := {
 	"receiver": "RECEIVER", "stock": "STOCK", "front": "BARREL + HANDGUARD", "muzzle": "MUZZLE", "optic": "OPTIC",
 	"mag": "MAGAZINE", "under": "GRIP", "side": "RAIL", "action": "SLIDE", "handle": "CHARGING HANDLE",
 	"pump": "PUMP", "cover": "FEED COVER", "round": "BOLT", "cylinder": "CYLINDER", "cases": "CARTRIDGES",
-	"crane": "CRANE", "hammer": "HAMMER", "lever": "LEVER", "limb_r": "LIMBS",
+	"crane": "CRANE", "hammer": "HAMMER", "lever": "LEVER", "limb_r": "LIMBS", "limb_u": "LIMBS", "cam_u": "CAMS",
 }
 ## Weapons whose pieces go by another name.
 const OWN := {
@@ -29,6 +29,7 @@ const OWN := {
 	"uzi": {"front": "BARREL"},
 	"sawed_off": {"front": "BARREL"},
 	"bolt": {"front": "BARREL"},
+	"bow": {"receiver": "RISER", "front": "SIGHT"},
 	"crossbow": {"front": "FLIGHT RAIL", "muzzle": "RISER"},
 }
 ## What is fitted there names the piece better than the place does.

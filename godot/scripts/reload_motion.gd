@@ -106,7 +106,7 @@ static func at(steps: Dictionary, share: float, rest_left: Grip, rest_right: Gri
 			made.load.origin = (wait[2] as Vector3).lerp(wait[3], fallen * fallen)
 	for hold: Array in steps["hold"]:
 		if share >= float(hold[0]) and share < float(hold[1]):
-			made.load = (parts.get(steps["load_on"], Transform3D.IDENTITY) as Transform3D * seat).affine_inverse() * made.left * (held[2] as Transform3D).affine_inverse()
+			made.load = (parts.get(steps["load_on"], Transform3D.IDENTITY) as Transform3D * seat).affine_inverse() * (made.right if hold.size() > 3 else made.left) * ((other if hold.size() > 3 else held)[2] as Transform3D).affine_inverse()
 	for gone: Array in steps["gone"]:
 		if share >= float(gone[0]) and share < float(gone[1]):
 			made.load_shown = false

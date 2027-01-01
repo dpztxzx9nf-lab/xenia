@@ -53,6 +53,9 @@ func _ready() -> void:
 		await _wait(70)
 		for view in _said("only", "eye,aim,reload,body").split(","):
 			_show_hud(view not in BESIDE)
+			if kind == "bow" and view in ["aim", "drawn", "body"]:
+				Input.action_press("attack")
+				await _wait(50)
 			match view:
 				"aim":
 					Input.action_press("weapon_aim")

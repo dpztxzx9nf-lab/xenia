@@ -6,7 +6,7 @@ class_name Weapons
 const ORDER: Array[String] = [
 	"", "m4", "ak", "scar", "aug", "tavor", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "uzi", "glock", "m18", "m1911", "deagle",
 	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
-	"crossbow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
+	"crossbow", "bow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
 	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
 ]
@@ -249,6 +249,13 @@ static var DEFS := {
 		"label": "CROSSBOW", "mode": "crossbow", "cycle": 0.30, "damage": 5.20, "range": 90.0,
 		"aim": 0.50, "mag": 1, "reserve": 16, "reload": 4.00, "recoil": 0.020,
 		"recover": 7.5, "kick": 0.09, "sound": "crossbow", "pellets": 1, "spread": 0.006,
+		"casing": false, "flash": 0.0,
+	},
+	# Hold to draw, let go to shoot. The damage is that of a full draw.
+	"bow": {
+		"label": "COMPOUND BOW", "mode": "bow", "cycle": 0.25, "damage": 4.40, "range": 90.0,
+		"aim": 0.45, "mag": 1, "reserve": 24, "reload": 1.15, "recoil": 0.012,
+		"recover": 8.0, "kick": 0.05, "sound": "bow", "pellets": 1, "spread": 0.005,
 		"casing": false, "flash": 0.0,
 	},
 	# Hand weapons. The cycle is one whole swing. How each one moves, and how hard it

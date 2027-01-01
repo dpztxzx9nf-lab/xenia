@@ -161,6 +161,10 @@ func _of(kind: int) -> Array:
 			found.append(world.props.barrels)
 		Desk.Kind.LAMP:
 			found.append(world.props.lamps)
+		Desk.Kind.TANK:
+			var propane: Node = world.get_node_or_null(^"PropaneTanks")
+			if propane:
+				found.append(propane.tanks)
 		Desk.Kind.BULB:
 			for room: Node3D in inside.rooms if inside else []:
 				found.append(room.fixtures())
@@ -200,6 +204,11 @@ func _knock(data: Dictionary) -> void:
 
 ## `ago` is how many seconds. `quiet` is for what happened before anybody here could see it.
 func _do(kind: int, at: Vector3, state: int, ago: float, quiet: bool) -> void:
+	if kind == Desk.Kind.TANK:  # It may stand where there was nothing before.
+		_hearing = true
+		world.get_node(^"PropaneTanks").hear(at, state, quiet or world.zone.to_global(at).distance_to(world.player.global_position) > SHOWN)
+		_hearing = false
+		return
 	var thing := _find(kind, at)
 	if thing == null:
 		return

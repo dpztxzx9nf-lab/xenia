@@ -1,13 +1,13 @@
 extends RefCounted
 ## Which doors stand open in a shared world, and which glass, fences, walls, fuel drums and lamps are
-## broken, and in which rooms somebody has seen to the lights. The world
+## broken, where tanks of propane stand, and in which rooms somebody has seen to the lights. The world
 ## server has one of these for whoever comes later, and every game has one for the places that it has
 ## not built yet. Only what is not as it was built is in here. Places are in world metres.
 
 const OP := "ow_prop"
 const ALL := "ow_props"
 
-enum Kind { DOOR, BOARDED, PANE, FENCE, FURNITURE, WALL, DRUM, LAMP, BULB, SWITCH }
+enum Kind { DOOR, BOARDED, PANE, FENCE, FURNITURE, WALL, DRUM, LAMP, BULB, SWITCH, TANK }
 enum State { WHOLE, OPEN_OUT, OPEN_IN, BROKEN }
 const ON := State.OPEN_OUT  # A room's lights are on or off, whatever they were when it was built.
 const OFF := State.OPEN_IN
@@ -17,7 +17,7 @@ const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 
 ## Seconds that it is remembered. Broken things are whole again after five minutes, see
 ## no_fake_props.gd, but a wall is not. Drums and lamps take as long as in world_interactive_props.gd.
-const LASTS := {Kind.DOOR: 295.0, Kind.BOARDED: 295.0, Kind.PANE: 295.0, Kind.FENCE: 295.0, Kind.FURNITURE: 295.0, Kind.WALL: 7200.0, Kind.DRUM: 118.0, Kind.LAMP: 178.0, Kind.BULB: 295.0, Kind.SWITCH: 295.0}
+const LASTS := {Kind.DOOR: 295.0, Kind.BOARDED: 295.0, Kind.PANE: 295.0, Kind.FENCE: 295.0, Kind.FURNITURE: 295.0, Kind.WALL: 7200.0, Kind.DRUM: 118.0, Kind.LAMP: 178.0, Kind.BULB: 295.0, Kind.SWITCH: 295.0, Kind.TANK: 1200.0}
 const OPEN_LASTS := 1800.0
 const REACH := 95.0  # Metres that somebody can be from what they break: a rocket flies far.
 const DOOR_REACH := 45.0  # And from a door that opens.
@@ -78,7 +78,7 @@ static func checked(data: Dictionary, mended := false) -> Array:
 
 static func _fits(kind: int, state: int) -> bool:
 	match kind:
-		Kind.DOOR:
+		Kind.DOOR, Kind.TANK:  # One that is set down and picked up again leaves nothing.
 			return true
 		Kind.SWITCH:
 			return state == ON or state == OFF

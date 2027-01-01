@@ -222,7 +222,7 @@ const RUN_TILT := -0.42
 
 ## What the blow is, besides the weapon that dealt it. Sent to other players, so only add to
 ## the end.
-enum How { SWING, SMASH, KICK, SLAM }
+enum How { SWING, SMASH, KICK, SLAM, BURN }
 ## `swing_side` while a smash is held or under way.
 const HEAVY := -1
 ## The part of a smash, from 0 to 1 over its cycle, that is the wind-up.

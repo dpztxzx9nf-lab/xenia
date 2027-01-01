@@ -61,7 +61,7 @@ const GLOW_RADIUS := 48.0
 const CRACKLE_RADIUS := 24.0
 
 ## What a fire brings with it, as a share of a full square, whatever it is put on.
-const OWN_FUEL := {"molotov": 0.7, "barrel": 0.9, "fuel": 1.0, "lightning": 0.6, "campfire": 0.3, "flare": 0.3, "generic": 0.6}
+const OWN_FUEL := {"molotov": 0.7, "flamethrower": 0.35, "barrel": 0.9, "fuel": 1.0, "lightning": 0.6, "campfire": 0.3, "flare": 0.3, "generic": 0.6}
 
 ## How well the ground burns at a place in here: 0 is rock or paving, 1 dry brush, and less than
 ## 0 water, which nothing burns on. Without one everything is dry brush.

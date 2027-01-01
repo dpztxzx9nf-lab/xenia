@@ -961,7 +961,7 @@ func _build_chip() -> void:
 func _show_pack() -> void:
 	var lines := PackedStringArray()
 	for slot in pack.slots:
-		lines.append(Trunk.label_of(slot) + ("    [H] Use" if slot["id"] == "medkit" else ""))
+		lines.append(Trunk.label_of(slot) + ("    %s Use" % Controller.either("[H]", "[Hold Left]") if slot["id"] == "medkit" else ""))
 	_chip_words.text = "\n".join(lines)
 	_chip.reset_size()
 

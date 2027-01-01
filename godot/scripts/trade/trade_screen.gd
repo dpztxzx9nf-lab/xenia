@@ -31,6 +31,7 @@ var _panel: PanelContainer
 var _title: Label
 var _line: Label
 var _wants: Label
+var _keys: Label
 var _said := ""
 var _have: VBoxContainer
 var _shelf: VBoxContainer
@@ -142,6 +143,7 @@ func refresh() -> void:
 	_dirty = false
 	if not _open:
 		return
+	_keys.text = "Values are in magazines of ammo, as everybody counts. " + Controller.either("Click moves one lot, Shift or the right button all of a kind.", "A moves one lot, X all of a kind.")
 	_say_wants()
 	_wants.text = (String(table.trader.standing.call()) + " " if table.trader.standing.is_valid() else "") + _said
 	var held := _focus_next
@@ -280,7 +282,7 @@ func _brief() -> Array:
 
 
 ## One line that is a button. A press moves as much as people hand over at a time, and with Shift
-## held, or the right button, all of it.
+## held, the right button, or X on a controller, all of it.
 func _row(into: Container, key: String, row: Dictionary, n: int, worth: String, tell: String, deed: Callable, all: int, why: String) -> void:
 	var button := Sheet.button("", Callable())
 	var detail := String(row.get("detail", ""))
@@ -291,7 +293,9 @@ func _row(into: Container, key: String, row: Dictionary, n: int, worth: String, 
 	button.clip_contents = true
 	var step := mini(all, int(row.get("step", 1)))
 	button.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and not button.disabled:
+		var whole: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT or event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X
+		if whole and not button.disabled:
+			button.accept_event()
 			_move(key, deed, all))
 	button.pressed.connect(func() -> void: _move(key, deed, all if Input.is_key_pressed(KEY_SHIFT) else step))
 	into.add_child(button)
@@ -399,7 +403,8 @@ func _build() -> void:
 	three.add_theme_constant_override("separation", 20)
 	stack.add_child(three)
 	_lay_out(three)
-	stack.add_child(Sheet.words("Values are in magazines of ammo, as everybody counts. Shift or the right button moves all of a kind.", 13, Glass.SOFT, 500))
+	_keys = Sheet.words("", 13, Glass.SOFT, 500)
+	stack.add_child(_keys)
 
 
 ## The three columns. A table of another kind has others, see swap_screen.gd.

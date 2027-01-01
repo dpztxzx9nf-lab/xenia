@@ -127,6 +127,7 @@ var _finish_name: Label
 var _explode_button: Button
 var _fire_button: Button
 var _device_button: Button
+var _leave_button: Button
 var _prev_button: Button
 var _next_button: Button
 ## [value label, bar], by stat.
@@ -150,6 +151,8 @@ func _ready() -> void:
 	_build_ui()
 	# In the world it opens with the gun in hand, which comes first.
 	_show_weapon(WeaponBuild.bench if pack == null and WeaponBuild.bench in _weapons() else _weapons()[0])
+	_name_keys()
+	Controller.hand_changed.connect(_name_keys)
 	MENU_FEEDBACK.install($HUD/Root)
 	(_weapon_buttons[_kind] as Button).grab_focus()
 
@@ -475,12 +478,26 @@ func _toggle_explode() -> void:
 	_measure()
 	_callouts.attach(_explode, _kind, _build_of(_kind))
 	_mark(_explode_button, _explode.open)
-	_explode_button.text = ("ASSEMBLE  [%s]" if _explode.open else "EXPLODE VIEW  [%s]") % _explode_key()
+	_explode_button.text = ("ASSEMBLE  " if _explode.open else "EXPLODE VIEW  ") + _explode_key()
 
 
 ## E is the key that opened the bench out in the world, and that closes it again.
+func _cap(key: String, pad: String) -> String:
+	return "[%s]" % Controller.either(key, pad)
+
+
+## Names the keys, or the buttons of a controller, whichever is in hand.
+func _name_keys() -> void:
+	_explode_button.text = ("ASSEMBLE  " if _explode.open else "EXPLODE VIEW  ") + _explode_key()
+	_fire_button.text = "TEST FIRE  " + _cap("SPACE", "RT")
+	_prev_button.text = "‹  PREV  " + _cap("Q", "LB")
+	_next_button.text = "NEXT  %s  ›" % _cap("R", "RB")
+	_leave_button.text = ("BACK" if pack == null else "CLOSE  [E]") if not Controller.in_hand() else ("BACK  [B]" if pack == null else "CLOSE  [B]")
+	_mark_device()
+
+
 func _explode_key() -> String:
-	return "E" if pack == null else "X"
+	return _cap("E" if pack == null else "X", "X")
 
 
 func _follow_callouts(delta: float) -> void:
@@ -512,7 +529,7 @@ func _toggle_device() -> void:
 
 func _mark_device() -> void:
 	var title: String = {"laser": "LASER", "light": "LIGHT"}.get(Bench.device(_build_of(_kind)), "")
-	_device_button.text = "LASER / LIGHT  [F]" if title == "" else "%s %s  [F]" % [title, "ON" if _bench.device_on else "OFF"]
+	_device_button.text = "LASER / LIGHT  %s" % _cap("F", "Y") if title == "" else "%s %s  %s" % [title, "ON" if _bench.device_on else "OFF", _cap("F", "Y")]
 	_device_button.modulate.a = 0.55 if title == "" else 1.0
 	_mark(_device_button, _bench.shining())
 
@@ -557,7 +574,8 @@ func _build_ui() -> void:
 		_save_button.pressed.disconnect(_save)
 		_save_button.pressed.connect(func() -> void: mods_wanted.emit())
 	corner.add_child(_save_button)
-	var leave := _button("BACK" if pack == null else "CLOSE  [E]", _leave)
+	var leave := _button("BACK" if pack == null else "CLOSE", _leave)
+	_leave_button = leave
 	leave.name = "LeaveGunsmith"
 	leave.custom_minimum_size = Vector2(170, 48)
 	corner.add_child(leave)
@@ -680,17 +698,17 @@ func _build_bar(root: Control) -> void:
 	bar.offset_bottom = -18
 	bar.add_theme_constant_override("separation", 10)
 	root.add_child(bar)
-	_explode_button = _button("EXPLODE VIEW  [%s]" % _explode_key(), _toggle_explode)
+	_explode_button = _button("EXPLODE VIEW", _toggle_explode)
 	_explode_button.name = "Explode"
-	_fire_button = _button("TEST FIRE  [SPACE]", Callable())
+	_fire_button = _button("TEST FIRE", Callable())
 	_fire_button.name = "TestFire"
 	_fire_button.button_down.connect(_pull.bind(true))
 	_fire_button.button_up.connect(_pull.bind(false))
-	_device_button = _button("LASER / LIGHT  [F]", _toggle_device)
+	_device_button = _button("LASER / LIGHT", _toggle_device)
 	_device_button.name = "Device"
-	_prev_button = _button("‹  PREV  [Q]", _step_weapon.bind(-1))
+	_prev_button = _button("‹  PREV", _step_weapon.bind(-1))
 	_prev_button.name = "PrevWeapon"
-	_next_button = _button("NEXT  [R]  ›", _step_weapon.bind(1))
+	_next_button = _button("NEXT  ›", _step_weapon.bind(1))
 	_next_button.name = "NextWeapon"
 	for button: Button in _bar_buttons():
 		button.custom_minimum_size = Vector2(124 if button in [_prev_button, _next_button] else 190, 48)

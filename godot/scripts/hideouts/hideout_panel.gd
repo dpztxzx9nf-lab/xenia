@@ -203,7 +203,8 @@ func _exit_tree() -> void:
 	close()
 
 
-## The use key, while this is open: it pulls the lock, and puts the rest away.
+## The use key, while this is open: it pulls the lock, and puts the rest away. On a controller that is A,
+## as the button for use is D-pad up, which turns the wheels.
 func press() -> void:
 	if not _fresh:
 		return
@@ -250,6 +251,9 @@ func spin(which: int, step: int) -> void:
 func _input(event: InputEvent) -> void:
 	if mode != Mode.SHUT and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
 		close()
+		get_viewport().set_input_as_handled()
+	elif mode != Mode.SHUT and event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
+		press()
 		get_viewport().set_input_as_handled()
 
 

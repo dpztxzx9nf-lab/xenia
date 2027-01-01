@@ -6,6 +6,7 @@ extends Node3D
 
 const Human := preload("res://scripts/mockup_human.gd")
 const ZombieHuman := preload("res://scripts/zombie_human.gd")
+const Crew := preload("res://scripts/zombie_crew.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Player := preload("res://scripts/player.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
@@ -207,7 +208,7 @@ func _figures() -> Dictionary:
 func _cycle() -> float:
 	if probe.on_hands:
 		return fposmod(body._crawl_phase / TAU, 1.0)
-	var player: AnimationPlayer = body._anim
+	var player: Variant = body._anim  # A player's AnimationPlayer, or the clips of an infected.
 	return player.current_animation_position / maxf(player.current_animation_length, 0.01) if player.is_playing() else 0.0
 
 
@@ -298,7 +299,7 @@ func _make_actor() -> void:
 		body.setup(Boot.player_female, false, Boot.player_skin, Boot.player_tint)
 		_arm()
 		_hold(body._hold_anim)
-	_hold(body._anim)
+		_hold(body._anim)
 	# The court poses it, so that it can stop, slow down and step.
 	body.set_process(false)
 	probe.watch(body._dst)
@@ -333,10 +334,12 @@ func _simulate(delta: float) -> void:
 	actor.position += _velocity * delta
 	actor.position.y = maxf(actor.position.y, 0.0)
 	_wrap()
-	body._anim.advance(delta)
 	if not zombies:
+		body._anim.advance(delta)
 		body._hold_anim.advance(delta)
 	body._process(delta)
+	if zombies:
+		Crew.now()
 	if not zombies:
 		_measure_grip()
 	probe.sample(actor, delta)

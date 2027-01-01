@@ -816,4 +816,4 @@ func _draw_card(by: float) -> void:
 		x += Glass.write(_face, Vector2(x, foot), row[0], row[1], row[2], 0.0, row[3], false)
 		if row[3] == 700 and _item(at)["id"] == "weapon":
 			var tier := int(_item(at).get("rarity", 0))
-			Glass.write(_face, Vector2(x + 9.0, foot), Rarity.tier_name(tier).capitalize(), 19, Rarity.color_of(tier), 0.0, 600, false)
+			Glass.write(_face, Vector2(x + 9.0, foot), Rarity.tier_name(tier).capitalize(), 19, Rarity.word_of(tier), 0.0, 600, false)

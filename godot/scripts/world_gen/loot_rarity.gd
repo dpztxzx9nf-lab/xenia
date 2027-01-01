@@ -52,6 +52,13 @@ static func color_of(tier: int) -> Color:
 	return COLORS[clamp_tier(tier)]
 
 
+## The same colour for words: light enough to be read on grass, asphalt and the night.
+static func word_of(tier: int) -> Color:
+	var tint := color_of(tier)
+	var lit := tint.get_luminance()
+	return tint if lit >= 0.62 else tint.lerp(Color.WHITE, (0.62 - lit) / (1.0 - lit))
+
+
 static func damage_scale(tier: int) -> float:
 	return DAMAGE[clamp_tier(tier)]
 

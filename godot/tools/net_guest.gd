@@ -79,5 +79,5 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 			if data.has("but"):
 				lying.clear()
 			lying.merge(Drops.Loot.checked(data.get("things")))
-		"ow_base", "ow_pack", "ow_box", "ow_transit", "ow_dogs", "ow_fish", "ow_folk", "ow_walk", "ow_story", "hurt", "feed", "ow_raid":
+		"ow_base", "ow_pack", "ow_box", "ow_transit", "ow_dogs", "ow_fish", "ow_folk", "ow_walk", "ow_story", "ow_town", "hurt", "feed", "ow_raid":
 			log.append(data)

@@ -614,8 +614,8 @@ func _check_night() -> void:
 	ok("it comes after Low Water", Plan.MISSIONS[NIGHT / Plan.STEPS]["id"] == &"night_watch" and Plan.MISSIONS[NIGHT / Plan.STEPS]["after"] == LOW / Plan.STEPS)
 	s.steps[3] = Plan.count_of(3)
 	s.start(5)
-	var tower := Plan.at_of(NIGHT).origin
-	ok("the tower is the hideout's own room", tower.distance_to(Stories.Plan.Hideouts.frame_of(2).origin) < 0.01)
+	var tower: Vector3 = Stories.Plan.Hideouts.frame_of(2).origin
+	ok("the night counts from the bed in the tower", absf(Plan.at_of(NIGHT).origin.distance_to(tower) - 2.6) < 0.05)
 	put(Plan.at_of(NIGHT + 2) * Vector3(3, 0.1, 0.5))
 	await ticks(60)
 	ok("no basket yet, and no boat", not s.props.has(NIGHT + 2) and not s.boat.visible)
@@ -832,7 +832,7 @@ func _check_marble() -> void:
 	await press()
 	await ticks(60)
 	ok("once", s.step_at(9) == 2 and pack.count("marble") == 1 and not s.props[MARBLE + 1].visible, [s.steps, pack.count("marble")])
-	put(Plan.at_of(MARBLE + 2).origin + Vector3(-1.5, 0.2, 0))
+	put(Stories.Plan.Hideouts.frame_of(1) * Vector3(-5.3, 0.2, -9.5))  # Between the cot and the wall.
 	await ticks(120)
 	ok("nothing under the door yet", not s.props.has(MARBLE + 3))
 	p.hideouts.sleep(1)

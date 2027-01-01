@@ -14,6 +14,7 @@ extends RefCounted
 ##   ends    (of the mission) what the last word on it is
 ##   pays    what is thrown onto the ground when it is done, see loot_spill.gd
 ##   lost    no pin leads there. What was found has to
+##   hideout  which one a STAY is in. Its spot is the bed, since it counts from there
 ##   lacks   what is said at a board that does nothing before the step ahead of it is done
 ##   stands  it is there for everybody, whether they are after it or not
 ##   later   nothing is there before the player has come this far
@@ -165,7 +166,7 @@ const MISSIONS: Array[Dictionary] = [
 		"id": &"night_watch", "title": "Night Watch", "after": 3, "call": "night_call",
 		"tells": "Ada Okafor is on the radio, and asks for you", "ends": "Ada knows that he was listening",
 		"steps": [
-			{"do": Do.STAY, "spot": [&"hideout", 2, Vector3.ZERO, 0.0], "hideout": 2, "voice": "night_tape",
+			{"do": Do.STAY, "spot": [&"hideout", 2, Vector3(-1.84, 0, 1.84), 0.0], "hideout": 2, "voice": "night_tape",
 				"title": "Spend a night in the control tower", "line": "Red Mesa Airfield. Make it safe, and sleep there"},
 			{"do": Do.LOCK, "spot": [&"pad", &"maple_heights", Vector3(-9.73, 0.855, 160.05), -178.0], "prop": &"strongbox", "later": true, "item": "keepsake", "code": 468, "wake": 55.0,
 				"title": "Open the box in Henry's shed", "line": "Cedar Court, Maple Heights. The lock is the county's frequency", "prompt": "Try the padlock", "again": "Take the tin", "note": ["On top, in the box", BOX_LETTER],
@@ -215,7 +216,7 @@ const MISSIONS: Array[Dictionary] = [
 		"id": &"fog_horn", "title": "The Horn", "after": 7, "call": "horn_call",
 		"tells": "The Marguerite is lost in the fog", "ends": "The Marguerite is past the rocks, and the keeper is with her",
 		"steps": [
-			{"do": Do.STAY, "spot": [&"hideout", 3, Vector3.ZERO, 0.0], "hideout": 3, "voice": "horn_tape",
+			{"do": Do.STAY, "spot": [&"hideout", 3, Vector3(-2.3, 0, -0.7), 0.0], "hideout": 3, "voice": "horn_tape",
 				"title": "Spend a night at the lighthouse", "line": "Kelp Bay Light. Get into the keeper's room, make it safe, and sleep there"},
 			{"do": Do.FIND, "spot": [&"pad", &"kelp_bay_port", Vector3(-100.4, -4.48, 367.7), 200.0], "prop": &"mooring", "wake": 70.0,
 				"title": "Walk to the end of the breakwater", "line": "Kelp Bay Harbor. That is where he took the reed", "prompt": "Read the note", "note": ["Under his boots", HORN_NOTE],
@@ -239,7 +240,7 @@ const MISSIONS: Array[Dictionary] = [
 				"title": "Read the new note on the board", "line": "Main Town, across from the fountain", "prompt": "Read the note", "note": ["Pinned up low, in pencil", BOY_NOTE]},
 			{"do": Do.FETCH, "spot": [&"pad", &"main_street", Vector3(-18.95, 0.1, 13.4), 180.0], "prop": &"envelope", "item": "marble",
 				"title": "Take envelope 41", "line": "It stands on the shelf of the board", "prompt": "Take envelope 41"},
-			{"do": Do.STAY, "spot": [&"hideout", 1, Vector3(0, 0, -9.2), 0.0], "hideout": 1,
+			{"do": Do.STAY, "spot": [&"hideout", 1, Vector3(-4.35, 0, -9.7), 0.0], "hideout": 1,
 				"title": "Spend a night in the bank vault", "line": "Kelp Bay City. He will want to have a look at you first"},
 			{"do": Do.FIND, "spot": [&"hideout", 1, Vector3(0.7, 0.0, -8.1), 0.0], "prop": &"slip", "later": true,
 				"title": "See what was pushed under the door", "line": "On the floor of the vault", "prompt": "Read the slip", "note": ["Pushed under the door", BOY_SLIP]},

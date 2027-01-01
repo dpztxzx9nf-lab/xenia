@@ -1,7 +1,7 @@
 extends "res://tools/qa_aim_use.gd"
 ## What teaches a skill in the live world, and what the skills that came with the branches do there.
 ## godot --headless --fixed-fps 60 --path godot res://tools/qa_skill_deeds.tscn -- --no-signin [--only=<part>] [--shots=<folder>]
-## The parts: kills, creeping, ground, fists, pack, wreck, books, body, stand.
+## The parts: kills, creeping, ground, fists, pack, wreck, books, body, workshop, stand.
 
 const Zombies := preload("res://scripts/zombie.gd")
 const Senses := preload("res://scripts/stealth/stealth_senses.gd")
@@ -33,7 +33,7 @@ func _ready() -> void:
 	skills = p.skill_trees
 	await go(Vector3(OPEN.x, p.zone.height_at(OPEN.x, OPEN.z), OPEN.z))
 	await ticks(30)
-	for part in ["kills", "creeping", "ground", "fists", "pack", "wreck", "books", "body", "stand"]:
+	for part in ["kills", "creeping", "ground", "fists", "pack", "wreck", "books", "body", "workshop", "stand"]:
 		if only in ["", part]:
 			learn([])
 			skills.practice.clear()
@@ -348,6 +348,92 @@ func _check_books() -> void:
 	await ticks(60)
 	ok("one comes out of a crate", p.logistics.supplies.supplies.filter(func(one: Node) -> bool: return one.item == "book_guns").size() == before + 1)
 	await go(was)
+
+
+## Cleaning, suppressors made by hand, the drone and the hook, and hauling.
+func _check_workshop() -> void:
+	const Wear := preload("res://scripts/gun_wear.gd")
+	var who: CharacterBody3D = p.player
+	who.take_weapon("m4")
+	who.equip_weapon("m4")
+	await ticks(60)
+	who._ammo["m4"]["mag"] = who.mag_capacity("m4")
+	for hand: Array in [[[], 1.0], [["gun_care"], 0.5]]:
+		learn(hand[0])
+		skills.practice.clear()
+		who.wear.dirt["m4"] = 0.9
+		who._start_work(&"clean")
+		ok("cleaning takes %d%%" % (hand[1] * 100.0), is_equal_approx(who._work_time, Wear.CLEANING * hand[1]), who._work_time)
+		Input.action_press("reload")
+		await ticks(ceili(who._work_time * 60.0) + 5)
+		Input.action_release("reload")
+		ok("and a dirty gun teaches Bench work", who.wear.of("m4") == 0.0 and is_equal_approx(grown("bench"), 8.0), [who.wear.of("m4"), skills.practice])
+		who.wear.jams["m4"] = true
+		who._start_work(&"jam")
+		await ticks(70)
+		ok("so does a jam", not who.wear.jammed("m4") and is_equal_approx(grown("bench"), 11.0), skills.practice)
+		who.wear.dirt.erase("m4")
+		who.wear.shot("m4", 2, 20)
+		ok("how fast it gets dirty", is_equal_approx(who.wear.of("m4") / Wear.per_shot("m4", 2), 1.0 if hand[1] == 1.0 else 0.67))
+		who.wear.clean("m4")
+	# At the bench.
+	learn([])
+	var pack: RefCounted = p.logistics.pack
+	pack.slots.clear()
+	GunParts.take_off("m4", "muzzle")
+	pack.slots.clear()
+	p.trading.scrap = 50
+	var bench := preload("res://scripts/gunsmith_field.gd").new()
+	p.add_child(bench)
+	bench.open_for(who, "m4")
+	await ticks(5)
+	bench.studio._select_category("muzzle")
+	var offered := func() -> Array: return bench.studio._choices("muzzle").map(func(row: Dictionary) -> String: return row["id"])
+	ok("nobody builds a suppressor without knowing how", "suppressor" not in offered.call(), offered.call())
+	learn(["can_maker"])
+	bench.studio._fill_shelf()
+	ok("a Suppressor maker is offered one", "suppressor" in offered.call(), offered.call())
+	bench.studio._pick_part("suppressor")
+	ok("but not without the scrap", GunParts.at("m4", "muzzle") != "suppressor" and p.trading.scrap == 50)
+	p.trading.scrap = 100
+	bench.studio._pick_part("suppressor")
+	ok("it is built and goes onto the gun", GunParts.at("m4", "muzzle") == "suppressor" and p.trading.scrap == 40 and pack.count("part_suppressor") == 0 and WeaponBuild.suppressed("m4"), [GunParts.on("m4"), p.trading.scrap])
+	bench.close()
+	bench.queue_free()
+	GunParts.take_off("m4", "muzzle")
+	pack.slots.clear()
+	# The drone and the hook.
+	const Gear := preload("res://scripts/aerial_gear/aerial_gear_manager.gd")
+	var hook: Node = preload("res://scripts/grapple_winch.gd").new()
+	var was: Array = [Gear.rebuild_cost(), hook.reach()]
+	learn(["tinkerer"])
+	ok("a Tinkerer mends for less and throws further", was == [35, 30.0] and Gear.rebuild_cost() == 18 and hook.reach() == 36.0, [was, Gear.rebuild_cost(), hook.reach()])
+	hook.free()
+	# Hauling.
+	learn([])
+	var limit := Carry.limit()
+	learn(["strong_back"])
+	ok("a Strong back carries more", is_equal_approx(Carry.limit() - limit, 27.0), [limit, Carry.limit()])
+	learn([])
+	skills.practice.clear()
+	var watch: Node = skills.practice_watch
+	watch.set_physics_process(false)
+	who.owned_weapons.assign(["m4"])
+	var start := who.global_position
+	var walk := func() -> void:
+		for i in 70:
+			who.global_position = start + Vector3(float(i % 2), 0, 0)
+			watch._look_at_load()
+		who.global_position = start
+	await ticks(10)
+	walk.call()
+	ok("walking with little teaches nothing", grown("running") == 0.0, skills.practice)
+	pack.put({"id": "armor", "n": 10})
+	who.carry.pack.slots.append({"id": "armor", "n": 10})
+	walk.call()
+	ok("with a heavy load it teaches Running", is_equal_approx(grown("running"), 3.0), [skills.practice, who.carry.filled(), who.is_on_floor()])
+	watch.set_physics_process(true)
+	pack.slots.clear()
 
 
 func _check_body() -> void:

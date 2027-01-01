@@ -259,7 +259,7 @@ func _check_panel() -> void:
 	trees._grow("running")
 	ok("each says how it stands", panel.state("iron_lungs") == "known" and panel.state("second_wind") == "pick" and panel.state("sure_feet") == "far" and panel.state("steady_ads") == "next" and panel.state("grit") == "far")
 	panel._press("second_wind")
-	ok("a press picks a side", trees.has_perk("second_wind") and panel.state("long_legs") == "other" and panel.state("sure_feet") == "next")
+	ok("a press picks a side", trees.has_perk("second_wind") and panel.state("long_legs") == "other" and panel.state("strong_back") == "next" and panel.state("sure_feet") == "far")
 	panel._press("sure_feet")
 	panel._press("steady_ads")
 	ok("and does nothing where there is nothing to pick", not trees.has_perk("sure_feet") and not trees.has_perk("steady_ads"))

@@ -987,7 +987,7 @@ func _start_work(what: StringName) -> void:
 	_work = what
 	# A jam is cleared with the last part of a reload: the hand goes to the bolt and works it.
 	var from := 0.7 if what == &"jam" else 0.0
-	_work_time = GunWear.CLEARING / (1.0 - from) if what == &"jam" else GunWear.CLEANING
+	_work_time = (GunWear.CLEARING / (1.0 - from) if what == &"jam" else GunWear.CLEANING) * SkillTrees.modifier("gun_work_mult")
 	_reload_dry = true
 	_reload_rounds = 1
 	_reloading = true
@@ -1854,7 +1854,10 @@ func _finish_reload() -> void:
 	if _work != &"":
 		if _work == &"jam":
 			wear.clear_jam(weapon)
+			SkillTrees.practise("unjam")
 		else:
+			if wear.is_dirty(weapon):
+				SkillTrees.practise("clean")
 			wear.clean(weapon)
 			_save_wear(weapon)
 		_work = &""

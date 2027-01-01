@@ -581,6 +581,8 @@ func _end_last_stand() -> void:
 	if last_stand:
 		last_stand = false
 		net_prone = false
+		if camera_rig:
+			camera_rig.set_framing(false, false, false)
 		net_raising = false
 		humanoid.set_move_tech_pose("", 0.0)
 
@@ -592,6 +594,9 @@ func _make_last_stand(delta: float, up: Vector3) -> void:
 	var ahead := view_dir.slide(up)
 	if ahead.length_squared() > 0.001:
 		Boot.face_direction(self, up, ahead.normalized())
+	_update_stance_inputs()
+	if camera_rig:
+		camera_rig.set_framing(false, is_aiming(), false)
 	_tick_combat(delta)
 	net_raising = true
 	net_prone = true
@@ -2503,7 +2508,7 @@ func _wants_aim() -> bool:
 
 
 func is_aiming() -> bool:
-	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
+	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying and not last_stand or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
 	return _wants_aim()

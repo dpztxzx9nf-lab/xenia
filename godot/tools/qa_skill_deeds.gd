@@ -366,6 +366,13 @@ func _check_stand() -> void:
 	var had: int = who._ammo["glock"]["mag"]
 	if shots != "":
 		await shot("last_stand")
+	Input.action_press("weapon_aim")
+	await ticks(40)
+	ok("they can aim", who.is_aiming() and who.camera_rig._is_aiming)
+	if shots != "":
+		await shot("last_stand_aim")
+	Input.action_release("weapon_aim")
+	await ticks(30)
 	Input.action_press("attack")
 	await ticks(3)
 	Input.action_release("attack")

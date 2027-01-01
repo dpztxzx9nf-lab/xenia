@@ -698,7 +698,7 @@ func _advance_to_eye(delta: float) -> void:
 ## Aiming from third person is about to look, or looks, down the sights.
 func _wants_eye() -> bool:
 	return _is_aiming and not first_person and target != null and WeaponSights.has(String(target.get("weapon"))) \
-			and bool(Settings.get_value("aim_down_sights")) and not target.get("dying")
+			and bool(Settings.get_value("aim_down_sights")) and (not target.get("dying") or target.get("last_stand") == true)
 
 
 func _leave_eye() -> void:

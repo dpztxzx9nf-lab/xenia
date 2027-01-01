@@ -637,6 +637,7 @@ const LONG_GUNS := {
 	"m79": [Vector2(-0.275, 0.044), Vector2(-0.020, 0.004), Vector2(0.240, -0.010), 0.66],
 	"mgl": [Vector2(-0.220, 0.130), Vector2(-0.004, 0.060), Vector2(0.405, 0.085), 0.60],
 	"flamethrower": [Vector2(-0.312, 0.050), Vector2(-0.010, 0.000), Vector2(0.255, 0.030), 0.64],
+	"bow": [Vector2(-0.200, -0.020), Vector2(0.297, 0.060), Vector2(0.445, -0.020), 0.95],
 	"crossbow": [Vector2(-0.312, 0.055), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"svch": [Vector2(-0.243, 0.070), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"bolt": [Vector2(-0.348, -0.025), Vector2(-0.055, -0.005), Vector2(0.170, -0.023), 0.70],
@@ -768,6 +769,16 @@ func _pose_long_gun(delta: float) -> void:
 	var fingers_l := HandPose.from_curls(PISTOL_FINGERS_L if launcher or foregrip or saw else CRADLE_FINGERS)
 	var reaching: float = _rifle.bolt_reach()
 	var levered: Transform3D = _rifle.lever_swing()
+	if _weapon == "bow":  # A fist around the riser, and three fingers on the string.
+		var held := _gun_frame()
+		var fist := ReloadMotion.grip(_weapon, "support")
+		var hooked := ReloadMotion.grip(_weapon, "grip")
+		left_wrist = held * fist.at.origin
+		left_basis = held.basis * fist.at.basis
+		fingers_l = fist.fingers
+		right_wrist = held * hooked.at.origin
+		right_basis = held.basis * hooked.at.basis
+		fingers_r = hooked.fingers
 	if _reload_phase >= 0.0 or reaching > 0.0 or levered != Transform3D.IDENTITY:
 		var frame := _gun_frame()
 		var firing := _grip_from(frame, right_basis, right_wrist, fingers_r)

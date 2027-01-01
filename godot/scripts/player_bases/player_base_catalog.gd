@@ -42,7 +42,7 @@ const SPECS := {
 		"blurb": "Locking gate and a solid ring. It takes the beating when infected attack. Thicker plate also muffles the generator.",
 		"next": ["Ribbed steel sheets on concrete", "Bolted plate", "Heavy plate with bars and spikes"],
 		"bay": false,
-		"cash": [80, 140, 220],
+		"hardware": [8, 14, 22],
 		"scrap": [18, 28, 42],
 		"hp": [180.0, 320.0, 520.0],  # Of every section on its own.
 	},
@@ -53,18 +53,18 @@ const SPECS := {
 		"next": ["A cabin with a bed, a desk to run the base from and a pantry", "Adds a kitchen that cooks hot meals, a fridge and a larger pantry", "Adds an armor stand and a roof terrace to fight from"],
 		"bay": true,
 		"lot": true,
-		"cash": [150, 420, 900],
+		"hardware": [15, 42, 90],
 		"scrap": [30, 60, 110],
 	},
 	"generator": {
 		"short": "Generator",
 		"title": "POWER GENERATOR / TYCOON RIG",
-		"blurb": "Powers turrets and lights, and fills with cash and scrap while you play. Each tier is louder, and infected hear it from further off.",
+		"blurb": "Powers turrets and lights, and fills with hardware and scrap while you play. Each tier is louder, and infected hear it from further off.",
 		"next": ["Runs the lights and one turret", "Earns more and runs two turrets", "Earns the most and runs three turrets"],
 		"bay": true,
-		"cash": [120, 200, 320],
+		"hardware": [12, 20, 32],
 		"scrap": [30, 44, 64],
-		"cash_min": [10, 20, 35],  # A minute.
+		"hardware_min": [1.0, 2.0, 3.5],  # A minute.
 		"scrap_min": [3, 6, 10],
 	},
 	"turret": {
@@ -74,7 +74,7 @@ const SPECS := {
 		"next": ["A gun on a mast over the roofs", "Twin barrels that reach further", "Armored, with the longest reach"],
 		"bay": true,
 		"most": 3,
-		"cash": [150, 240, 360],
+		"hardware": [15, 24, 36],
 		"scrap": [24, 38, 56],
 		"damage": [1.4, 2.2, 3.4],
 		"range": [18.0, 24.0, 30.0],
@@ -86,18 +86,19 @@ const SPECS := {
 		"blurb": "A physical bench at the compound for the gun in hand.",
 		"next": ["A bench for the gun in your hand", "A closed workshop with a press", "The full workshop"],
 		"bay": true,
-		"cash": [100, 170, 260],
+		"hardware": [10, 17, 26],
 		"scrap": [20, 32, 48],
 	},
 	"vault": {
 		"short": "Vault",
 		"title": "STORAGE VAULT",
-		"blurb": "Keeps cash and scrap at your base, so it is not on you when you die.",
+		"blurb": "Keeps hardware, scrap and what you trade with at your base, so it is not on you when you die.",
 		"next": ["A safe under a roof", "A bigger safe behind concrete", "The biggest safe in its own bunker"],
 		"bay": true,
-		"cash": [90, 150, 230],
+		"hardware": [9, 15, 23],
 		"scrap": [22, 34, 50],
-		"room": [800, 2000, 5000],
+		"room": [800, 2000, 5000],  # Scrap.
+		"shelf": [80, 200, 500],  # Hardware.
 	},
 	"garage": {
 		"short": "Garage",
@@ -105,7 +106,7 @@ const SPECS := {
 		"blurb": "Repair and refuel a vehicle parked on the pad.",
 		"next": ["A pad with fuel and tools", "Walls and faster repairs", "A full garage, fastest repairs"],
 		"bay": true,
-		"cash": [110, 180, 280],
+		"hardware": [11, 18, 28],
 		"scrap": [28, 40, 60],
 		"mend": [18.0, 28.0, 42.0],
 		"fuel": [22.0, 34.0, 50.0],
@@ -116,7 +117,7 @@ const SPECS := {
 		"blurb": "Presses scrap into rounds for the gun in your hand.",
 		"next": ["Two magazines at a time", "Three magazines at a time", "Four magazines at a time"],
 		"bay": true,
-		"cash": [110, 180, 280],
+		"hardware": [11, 18, 28],
 		"scrap": [22, 34, 52],
 		"mags": [2, 3, 4],
 		"press": [10, 13, 16],  # Scrap for that many magazines.
@@ -129,7 +130,7 @@ const SPECS := {
 		"bay": true,
 		"lot": true,
 		"most": 3,
-		"cash": [120, 220, 360],
+		"hardware": [12, 22, 36],
 		"scrap": [30, 46, 70],
 		"deck": [3.4, 4.3, 5.2],  # Metres over its footing.
 	},
@@ -141,7 +142,7 @@ const SPECS := {
 		"bay": true,
 		"plot": true,
 		"most": 4,
-		"cash": [40, 90, 160],
+		"hardware": [4, 9, 16],
 		"scrap": [10, 18, 32],
 	},
 	"greenhouse": {
@@ -152,7 +153,7 @@ const SPECS := {
 		"bay": true,
 		"plot": true,
 		"most": 2,
-		"cash": [120, 200, 300],
+		"hardware": [12, 20, 30],
 		"scrap": [24, 36, 52],
 	},
 	"water": {
@@ -162,7 +163,7 @@ const SPECS := {
 		"next": ["Catches rain, holds 12 drinks", "Holds 24 drinks", "A well pump, so it never stays empty"],
 		"bay": true,
 		"plot": true,
-		"cash": [50, 100, 180],
+		"hardware": [5, 10, 18],
 		"scrap": [14, 24, 40],
 	},
 	"bunkhouse": {
@@ -172,7 +173,7 @@ const SPECS := {
 		"next": ["Two beds", "Four beds", "Six beds"],
 		"bay": true,
 		"lot": true,
-		"cash": [140, 260, 420],
+		"hardware": [14, 26, 42],
 		"scrap": [40, 60, 90],
 		"beds": [2, 4, 6],
 	},
@@ -187,7 +188,7 @@ const WORKS := {
 		"blurb": "Coils of wire outside the wall. They slow the infected down and cut them. The way to the gate stays clear.",
 		"next": ["One row of coils", "Two rows, one on top of the other"],
 		"nights": [1, 4],
-		"cash": [140, 260],
+		"hardware": [14, 26],
 		"scrap": [60, 110],
 	},
 	"siren": {
@@ -196,7 +197,7 @@ const WORKS := {
 		"blurb": "Gives the warning two minutes sooner, and wails across the land when they come.",
 		"next": ["A horn on a mast at the back wall"],
 		"nights": [2],
-		"cash": [220],
+		"hardware": [22],
 		"scrap": [80],
 	},
 	"walk": {
@@ -205,7 +206,7 @@ const WORKS := {
 		"blurb": "Planks along the inside of the wall, with ladders up. Shoot over the edge standing, and duck behind it. Where the wall goes down, they go with it.",
 		"next": ["All the way round, but for the gate"],
 		"nights": [1],
-		"cash": [180],
+		"hardware": [18],
 		"scrap": [70],
 	},
 	"gun": {
@@ -214,7 +215,7 @@ const WORKS := {
 		"blurb": "A heavy machine gun over the wall. It covers one side only, and whoever works it cannot see behind. When its belts are used up it takes scrap.",
 		"next": ["Beside the gate. Needs the walkway", "A second one over the back wall"],
 		"nights": [4, 8],
-		"cash": [380, 560],
+		"hardware": [38, 56],
 		"scrap": [160, 240],
 	},
 	"floods": {
@@ -223,7 +224,7 @@ const WORKS := {
 		"blurb": "A light on a pole on each side. One shines at a time, and those of a horde who hang back come to where it shines. So you choose where to fight them.",
 		"next": ["Switch one on at its pole. Needs power"],
 		"nights": [3],
-		"cash": [240],
+		"hardware": [24],
 		"scrap": [90],
 	},
 	"trench": {
@@ -232,7 +233,7 @@ const WORKS := {
 		"blurb": "A trench of fuel outside the wire. Light one side of it from the lever inside the wall, and whoever comes through burns.",
 		"next": ["Burns for 18 seconds, then has to fill up again"],
 		"nights": [5],
-		"cash": [320],
+		"hardware": [32],
 		"scrap": [140],
 	},
 }
@@ -365,16 +366,16 @@ static func spec(kind: String) -> Dictionary:
 
 static func max_tier(kind: String) -> int:
 	var row: Dictionary = spec(kind)
-	var cash: Array = row.get("cash", [])
-	return cash.size()
+	var hardware: Array = row.get("hardware", [])
+	return hardware.size()
 
 
-static func cost_cash(kind: String, tier: int) -> int:
+static func cost_hardware(kind: String, tier: int) -> int:
 	var row: Dictionary = spec(kind)
-	var cash: Array = row.get("cash", [])
-	if tier < 1 or tier > cash.size():
+	var hardware: Array = row.get("hardware", [])
+	if tier < 1 or tier > hardware.size():
 		return 0
-	return int(cash[tier - 1])
+	return int(hardware[tier - 1])
 
 
 static func cost_scrap(kind: String, tier: int) -> int:

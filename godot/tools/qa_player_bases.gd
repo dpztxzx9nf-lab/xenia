@@ -168,7 +168,7 @@ func _check_look() -> void:
 
 func _fund() -> void:
 	if p.trading:
-		p.trading.add_cash(4000, "QA")
+		p.trading.add_hardware(4000, "QA")
 		p.trading.add_scrap(800, "QA")
 
 
@@ -218,7 +218,7 @@ func _check_clan() -> void:
 
 
 func _check_persist() -> void:
-	bases.stash_cash = 75
+	bases.stash_hardware = 75
 	bases.stash_scrap = 22
 	bases.banner = true
 	bases.save_state()
@@ -229,11 +229,11 @@ func _check_persist() -> void:
 	bases._planted = false
 	bases._bays.clear()
 	bases.walls_tier = 0
-	bases.stash_cash = 0
+	bases.stash_hardware = 0
 	bases.load_state()
 	ok("layout restores the core pad", bases.planted() and bases.core_at().distance_to(before_at) < 0.05, [bases.core_at(), before_at])
 	ok("layout restores walls and bays", bases.walls_tier == before_walls and bases._bays.size() == before_bays.size(), [bases.walls_tier, bases._bays])
-	ok("vault stash survives the round trip", bases.stash_cash == 75 and bases.stash_scrap == 22, [bases.stash_cash, bases.stash_scrap])
+	ok("vault stash survives the round trip", bases.stash_hardware == 75 and bases.stash_scrap == 22, [bases.stash_hardware, bases.stash_scrap])
 	ok("clan share survives the round trip", bases.clan_tag == "WOLF" and bases.shared and bases.banner)
 
 

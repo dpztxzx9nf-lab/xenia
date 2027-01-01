@@ -54,6 +54,7 @@ const POINTS := {
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
 	"revolver": [Vector3(0.192, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"bow": [Vector3(0.560, 0.060, 0.0), Vector3(0.445, -0.020, 0.0), Vector3(0.297, 0.060, 0.0)],
 	"crossbow": [Vector3(0.480, Guns.GROOVE, 0.0), Vector3(0.250, 0.040, 0.03), LONG_GRIP],
 	"flamethrower": [Vector3(0.580, 0.090, 0.0), Vector3(0.330, 0.060, 0.03), LONG_GRIP],
 	# Hand weapons only have a tip.
@@ -81,6 +82,7 @@ const PARTS := {
 	"lever3030": ["round", "action", "lever", "hammer"],
 	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
+	"bow": ["limb_u", "limb_d", "cam_u", "cam_d", "cord_u", "cord_d", "cable", "round"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"], "riot_shield": ["pane"],
 	"flamethrower": ["mag"],
 }
@@ -107,6 +109,12 @@ const PULL := -0.24
 const LIMB_BEND := 0.30
 const CORD_REST := 0.355
 
+# The bow: where its string is at rest and at full draw, how high the arrow lies, and its middle.
+const STRING_REST := 0.297
+const STRING_BACK := -0.160
+const ARROW_LINE := 0.060
+const BOW_MIDDLE := 0.030
+const DRAWN := 0.95  # The share of the phase below zero that is a full draw.
 # How far the .30-30's lever is thrown down and forward, and how far its hammer falls.
 const THROW := 0.95
 const FALL := -0.50
@@ -143,6 +151,8 @@ var _kind := ""
 var _mag: MeshInstance3D
 var _spent: Node3D  # The old magazine, while it falls.
 var _round: MeshInstance3D
+var _string := Vector3(STRING_REST, ARROW_LINE, 0.0)
+var _let_go := 0.0  # How far the bow was drawn for the last arrow.
 var _parts := {}
 var _since_shot := -1.0
 var _roll_side := 1.0
@@ -195,7 +205,7 @@ func show_kind(kind: String) -> void:
 	_fit_sight(model, kind, build)
 	_mag = _parts.get("mag")
 	_round = _parts.get("round")
-	if _round and kind not in ["rpg", "crossbow"]:
+	if _round and kind not in ["rpg", "crossbow", "bow"]:
 		_round.hide()
 	var points: Array = POINTS[kind]
 	for i in 3:
@@ -210,7 +220,7 @@ func show_kind(kind: String) -> void:
 	if kind == "mgl":
 		set_meta("grip_hold", points[1] * Vector3(1.0, 1.0, 0.0))
 		_fill_chambers()
-	if kind in ["revolver", "crossbow"]:
+	if kind in ["revolver", "crossbow", "bow"]:
 		# Their moving parts are modelled about their own pins, so they need placing at once.
 		animate(0.0, -1.0)
 	if build.is_empty():
@@ -436,6 +446,8 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		_pose_revolver(phase)
 	elif _kind == "crossbow":
 		_pose_string(phase)
+	elif _kind == "bow":
+		_pose_bow(phase)
 	elif _kind == "m79":
 		_put("barrel", _turned(HINGE, Basis(Vector3.BACK, TIP * (WeaponHandling.sample(plan()["swing"], phase) if phase >= 0.0 else 0.0))))
 	elif _kind == "mgl":
@@ -538,6 +550,38 @@ func _drawn(phase: float) -> float:
 	return 1.0 - _since_shot / 0.022 if _since_shot < 0.022 else -0.07 * exp(-(_since_shot - 0.022) * 16.0) * sin(_since_shot * 150.0)
 
 
+## The bow's string, limbs and cams. Between reloads the phase says how far it is drawn: -1 is at
+## rest, and just below 0 is all the way.
+func _pose_bow(phase: float) -> void:
+	var drawn := 0.0
+	if phase < 0.0:
+		drawn = clampf((phase + 1.0) / DRAWN, 0.0, 1.0)
+		if drawn > 0.0:
+			_let_go = drawn
+		elif _since_shot >= 0.0:
+			drawn = _let_go * (1.0 - _since_shot / 0.020) if _since_shot < 0.020 else -0.05 * exp(-(_since_shot - 0.020) * 18.0) * sin(_since_shot * 170.0)
+	_string = Vector3(lerpf(STRING_REST, STRING_BACK, drawn), ARROW_LINE, 0.0)
+	var axles: Array[Vector3] = []
+	for side: float in [1.0, -1.0]:
+		var title := "u" if side > 0.0 else "d"
+		var flex := _turned(Vector3(0.496, BOW_MIDDLE + 0.256 * side, 0.0), Basis(Vector3.BACK, 0.15 * drawn * side))
+		var axle := Vector3(0.335, BOW_MIDDLE + 0.436 * side, 0.0)
+		_put("limb_" + title, flex)
+		var at := flex * axle
+		axles.append(at)
+		_put("cam_" + title, Transform3D(Basis(Vector3.BACK, -2.5 * drawn * side), at) * Transform3D(Basis.IDENTITY, -axle))
+		_stretch("cord_" + title, at + Vector3(-0.038, 0.0, 0.0), _string)
+	_stretch("cable", axles[0] + Vector3(0.012, 0.0, 0.007), axles[1] + Vector3(0.012, 0.0, 0.007))
+	if phase < 0.0:
+		_round.position = Vector3(_string.x - STRING_REST, 0.0, 0.0)
+
+
+func _stretch(part: String, from: Vector3, to: Vector3) -> void:
+	var along := to - from
+	var out := along.cross(Vector3.BACK).normalized()
+	_put(part, Transform3D(Basis(along, out, along.normalized().cross(out)), from))
+
+
 func _put(part: String, at: Transform3D) -> void:
 	(_parts[part] as Node3D).transform = at
 
@@ -577,6 +621,8 @@ func part_places() -> Dictionary:
 
 ## Where the lever is, for the hand that has its fingers through it.
 func lever_swing() -> Transform3D:
+	if _kind == "bow":  # These fingers are on the string.
+		return Transform3D(Basis.IDENTITY, Vector3((_string.x - STRING_REST) * _size(), 0.0, 0.0))
 	if not _parts.has("lever"):
 		return Transform3D.IDENTITY
 	var at := (_parts["lever"] as Node3D).transform
@@ -617,5 +663,5 @@ func _seat_load() -> void:
 		_mag.show()
 		_mag.transform = Transform3D.IDENTITY
 	elif _round:
-		_round.visible = loaded and _kind in ["rpg", "crossbow"]
+		_round.visible = loaded and _kind in ["rpg", "crossbow", "bow"]
 		_round.transform = Transform3D.IDENTITY

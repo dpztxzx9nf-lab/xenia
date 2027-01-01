@@ -89,7 +89,7 @@ class StubThrow:
 
 
 class StubWallet:
-	var cash := 340
+	var hardware := 340
 
 
 class StubLogistics:
@@ -251,7 +251,7 @@ func _check_swap_stack_drop_equip() -> void:
 	var before := bag.dropped.size()
 	var gone := bag.drop(drop_at)
 	ok("drop clears the tile and records the item", not gone.is_empty() and bag.tile(drop_at).is_empty() and bag.dropped.size() == before + 1, gone)
-	ok("cash readout is live", bag.cash() == 340, bag.cash())
+	ok("hardware readout is live", bag.hardware() == 340, bag.hardware())
 	var tip := bag.tooltip({"id": "weapon", "n": 1, "weapon": "ak", "rarity": 3})
 	ok("tooltip names the gun and rarity", String(tip["title"]) != "" and String(tip["line"]).contains("WELL KEPT"), tip)
 

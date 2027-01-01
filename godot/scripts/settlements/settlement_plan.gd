@@ -113,6 +113,7 @@ const LINES := {
 		"rifle": ["This was our dad's. He'd want it out there, not on a nail in here."],
 		"tip": ["You need somewhere safe to sleep out there? Look at the {p}, over in {q}. I marked it for you."],
 		"recall": {
+			"tom": ["Tom's tags hang over Wren's bed now. You did that.", "Wren sleeps through the night. First time since the trucks left."],
 			"stood": ["You stood with us when they came. I don't forget that.", "Still finding shells from the night you helped us."],
 			"gave_medicine": ["That medicine you brought? Wren's hand healed clean."],
 			"gave_scrap": ["See those braces? That's your metal."],

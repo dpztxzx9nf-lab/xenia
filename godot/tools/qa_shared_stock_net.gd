@@ -145,7 +145,7 @@ func _check_boxes() -> void:
 	await ticks(60)
 	ok("it is there to be seen", p.supply_drops._things.values().all(func(one: Dictionary) -> bool: return is_instance_valid(one["node"])))
 	var count := lying().size()
-	_link.send({"op": "ow_box", "do": "open", "key": key, "rows": [["cash", 500]], "from": WorldNet.pack_vec3(crate.spot)}, true)
+	_link.send({"op": "ow_box", "do": "open", "key": key, "rows": [["swap", 500]], "from": WorldNet.pack_vec3(crate.spot)}, true)
 	await ticks(20)
 	ok("nobody opens it a second time", lying().size() <= count and heard("no").size() == 1, [count, lying().size()])
 	# Now the other way round.
@@ -157,7 +157,7 @@ func _check_boxes() -> void:
 	await ticks(10)
 	var before := lying().keys()
 	var looted: int = Career.loot_crates
-	_link.send({"op": "ow_box", "do": "open", "key": stock.key_of(other), "rows": [["gun", 1, "ak", 2], ["cash", 90], ["nonsense", 4], ["cash", -5], 7], "from": WorldNet.pack_vec3(other.spot + Vector3.UP * 0.5)}, true)
+	_link.send({"op": "ow_box", "do": "open", "key": stock.key_of(other), "rows": [["gun", 1, "ak", 2], ["swap", 90], ["nonsense", 4], ["swap", -5], 7], "from": WorldNet.pack_vec3(other.spot + Vector3.UP * 0.5)}, true)
 	await wait_for(func() -> bool: return other.is_open, 5.0)
 	await ticks(30)
 	var fresh := lying().keys().filter(func(id: int) -> bool: return not id in before)
@@ -190,7 +190,8 @@ func _check_boxes() -> void:
 func _check_kinds() -> void:
 	var p := world()
 	var spot: Vector3 = p.zone.to_local(p.player.global_position)
-	p.trading.cash = 0
+	p.trading.hardware = 0
+	p.trading.goods.clear()
 	p.logistics.pack.slots.clear()
 	for id: String in p.throwables.counts:
 		p.throwables.counts[id] = 0
@@ -201,11 +202,11 @@ func _check_kinds() -> void:
 	_server.shared.drops.loot.forget()
 	for id: int in p.supply_drops._things.keys():
 		p.supply_drops._forget_thing(id)
-	_server.shared.drops.loot.spill([["cash", 60], ["food", 2, "canned_food"], ["fuel_can", 1], ["salvage", 3], ["frag", 1], ["blueprint", 1, ""], ["bandage", 1], ["antibiotics", 1]], spot + Vector3.UP * 0.8, spot + Vector3(0, 0, 1))
+	_server.shared.drops.loot.spill([["swap", 60], ["food", 2, "canned_food"], ["fuel_can", 1], ["salvage", 3], ["frag", 1], ["blueprint", 1, ""], ["bandage", 1], ["antibiotics", 1]], spot + Vector3.UP * 0.8, spot + Vector3(0, 0, 1))
 	await ticks(90)
 	var things: Dictionary = p.supply_drops._things
 	ok("all of it lies there", things.size() == 8 and things.values().all(func(one: Dictionary) -> bool: return is_instance_valid(one["node"])), things.values().map(func(one: Dictionary) -> Array: return [one["row"], one["node"]]))
-	ok("and nobody has any of it yet", p.trading.cash == 0 and p.logistics.pack.used() == 0 and p.throwables.total() == 0 and mods.unlocked.size() == known)
+	ok("and nobody has any of it yet", p.trading.hardware == 0 and p.logistics.pack.used() == 0 and p.throwables.total() == 0 and mods.unlocked.size() == known)
 	for id: int in things.keys():
 		if not things.has(id):
 			continue
@@ -219,8 +220,8 @@ func _check_kinds() -> void:
 		elif "kind" in node and node.is_ready():
 			p.loot.take(node)
 		await ticks(30)
-	ok("whoever takes it has it", p.trading.cash == 60 and p.logistics.pack.count("fuel_can") == 1 and p.logistics.pack.count("salvage") == 3 and p.throwables.counts["frag"] == 1 \
-			and mods.unlocked.size() == known + 1 and int(p.survival.satchel.food.get("canned_food", 0)) == food + 2, [food, p.trading.cash, p.logistics.pack.slots, p.throwables.counts, mods.unlocked.size() - known, p.survival.satchel.food])
+	ok("whoever takes it has it", p.trading.all_worth() > 0 and p.logistics.pack.count("fuel_can") == 1 and p.logistics.pack.count("salvage") == 3 and p.throwables.counts["frag"] == 1 \
+			and mods.unlocked.size() == known + 1 and int(p.survival.satchel.food.get("canned_food", 0)) == food + 2, [food, p.trading.hardware, p.logistics.pack.slots, p.throwables.counts, mods.unlocked.size() - known, p.survival.satchel.food])
 	ok("medicine too", p.survival.satchel.antibiotics == medicine + 1, p.survival.satchel.antibiotics)
 	ok("and it is gone for all", lying().is_empty() and things.is_empty(), [lying(), things])
 	# A can that somebody else took a moment ago, which this game has not heard of.

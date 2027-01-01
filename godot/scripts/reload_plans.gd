@@ -68,6 +68,8 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 				_bolt_rifle(rounds)
 			"crossbow":
 				_crossbow()
+			"bow":
+				_bow()
 			"rpg":
 				_launcher()
 			"chainsaw":
@@ -949,6 +951,34 @@ func _crossbow() -> void:
 	_view(0.74, Vector3(0.080, -0.205, -0.400), Vector3(0.18, 0.34, 0.0))
 	_view(0.84, Vector3(0.082, -0.210, -0.388), Vector3(0.14, 0.32, -0.02))
 	_view(1.00, Vector3(0.150, -0.215, -0.445), Vector3(-0.03, 0.05, 0.0))
+
+
+## The left hand keeps the bow. The right takes an arrow out of the quiver, brings it round behind
+## the bow, slides it over the rest and closes on the string.
+func _bow() -> void:
+	_rest(0.0)
+	var quiver := Vector3(-0.045, -0.330, 0.043)
+	_gone(0.0, 0.200)
+	_right_on(0.0, "rest")
+	_right_load(0.150, quiver, Vector3(0.0, 0.0, PI * 0.5), {"open": 0.5})
+	_right_load(0.210, quiver, Vector3(0.0, 0.0, PI * 0.5), {"stop": true})
+	_right_load(0.340, Vector3(-0.170, -0.260, 0.170), Vector3(0.0, 0.10, 1.10))
+	_right_load(0.540, Vector3(-0.480, 0.020, 0.050), Vector3(0.0, 0.06, 0.16))
+	_right_load(0.780, Vector3.ZERO, Vector3.ZERO, {"go": "line"})
+	_right_load(0.820, Vector3.ZERO, Vector3.ZERO, {"stop": true})
+	_right_on(0.960, "rest")
+	(_made["hold"] as Array).append([0.200, 0.800, ReloadMotion.grip(_kind, "round").at, "right"])
+	_cue(0.200, "grab")
+	_cue(0.770, "crossbow_seat")
+	_view(0.00, Vector3(0.060, -0.250, -0.300), Vector3(0.22, 0.05, 0.0))
+	_view(0.25, Vector3(0.030, -0.235, -0.310), Vector3(0.45, 0.10, 0.04))
+	_view(0.60, Vector3(0.030, -0.225, -0.310), Vector3(0.50, 0.12, 0.05))
+	_view(0.82, Vector3(0.040, -0.235, -0.300), Vector3(0.38, 0.08, 0.02))
+	_view(1.00, Vector3(0.060, -0.250, -0.300), Vector3(0.22, 0.05, 0.0))
+
+
+func _right_load(t: float, off: Vector3, turn: Vector3, more := {}) -> void:
+	_right.append({"t": t, "on": "round", "load": true, "off": off, "turn": turn}.merged(more))
 
 
 ## The round comes up from below, slides down the tube and is turned into its notch.

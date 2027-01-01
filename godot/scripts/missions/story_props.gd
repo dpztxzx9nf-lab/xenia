@@ -12,6 +12,7 @@ const Camps := preload("res://scripts/missions/camp_props.gd")
 const Towns := preload("res://scripts/missions/town_props.gd")
 const Coast := preload("res://scripts/missions/coast_props.gd")
 const Dens := preload("res://scripts/missions/den_props.gd")
+const Gates := preload("res://scripts/missions/gate_props.gd")
 const Valves := preload("res://scripts/missions/valve_board.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
@@ -107,6 +108,10 @@ func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
 		&"envelope": Dens.stand_envelope(self)
 		&"slip": Dens.drop_slip(self)
 		&"den": _brought = Dens.make_den(self)
+		&"helmet": Gates.leave_helmet(self)
+		&"tags": Gates.hang_tags(self)
+		&"gate": _earth = Gates.raise_gate(self)
+		&"satchel": Gates.lift_bag(self)
 
 
 static func clear() -> void:

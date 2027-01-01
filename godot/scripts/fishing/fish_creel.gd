@@ -60,7 +60,7 @@ func land(id: String, kilos: float, sick := false, legend := "") -> Dictionary:
 
 
 func worth(i: int) -> int:
-	return Catalog.cash(fish[i]["id"], fish[i]["kg"], fish[i]["sick"], fish[i]["legend"])
+	return Catalog.worth(fish[i]["id"], fish[i]["kg"], fish[i]["sick"], fish[i]["legend"])
 
 
 func title(i: int) -> String:

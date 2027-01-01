@@ -20,7 +20,7 @@ const VEST := 0.09  # And to a raider, who wears a vest and keeps moving.
 const Draw := preload("res://scripts/player_bases/base_draw.gd")
 const Night := preload("res://scripts/player_bases/base_siege_watch.gd")
 
-const PAY := Vector2(11.0, 1.4)  # Cash and scrap for each of them that came.
+const PAY := Vector2(1.1, 1.4)  # Hardware and scrap for each of them that came.
 const WINDS: Array[String] = ["EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST", "NORTH", "NORTHEAST"]
 const TELL_EVERY := 0.2
 const HUSH := 4.0  # Seconds a new keeper has to say that they know of an attack.
@@ -251,14 +251,14 @@ func _reward(base: Node3D, came: int, earned: bool) -> void:
 	var pay := PAY * mini(came, Attacks.MOST_COMING * 2)
 	paid = Vector2i(roundi(pay.x), roundi(pay.y)) if earned else Vector2i.ZERO
 	if earned and _host.trade:
-		_host.trade.add_cash(paid.x, "Base defended")
+		_host.trade.add_hardware(paid.x, "Base defended")
 		_host.trade.pay_scrap(paid.y, "Base defended")
-	hud.announce("BASE DEFENDED", ("+$%d and %d scrap   ·   " % [paid.x, paid.y] if earned else "") + _damage_words(base), "clear")
+	hud.announce("BASE DEFENDED", ("+%d hardware and %d scrap   ·   " % [paid.x, paid.y] if earned else "") + _damage_words(base), "clear")
 
 
 func _damage_words(base: Node3D) -> String:
 	var price: Vector2i = base.mend_price()
-	return "Repairs cost $%d and %d scrap" % [price.x, price.y] if not base.wear.is_empty() else "Nothing was damaged"
+	return "Repairs cost %d hardware and %d scrap" % [price.x, price.y] if not base.wear.is_empty() else "Nothing was damaged"
 
 
 ## How it stands, for as long as it lasts.

@@ -27,7 +27,7 @@ const COURSES := {
 		"medals": [32.0, 45.0, 70.0],
 		"limit": 180.0,
 		"stray": 90.0,
-		"pay": [[220, 36], [140, 22], [80, 12], [40, 6]],
+		"pay": [[22, 36], [14, 22], [8, 12], [4, 6]],
 	},
 	Kind.HIGHWAY: {
 		"id": "highway",
@@ -36,7 +36,7 @@ const COURSES := {
 		"limit": 300.0,
 		"stray": 420.0,
 		"medals": [40.0, 65.0, 95.0],
-		"pay": [[240, 40], [150, 24], [90, 14], [45, 8]],
+		"pay": [[24, 40], [15, 24], [9, 14], [5, 8]],
 	},
 }
 
@@ -50,7 +50,7 @@ var next_gate := 0
 var splits: PackedFloat32Array = PackedFloat32Array()
 var last_time := 0.0
 var last_medal := 3
-var last_cash := 0
+var last_hardware := 0
 var last_scrap := 0
 var paid := false
 var best := 0.0
@@ -146,7 +146,7 @@ func _clear_run() -> void:
 	splits = PackedFloat32Array()
 	last_time = 0.0
 	last_medal = 3
-	last_cash = 0
+	last_hardware = 0
 	last_scrap = 0
 	paid = false
 	_astray = 0.0
@@ -234,7 +234,7 @@ func _finish() -> void:
 	last_time = maxf(clock, 0.001)
 	last_medal = _medal(last_time)
 	var pay: Array = COURSES[kind]["pay"][last_medal]
-	last_cash = int(pay[0])
+	last_hardware = int(pay[0])
 	last_scrap = int(pay[1])
 	if best <= 0.0 or last_time < best:
 		best = last_time

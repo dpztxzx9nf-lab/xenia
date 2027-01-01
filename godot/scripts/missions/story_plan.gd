@@ -22,7 +22,12 @@ extends RefCounted
 ##   wake    metres at which the guards are there, for places that are seen from afar
 ##   chalk   [room of drain_plan.gd, metres from its middle, yaw, which way the arrow goes] of each mark on a wall
 ##   trail   [x, z] of each mark that leads to it, in order, see story_trail.gd
-##   item    what goes into the field pack, or comes out of it
+##   item    what goes into the field pack, or comes out of it, and `also` what comes out with it
+##   to      somebody of settlement_plan.gd who has to be talked to, by their number. Its spot is their room
+##   reach   metres from the spot at which it counts, where that is more than an arm's length
+##   trust   [whose, deed, worth] that it means to a settlement, see standing.gd
+##   picture what the place looks like. It is held up once the player is somewhere near
+##   hints   what somebody says about it who is asked: {number: words}
 ##
 ## A step is known by one number, its leg. These are in saves and are sent between games, so new
 ## missions go at the end, and a mission that is out keeps its steps in their order.
@@ -32,6 +37,7 @@ const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Under := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Spots := preload("res://scripts/survivors/hiding_spots.gd")
 const Hideouts := preload("res://scripts/hideouts/hideout_sites.gd")
+const Town := preload("res://scripts/settlements/settlement_plan.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := Zombie.Variants
 
@@ -45,8 +51,8 @@ const Variants := Zombie.Variants
 ## padlock that opens to `code`, and what is in it goes into the field pack. BEACON is a fire that is
 ## lit once, and then has to be held like a board. DIG takes `spits` of earth out of one place. VALVES
 ## are wheels that have to stand as in `sets`, as their gauges say, and are then held like a board. USE
-## is done once, with nothing but the hands.
-enum Do { FIND, BOARD, CLEAR, FETCH, DELIVER, OTHER, BEARING, SIGNAL, STAY, LOCK, BEACON, DIG, VALVES, USE }
+## is done once, with nothing but the hands. ASK is to talk to somebody.
+enum Do { FIND, BOARD, CLEAR, FETCH, DELIVER, OTHER, BEARING, SIGNAL, STAY, LOCK, BEACON, DIG, VALVES, USE, ASK }
 
 const STEPS := 16  # The most that one mission can have.
 const NEAR := 60.0  # Metres. Whoever is this near when a step is done has done it too.
@@ -75,6 +81,9 @@ const HORN_NOTE := "THE REED IS IN THIS BOX\n\nWithout it the horn is only a pip
 const BOY_NOTE := "NUMBER 41 IS MINE\n\nit is a marble. it is blue\n\nI did not take it becaus there were people and I dont know them\n\nMr Osei let me sleep where the boxes are when he was the gard. he showed me how the big door goes. I still sleep there when nobody is in it\n\nif you are nice you can bring it. I will look at you first"
 const BOY_SLIP := "YOU SNORE\n\nI looked at you for a long time. you had my envelope and you did not open it. so I think you are nice\n\nI cant stay in the bank today. they came down the pipes and they are where my things are\n\nyou go down in the cellar under the bank and then you follow my arrows. I made them with chalk so I dont get lost\n\ndont tell anybody"
 
+const GATE_BACK := "GRANDDAD'S GATE\n\nDad took it. T and W would not stand still, so he took the view.\n\nAnd in newer ink:\n\nWren. They ship us out tomorrow and I can not get up to the farm first. What I kept for you is in the ground at the foot of the post, the one with our letters on it.\n\nYou were too small to remember the road. You do not need the road. Stand where Dad stood.\n\nTom"
+const GATE_PICTURE := "res://assets/story/gate.jpg"
+
 ## The way that Ruth Calder went, down from the lookout.
 const TAPE: Array[Vector2] = [Vector2(1478, -4758), Vector2(1456, -4766), Vector2(1432, -4776), Vector2(1408, -4790), Vector2(1382, -4801), Vector2(1354, -4807), Vector2(1326, -4818), Vector2(1300, -4836), Vector2(1273, -4850), Vector2(1246, -4863), Vector2(1226, -4885), Vector2(1205, -4906), Vector2(1181, -4921), Vector2(1158, -4937), Vector2(1133, -4949)]
 
@@ -98,7 +107,7 @@ const MISSIONS: Array[Dictionary] = [
 				"title": "Take the medicine", "line": "Their cases are still stacked in the stope", "prompt": "Take a medicine case", "voice": "relief_tape"},
 			{"do": Do.DELIVER, "spot": [&"room", &"kc_hospital", Vector2(1.5, 3.55), 180.0], "prop": &"cabinet", "item": "medicine",
 				"title": "Bring the medicine to Dr. Reyes", "line": "Kelp Bay City, in the hospital basement", "prompt": "Put the medicine in the cabinet", "voice": "relief_reyes",
-				"pays": [["cash", 900], ["scrap", 90], ["medkit", 2], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 900, "pay"], ["scrap", 90], ["medkit", 2], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -128,7 +137,7 @@ const MISSIONS: Array[Dictionary] = [
 				"greets": ["air_ada", Vector3(0, 2.2, -0.6)],
 				"guards": [[Zombie.Kind.WALKER, [&"land", 2369.0, -693.0, 40.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", 2382.0, -691.0, 300.0], Variants.PLAIN, ""],
 					[Zombie.Kind.WALKER, [&"land", 2384.0, -704.0, 200.0], Variants.PLAIN, ""], [Zombie.Kind.BRUTE, [&"land", 2364.0, -706.0, 90.0], Variants.PLAIN, ""]],
-				"pays": [["cash", 750], ["scrap", 70], ["medkit", 2], ["armor", 1], ["blueprint", 1]]},
+				"pays": [["swap", 750, "pay"], ["scrap", 70], ["medkit", 2], ["armor", 1], ["blueprint", 1]]},
 		],
 	},
 	{
@@ -143,7 +152,7 @@ const MISSIONS: Array[Dictionary] = [
 			{"do": Do.FIND, "spot": [&"pad", &"gull_cove", Vector3(19.4, 0.05, 212.0), 180.0], "prop": &"crate", "lost": true, "later": true,
 				"title": "Go where they asked you to", "line": "Read their answer from the bluff, with the keeper's card", "prompt": "Open the crate", "note": ["Under the lid", LAMP_BOAT],
 				"greets": ["water_boat", Vector3(-3, 3, -16)],
-				"pays": [["cash", 900], ["scrap", 60], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 900, "pay"], ["scrap", 60], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -159,7 +168,7 @@ const MISSIONS: Array[Dictionary] = [
 			{"do": Do.BEACON, "spot": [&"pad", &"fire_lookout", Vector3(-9.0, 0.0, 18.5), 30.0], "prop": &"pyre", "prompt": "Light the fire",
 				"title": "Light the fire on the summit", "line": "By the helipad at the Fire Lookout. Then hold on", "order": [0], "runs": 70.0, "running": "Hold on while they get away", "voice": "tape_fire",
 				"ways": [[&"fire_lookout", -34.0, 8.0], [&"fire_lookout", 20.0, 36.0], [&"fire_lookout", -24.0, 38.0], [&"fire_lookout", 32.0, 12.0], [&"fire_lookout", -38.0, 24.0]],
-				"pays": [["cash", 850], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
+				"pays": [["swap", 850, "pay"], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
 		],
 	},
 	{
@@ -174,7 +183,7 @@ const MISSIONS: Array[Dictionary] = [
 					[Zombie.Kind.RUNNER, [&"pad", &"maple_heights", Vector3(-20.0, 0.1, 161.0), 90.0], Variants.PLAIN, ""]]},
 			{"do": Do.DELIVER, "spot": [&"pad", &"gull_cove", Vector3(19.35, 0.05, 215.6), 90.0], "prop": &"basket", "later": true, "item": "keepsake", "prompt": "Put the tin in the basket", "voice": "night_ada",
 				"title": "Bring Ada the tin", "line": "The Marguerite is off the pier in Gull Cove", "greets": ["night_pier", Vector3(-14, 3, 3)],
-				"pays": [["cash", 950], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 950, "pay"], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -195,7 +204,7 @@ const MISSIONS: Array[Dictionary] = [
 				"title": "Take the box", "line": "It lies open in the grave on the hill", "prompt": "Lift the box out"},
 			{"do": Do.DELIVER, "spot": [&"pad", &"main_street", Vector3(-18.5, 0.1, 13.4), 180.0], "prop": &"board", "stands": true, "item": "envelopes",
 				"title": "Bring the box to the board", "line": "Main Town, across from the fountain", "prompt": "Put the box on the shelf", "voice": "names_end",
-				"pays": [["cash", 900], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
+				"pays": [["swap", 900, "pay"], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
 		],
 	},
 	{
@@ -209,7 +218,7 @@ const MISSIONS: Array[Dictionary] = [
 				"runs": 75.0, "running": "Hold on while the mains flush", "ways": [[&"room", &"kc_n", Vector2(0.0, 2.0), 0.0], [&"room", &"kc_mid", Vector2(0.0, -4.0), 0.0], [&"room", &"kc_n", Vector2(-1.6, 1.0), 0.0], [&"room", &"kc_hospital", Vector2(1.5, 0.0), 0.0], [&"room", &"kc_mid", Vector2(1.6, -3.0), 0.0]]},
 			{"do": Do.USE, "spot": [&"pad", &"kelp_bay_city", Vector3(21.0, 0.16, -10.7), 0.0], "prop": &"hydrant", "prompt": "Open the hydrant", "voice": "clean_end",
 				"title": "Open the hydrant", "line": "On the square, beside Center Street. See what color it runs",
-				"pays": [["cash", 1000], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+				"pays": [["swap", 1000, "pay"], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
 	{
@@ -254,6 +263,28 @@ const MISSIONS: Array[Dictionary] = [
 				"pays": [["scrap", 110], ["medkit", 3], ["armor", 2], ["blueprint", 2]]},
 		],
 	},
+	{
+		"id": &"the_gate", "title": "The Gate", "after": 0, "call": "gate_call",
+		"tells": "Somebody at the farm is asking about Relief Two", "ends": "Wren has what Tom kept for her",
+		"steps": [
+			{"do": Do.ASK, "to": Town.WREN, "spot": [&"folk", &"ranch", Vector3(0.7, 0.0, 1.0), 0.0], "reach": 8.0, "prompt": "Tell Wren about Relief Two", "voice": "gate_wren",
+				"title": "Talk to Wren Adair", "line": "In the barn of the farm north of Main Town"},
+			{"do": Do.FIND, "spot": [&"post", &"valley_checkpoint", Vector3(-5.45, 0.1, -3.55), 65.0], "prop": &"helmet", "later": true, "prompt": "Look at the picture",
+				"title": "Go back to Tom", "line": "Checkpoint 1. Wren says he kept a picture in his helmet", "note": ["On the back of it", GATE_BACK, GATE_PICTURE]},
+			{"do": Do.FETCH, "spot": [&"post", &"valley_checkpoint", Vector3(-5.45, 0.1, -3.55), 65.0], "prop": &"tags", "later": true, "item": "dog_tags",
+				"title": "Take his tags", "line": "They hang from the strap of his helmet", "prompt": "Take Tom's tags"},
+			{"do": Do.DIG, "spot": [&"land", -1087.85, 821.55, 43.0], "prop": &"gate", "lost": true, "spits": 5, "wake": 55.0, "prompt": "Dig", "picture": GATE_PICTURE,
+				"hints": {Town.WREN: ["Granddad farmed outside Millbrook. I remember corn, higher than my head, and a bell on Sundays.", "The bell was on one side of the sky and the co-op was on the other. Except at the gate. At the gate there was only one of them."]},
+				"title": "Find Granddad's gate", "line": "Stand where the picture was taken. It is in the journal, and Wren may remember more",
+				"guards": [[Zombie.Kind.WALKER, [&"land", -1099.0, 812.0, 130.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", -1093.0, 806.0, 160.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"land", -1104.0, 822.0, 90.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", -1078.0, 808.0, 220.0], Variants.PLAIN, ""]]},
+			{"do": Do.FETCH, "spot": [&"land", -1087.85, 821.55, 43.0], "prop": &"satchel", "later": true, "item": "vet_kit",
+				"title": "Take what he kept", "line": "It lies open in the ground at the foot of the post", "prompt": "Lift it out"},
+			{"do": Do.DELIVER, "to": Town.WREN, "spot": [&"folk", &"ranch", Vector3(0.7, 0.0, 1.0), 0.0], "reach": 8.0, "item": "vet_kit", "also": "dog_tags", "prompt": "Give Wren what Tom kept", "voice": "gate_end", "trust": [&"ranch", &"tom", 26.0],
+				"title": "Bring it to Wren", "line": "In the barn of the farm north of Main Town",
+				"pays": [["antibiotics", 2], ["medkit", 3], ["scrap", 100], ["blueprint", 2]]},
+		],
+	},
 ]
 
 ## The step that is done once Dr. Reyes is free, see reyes_wanted() of the rules.
@@ -289,6 +320,7 @@ static func at_of(leg: int) -> Transform3D:
 ##   [&"room", room of drain_plan.gd, metres from its middle, yaw]
 ##   [&"land", x, z, yaw], which stands on the ground there
 ##   [&"hideout", row of hideout_sites.gd, metres in its own space, yaw]
+##   [&"folk", group of settlement_plan.gd, metres in its room, yaw]
 ##   [&"hiding", row of hiding_spots.gd, metres, yaw]
 ##   [&"way", way in of drain_plan.gd, metres in its own space, yaw], which stands on the ground there.
 static func frame_of(spot: Array) -> Transform3D:
@@ -313,6 +345,8 @@ static func _work_out(spot: Array) -> Transform3D:
 			return Transform3D(turn, Vector3(spot[1], Places.height_at(spot[1], spot[2]), spot[2]))
 		&"hideout":
 			return Hideouts.frame_of(spot[1]) * Transform3D(turn, spot[2])
+		&"folk":
+			return Town.frame_of(Town.find(spot[1])) * Transform3D(turn, spot[2])
 		&"hiding":
 			return Transform3D(turn, Spots.ROWS[spot[1]][1])
 		&"way":

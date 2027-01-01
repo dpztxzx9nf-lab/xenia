@@ -397,12 +397,41 @@ func _offer_talk(i: int, each: Life.Person, key: String, pressed: bool) -> void:
 	if _halted.get(i, false):
 		prompt.say(person["name"], UiKit.BAD, "Not while you hold a gun")
 		return
-	if each.spot == "bed":
+	var word := _story_for(i, each)
+	if each.spot == "bed" and word == "":
 		prompt.say(person["name"], LootHud.GOLD, "Asleep")
+		return
+	if word != "":
+		prompt.offer(key, "Wake %s" % person["name"] if each.spot == "bed" else word, TINT, "%s. %s" % [person["title"], LEVELS[_level(i)]])
+		if pressed and world.stories.speak_with(each.number):
+			each.talks = Life.TALKS
+			_meet(i)
 		return
 	prompt.offer(key, "Talk to %s" % person["name"], TINT, "%s. %s" % [person["title"], LEVELS[_level(i)]])
 	if pressed:
 		talk(i, each)
+
+
+## What a mission wants said to them, see missions/stories.gd. Not in a fight, and not by somebody
+## they want gone.
+func _story_for(i: int, each: Life.Person) -> String:
+	if world.get("stories") == null or _level(i) == Level.SHUT or not (_foes.get(i, []) as Array).is_empty():
+		return ""
+	return world.stories.word_for(each.number)
+
+
+## Somebody of any group who is there to be seen, or null.
+func body_of(number: int) -> Node3D:
+	for i: int in lives:
+		var each := lives[i].find(number)
+		if each:
+			return each.folk
+	return null
+
+
+## A mission that this player did for them.
+func owes(whom: StringName, deed: StringName, worth: float) -> void:
+	_change(Town.find(whom), deed, worth)
 
 
 func _meet(i: int) -> void:
@@ -430,6 +459,10 @@ func talk(i: int, each: Life.Person) -> void:
 		Standing.set_flag(who(i), "rifle")
 		each.folk.says(_one_of(said["rifle"]))
 		Spill.burst(world, each.folk.global_position + Vector3.UP * 1.0, [["gun", 1, Town.GROUPS[i]["gift"], 3]], "From %s" % each.folk.person["name"])
+		return
+	var hints: Array = world.stories.hints_from(each.number) if world.get("stories") else []
+	if not hints.is_empty():
+		each.folk.says(hints[turn % hints.size()])
 		return
 	if not fresh and turn % 4 == 0:
 		var deeds := Standing.deeds(who(i))

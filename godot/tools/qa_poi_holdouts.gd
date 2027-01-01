@@ -79,7 +79,7 @@ func _check_trigger() -> void:
 	ok("the player left the vault for Main Town", not p.vaults.inside(), here())
 	await look_for("HOLDOUT")
 	ok("the idle generator offers a start", "HOLDOUT" in hold.offered() or "START HOLDOUT" in hold.offered(), [hold.offered(), here(), at])
-	var cash_before: int = p.trading.cash
+	var cash_before: int = p.trading.hardware
 	await press()
 	await ticks(8)
 	ok("[E] fires up the holdout generator", hold.running() and hold.phase == Holdouts.Phase.LIVE, hold.phase)
@@ -102,14 +102,14 @@ func _check_trigger() -> void:
 	ok("wave 1 raises grounded zombies", hold.pack.size() >= 3, hold.pack.size())
 	ok("those zombies stay human-scale", hold.human_scale())
 	ok("no boss or giant is in the wave", hold.pack.all(func(z: Variant) -> bool: return is_instance_valid(z) and int(z.kind) != Zombie.Kind.BOSS and z.scale.distance_to(Vector3.ONE) < 0.01))
-	ok("cash has not paid before the wave is cleared", p.trading.cash == cash_before, [cash_before, p.trading.cash])
+	ok("cash has not paid before the wave is cleared", p.trading.hardware == cash_before, [cash_before, p.trading.hardware])
 
 
 func _check_waves() -> void:
-	var cash_before: int = p.trading.cash
+	var cash_before: int = p.trading.hardware
 	hold.clear_wave()
 	await ticks(4)
-	ok("clearing wave 1 pays cash", p.trading.cash > cash_before, [cash_before, p.trading.cash, hold.last_cash])
+	ok("clearing wave 1 pays cash", p.trading.hardware > cash_before, [cash_before, p.trading.hardware, hold.last_hardware])
 	ok("a breather follows the wave", hold.phase == Holdouts.Phase.BREAK, hold.phase)
 	var waited := 0.0
 	while hold.phase == Holdouts.Phase.BREAK and waited < 2.0:
@@ -127,7 +127,7 @@ func _check_waves() -> void:
 		if hold.phase == Holdouts.Phase.IDLE:
 			break
 	ok("the holdout finishes after the last wave", hold.phase == Holdouts.Phase.DONE, [hold.phase, hold.wave])
-	ok("finishing pays a cash bonus", hold.cash_paid >= Loot.wave_cash(1) + Loot.FINISH_CASH, hold.cash_paid)
+	ok("finishing pays a cash bonus", hold.hardware_paid >= Loot.wave_pay(1) + Loot.FINISH_PAY, hold.hardware_paid)
 
 
 func _check_crate() -> void:
@@ -135,9 +135,9 @@ func _check_crate() -> void:
 	var crate_gap := hold.crate_at().distance_to(hold.generator_at(hold.active if hold.active >= 0 else 0))
 	ok("the crate is right beside the generator", crate_gap < 3.0, crate_gap)
 	var finds: Array = hold.crate_loot
-	ok("the crate holds high-impact kit", finds.any(func(row: Array) -> bool: return row[0] == "cash") and finds.any(func(row: Array) -> bool: return row[0] == "fuel_can") and finds.any(func(row: Array) -> bool: return row[0] == "barricade") and finds.any(func(row: Array) -> bool: return row[0] == "medkit") and finds.any(func(row: Array) -> bool: return row[0] == "scrap"), finds)
+	ok("the crate holds high-impact kit", finds.any(func(row: Array) -> bool: return row[0] == "swap") and finds.any(func(row: Array) -> bool: return row[0] == "fuel_can") and finds.any(func(row: Array) -> bool: return row[0] == "barricade") and finds.any(func(row: Array) -> bool: return row[0] == "medkit") and finds.any(func(row: Array) -> bool: return row[0] == "scrap"), finds)
 	ok("the crate holds no salvage filler", not finds.any(func(row: Array) -> bool: return row[0] == "salvage"), finds)
-	var cash_before: int = p.trading.cash
+	var cash_before: int = p.trading.hardware
 	var scrap_before: int = p.trading.scrap
 	if hold.crate_at().is_finite():
 		put(hold.crate_at() + Vector3(0.2, 0.12, 1.1))
@@ -145,7 +145,7 @@ func _check_crate() -> void:
 		await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 		await press()
 		await ticks(8)
-	ok("opening the crate throws out cash", Ground.amount(p, "cash") > 0 and p.trading.cash == cash_before, [cash_before, p.trading.cash])
+	ok("opening the crate throws out cash", Ground.amount(p, "swap") > 0 and p.trading.hardware == cash_before, [cash_before, p.trading.hardware])
 	ok("and scrap", Ground.amount(p, "scrap") > 0 and p.trading.scrap == scrap_before, [scrap_before, p.trading.scrap])
 	ok("the holdout resets after the crate is taken", hold.phase == Holdouts.Phase.IDLE and hold.alive() == 0 and not hold.crate_at().is_finite(), [hold.phase, hold.alive()])
 	ok("the worklight goes out on reset", not hold.flood_lit() and not hold.humming())
@@ -281,7 +281,7 @@ func _check_post(i: int) -> void:
 	await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 	await press()
 	await ticks(6)
-	ok("%s: the crate opens and it is quiet again" % title, Ground.amount(p, "cash") > 0 and hold.phase == Holdouts.Phase.IDLE, [hold.phase, Ground.amount(p, "cash")])
+	ok("%s: the crate opens and it is quiet again" % title, Ground.amount(p, "swap") > 0 and hold.phase == Holdouts.Phase.IDLE, [hold.phase, Ground.amount(p, "swap")])
 
 
 ## Waits for the whole wave to get to somebody at the generator.

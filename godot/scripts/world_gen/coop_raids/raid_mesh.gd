@@ -12,7 +12,7 @@ const IDLE := Color("3DCF7A")
 const LIVE := Color("FFB03A")
 const ALERT := Color("FF5A4A")
 const LOCK := Color("5CE1FF")
-const CASH := Color("3DDC97")
+const LAMP := Color("3DDC97")
 const LED_GLOW := 2.4
 const STROBE_GLOW := 3.2
 const CRATE_GLOW := 2.2
@@ -139,9 +139,9 @@ static func cache() -> Node3D:
 	lid.name = "Lid"
 	lid.position = LID_AT
 	root.add_child(lid)
-	box(root, Vector3(0, 0.42, 0.405), Vector3(0.15, 0.09, 0.015), CASH, true, CRATE_GLOW).name = "Lamp"
+	box(root, Vector3(0, 0.42, 0.405), Vector3(0.15, 0.09, 0.015), LAMP, true, CRATE_GLOW).name = "Lamp"
 	solid(root, Vector3(0, 0.3, 0), Vector3(1.15, 0.6, 0.78))
-	tag(root, Vector3(0, 1.05, 0), "CACHE", CASH).name = "Tag"
+	tag(root, Vector3(0, 1.05, 0), "CACHE", LAMP).name = "Tag"
 	root.visible = false
 	return root
 

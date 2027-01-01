@@ -240,6 +240,12 @@ func _check_tank() -> void:
 	ok("one that a friend set down stands here too", theirs != null and theirs.grounded)
 	all.hear(here, Desk.State.WHOLE, false)
 	ok("and is gone when they take it", all._tank_at(here) == null)
+	all.hear(here, Desk.ON, false)
+	all.hear(here, Desk.State.BROKEN, true)
+	var burst: Node3D = all._tank_at(here)
+	burst.age = 41.0
+	all._grow_old(burst)
+	ok("one of theirs that blew up is cleared away", burst not in all.tanks)
 	var belongs: Node3D = all.tanks[0]
 	put(belongs.spot + Vector3(1.6, 0.6, 0.6))
 	await until(func() -> bool: return belongs.grounded, 6.0)

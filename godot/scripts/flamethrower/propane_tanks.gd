@@ -147,7 +147,7 @@ func _grow_old(tank: Tank) -> void:
 	if tank.home and not tank.gone and not tank.spent:
 		return
 	tank.age += LOOK_EVERY
-	if tank.dead and tank._soot.visible and tank.age > Tank.SOOT_LASTS:
+	if tank.dead and tank.age > Tank.SOOT_LASTS and (tank._soot.visible or not tank.home):
 		tank._soot.visible = false
 		if not tank.home:
 			_drop(tank)

@@ -32,6 +32,8 @@ WHO = {
     "Dr. Reyes": ("bf_isabella", 0.95, RADIO),
     "Ada Okafor": ("af_sarah", 0.92, RADIO),
     "The Marguerite": ("bm_george", 0.95, HAILER),
+    "Ruth Calder": ("bf_emma", 0.9, RADIO),
+    "Henry Okafor": ("am_michael", 0.86, TAPE),
 }
 LINES = {
     "relief_call": ("Dispatch", [
@@ -95,6 +97,49 @@ LINES = {
         "We only wanted to know that somebody was still there.",
         "The crate is yours. It is what we can spare.",
         "Look after the lamp. We will ask again.",
+    ]),
+    "tape_call": ("Dispatch", [
+        "All stations.",
+        "Ruth Calder at the Fire Lookout has missed four morning calls.",
+        "In eleven years she never missed one.",
+        "If you are up in the mountains, go and see if she is all right.",
+    ]),
+    "tape_fire": ("Ruth Calder", [
+        "I see it. I see your fire.",
+        "Every last one of them went up that hill to you. There is nobody left down here but us.",
+        "We are out on the valley road. Pell is complaining about his foot, so he will live.",
+        "I sent three trucks into that mountain. It is not much, to bring back two.",
+        "But it is two.",
+        "What I kept up there is yours. I will not be needing it where we are going.",
+    ]),
+    "night_call": ("Ada Okafor", [
+        "This is Ada Okafor, on the Marguerite. This is for whoever lit the lamp.",
+        "My father used to say, if we lose each other, go up the control tower at Red Mesa, and stay the night.",
+        "The set up there runs on a clock. He said he would leave word on it.",
+        "I can not come ashore.",
+        "Would you go and listen for me? Please.",
+    ]),
+    "night_tape": ("Henry Okafor", [
+        "Ada, this is your dad.",
+        "If you can hear this, then you did what I told you, for once.",
+        "I have gone to look for you, so do not wait for me at the house.",
+        "There is a blue box on the bench in the shed. You know the number. It is our frequency.",
+        "It is painted on everything the county ever gave me.",
+        "And if this is somebody else, up there in the dark, then take it to her.",
+        "Look near the water. She always liked the water.",
+    ]),
+    "night_pier": ("Ada Okafor", [
+        "You came. We have let a basket down on the pier for you.",
+        "Is it from him?",
+    ]),
+    "night_ada": ("Ada Okafor", [
+        "That is his tin. He kept it beside the bed.",
+        "He would have brought it himself, if he could. So I know.",
+        "You do not have to tell me where.",
+        "I talked to an empty room for eleven days. I thought nobody was there.",
+        "And he was listening.",
+        "Then I will go on. Every night, at the same hour. Somebody might be sitting alone with a set in their hands.",
+        "Thank you for staying the night.",
     ]),
 }
 

@@ -17,6 +17,8 @@ extends RefCounted
 ##   later   nothing is there before the player has come this far
 ##   greets  a line that is heard by whoever comes near, and where it comes from in the step's space
 ##   wake    metres at which the guards are there, for places that are seen from afar
+##   trail   [x, z] of each mark that leads to it, in order, see story_trail.gd
+##   item    what goes into the field pack, or comes out of it
 ##
 ## A step is known by one number, its leg. These are in saves and are sent between games, so new
 ## missions go at the end, and a mission that is out keeps its steps in their order.
@@ -25,6 +27,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Under := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Spots := preload("res://scripts/survivors/hiding_spots.gd")
+const Hideouts := preload("res://scripts/hideouts/hideout_sites.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := Zombie.Variants
 
@@ -34,8 +37,10 @@ const Variants := Zombie.Variants
 ## takes it out again. OTHER is done when some other system says so, see finish_other() of the rules.
 ## BEARING is a loop that is turned until the voice on the air is at its loudest, and leaves a line on
 ## the map that runs through `toward`. SIGNAL is a lamp that flashes short and long in one order, and
-## then has to be held like a board.
-enum Do { FIND, BOARD, CLEAR, FETCH, DELIVER, OTHER, BEARING, SIGNAL }
+## then has to be held like a board. STAY is a night in the hideout `hideout`. LOCK is a box with a
+## padlock that opens to `code`, and what is in it goes into the field pack. BEACON is a fire that is
+## lit once, and then has to be held like a board.
+enum Do { FIND, BOARD, CLEAR, FETCH, DELIVER, OTHER, BEARING, SIGNAL, STAY, LOCK, BEACON }
 
 const STEPS := 16  # The most that one mission can have.
 const NEAR := 60.0  # Metres. Whoever is this near when a step is done has done it too.
@@ -46,11 +51,18 @@ const RELIEF_LOG := "LOG, FIRE LOOKOUT. R. CALDER\n\nDay 6, 21:40. Three sets of
 const AIR_SPOT := [&"land", 2375.0, -700.0, 20.0]
 const BOAT_ANSWER: Array[int] = [1, 0, 1]  # To LAMP_CARD: long, short, long.
 
-const AIR_BOOK := "H. OKAFOR, COUNTY RADIO\n\nHow to find a voice.\n\nThe set has a loop on it. Turn the loop and she gets louder, then fades. Where she is loudest, that is the way to her. Draw the line on the map.\n\nOne line only tells you which way. Go somewhere else and draw another. Where the two cross, there she is.\n\nThe first loop is set up in the yard of the ranger post on the camp road. I am taking the second one east to Route Gas.\n\nI know what I think I hear. I will not write it down until I have both lines."
+const AIR_BOOK := "H. OKAFOR, COUNTY RADIO, 46.8\n\nHow to find a voice.\n\nThe set has a loop on it. Turn the loop and she gets louder, then fades. Where she is loudest, that is the way to her. Draw the line on the map.\n\nOne line only tells you which way. Go somewhere else and draw another. Where the two cross, there she is.\n\nThe first loop is set up in the yard of the ranger post on the camp road. I am taking the second one east to Route Gas.\n\nI know what I think I hear. I will not write it down until I have both lines."
 const AIR_LAST := "Second loop is up. My leg is not. One of them had hold of it at the pumps.\n\nI got her on the set just now, clear as anything. It is Ada. It is my girl. She always did say please to a machine.\n\nI can not walk this line. If you have the first one, take the second from here and go and see. If she is there, tell her I was listening.\n\nHenry Okafor"
 const AIR_ADA := "TO WHOEVER FOLLOWED THE SIGNAL\n\nI am Ada Okafor. When the county building fell I drove the emergency trailer up here, where it reaches everybody. I read the notices myself for eleven days.\n\nOn day 12 people came through on their way to the coast. They have a boat, and they need somebody who can run a radio. I put my voice on a loop and went with them.\n\nPlease leave it running. The sun keeps it going, and somebody might be sitting alone with a set in their hands.\n\nDad, if it is you: you told me never to wait for you, so I did not. Look for a light on the water.\n\nWhat is in the crate is for you. You came all this way.\nAda"
 const LAMP_CARD := "LAMP SIGNALS, KELP BAY LIGHT\nKeep dry. Keep by the door.\n\nTO ASK A BOAT WHAT SHE WANTS\nlong   short   short   long\n\nSHE ANSWERS ONE OF THESE, OVER AND OVER\n\nshort   short   short\nLeave us be. We want nothing.\n\nlong   short   long\nMeet us at the end of the pier, Gull Cove.\n\nshort   long   short\nMeet us at the port, Kelp Bay.\n\nlong   long   short\nSend a doctor.\n\nA short is a tap. A long is a slow breath.\nIn pencil: they can see it too, on land. Have somebody watch the path."
 const LAMP_BOAT := "To the one who answered\n\nWe have been fourteen since the summer. We fish, we keep off the land, and nobody has been bitten in four months. Every night we ask the light if anybody is there.\n\nOur radio operator asks if I would add this. Her father is Henry Okafor, county radio. If you ever meet him, light the lamp and tell her.\n\nWe will be out there.\n\nThe Marguerite"
+
+const TAPE_GONE := "GONE WALKING\n\nI sent three trucks into that mountain. I have looked at it every night since.\n\nOn Tuesday there was a fire in the trees below me, on the west side. A small one, and out again before morning. Somebody is alive down there, and they are being careful.\n\nI am done sitting up here. I tie orange tape as I go, each one in sight of the last. If I am not back, follow it, and bring something that shoots.\n\nRuth Calder, Fire Lookout"
+const TAPE_CAMP := "To whoever can follow a bit of tape\n\nThere are two of them. Pell and Ruiz, from the last truck of Relief Two. Vega left them to watch the road, so they never went into that mine. They have lived under this roof ever since, with one blanket.\n\nPell has a broken foot, and the dead have found my tape too. We can not outrun them. We are going down to the creek to lie still.\n\nI stacked a fire by the helipad, for a helicopter that never came. Light it. Every one of them on this hill will go up to look, and we will walk out the other way.\n\nThen hold on. I am sorry to ask.\n\nRuth"
+const BOX_LETTER := "Ada\n\nYour mother's ring is in the tin. So is the tape of your first time on the air. You were six. You read the weather for the whole county, and you got every word of it wrong.\n\nI have played it every year on that day.\n\nI taught you to talk to people you can not see. I never told you that I was always one of them.\n\nDad"
+
+## The way that Ruth Calder went, down from the lookout.
+const TAPE: Array[Vector2] = [Vector2(1478, -4758), Vector2(1456, -4766), Vector2(1432, -4776), Vector2(1408, -4790), Vector2(1382, -4801), Vector2(1354, -4807), Vector2(1326, -4818), Vector2(1300, -4836), Vector2(1273, -4850), Vector2(1246, -4863), Vector2(1226, -4885), Vector2(1205, -4906), Vector2(1181, -4921), Vector2(1158, -4937), Vector2(1133, -4949)]
 
 const MISSIONS: Array[Dictionary] = [
 	{
@@ -120,6 +132,37 @@ const MISSIONS: Array[Dictionary] = [
 				"pays": [["cash", 900], ["scrap", 60], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
+	{
+		"id": &"orange_tape", "title": "Orange Tape", "after": 0, "call": "tape_call",
+		"tells": "The Fire Lookout has stopped answering", "ends": "Ruth Calder is alive, and two of Relief Two with her",
+		"steps": [
+			{"do": Do.FIND, "spot": [&"pad", &"fire_lookout", Vector3(-12.5, 0.0, -2.0), 75.0], "prop": &"post",
+				"title": "Look for Ruth Calder", "line": "She kept watch at the Fire Lookout", "prompt": "Read the note", "note": ["Nailed to a post", TAPE_GONE]},
+			{"do": Do.FIND, "spot": [&"land", 1112.0, -4956.0, 90.0], "prop": &"camp", "lost": true, "trail": TAPE, "wake": 70.0,
+				"title": "Follow the orange tape", "line": "It starts at the post and goes down the west side", "prompt": "Read what she left", "note": ["Under a stone", TAPE_CAMP],
+				"guards": [[Zombie.Kind.WALKER, [&"land", 1119.0, -4950.0, 250.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", 1106.0, -4950.0, 60.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"land", 1104.0, -4962.0, 100.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"land", 1117.0, -4964.0, 0.0], Variants.PLAIN, ""]]},
+			{"do": Do.BEACON, "spot": [&"pad", &"fire_lookout", Vector3(-9.0, 0.0, 18.5), 30.0], "prop": &"pyre", "prompt": "Light the fire",
+				"title": "Light the fire on the summit", "line": "By the helipad at the Fire Lookout. Then hold on", "order": [0], "runs": 70.0, "running": "Hold on while they get away", "voice": "tape_fire",
+				"ways": [[&"fire_lookout", -34.0, 8.0], [&"fire_lookout", 20.0, 36.0], [&"fire_lookout", -24.0, 38.0], [&"fire_lookout", 32.0, 12.0], [&"fire_lookout", -38.0, 24.0]],
+				"pays": [["cash", 850], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
+		],
+	},
+	{
+		"id": &"night_watch", "title": "Night Watch", "after": 3, "call": "night_call",
+		"tells": "Ada Okafor is on the radio, and asks for you", "ends": "Ada knows that he was listening",
+		"steps": [
+			{"do": Do.STAY, "spot": [&"hideout", 2, Vector3.ZERO, 0.0], "hideout": 2, "voice": "night_tape",
+				"title": "Spend a night in the control tower", "line": "Red Mesa Airfield. Make it safe, and sleep there"},
+			{"do": Do.LOCK, "spot": [&"pad", &"maple_heights", Vector3(-9.73, 0.855, 160.05), -178.0], "prop": &"strongbox", "later": true, "item": "keepsake", "code": 468, "wake": 55.0,
+				"title": "Open the box in Henry's shed", "line": "Cedar Court, Maple Heights. The lock is the county's frequency", "prompt": "Try the padlock", "again": "Take the tin", "note": ["On top, in the box", BOX_LETTER],
+				"guards": [[Zombie.Kind.WALKER, [&"pad", &"maple_heights", Vector3(-15.0, 0.1, 156.0), 90.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"pad", &"maple_heights", Vector3(-3.5, 0.1, 156.0), 250.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"pad", &"maple_heights", Vector3(-20.0, 0.1, 161.0), 90.0], Variants.PLAIN, ""]]},
+			{"do": Do.DELIVER, "spot": [&"pad", &"gull_cove", Vector3(19.35, 0.05, 215.6), 90.0], "prop": &"basket", "later": true, "item": "keepsake", "prompt": "Put the tin in the basket", "voice": "night_ada",
+				"title": "Bring Ada the tin", "line": "The Marguerite is off the pier in Gull Cove", "greets": ["night_pier", Vector3(-14, 3, 3)],
+				"pays": [["cash", 950], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+		],
+	},
 ]
 
 ## The step that is done once Dr. Reyes is free, see reyes_wanted() of the rules.
@@ -154,6 +197,7 @@ static func at_of(leg: int) -> Transform3D:
 ##   [&"post", roadside stop, metres in its own space, yaw]
 ##   [&"room", room of drain_plan.gd, metres from its middle, yaw]
 ##   [&"land", x, z, yaw], which stands on the ground there
+##   [&"hideout", row of hideout_sites.gd, metres in its own space, yaw]
 ##   [&"hiding", row of hiding_spots.gd, metres, yaw]
 ##   [&"way", way in of drain_plan.gd, metres in its own space, yaw], which stands on the ground there.
 static func frame_of(spot: Array) -> Transform3D:
@@ -176,6 +220,8 @@ static func _work_out(spot: Array) -> Transform3D:
 			return Transform3D(turn, Under.stand_in(spot[1], spot[2]))
 		&"land":
 			return Transform3D(turn, Vector3(spot[1], Places.height_at(spot[1], spot[2]), spot[2]))
+		&"hideout":
+			return Hideouts.frame_of(spot[1]) * Transform3D(turn, spot[2])
 		&"hiding":
 			return Transform3D(turn, Spots.ROWS[spot[1]][1])
 		&"way":

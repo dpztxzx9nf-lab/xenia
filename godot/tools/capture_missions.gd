@@ -31,6 +31,14 @@ const VIEWS := {
 	100: [[Vector3(0.2, 0, 2.4), -0.05], [Vector3(-4.0, 0, 8.0), 0.0], [Vector3(0.2, 0, 2.4), -0.15]],
 	112: [[Vector3(0.0, 0, 1.5), -0.4], [Vector3(-2.0, 0, 3.4), -0.1]],
 	113: [[Vector3(0.0, 0, 1.7), -0.05], [Vector3(1.0, 0, 4.4), 0.0], [Vector3(0.0, 0, 1.7), -0.05]],
+	129: [[Vector3(0.1, 0, 1.6), -0.45], [Vector3(-2.0, 0, 6.0), -0.1]],
+	130: [[Vector3(0.1, 0, 1.3), -0.5]],
+	131: [[Vector3(0.1, 0, 1.6), -0.1], [Vector3(-1.5, 0, 6.0), 0.1], [Vector3(0.1, 0, 1.6), -0.1]],
+	132: [[Vector3(0.2, 0, 1.8), -0.05], [Vector3(2.5, 0, 6.5), 0.1], [Vector3(-9.0, 0, 9.0), 0.1]],
+	144: [[Vector3(0.1, 0, 1.3), -0.2], [Vector3(-2.0, 0, 3.5), -0.05]],
+	145: [[Vector3(0.1, 0, 1.3), -0.35]],
+	147: [[Vector3(-0.9, 0, -1.2), -0.7]],
+	149: [[Vector3(0.3, 0, 1.9), -0.4], [Vector3(0.8, 0, 4.0), -0.1], [Vector3(0.45, 0, 1.3), -0.5]],
 	114: [[Vector3(0.9, 0, 2.2), -0.3], [Vector3(-3.0, 0, 6.0), 0.0], [Vector3(0.9, 0, 2.4), -0.3]],
 	82: [[Vector3(1.3, 0, 0.3), -0.5], [Vector3(4.6, 0, 0.4), 0.05]],
 }
@@ -104,6 +112,17 @@ func _ready() -> void:
 				s.open_journal()
 			await _wait(10)
 			await _shoot(what)
+		"chalk":
+			_come_to(148)
+			for row: Array in Plan.step_of(148)["chalk"]:
+				var wall := Plan.frame_of([&"room", row[0], row[1], row[2]])
+				var spot := wall * Vector3(row[3] * 1.6, 0.1, 4.0)
+				_yaw = wall.basis.get_euler().y
+				p.player.global_position = p.zone.to_global(spot)
+				p.zone.terrain.flush()
+				await _hold_at(spot, 200, 10)
+				await _wait(40)
+				await _shoot("chalk-%s" % row[0])
 		"trail":
 			_come_to(65)
 			var marks: Array[Vector2] = Plan.TAPE
@@ -126,6 +145,8 @@ func _ready() -> void:
 			for word in what.split(","):
 				var step := int(word)
 				_come_to(step)
+				if step in [144, 145]:
+					s.steps[6] = 5
 				if step == 82:
 					s.steps[3] = 3
 					p.logistics.pack.add("keepsake")
@@ -145,7 +166,7 @@ func _ready() -> void:
 						s.boards[step] = [[0, 0, 0] if step == 98 else [2, 2, 1], 0.0, 0]
 						s._show_board(step, false)
 						await _wait(90)
-					if i == 2 and step in [100, 114]:
+					if i == 2 and step in [100, 114, 131, 149]:
 						s.props[step].open_door()
 						await _wait(60)
 					if step == 48:

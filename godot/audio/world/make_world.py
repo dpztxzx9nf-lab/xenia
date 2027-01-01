@@ -33,7 +33,7 @@ LEVELS = {
     "got_weapon": -19, "pickup": -20, "put_down": -20, "cash_drawer": -19, "cash": -21, "deny": -24, "safe": -20, "rummage": -21,
     "hammer": -18, "plank": -16, "steel": -16, "arm": -19, "breach": -10, "boom": -10, "bang": -10, "rope": -21, "zap": -13, "arc": -15, "lever": -19,
     "breaker": -16, "relay_on": -17, "relay_off": -17, "trip": -13, "power_up": -19, "mend": -19, "latch": -19, "pump": -17, "glug": -22, "pour": -23,
-    "hiss": -18, "hatch": -19, "bolt": -18, "vault": -15, "klaxon": -15, "siren": -15, "far_alarm": -16, "crank": -19, "engine_start": -17,
+    "hiss": -18, "hatch": -19, "bolt": -18, "vault": -15, "klaxon": -15, "fog_horn": -11, "siren": -15, "far_alarm": -16, "crank": -19, "engine_start": -17,
     "engine_stop": -19, "forge_pour": -20, "forge_strike": -16, "gate_slide": -18, "weld": -18, "repair": -19, "wrench": -23,
     "sputter": -20, "trunk": -20, "tire_pop": -15, "rim": -20, "hook": -19, "reel": -24, "grapple_launch": -16, "grapple_bite": -16, "grapple_release": -20, "cable_snap": -14, "car_crunch": -14, "tick": -22, "wind_up": -23,
     "ratchet": -21, "kick_whoosh": -24, "kick_thud": -18, "smash_flesh": -14.5, "smash_wood": -14.5, "smash_metal": -14.5, "clang": -16, "plate_ring": -13, "plate_ding": -13, "gust": -22, "ready": -27,
@@ -476,6 +476,7 @@ def machines():
         # A horn with a driven plate in it, as on the wall of a plant.
         "klaxon": (1, -3, 9, lambda: horn(0.85, 396, 1.0)),
         "siren": (1, -3, 9, lambda: horn(1.45, 0, 1.0)),
+        "fog_horn": (1, -2, 7, lambda: fog_horn(3.4)),
         "far_alarm": (1, -3, 9, lambda: np.concatenate([horn(1.15, 0, 0.8), horn(1.25, 0, 0.8)])),
         "crank": (2, -4, 14, lambda: mix(1.0, (ratchet(0.7, 8, 0.6), 0, 0.5), (spin(0.8, [18, 46, 30, 58], None, 0.3, 0.2), 0.02, 0.45), (thump(120, 60, 0.04), 0.10, 0.4), (thump(120, 60, 0.04), 0.46, 0.45))),
         # The cord, two tries at catching, then it runs.
@@ -526,6 +527,23 @@ def pour(seconds, many, low=220, high=900):
 def hiss_off(seconds):
     n = int(RATE * seconds)
     return noise(n, 1400, 9000, 1.0) * np.exp(-clock(seconds) / (seconds * 0.35))
+
+
+def fog_horn(seconds):
+    """A brass reed blown with air: one long low note that is felt more than heard, and the grunt it ends on."""
+    n = int(RATE * seconds)
+    place = np.linspace(0, 1, n)
+    hz = np.interp(place, [0, 0.03, 0.80, 0.84, 1.0], [88, 104, 104, 74, 68]) * (1 + 0.004 * wander(n, 7))
+    turn = np.cumsum(hz) / RATE
+    reed = 2 * (turn % 1) - 1 + 0.8 * np.sin(2 * np.pi * turn) + 0.35 * (2 * (turn * 1.5 % 1) - 1)
+    out = np.tanh(eq(reed, 55, 1500) * 1.6) + 0.06 * noise(n, 500, 3200, 0.8)
+    out *= np.interp(place, [0, 0.03, 0.79, 0.815, 0.84, 0.95, 1.0], [0, 1, 1, 0.35, 0.95, 0.5, 0])
+    # It comes back from the trees and off the water.
+    back = np.zeros(n + int(RATE * 1.6))
+    put(back, out, 0, 1.0)
+    for at, level in ((0.31, 0.2), (0.62, 0.13), (1.05, 0.08)):
+        put(back, eq(out, 0, 620), at, level)
+    return back
 
 
 def horn(seconds, base, strain):

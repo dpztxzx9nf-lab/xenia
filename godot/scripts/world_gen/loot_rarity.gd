@@ -1,17 +1,18 @@
 extends RefCounted
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
-## Six grounded loot tiers for the open world: colours, mechanical polish, and the
-## weighted tables that wrecks, POI crates, hotspots and supply drops roll from.
+## The condition of a gun in the open world, in six steps from beat up to like new and beyond: the
+## colour that stands for each, what it does to the gun, and the weighted tables that wrecks, POI
+## crates, hotspots and supply drops roll from. What shooting does to it is in gun_wear.gd.
 ##
-## Higher tiers are better-kept guns, not magic: a little more damage, a larger magazine,
-## a quicker reload, and slightly tighter recoil and spread.
+## A better kept gun hits a little harder, holds more, reloads quicker and is steadier.
 
+## The steps keep the names they were saved and sent under. Players read NAMES.
 ## CONTRABAND is only ever sold, at the stalls of the Black Market: no table here has it.
 enum Tier { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY, CONTRABAND }
 
-const NAMES: Array[String] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "CONTRABAND"]
+const NAMES: Array[String] = ["BEAT UP", "WORN", "GOOD", "WELL KEPT", "LIKE NEW", "MATCH GRADE"]
 const COLORS: Array[Color] = [
-	Color("B4BDC8"), Color("3ECF6E"), Color("3B9EFF"), Color("B366FF"), Color("FFB830"), Color("FF5C86"),
+	Color("D4501E"), Color("EAF04A"), Color("3ECF6E"), Color("3B9EFF"), Color("FFAE1F"), Color("FF5C86"),
 ]
 
 ## Damage, magazine, reload time, recoil and spread. Reload, recoil and spread shrink.
@@ -78,7 +79,7 @@ static func mag_size(base: int, tier: int) -> int:
 static func highlights(tier: int) -> String:
 	var t := clamp_tier(tier)
 	if t == Tier.COMMON:
-		return "Standard issue"
+		return "Seen better days, but it shoots"
 	var dmg := int(round((DAMAGE[t] - 1.0) * 100.0))
 	var mag := int(round((MAG[t] - 1.0) * 100.0))
 	var handling := int(round((1.0 - RELOAD[t]) * 100.0))

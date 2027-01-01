@@ -676,6 +676,7 @@ func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) 
 	if Melee.has(_kind):
 		_present_melee(player, tactical, delta)
 		return
+	_model.worn = player.gun_look()
 	var reload_phase: float = player.shown_reload_phase()
 	var shots := int(player.get("shots_fired"))
 	if shots != _shots_seen:

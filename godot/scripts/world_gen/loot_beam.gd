@@ -1,6 +1,6 @@
 extends Node3D
-## The light of a tier over something that was found: a soft shaft that fades as it rises, and a
-## pool on the ground. The rarer, the taller and the stronger.
+## The light of a tier of condition over a weapon that was found, or a plain one over anything else: a soft shaft that fades as it rises, and a
+## pool on the ground. The better, the taller and the stronger.
 ## Plain materials that every light of a tier shares, and nothing that runs each frame, so a field
 ## of them stays cheap.
 
@@ -10,6 +10,8 @@ const Grade := preload("res://scripts/world_grade.gd")
 const CULL := 78.0
 const HEIGHT: Array[float] = [1.5, 2.3, 3.2, 4.4, 5.8, 5.8]
 const WIDTH: Array[float] = [0.26, 0.32, 0.38, 0.46, 0.54, 0.54]
+## For what has no condition: ammunition is grey, armor and medkits are green.
+const PLAIN: Array[Color] = [Color("B4BDC8"), Color("3ECF6E")]
 const ALPHA: Array[float] = [0.16, 0.42, 0.52, 0.62, 0.72, 0.72]
 ## Brightest HDR channel of each shaft. Common stays under the glow cut of the picture, and each
 ## tier above it is a little further over.
@@ -17,6 +19,7 @@ const GLOW_HDR: Array[float] = [0.78, 1.22, 1.34, 1.50, 1.72, 1.72]
 const RING_HDR: Array[float] = [0.70, 1.17, 1.20, 1.25, 1.30, 1.30]
 
 var tier := Rarity.Tier.COMMON
+var plain := false
 var _pillar: MeshInstance3D
 var _ring: MeshInstance3D
 
@@ -25,15 +28,16 @@ static var _rings: Dictionary[int, StandardMaterial3D] = {}
 
 
 ## The shaft starts `over` metres up, so that it stands over a small thing and not through it.
-func setup(what: int, over := 0.0) -> void:
+func setup(what: int, over := 0.0, is_plain := false) -> void:
 	tier = Rarity.clamp_tier(what)
+	plain = is_plain
 	name = "LootBeam"
 	var sheet := QuadMesh.new()
 	sheet.size = Vector2(WIDTH[tier], maxf(HEIGHT[tier] - over, 0.4))
-	_pillar = _show(sheet, _pillar_paint(tier), over + sheet.size.y * 0.5)
+	_pillar = _show(sheet, _pillar_paint(tier, plain), over + sheet.size.y * 0.5)
 	var pool := PlaneMesh.new()
 	pool.size = Vector2.ONE * (1.3 + 0.14 * tier)
-	_ring = _show(pool, _ring_paint_of(tier), 0.04)
+	_ring = _show(pool, _ring_paint_of(tier, plain), 0.04)
 
 
 func _show(mesh: Mesh, paint: Material, high: float) -> MeshInstance3D:
@@ -48,7 +52,11 @@ func _show(mesh: Mesh, paint: Material, high: float) -> MeshInstance3D:
 
 
 func tint() -> Color:
-	return Rarity.color_of(tier)
+	return colour_of(tier, plain)
+
+
+static func colour_of(what: int, is_plain: bool) -> Color:
+	return PLAIN[mini(what, 1)] if is_plain else Rarity.color_of(what)
 
 
 ## Brightest HDR channel of the shaft, for glow checks.
@@ -61,8 +69,8 @@ func ring_hdr() -> float:
 
 
 ## The colour of a tier with its brightest channel at `peak`.
-static func lit(what: int, peak: float) -> Color:
-	var colour := Rarity.color_of(what)
+static func lit(what: int, peak: float, is_plain := false) -> Color:
+	var colour := colour_of(what, is_plain)
 	var lift := peak / maxf(colour.r, maxf(colour.g, colour.b))
 	return Color(colour.r * lift, colour.g * lift, colour.b * lift)
 
@@ -85,8 +93,9 @@ static func _coat(shape: Texture2D, tint_now: Color) -> StandardMaterial3D:
 	return paint
 
 
-static func _pillar_paint(what: int) -> StandardMaterial3D:
-	if not _pillars.has(what):
+static func _pillar_paint(what: int, is_plain: bool) -> StandardMaterial3D:
+	var key := what + (100 if is_plain else 0)
+	if not _pillars.has(key):
 		# Soft to both sides, clear at the top, and gone again at the very foot.
 		var picture := Image.create(32, 64, false, Image.FORMAT_RGBA8)
 		for y in 64:
@@ -94,17 +103,18 @@ static func _pillar_paint(what: int) -> StandardMaterial3D:
 			for x in 32:
 				var aside := absf((x + 0.5) / 16.0 - 1.0)
 				picture.set_pixel(x, y, Color(1, 1, 1, pow(1.0 - aside, 2.2) * pow(1.0 - up, 1.6) * smoothstep(0.0, 0.12, up)))
-		var paint := _coat(ImageTexture.create_from_image(picture), Color(lit(what, GLOW_HDR[what]), ALPHA[what]))
+		var paint := _coat(ImageTexture.create_from_image(picture), Color(lit(what, GLOW_HDR[what], is_plain), ALPHA[what]))
 		paint.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		paint.billboard_keep_scale = true
-		_pillars[what] = paint
-	return _pillars[what]
+		_pillars[key] = paint
+	return _pillars[key]
 
 
-static func _ring_paint_of(what: int) -> StandardMaterial3D:
-	if not _rings.has(what):
-		_rings[what] = _coat(soft_disc(), Color(lit(what, RING_HDR[what]), minf(ALPHA[what] * 1.1, 1.0)))
-	return _rings[what]
+static func _ring_paint_of(what: int, is_plain: bool) -> StandardMaterial3D:
+	var key := what + (100 if is_plain else 0)
+	if not _rings.has(key):
+		_rings[key] = _coat(soft_disc(), Color(lit(what, RING_HDR[what], is_plain), minf(ALPHA[what] * 1.1, 1.0)))
+	return _rings[key]
 
 
 ## White in the middle and clear at the rim, without an edge anywhere.

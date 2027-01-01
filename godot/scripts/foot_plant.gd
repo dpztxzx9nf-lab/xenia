@@ -19,23 +19,6 @@ const FULL_REACH := 0.997
 const RUN_REACH := 0.984  # A runner's knee never locks: it keeps about 20 degrees at push-off.
 const RUN_PACE := Vector2(1.2, 2.6)  # Between these a walk becomes a run.
 
-class Leg:
-	var thigh := -1
-	var calf := -1
-	var foot := -1
-	var ball := -1
-	var foot_rest := 0.0
-	var ball_rest := 0.0
-	var side := 1.0
-	var held := false
-	var on_ball := false
-	var swing := 0.0  # 1 while the clip brings this foot forwards.
-	var offset := Vector3.ZERO  # From where the clip puts the foot to where it stays.
-	var last_foot := Vector3.ZERO
-	var last_ball := Vector3.ZERO
-	var stepping := -1.0  # Seconds into a step taken to catch up.
-	var step_from := Vector3.ZERO
-
 ## How much of all this shows, from 0 for the pose as it was. For a body in the air.
 var grip := 1.0
 ## What the body stands in while that drives, or null.
@@ -48,7 +31,34 @@ var _carried_at := Transform3D.IDENTITY
 var _skeleton: Skeleton3D
 var _root: Node3D
 var _pelvis := -1
-var _legs: Array[Leg] = []
+# The left leg comes first in all of these. They are lists in here and not an object for each leg,
+# because reading what belongs to another object is slow, and cores wait for each other over it.
+var _thigh := PackedInt32Array()
+var _calf := PackedInt32Array()
+var _foot := PackedInt32Array()
+var _ball := PackedInt32Array()
+var _foot_rest: Array[float] = []
+var _ball_rest: Array[float] = []
+var _hinge := PackedVector3Array()  # The thigh's own axis that the knee turns about.
+var _held: Array[bool] = [false, false]
+var _swing: Array[float] = [0.0, 0.0]  # 1 while the clip brings this foot forwards.
+var _offset := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])  # From where the clip puts the foot to where it stays.
+var _last_foot := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _last_ball := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _stepping: Array[float] = [-1.0, -1.0]  # Seconds into a step taken to catch up.
+var _step_from := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _goal := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])  # Where the stride puts the foot, in the world.
+var _clear: Array[float] = [0.0, 0.0]
+# Where the joints are and how they are turned, in the skeleton's space.
+var _hips_at := Vector3.ZERO
+var _hips_turn := Quaternion.IDENTITY
+var _thigh_at := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _calf_at := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _foot_at := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _ball_at := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _thigh_turn: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _calf_turn: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _foot_turn: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 var _hip_usual := -1.0
 var _hip_shown := 0.0
 var _dip := 0.0
@@ -65,15 +75,51 @@ func _init(skeleton: Skeleton3D, root: Node3D) -> void:
 	_root = root
 	_pelvis = skeleton.find_bone("pelvis")
 	for tag: String in ["l", "r"]:
-		var leg := Leg.new()
-		leg.thigh = skeleton.find_bone("thigh_" + tag)
-		leg.calf = skeleton.find_bone("calf_" + tag)
-		leg.foot = skeleton.find_bone("foot_" + tag)
-		leg.ball = skeleton.find_bone("ball_" + tag)
-		leg.foot_rest = skeleton.get_bone_global_rest(leg.foot).origin.y
-		leg.ball_rest = skeleton.get_bone_global_rest(leg.ball).origin.y
-		leg.side = -1.0 if tag == "l" else 1.0
-		_legs.append(leg)
+		_thigh.append(skeleton.find_bone("thigh_" + tag))
+		_calf.append(skeleton.find_bone("calf_" + tag))
+		_foot.append(skeleton.find_bone("foot_" + tag))
+		_ball.append(skeleton.find_bone("ball_" + tag))
+		_foot_rest.append(skeleton.get_bone_global_rest(_foot[-1]).origin.y)
+		_ball_rest.append(skeleton.get_bone_global_rest(_ball[-1]).origin.y)
+		_hinge.append(skeleton.get_bone_global_rest(_thigh[-1]).basis.inverse() * Vector3.RIGHT)
+
+
+## Asks the skeleton where everything is. Before every solve(), or else told().
+func look() -> void:
+	var hips := _skeleton.get_bone_global_pose(_pelvis)
+	_hips_at = hips.origin
+	_hips_turn = hips.basis.get_rotation_quaternion()
+	for i in 2:
+		var thigh := _skeleton.get_bone_global_pose(_thigh[i])
+		var calf := _skeleton.get_bone_global_pose(_calf[i])
+		var foot := _skeleton.get_bone_global_pose(_foot[i])
+		_thigh_at[i] = thigh.origin
+		_thigh_turn[i] = thigh.basis.get_rotation_quaternion()
+		_calf_at[i] = calf.origin
+		_calf_turn[i] = calf.basis.get_rotation_quaternion()
+		_foot_at[i] = foot.origin
+		_foot_turn[i] = foot.basis.get_rotation_quaternion()
+		_ball_at[i] = _skeleton.get_bone_global_pose(_ball[i]).origin
+
+
+## The same from who has just worked it out, which is quicker than asking. `turns` are how the bones
+## stand and `joints` where each sits on the one above it. The hips are the first of them, the left
+## leg starts at `first` and the right one four further on.
+func told(hips: Vector3, turns: Array[Quaternion], joints: PackedVector3Array, first: int) -> void:
+	_hips_at = hips
+	_hips_turn = turns[0]
+	for i in 2:
+		var thigh := hips + _hips_turn * joints[first]
+		var calf := thigh + turns[first] * joints[first + 1]
+		var foot := calf + turns[first + 1] * joints[first + 2]
+		_thigh_at[i] = thigh
+		_calf_at[i] = calf
+		_foot_at[i] = foot
+		_ball_at[i] = foot + turns[first + 2] * joints[first + 3]
+		_thigh_turn[i] = turns[first]
+		_calf_turn[i] = turns[first + 1]
+		_foot_turn[i] = turns[first + 2]
+		first += 4
 
 
 ## Forget where the feet were, for a body that was moved or posed by something else.
@@ -81,25 +127,32 @@ func reset() -> void:
 	_ready_to_hold = false
 	_hip_usual = -1.0
 	_grounded = 0.0
-	for leg in _legs:
-		leg.held = false
-		leg.offset = Vector3.ZERO
-		leg.stepping = -1.0
+	for i in 2:
+		_held[i] = false
+		_offset[i] = Vector3.ZERO
+		_stepping[i] = -1.0
 
 
 ## `turn` is how much further the stride must turn to point along the way travelled, and
 ## `stretch` how much longer it must be. `bob` is the share of the clip's own hip movement
-## that is kept. `flight` lets both feet leave the ground, as they do in a run.
+## that is kept. Call look() or told() first. `flight` lets both feet leave the ground, as they do in a run.
 func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float, stretch: float, bob: float, flight: bool) -> void:
 	if is_instance_valid(carrier):
 		_go_along()
+	# Turns and places apart: every Transform3D or Basis that a script holds is fetched from a store
+	# that all cores share.
 	var rig := _skeleton.global_transform
-	var inverse := rig.affine_inverse()
+	var rig_at := rig.origin
+	var rig_turn := rig.basis.get_rotation_quaternion()
+	var size := rig.basis.x.length()
 	var base := _root.global_position
 	# The body leans into a run. The ground it runs on does not.
 	var stands: Node3D = _root.get_parent_node_3d() if _root.get_parent_node_3d() else _root
-	var up := stands.global_basis.y.normalized()
-	var upright := stands.global_basis.orthonormalized() * _root.global_basis.orthonormalized().inverse()
+	var ground := stands.global_basis
+	var body := _root.global_basis
+	var up := ground.y.normalized()
+	var upright := ground.get_rotation_quaternion() * body.get_rotation_quaternion().inverse()
+	var aside := (-body.z).slide(up).normalized() * 0.09 * absf(sin(turn)) if turn != 0.0 else Vector3.ZERO
 	_grounded = move_toward(_grounded, 1.0 if grounded else 0.0, delta / 0.12)
 	# Carried by a vehicle, moved to another place, or the world's origin was shifted. The
 	# feet come along.
@@ -109,41 +162,37 @@ func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float,
 		_way = moved.normalized()
 	_last_root = base
 
-	var pelvis := _skeleton.get_bone_global_pose(_pelvis)
-	var hip := (rig * pelvis.origin - base).dot(up)
+	var hip := (rig_at + rig_turn * _hips_at * size - base).dot(up)
 	var lowest := INF
-	var feet: Array[Vector3] = []
-	var clears := PackedFloat32Array()
-	for leg in _legs:
-		var thigh := base + upright * (rig * _skeleton.get_bone_global_pose(leg.thigh).origin - base)
-		var foot := base + upright * (rig * _skeleton.get_bone_global_pose(leg.foot).origin - base)
-		var ball := base + upright * (rig * _skeleton.get_bone_global_pose(leg.ball).origin - base)
-		var foot_clear := (foot - base).dot(up) - leg.foot_rest
-		var ball_clear := (ball - base).dot(up) - leg.ball_rest
+	for i in 2:
+		var thigh := base + upright * (rig_at + rig_turn * _thigh_at[i] * size - base)
+		var foot := base + upright * (rig_at + rig_turn * _foot_at[i] * size - base)
+		var ball := base + upright * (rig_at + rig_turn * _ball_at[i] * size - base)
+		var foot_clear := (foot - base).dot(up) - _foot_rest[i]
+		var ball_clear := (ball - base).dot(up) - _ball_rest[i]
 		# Swing the stride round under the hip, and lengthen it.
 		var out := (foot - thigh).slide(up)
 		var bent := (out.rotated(up, turn) if turn != 0.0 else out) * stretch
 		# Sideways, one foot passes in front of the other.
-		bent += (-_root.global_basis.z).slide(up).normalized() * leg.side * 0.09 * absf(sin(turn))
+		bent += aside * (-1.0 if i == 0 else 1.0)
 		var shift := bent - out
-		feet.append(foot + shift)
-		lowest = minf(lowest, minf(foot_clear, ball_clear))
-		clears.append(minf(foot_clear, ball_clear))
+		_goal[i] = foot + shift
+		_clear[i] = minf(foot_clear, ball_clear)
+		lowest = minf(lowest, _clear[i])
 		var on_ball := ball_clear < foot_clear
 		foot += shift
 		ball += shift
 		if _ready_to_hold:
 			var at := ball if on_ball else foot
-			var was := (leg.last_ball if on_ball else leg.last_foot) + carried
+			var was := (_last_ball[i] if on_ball else _last_foot[i]) + carried
 			var step := (at - was).slide(up)
-			if leg.held:
-				leg.offset -= step
+			if _held[i]:
+				_offset[i] -= step
 			# Against the body, not the ground, because the body moves in physics steps.
 			var forwards := moving and (step - moved).dot(_way) > pace * delta * 0.12
-			leg.swing = move_toward(leg.swing, 1.0 if forwards else 0.0, delta / (0.07 if forwards else 0.035))
-		leg.on_ball = on_ball
-		leg.last_foot = foot
-		leg.last_ball = ball
+			_swing[i] = move_toward(_swing[i], 1.0 if forwards else 0.0, delta / (0.07 if forwards else 0.035))
+		_last_foot[i] = foot
+		_last_ball[i] = ball
 	_ready_to_hold = true
 
 	# The lower sole meets the ground, unless both are off it in a run.
@@ -159,36 +208,37 @@ func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float,
 	var dip := 0.0
 	var level := lerpf(hip, _hip_usual + (hip - _hip_usual) * bob, _grounded)
 	for i in 2:
-		var leg := _legs[i]
-		_hold(leg, _legs[1 - i], delta, grounded, moving, clears[i] - sink)
-		if not leg.held:
+		_hold(i, delta, grounded, moving, _clear[i] - sink)
+		if not _held[i]:
 			continue
 		# Dip far enough for this leg to reach the foot it left behind.
-		var thigh := rig * _skeleton.get_bone_global_pose(leg.thigh).origin
-		var goal := feet[i] + leg.offset - up * sink
-		var room := _length(leg) * rig.basis.x.length() * _reach
+		var thigh := rig_at + rig_turn * _thigh_at[i] * size
+		var goal := _goal[i] + _offset[i] - up * sink
+		var room := (_thigh_at[i].distance_to(_calf_at[i]) + _calf_at[i].distance_to(_foot_at[i])) * size * _reach
 		var needed := sqrt(maxf(room * room - (goal - thigh).slide(up).length_squared(), 0.0)) + (goal - base).dot(up) - (thigh - base).dot(up) + hip + sink
 		dip = maxf(dip, clampf(level - needed, 0.0, HIP_GIVE))
 	_dip = lerpf(_dip, dip, 1.0 - exp(-delta / 0.05))
 	level -= _dip
 	_hip_shown = lerpf(_hip_shown, level, 1.0 - exp(-delta / HIP_LAG))
 	var drop := (_hip_shown - hip - sink) * grip
-	_lift_pelvis(inverse.basis * (up * drop))
+	var back := rig_turn.inverse()
+	var rise := back * up * (drop / size)
+	_lift_pelvis(rise)
 	if grip <= 0.0:
 		return
-	var parent_turn := pelvis.basis.get_rotation_quaternion()
 	for i in 2:
-		var leg := _legs[i]
 		var lift := 0.0
-		if leg.stepping >= 0.0:
-			lift = STEP_LIFT * sin(clampf(leg.stepping / STEP_TIME, 0.0, 1.0) * PI)
-		lift = maxf(lift, (SWING_LIFT - clears[i] + sink) * smoothstep(0.0, 1.0, leg.swing) * _grounded)
-		var goal := feet[i] + leg.offset + up * (lift - sink)
+		if _stepping[i] >= 0.0:
+			lift = STEP_LIFT * sin(clampf(_stepping[i] / STEP_TIME, 0.0, 1.0) * PI)
+		lift = maxf(lift, (SWING_LIFT - _clear[i] + sink) * smoothstep(0.0, 1.0, _swing[i]) * _grounded)
+		var goal := _goal[i] + _offset[i] + up * (lift - sink)
 		if grip < 1.0:
-			goal = (rig * _skeleton.get_bone_global_pose(leg.foot).origin).lerp(goal, grip)
-		if not bend(_skeleton, leg.thigh, leg.calf, leg.foot, inverse * goal, parent_turn, Vector3.ZERO, 1.0, _reach) and leg.held and moving:
+			goal = (rig_at + rig_turn * (_foot_at[i] + rise) * size).lerp(goal, grip)
+		# The hips have just taken the whole leg up with them.
+		if not fold(_skeleton, _thigh[i], _calf[i], _foot[i], _thigh_at[i], _calf_at[i], _foot_at[i], _thigh_turn[i], _calf_turn[i], _foot_turn[i],
+				_hinge[i], back * (goal - rig_at) / size - rise, _hips_turn, Vector3.ZERO, 1.0, _reach) and _held[i] and moving:
 			# The leg is at full stretch, so this foot has pushed off.
-			_step(leg)
+			_step(i)
 
 
 # All that is remembered from the last time goes with the floor of what carries them.
@@ -198,11 +248,11 @@ func _go_along() -> void:
 		var by := now * _carried_at.affine_inverse()
 		_last_root = by * _last_root
 		_way = by.basis * _way
-		for leg in _legs:
-			leg.last_foot = by * leg.last_foot
-			leg.last_ball = by * leg.last_ball
-			leg.offset = by.basis * leg.offset
-			leg.step_from = by.basis * leg.step_from
+		for i in 2:
+			_last_foot[i] = by * _last_foot[i]
+			_last_ball[i] = by * _last_ball[i]
+			_offset[i] = by.basis * _offset[i]
+			_step_from[i] = by.basis * _step_from[i]
 	_carried_at = now
 	_rides = true
 
@@ -213,31 +263,31 @@ static func jump(move: Vector3, way: Vector3, pace: float, delta: float) -> Vect
 	return Vector3.ZERO if move.length() < pace * (delta + 0.034) + 0.08 else move - way * pace * delta
 
 
-func _hold(leg: Leg, other: Leg, delta: float, grounded: bool, moving: bool, clear: float) -> void:
+func _hold(i: int, delta: float, grounded: bool, moving: bool, clear: float) -> void:
 	if not grounded:
-		leg.held = false
-		leg.stepping = -1.0
-	if leg.stepping >= 0.0:
-		leg.stepping += delta
-		leg.offset = leg.step_from * (1.0 - smoothstep(0.0, 1.0, leg.stepping / STEP_TIME))
-		if leg.stepping < STEP_TIME:
+		_held[i] = false
+		_stepping[i] = -1.0
+	if _stepping[i] >= 0.0:
+		_stepping[i] += delta
+		_offset[i] = _step_from[i] * (1.0 - smoothstep(0.0, 1.0, _stepping[i] / STEP_TIME))
+		if _stepping[i] < STEP_TIME:
 			return
-		leg.stepping = -1.0
-	if leg.held:
-		if moving and (clear > UP or leg.swing > 0.4):
-			leg.held = false
-		elif leg.offset.length() > (MOST_HELD if moving else STEP_AT) and (other.held or moving):
-			_step(leg)
-	elif grounded and clear < DOWN and leg.swing < 0.4:
-		leg.held = true
-	if not leg.held and leg.stepping < 0.0:
-		leg.offset *= exp(-delta / LET_GO)
+		_stepping[i] = -1.0
+	if _held[i]:
+		if moving and (clear > UP or _swing[i] > 0.4):
+			_held[i] = false
+		elif _offset[i].length() > (MOST_HELD if moving else STEP_AT) and (_held[1 - i] or moving):
+			_step(i)
+	elif grounded and clear < DOWN and _swing[i] < 0.4:
+		_held[i] = true
+	if not _held[i] and _stepping[i] < 0.0:
+		_offset[i] *= exp(-delta / LET_GO)
 
 
-func _step(leg: Leg) -> void:
-	leg.held = false
-	leg.stepping = 0.0
-	leg.step_from = leg.offset
+func _step(i: int) -> void:
+	_held[i] = false
+	_stepping[i] = 0.0
+	_step_from[i] = _offset[i]
 
 
 func _lift_pelvis(rise: Vector3) -> void:
@@ -245,10 +295,6 @@ func _lift_pelvis(rise: Vector3) -> void:
 	if parent >= 0:
 		rise = _skeleton.get_bone_global_pose(parent).basis.inverse() * rise
 	_skeleton.set_bone_pose_position(_pelvis, _skeleton.get_bone_pose_position(_pelvis) + rise)
-
-
-func _length(leg: Leg) -> float:
-	return _skeleton.get_bone_pose_position(leg.calf).length() + _skeleton.get_bone_pose_position(leg.foot).length()
 
 
 ## Bend a leg or an arm so that its end comes to `goal`, in the skeleton's space. The knee
@@ -259,9 +305,17 @@ static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: 
 	var thigh := skeleton.get_bone_global_pose(first)
 	var calf := skeleton.get_bone_global_pose(second)
 	var foot := skeleton.get_bone_global_pose(end)
-	var upper := (calf.origin - thigh.origin).length()
-	var lower := (foot.origin - calf.origin).length()
-	var way := goal - thigh.origin
+	var hinge := skeleton.get_bone_global_rest(first).basis.inverse() * Vector3.RIGHT
+	return fold(skeleton, first, second, end, thigh.origin, calf.origin, foot.origin, thigh.basis.get_rotation_quaternion(), calf.basis.get_rotation_quaternion(),
+			foot.basis.get_rotation_quaternion(), hinge, goal, above, elbow, firm, reach)
+
+
+## The same for who knows where the three joints are and how they are turned.
+static func fold(skeleton: Skeleton3D, first: int, second: int, end: int, thigh: Vector3, calf: Vector3, foot: Vector3, thigh_was: Quaternion, calf_was: Quaternion,
+		foot_was: Quaternion, hinge: Vector3, goal: Vector3, above: Quaternion, elbow: Vector3, firm: float, reach: float) -> bool:
+	var upper := (calf - thigh).length()
+	var lower := (foot - calf).length()
+	var way := goal - thigh
 	var far := way.length()
 	if far < 0.01 or upper < 0.01 or lower < 0.01:
 		return true
@@ -270,7 +324,7 @@ static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: 
 	var reaches := far <= most
 	far = clampf(far, absf(upper - lower) + 0.01, most)
 	var along := (upper * upper + far * far - lower * lower) / (2.0 * far)
-	var knee_way := (calf.origin - thigh.origin).slide(way)
+	var knee_way := (calf - thigh).slide(way)
 	if elbow != Vector3.ZERO:
 		knee_way = knee_way.normalized().slerp(elbow.slide(way).normalized(), firm)
 	else:
@@ -278,22 +332,21 @@ static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: 
 		# foot set well ahead of the hip, as on a hill, leaves the knee behind it and it folds
 		# the wrong way. A knee only hinges forwards about the thigh's own axis, and a leg close
 		# to straight hardly shows which way that is, so tell it.
-		var was := (foot.origin - thigh.origin).normalized()
+		var was := (foot - thigh).normalized()
 		var round := Quaternion(was, way) if was.dot(way) > -0.999 else Quaternion.IDENTITY
-		knee_way = round * (calf.origin - thigh.origin).slide(was)
-		var hinge := thigh.basis * (skeleton.get_bone_global_rest(first).basis.inverse() * Vector3.RIGHT)
-		var front := way.cross(round * hinge).normalized()
+		knee_way = round * (calf - thigh).slide(was)
+		var front := way.cross(round * (thigh_was * hinge)).normalized()
 		var ahead := knee_way.dot(front)
 		knee_way += front * (maxf(absf(ahead), 0.05) - ahead)
 	if knee_way.length_squared() < 0.000001:
 		return reaches
-	var knee := thigh.origin + way * along + knee_way.normalized() * sqrt(maxf(upper * upper - along * along, 0.0))
-	var swing := Quaternion((calf.origin - thigh.origin).normalized(), (knee - thigh.origin).normalized())
-	var shin := swing * (foot.origin - calf.origin)
-	var fold := Quaternion(shin.normalized(), (thigh.origin + way * far - knee).normalized())
-	var thigh_turn := swing * thigh.basis.get_rotation_quaternion()
-	var calf_turn := fold * swing * calf.basis.get_rotation_quaternion()
+	var knee := thigh + way * along + knee_way.normalized() * sqrt(maxf(upper * upper - along * along, 0.0))
+	var swing := Quaternion((calf - thigh).normalized(), (knee - thigh).normalized())
+	var shin := swing * (foot - calf)
+	var crook := Quaternion(shin.normalized(), (thigh + way * far - knee).normalized())
+	var thigh_turn := swing * thigh_was
+	var calf_turn := crook * swing * calf_was
 	skeleton.set_bone_pose_rotation(first, (above.inverse() * thigh_turn).normalized())
 	skeleton.set_bone_pose_rotation(second, (thigh_turn.inverse() * calf_turn).normalized())
-	skeleton.set_bone_pose_rotation(end, (calf_turn.inverse() * foot.basis.get_rotation_quaternion()).normalized())
+	skeleton.set_bone_pose_rotation(end, (calf_turn.inverse() * foot_was).normalized())
 	return reaches

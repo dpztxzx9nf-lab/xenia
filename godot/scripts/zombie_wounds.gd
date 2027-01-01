@@ -32,6 +32,8 @@ var no_hand: Array[bool] = [false, false]
 var _bone := -1
 var _spot := Vector3.ZERO  # In the space of that bone.
 var _left := 0.0
+var _arms := PackedInt32Array()
+var _chest_rest := Quaternion.IDENTITY
 var _goal := Vector3.INF  # Where the palm is headed, so that it moves on to a new wound.
 
 
@@ -124,13 +126,17 @@ func tick(delta: float, busy: bool) -> void:
 func hold(skeleton: Skeleton3D, delta: float) -> void:
 	if grip <= 0.0 or _bone < 0 or _handless(hand):
 		return
-	var tag := "_l" if hand > 0.0 else "_r"
-	var upper := skeleton.find_bone("upperarm" + tag)
-	var lower := skeleton.find_bone("lowerarm" + tag)
-	var wrist := skeleton.find_bone("hand" + tag)
+	if _arms.is_empty():
+		# Looked up once. Words make the cores of zombie_crew.gd wait for each other.
+		for title: String in ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "spine_03"]:
+			_arms.append(skeleton.find_bone(title))
+		_chest_rest = skeleton.get_bone_global_rest(_arms[6]).basis.get_rotation_quaternion().inverse()
+	var first := 0 if hand > 0.0 else 3
+	var upper := _arms[first]
+	var lower := _arms[first + 1]
+	var wrist := _arms[first + 2]
 	var wound := skeleton.get_bone_global_pose(_bone) * _spot
-	var chest := skeleton.get_bone_global_pose(skeleton.find_bone("spine_03"))
-	var out := chest.basis.get_rotation_quaternion() * skeleton.get_bone_global_rest(skeleton.find_bone("spine_03")).basis.get_rotation_quaternion().inverse()
+	var out := skeleton.get_bone_global_pose(_arms[6]).basis.get_rotation_quaternion() * _chest_rest
 	# The fingers point across the body and a little up, the palm lies on the wound.
 	var fingers := (out * Vector3(-hand, 0.35, 0.15)).normalized()
 	var off := out * Vector3(0.0, 0.0, 1.0)

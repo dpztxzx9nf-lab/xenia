@@ -67,6 +67,7 @@ const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Arrow := preload("res://scripts/arrow.gd")
 const StuckArrows := preload("res://scripts/stuck_arrows.gd")
 const Casing := preload("res://scripts/casing.gd")
+const FlyingRounds := preload("res://scripts/ballistics/flying_rounds.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
@@ -259,6 +260,8 @@ var shots_fired := 0
 var shot_side := 0.0
 var _casing_wait := -1.0
 signal net_shot(from: Vector3, ends: Array)
+## The same shot once all of it has come to rest: at once up close, later from far away.
+signal rounds_landed(from: Vector3, ends: Array)
 signal net_swing
 ## A blow or a shot of this player has landed on somebody. `with` is "kick" for the boot.
 signal landed(node: Node, zone: int, how: int, with: String)
@@ -307,6 +310,8 @@ func _ready() -> void:
 	add_child(_visual_shots)
 	_flamer.setup(self)
 	add_child(_flamer)
+	rounds.setup(self)
+	add_child(rounds)
 	for i in MAX_CASINGS:
 		var shell := MeshInstance3D.new()
 		shell.set_script(Casing)
@@ -1985,20 +1990,10 @@ func fire_mounted(post: Dictionary) -> void:
 		var from: Vector3 = aim["from"]
 		# What is beside the gun or behind it is not in the way.
 		var pin: Vector3 = gun_post.cradle.global_position
-		var reach := float(post["range"])
 		var dir := _spread_dir(aim["dir"], float(post["spread"]) * (0.6 if Input.is_action_pressed("weapon_aim") else 1.0))
 		from += dir * maxf(0.0, (pin - from).dot(dir))
 		_shot_dir = dir
-		var best := _pick_combat_target(from, dir, reach, float(post["aim"]))
-		var end := _shot_end(best, from, dir, reach)
-		var dealt := 0.0
-		if best != null:
-			_went_in(best)
-			dealt = _hurt_combat_target(best, float(post["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
-		_show_shot(gun_post.anchor()["position"], [end], 1.0)
-		if dealt > 0.0:
-			_show_body_hit(best, end, dir)
-			_mark_hit(_picked_zone, dealt)
+		_send_rounds(post, Rounds.of(weapon), from, [dir], 0.0, gun_post.anchor()["position"], 1.0)
 		var port: Transform3D = gun_post.port()
 		throw_case(weapon, port.origin, -port.basis.z, ride_vehicle.velocity if is_instance_valid(ride_vehicle) else Vector3.ZERO, self)
 	if is_instance_valid(ride_vehicle) and ride_vehicle.view:
@@ -2018,60 +2013,96 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var aim := _aim()
 	if aim.is_empty():
 		return
-	var from: Vector3 = aim["from"]
 	var dir: Vector3 = aim["dir"]
 	var spread := _virtual_spread(gun, extra_spread)
 	if spread > 0.0:
 		dir = _spread_dir(dir, spread)
 	_shot_dir = dir
-	var reach := float(gun["range"])
-	var best := _pick_combat_target(from, dir, reach, float(gun["aim"]))
-	var muzzle := _muzzle()
-	var end := _shot_end(best, from, dir, reach)
-	var dealt := 0.0
-	if best != null:
-		_went_in(best)
-		dealt = _hurt_combat_target(best, float(gun["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
-	_show_shot(muzzle, [end], float(gun["flash"]))
-	if dealt > 0.0:
-		_show_body_hit(best, end, dir)
-		_mark_hit(_picked_zone, dealt)
+	_send_rounds(gun, Rounds.of(weapon, slugs and Weapons.has_slugs(weapon)), aim["from"], [dir], _behind(aim), _muzzle(), float(gun["flash"]))
 
 
 func _fire_pellets(gun: Dictionary) -> void:
 	var aim := _aim()
 	if aim.is_empty():
 		return
-	var from: Vector3 = aim["from"]
-	var dir: Vector3 = aim["dir"]
-	var reach := float(gun["range"])
-	var pellets := int(gun["pellets"])
-	var ends: Array[Vector3] = []
-	var total := 0.0
-	var best_zone := Zombie.Zone.BODY
-	var falloff_start := float(gun.get("falloff", 8.0))
-	for i in pellets:
-		var pellet_dir := _spread_dir(dir, float(gun["spread"]) * loot_spread_scale())
-		_shot_dir = pellet_dir
-		var best := _pick_combat_target(from, pellet_dir, reach, float(gun["aim"]))
-		var end := _shot_end(best, from, pellet_dir, reach)
+	var ways: Array[Vector3] = []
+	for i in int(gun["pellets"]):
+		ways.append(_spread_dir(aim["dir"], float(gun["spread"]) * loot_spread_scale()))
+	_shot_dir = ways[-1]
+	_send_rounds(gun, Rounds.of(weapon), aim["from"], ways, _behind(aim), _muzzle(), float(gun["flash"]))
+
+
+## How far the eye is behind the shooter. A round is not any later for that.
+func _behind(aim: Dictionary) -> float:
+	return maxf(0.0, (global_position - (aim["from"] as Vector3)).dot(aim["dir"]))
+
+
+## The bullets leave. Whatever they meet within the first tick is hit before this is over.
+func _send_rounds(gun: Dictionary, load: Array, from: Vector3, ways: Array[Vector3], behind: float, muzzle: Vector3, flash: float) -> void:
+	var sent: Dictionary = rounds.send(weapon, gun, load, from, ways, behind, muzzle, _breath_shot)
+	var ends: Array = sent["ends"]
+	var late: int = sent["late"]
+	_show_shot(muzzle, ends, flash, ends.slice(0, ends.size() - late))
+	if late == 0:
+		rounds_landed.emit(muzzle, ends)
+	elif FX.tracer_class(weapon) == "marksman":
+		FX.vapor(self, muzzle, ends[-1], Rounds.time_to(load, muzzle.distance_to(ends[-1])), _flash_view_layer != 1)
+
+
+## One bullet covers this much of its path. Says what it met, or nothing. `power` is the share of
+## its damage that it still has here.
+func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3, along: float, power: float) -> Dictionary:
+	var was := weapon
+	weapon = shell.weapon
+	_impact_count = shell.impacts
+	_shot_dir = way
+	_round = float(shell.gun["damage"]) * power * one.left
+	BallisticsManager.worn = one.spent + PenetrationSolver.budget_of(PenetrationSolver.caliber_of(weapon)) * (1.0 - power)
+	var best := _pick_combat_target(one.at, way, along, float(shell.gun["aim"]))
+	var met := {}
+	if best != null or not _wall_hit.is_empty():
+		var end := _shot_end(best, one.at, way, along)
+		met = {"position": end}
 		if best != null:
-			var along := (end - from).dot(pellet_dir)
-			var dmg := float(gun["damage"])
-			if along > falloff_start:
-				var t := clampf((along - falloff_start) / maxf(reach - falloff_start, 0.01), 0.0, 1.0)
-				dmg *= lerpf(1.0, 0.18, t)
 			_went_in(best)
-			var dealt := _hurt_combat_target(best, dmg * BallisticsManager.keep_before(self, (end - from).dot(pellet_dir)), _picked_zone)
+			var held := _breath_shot  # The shot that is being fired still has its kick to come.
+			_breath_shot = shell.breath
+			var dealt := _hurt_combat_target(best, _round * BallisticsManager.keep_before(self, (_picked_contact - one.at).dot(way)), _picked_zone)
+			_breath_shot = held
+			met["dealt"] = dealt
+			met["zone"] = _picked_zone
 			if dealt > 0.0:
-				_show_body_hit(best, end, pellet_dir)
-				total += dealt
-				if _picked_zone == Zombie.Zone.HEAD:
-					best_zone = _picked_zone
-		ends.append(end)
-	_show_shot(_muzzle(), ends, float(gun["flash"]))
-	if total > 0.0:
-		_mark_hit(best_zone, total)
+				_show_body_hit(best, end, way)
+	else:
+		one.left *= BallisticsManager.keep(self)
+		one.spent += BallisticsManager.used
+	BallisticsManager.worn = 0.0
+	_round = -1.0
+	shell.impacts = _impact_count
+	weapon = was
+	return met
+
+
+## Everything one shot hit at the same moment counts as one.
+func rounds_met(shell: FlyingRounds.Shell, met: Array[Dictionary]) -> void:
+	var total := 0.0
+	var zone := -1
+	for hit in met:
+		if float(hit.get("dealt", 0.0)) > 0.0:
+			total += hit["dealt"]
+			if zone < 0 or hit["zone"] == Zombie.Zone.HEAD:
+				zone = hit["zone"]
+	if total <= 0.0:
+		return
+	var was := weapon
+	weapon = shell.weapon
+	_mark_hit(zone, total)
+	weapon = was
+
+
+## What the bullet now landing does to things, or the gun in hand if none is.
+func _round_damage() -> float:
+	return _round if _round >= 0.0 else float(Weapons.spec(weapon).get("damage", 1.0))
 
 
 func _fire_rocket(gun: Dictionary) -> void:
@@ -2122,7 +2153,9 @@ func _fire_bolt(gun: Dictionary) -> void:
 	get_parent().add_child(bolt)
 	# Friends see one fly to where this one is meant to go.
 	var wall := _world_hit(from, dir, float(gun["range"]))
-	net_shot.emit(tip, [wall.get("position", from + dir * float(gun["range"]))])
+	var stops: Array = [wall.get("position", from + dir * float(gun["range"]))]
+	net_shot.emit(tip, stops)
+	rounds_landed.emit(tip, stops)
 	bolt.breath = _breath_shot
 	bolt.launch(self, from, dir, tip, float(gun["range"]))
 
@@ -2186,6 +2219,8 @@ func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary
 	return result
 
 
+var rounds := FlyingRounds.new()
+var _round := -1.0  # Damage of the bullet that is landing right now.
 var _picked_contact := Vector3.ZERO
 var _contact := Vector3.ZERO  # Where the bullet now landing met the body, for its flinch.
 func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: float) -> Node:
@@ -2245,7 +2280,7 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	# Planks a round goes through are hit by it all the same.
 	for cover in BallisticsManager.last_hits:
 		if cover.has("collider") and (cover["position"] - from).dot(dir) < best_along:
-			_strike_breakable(cover, dir, float(Weapons.spec(weapon).get("damage", 1.0)) * float(cover["carried"]), &"shot")
+			_strike_breakable(cover, dir, _round_damage() * float(cover["carried"]), &"shot")
 	return best
 
 
@@ -2254,16 +2289,22 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 func _world_hit(from: Vector3, dir: Vector3, reach: float, passed: Array[Dictionary] = []) -> Dictionary:
 	var start := from + dir * maxf(0.0, (global_position - from).dot(dir))
 	var query := PhysicsRayQueryParameters3D.create(start, from + dir * reach, 1)
+	var skip := shot_skips()
+	for hit in passed:
+		skip.append(hit["rid"])
+	query.exclude = skip
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+## What no bullet of this player is stopped by: the bodies they walk in, and theirs.
+func shot_skips() -> Array[RID]:
 	var skip: Array[RID] = [get_rid()]
 	if is_instance_valid(ride_vehicle) and ride_vehicle is CollisionObject3D:
 		skip.append(ride_vehicle.get_rid())
 	for node in combat_targets():
 		if node is CollisionObject3D:
 			skip.append(node.get_rid())
-	for hit in passed:
-		skip.append(hit["rid"])
-	query.exclude = skip
-	return get_world_3d().direct_space_state.intersect_ray(query)
+	return skip
 
 
 func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3:
@@ -2275,14 +2316,13 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 	show_impact(_wall_hit["position"], _wall_hit["normal"], _wall_hit["collider"], dir)
 	var struck: Object = _wall_hit["collider"]
 	if struck is Node and struck.has_method("shot_hit") and (struck.is_in_group("vehicles") or struck.is_in_group("aircraft")):
-		struck.shot_hit(float(Weapons.spec(weapon).get("damage", 1.0)), _wall_hit["position"])
+		struck.shot_hit(_round_damage(), _wall_hit["position"])
 	var host := get_parent()
 	if host and host.get("forts") and host.forts and host.forts.has_method("note_shot"):
-		var gun: Dictionary = Weapons.spec(weapon)
-		host.forts.note_shot(_wall_hit["collider"], float(gun.get("damage", 1.0)))
-	_strike_breakable(_wall_hit, dir, float(Weapons.spec(weapon).get("damage", 1.0)), &"shot")
+		host.forts.note_shot(_wall_hit["collider"], _round_damage())
+	_strike_breakable(_wall_hit, dir, _round_damage(), &"shot")
 	if struck is Node and struck.has_method("locked") and struck.locked() and struck.lock.has_method("shot"):
-		struck.lock.shot(_wall_hit["position"], dir, float(Weapons.spec(weapon).get("damage", 1.0)))
+		struck.lock.shot(_wall_hit["position"], dir, _round_damage())
 	return _wall_hit["position"]
 
 
@@ -2574,11 +2614,14 @@ func _gun_anchor() -> Dictionary:
 	return VISUAL_SHOTS.model_anchor(humanoid._rifle, weapon, "body", _flash_view_layer == 1)
 
 
-func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
+## `traced` are the ends that still need a streak drawn to them. A bullet in the air has its own.
+func _show_shot(from: Vector3, ends: Array, flash_size: float, traced: Variant = null) -> void:
 	net_shot.emit(from, ends)
+	if traced == null:
+		rounds_landed.emit(from, ends)
 	_shot_left = 0.065
 	if _visual_shots:
-		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
+		_visual_shots.enqueue(ends if traced == null else traced, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
 
 
 func set_muzzle_flash_view_layer(layer: int) -> void:

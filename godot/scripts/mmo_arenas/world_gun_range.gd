@@ -45,7 +45,6 @@ var _console_at := Vector3.ZERO
 var _bench_at := Vector3.ZERO
 var _clock := 0.0
 var _shown_shots := 0
-var _shot_scored := false
 var player: Node3D
 ## Asked about each impact that is on none of the steel here: (end, collider) -> {} or {head, body}.
 var other_steel: Callable
@@ -64,8 +63,8 @@ func setup(at: Vector3, facing: float, who: Node3D) -> void:
 func _ready() -> void:
 	_build()
 	_paint_board()
-	if player and player.has_signal("net_shot") and not player.net_shot.is_connected(_on_player_shot):
-		player.net_shot.connect(_on_player_shot)
+	if player and player.has_signal("rounds_landed") and not player.rounds_landed.is_connected(_on_player_shot):
+		player.rounds_landed.connect(_on_player_shot)
 
 
 func console_at() -> Vector3:
@@ -371,17 +370,10 @@ func _watch_player_shots() -> void:
 		return
 	_shown_shots = n
 	if not in_earshot():
-		_shot_scored = false
 		return
 	if mode == Mode.IDLE or mode == Mode.DONE:
 		start_free()
 	note_shot()
-	if _shot_scored:
-		_shot_scored = false
-		return
-	_landed = []
-	_trace_actual_shot()
-	shot_judged.emit(_landed)
 
 
 func _on_player_shot(from: Vector3, ends: Array) -> void:
@@ -394,7 +386,6 @@ func _on_net_shot(from: Vector3, ends: Array) -> void:
 		return
 	if mode == Mode.IDLE or mode == Mode.DONE:
 		start_free()
-	_shot_scored = true
 	_landed = []
 	for end: Variant in ends:
 		_score_impact(from, end as Vector3)
@@ -439,34 +430,6 @@ func _score_impact(from: Vector3, end: Vector3) -> void:
 	if hit.is_empty():
 		return
 	_score_collider(hit.get("collider"), hit.get("position", end), from)
-
-
-func _trace_actual_shot() -> void:
-	if player == null or not is_inside_tree():
-		return
-	var from := player.global_position + Vector3.UP * 1.4
-	var dir := Vector3.ZERO
-	if player.has_method("_aim"):
-		var aim: Dictionary = player._aim()
-		if not aim.is_empty():
-			from = aim["from"]
-			dir = aim["dir"]
-	var shot_dir: Variant = player.get("_shot_dir")
-	if shot_dir is Vector3 and (shot_dir as Vector3).length() > 0.1:
-		dir = shot_dir
-	if dir.length() < 0.1:
-		return
-	var reach := 90.0
-	var weapon := String(player.get("weapon"))
-	if weapon != "":
-		reach = float(Weapons.spec(weapon).get("range", reach))
-	var query := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * reach, 1)
-	if player is CollisionObject3D:
-		query.exclude = [(player as CollisionObject3D).get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return
-	_score_collider(hit.get("collider"), hit.get("position", from), from)
 
 
 func _score_collider(collider: Object, at: Vector3, from: Vector3) -> void:

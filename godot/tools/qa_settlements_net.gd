@@ -34,7 +34,7 @@ func _ready() -> void:
 	await ticks(60)
 	_friend.say(OP, {"do": "hello"})
 	await ticks(14)
-	ok("who asks is told how they are", not heard(_friend).is_empty() and heard(_friend)[-1]["rows"].size() == 1, heard(_friend).slice(-1))
+	ok("who asks is told how they are", not heard(_friend).is_empty() and heard(_friend)[-1]["rows"].size() == Town.GROUPS.size(), heard(_friend).slice(-1))
 	_owner.say(OP, {"do": "give", "i": 0, "store": 0, "what": "bandage"})
 	_owner.say(OP, {"do": "give", "i": 7, "store": "x", "what": 3})
 	_owner.say(OP, {"do": 5})

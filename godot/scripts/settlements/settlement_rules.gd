@@ -166,7 +166,7 @@ func _raise(i: int, row: Dictionary) -> void:
 
 func _brief(i: int, zombie: CharacterBody3D) -> void:
 	zombie.set_meta(&"on_guard", true)
-	zombie.wits = null  # They know where the barn is.
+	zombie.wits = null  # They know where these people are.
 	zombie.notice_range = 80.0
 	zombie.lose_range = 110.0
 	zombie.home = zone.to_global(Town.spot(i, "front"))
@@ -194,7 +194,7 @@ func _stand_down(row: Dictionary) -> void:
 	row["stand"] = null
 
 
-## Something for the infected to claw at, before the planks.
+## Something for the infected to claw at, before what keeps them out.
 func _raise_stand(row: Dictionary, front: Vector3) -> void:
 	if is_instance_valid(row["stand"]):
 		return

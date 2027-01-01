@@ -166,7 +166,7 @@ func _mind_place(i: int) -> void:
 	if not Standing.flag(who(i), "met"):
 		if gap < HEARD:
 			if not News.knows(_news_id("folk", i)):
-				News.tell(_news_id("folk", i), {"title": "Smoke from a barn", "line": "Somebody is living at %s" % Town.GROUPS[i]["place"], "at": Town.spot(i, "board"), "tint": TINT, "waits": true})
+				News.tell(_news_id("folk", i), {"title": Town.GROUPS[i]["words"]["seen"], "line": "Somebody is living at %s" % Town.GROUPS[i]["place"], "at": Town.spot(i, "board"), "tint": TINT, "waits": true})
 		else:
 			News.forget(_news_id("folk", i))
 
@@ -221,7 +221,7 @@ func _change(i: int, deed: StringName, worth: float) -> void:
 func _mind_lockers(i: int) -> void:
 	if world.get("no_fake") == null:
 		return
-	var into := (Town.frame_of(i) * Transform3D(Basis.IDENTITY, -(Town.GROUPS[i]["room"] as Vector3))).affine_inverse()
+	var into := Town.frame_of(i).affine_inverse()
 	for box: Variant in world.no_fake.containers:
 		if not is_instance_valid(box) or _ours.has(box.get_instance_id()) or box.get("kind") == Searchable.Kind.DUMPSTER and box.get_script() == Searchable:
 			continue
@@ -288,7 +288,7 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 		"table":
 			_offer_table(found[1], key, pressed)
 		"board":
-			prompt.say(Town.GROUPS[found[1]]["name"], LootHud.GOLD, "The door is on the right. Put the gun away first")
+			prompt.say(Town.GROUPS[found[1]]["name"], LootHud.GOLD, Town.GROUPS[found[1]]["words"]["way"])
 		"bed":
 			_offer_bed(found[1], key, pressed)
 		"talk":
@@ -460,7 +460,7 @@ func talk(i: int, each: Life.Person) -> void:
 	if level == Level.FAMILY and each.number == _watch(i) and not Standing.flag(who(i), "rifle"):
 		Standing.set_flag(who(i), "rifle")
 		each.folk.says(_one_of(said["rifle"]))
-		Spill.burst(world, each.folk.global_position + Vector3.UP * 1.0, [["gun", 1, "bolt", 3]], "From %s" % each.folk.person["name"])
+		Spill.burst(world, each.folk.global_position + Vector3.UP * 1.0, [["gun", 1, Town.GROUPS[i]["gift"], 3]], "From %s" % each.folk.person["name"])
 		return
 	var hints: Array = world.stories.hints_from(each.number) if world.get("stories") else []
 	if not hints.is_empty():
@@ -556,7 +556,7 @@ func _hear(rows: Array) -> void:
 			if not _nights.has(i):
 				_nights[i] = player.kills
 				if near:
-					News.tell(_news_id("night", i), {"title": "Infected at the barn", "line": "%s are shooting. They could use another gun" % Town.GROUPS[i]["name"], "at": Town.spot(i, "front"), "tint": UiKit.BAD, "urgent": true, "waits": false})
+					News.tell(_news_id("night", i), {"title": Town.GROUPS[i]["words"]["night"], "line": "%s are shooting. They could use another gun" % Town.GROUPS[i]["name"], "at": Town.spot(i, "front"), "tint": UiKit.BAD, "urgent": true, "waits": false})
 		elif _nights.has(i):
 			var killed: int = player.kills - _nights[i]
 			_nights.erase(i)
@@ -568,7 +568,7 @@ func _hear(rows: Array) -> void:
 func _settle_night(i: int, held: bool, lost: bool, killed: int) -> void:
 	if not held and not lost:
 		return
-	News.over(_news_id("night", i), "The barn held" if held else "They got into the barn", "%s are all right" % Town.GROUPS[i]["name"] if held else "%s lost part of what they had" % Town.GROUPS[i]["name"])
+	News.over(_news_id("night", i), Town.GROUPS[i]["words"]["held" if held else "lost"], "%s are all right" % Town.GROUPS[i]["name"] if held else "%s lost part of what they had" % Town.GROUPS[i]["name"])
 	if not _is_near(i, HELPED_WITHIN):
 		return
 	if lives.has(i):

@@ -25,6 +25,7 @@ const ITEMS := {
 	"parcel": {"label": "Sealed Parcel", "stack": 1},
 	"medicine": {"label": "Medicine Case", "stack": 1},
 	"keepsake": {"label": "Henry's Tin", "stack": 1},
+	"envelopes": {"label": "Box of Envelopes", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

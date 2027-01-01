@@ -24,6 +24,14 @@ const VIEWS := {
 	65: [[Vector3(0.7, 0, 3.0), -0.35], [Vector3(2.5, 0, 6.5), -0.1]],
 	66: [[Vector3(0.6, 0, 3.4), -0.05], [Vector3(-3.0, 0, 9.0), 0.1], [Vector3(-3.0, 0, 9.0), 0.1]],
 	81: [[Vector3(0.0, 0, 1.0), -0.55], [Vector3(1.2, 0, 6.5), 0.0]],
+	96: [[Vector3(0.0, 0, 1.1), -0.5], [Vector3(2.0, 0, 5.0), -0.1]],
+	97: [[Vector3(0.0, 0, 1.1), -0.5], [Vector3(1.0, 0, 3.4), -0.15]],
+	98: [[Vector3(0.2, 0, 2.2), -0.4], [Vector3(-7.0, 0, 5.0), 0.0], [Vector3(0.2, 0, 2.2), -0.4]],
+	99: [[Vector3(0.2, 0, 2.0), -0.45]],
+	100: [[Vector3(0.2, 0, 2.4), -0.05], [Vector3(-4.0, 0, 8.0), 0.0], [Vector3(0.2, 0, 2.4), -0.15]],
+	112: [[Vector3(0.0, 0, 1.5), -0.4], [Vector3(-2.0, 0, 3.4), -0.1]],
+	113: [[Vector3(0.0, 0, 1.7), -0.05], [Vector3(1.0, 0, 4.4), 0.0], [Vector3(0.0, 0, 1.7), -0.05]],
+	114: [[Vector3(0.9, 0, 2.2), -0.3], [Vector3(-3.0, 0, 6.0), 0.0], [Vector3(0.9, 0, 2.4), -0.3]],
 	82: [[Vector3(1.3, 0, 0.3), -0.5], [Vector3(4.6, 0, 0.4), 0.05]],
 }
 
@@ -133,6 +141,13 @@ func _ready() -> void:
 						s.boards[66] = [[0], 60.0, 0]
 						s._show_board(66, false)
 						await _wait(260)
+					if i == 2 and step in [98, 113]:
+						s.boards[step] = [[0, 0, 0] if step == 98 else [2, 2, 1], 0.0, 0]
+						s._show_board(step, false)
+						await _wait(90)
+					if i == 2 and step in [100, 114]:
+						s.props[step].open_door()
+						await _wait(60)
 					if step == 48:
 						var top := p.zone.to_global(Plan.at_of(48).origin) as Vector3
 						var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top + Vector3.UP * 1.2, top + Vector3.DOWN * 3.0))

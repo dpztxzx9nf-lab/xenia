@@ -141,6 +141,37 @@ LINES = {
         "Then I will go on. Every night, at the same hour. Somebody might be sitting alone with a set in their hands.",
         "Thank you for staying the night.",
     ]),
+    "names_call": ("Dispatch", [
+        "All stations.",
+        "On the last day, people in Kelp Bay stood in line at the bank, to leave what they could not carry.",
+        "A guard by the name of Osei wrote all of it down, and promised to look after it.",
+        "I would like to know what became of that.",
+        "So would some others.",
+    ]),
+    "names_end": ("Dispatch", [
+        "Forty-one envelopes. I can see the box from here.",
+        "Somebody will put them up on that board tonight, one for each name.",
+        "I have read you that list of names before, in a way. I read it to myself, most nights.",
+        "Number seventeen is my mother.",
+        "It is only her reading glasses. She said she would need them when she came back for the rest.",
+        "Thank you.",
+        "All stations. That is all.",
+    ]),
+    "clean_call": ("Ada Okafor", [
+        "This is Ada, on the Marguerite, at the same hour as every night.",
+        "I told all of you not to drink the water in Kelp Bay. I have said it a thousand times.",
+        "A woman at the water works thought that she could make it clean again.",
+        "She had set up in the basement of the unfinished tower, in the middle of the city.",
+        "If anybody can get down there, I would love to have to change my notice.",
+    ]),
+    "clean_end": ("Ada Okafor", [
+        "This is Ada, with a change to an old notice.",
+        "The water in Kelp Bay is running clear.",
+        "Let it run for a minute first. Then fill everything you have.",
+        "Her name was Lena Marsh, and she knew where every pipe in that city goes.",
+        "I have waited a long time to say something good on this set.",
+        "I will say this again.",
+    ]),
 }
 
 

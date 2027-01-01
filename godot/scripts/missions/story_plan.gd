@@ -39,8 +39,10 @@ const Variants := Zombie.Variants
 ## the map that runs through `toward`. SIGNAL is a lamp that flashes short and long in one order, and
 ## then has to be held like a board. STAY is a night in the hideout `hideout`. LOCK is a box with a
 ## padlock that opens to `code`, and what is in it goes into the field pack. BEACON is a fire that is
-## lit once, and then has to be held like a board.
-enum Do { FIND, BOARD, CLEAR, FETCH, DELIVER, OTHER, BEARING, SIGNAL, STAY, LOCK, BEACON }
+## lit once, and then has to be held like a board. DIG takes `spits` of earth out of one place. VALVES
+## are wheels that have to stand as in `sets`, as their gauges say, and are then held like a board. USE
+## is done once, with nothing but the hands.
+enum Do { FIND, BOARD, CLEAR, FETCH, DELIVER, OTHER, BEARING, SIGNAL, STAY, LOCK, BEACON, DIG, VALVES, USE }
 
 const STEPS := 16  # The most that one mission can have.
 const NEAR := 60.0  # Metres. Whoever is this near when a step is done has done it too.
@@ -60,6 +62,10 @@ const LAMP_BOAT := "To the one who answered\n\nWe have been fourteen since the s
 const TAPE_GONE := "GONE WALKING\n\nI sent three trucks into that mountain. I have looked at it every night since.\n\nOn Tuesday there was a fire in the trees below me, on the west side. A small one, and out again before morning. Somebody is alive down there, and they are being careful.\n\nI am done sitting up here. I tie orange tape as I go, each one in sight of the last. If I am not back, follow it, and bring something that shoots.\n\nRuth Calder, Fire Lookout"
 const TAPE_CAMP := "To whoever can follow a bit of tape\n\nThere are two of them. Pell and Ruiz, from the last truck of Relief Two. Vega left them to watch the road, so they never went into that mine. They have lived under this roof ever since, with one blanket.\n\nPell has a broken foot, and the dead have found my tape too. We can not outrun them. We are going down to the creek to lie still.\n\nI stacked a fire by the helipad, for a helicopter that never came. Light it. Every one of them on this hill will go up to look, and we will walk out the other way.\n\nThen hold on. I am sorry to ask.\n\nRuth"
 const BOX_LETTER := "Ada\n\nYour mother's ring is in the tin. So is the tape of your first time on the air. You were six. You read the weather for the whole county, and you got every word of it wrong.\n\nI have played it every year on that day.\n\nI taught you to talk to people you can not see. I never told you that I was always one of them.\n\nDad"
+
+const NAMES_BOOK := "SAFE KEEPING. LAST DAY\n\nThe vault is full. So I said give it to me, one envelope each, and I will write it down.\n\n1. A. Lindqvist. Two rings.\n2. The Marsh family. Letters.\n9. J. Adair. A watch, for Tom if he asks.\n17. Mrs. Bell. Reading glasses.\n23. P. Reyes. A house key.\n41. A boy, would not say his name. One marble.\n\nForty-one. I told every one of them that they will get it back.\n\nDay 12. This door will hold, but I will not. I am taking the box home to Silver Gulch. Ask for me at the telegraph office.\n\nT. Osei, guard"
+const NAMES_LAST := "I did not think that I would get this far with that arm.\n\nI can not leave forty-one envelopes on a counter. People dig up everything now. Gardens, cellars, other people's floors.\n\nBut I have noticed one thing. They do not dig where there is a name on it.\n\nSo I went up the hill, where my grandmother is, and I made one more. It took all day. The name on it is mine, and by the time you read this it will be nearly true.\n\nI am not in it. I want to sit outside, and look at the street.\n\nThere is a board in Main Town, across from the fountain, where people look for each other. That is where it should go.\n\nT. Osei"
+const CLEAN_PLAN := "MAINS UNDER KELP BAY. L. MARSH, WATER WORKS\n\nThere is nothing wrong with the water. It is the pipes. Nobody has opened a tap in months, and what stands in them has gone bad. All it needs is a good hard flush.\n\nThree wheels in the valve chamber: North, Harbor, Hill. Each of them opens its own main, and takes from the one to the left of it. The first takes from the last.\n\nSomebody painted green marks on the gauges, years ago. Get all three needles on their green at once, and the whole city flushes itself.\n\nIt is loud. I got two of them right, and then they came down the tunnels, and I ran.\n\nI am going back tomorrow. If it works, open the hydrant on the square. I left my key on it. You will see by the color.\n\nLena"
 
 ## The way that Ruth Calder went, down from the lookout.
 const TAPE: Array[Vector2] = [Vector2(1478, -4758), Vector2(1456, -4766), Vector2(1432, -4776), Vector2(1408, -4790), Vector2(1382, -4801), Vector2(1354, -4807), Vector2(1326, -4818), Vector2(1300, -4836), Vector2(1273, -4850), Vector2(1246, -4863), Vector2(1226, -4885), Vector2(1205, -4906), Vector2(1181, -4921), Vector2(1158, -4937), Vector2(1133, -4949)]
@@ -163,6 +169,41 @@ const MISSIONS: Array[Dictionary] = [
 				"pays": [["cash", 950], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
 		],
 	},
+	{
+		"id": &"forty_one_names", "title": "Forty-One Names", "after": -1, "call": "names_call",
+		"tells": "A guard at the bank promised to look after something", "ends": "Forty-one people get something back",
+		"steps": [
+			{"do": Do.FIND, "spot": [&"pad", &"kelp_bay_city", Vector3(57.6, 1.23, -58.86), 0.0], "prop": &"register",
+				"title": "Look for the guard's book", "line": "On the counter of the bank in Kelp Bay City", "prompt": "Read the book", "note": ["Open on the counter", NAMES_BOOK]},
+			{"do": Do.FIND, "spot": [&"pad", &"silver_gulch", Vector3(45.0, 1.23, -15.72), 0.0], "prop": &"cap", "wake": 50.0,
+				"title": "Ask for T. Osei", "line": "At the telegraph office in Silver Gulch", "prompt": "Read the letter", "note": ["Under his keys", NAMES_LAST],
+				"guards": [[Zombie.Kind.WALKER, [&"pad", &"silver_gulch", Vector3(41.0, 0.15, -4.0), 90.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"pad", &"silver_gulch", Vector3(52.0, 0.15, -3.0), 250.0], Variants.PLAIN, ""],
+					[Zombie.Kind.RUNNER, [&"pad", &"silver_gulch", Vector3(47.0, 0.15, 4.0), 180.0], Variants.PLAIN, ""]]},
+			{"do": Do.DIG, "spot": [&"pad", &"silver_gulch", Vector3(105.8, 0.02, 49.8), 0.0], "prop": &"grave", "lost": true, "spits": 5, "wake": 40.0, "prompt": "Dig",
+				"title": "Find what he buried", "line": "He wrote where nobody would dig, and whose name is on it",
+				"guards": [[Zombie.Kind.WALKER, [&"pad", &"silver_gulch", Vector3(114.0, 0.1, 41.0), 200.0], Variants.PLAIN, ""], [Zombie.Kind.WALKER, [&"pad", &"silver_gulch", Vector3(120.0, 0.1, 48.0), 260.0], Variants.PLAIN, ""],
+					[Zombie.Kind.BRUTE, [&"pad", &"silver_gulch", Vector3(117.0, 0.1, 51.5), 270.0], Variants.PLAIN, ""]]},
+			{"do": Do.FETCH, "spot": [&"pad", &"silver_gulch", Vector3(105.8, 0.02, 49.8), 0.0], "prop": &"deposits", "later": true, "item": "envelopes",
+				"title": "Take the box", "line": "It lies open in the grave on the hill", "prompt": "Lift the box out"},
+			{"do": Do.DELIVER, "spot": [&"pad", &"main_street", Vector3(-18.5, 0.1, 13.4), 180.0], "prop": &"board", "item": "envelopes",
+				"title": "Bring the box to the board", "line": "Main Town, across from the fountain", "prompt": "Put the box on the shelf", "voice": "names_end",
+				"pays": [["cash", 900], ["scrap", 80], ["medkit", 2], ["armor", 2], ["blueprint", 1]]},
+		],
+	},
+	{
+		"id": &"clean_water", "title": "Clean Water", "after": 5, "call": "clean_call",
+		"tells": "Ada Okafor would love to change an old notice", "ends": "The water in Kelp Bay is running clear",
+		"steps": [
+			{"do": Do.FIND, "spot": [&"room", &"kc_tower", Vector2(0.9, 3.2), 180.0], "prop": &"table",
+				"title": "Find the plan of the mains", "line": "Kelp Bay City, in the basement of the unfinished tower", "prompt": "Read the plan", "note": ["Spread over a door on trestles", CLEAN_PLAN]},
+			{"do": Do.VALVES, "spot": [&"room", &"kc_valves", Vector2(-3.45, 3.95), 145.0], "prop": &"valves", "prompt": "Turn the wheel",
+				"title": "Set the three valves", "line": "In the valve chamber under Center Street. All three needles on their green", "levers": ["North", "Harbor", "Hill"], "sets": [2, 3, 1],
+				"runs": 75.0, "running": "Hold on while the mains flush", "ways": [[&"room", &"kc_n", Vector2(0.0, 2.0), 0.0], [&"room", &"kc_mid", Vector2(0.0, -4.0), 0.0], [&"room", &"kc_n", Vector2(-1.6, 1.0), 0.0], [&"room", &"kc_hospital", Vector2(1.5, 0.0), 0.0], [&"room", &"kc_mid", Vector2(1.6, -3.0), 0.0]]},
+			{"do": Do.USE, "spot": [&"pad", &"kelp_bay_city", Vector3(21.0, 0.16, -10.7), 0.0], "prop": &"hydrant", "prompt": "Open the hydrant", "voice": "clean_end",
+				"title": "Open the hydrant", "line": "On the square, beside Center Street. See what color it runs",
+				"pays": [["cash", 1000], ["scrap", 90], ["medkit", 3], ["armor", 2], ["blueprint", 1], ["gun", 1, "scar", 3]]},
+		],
+	},
 ]
 
 ## The step that is done once Dr. Reyes is free, see reyes_wanted() of the rules.
@@ -235,6 +276,6 @@ static func _work_out(spot: Array) -> Transform3D:
 	return Transform3D.IDENTITY
 
 
-## A place to come from, on the ground: [place, x, z].
+## A place to come from, on the ground: [place, x, z]. Under it, a room as in frame_of().
 static func way_in(row: Array) -> Vector3:
-	return Places.stand(row)
+	return frame_of(row).origin if row[0] == &"room" else Places.stand(row)

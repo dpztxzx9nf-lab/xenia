@@ -518,6 +518,22 @@ func _check_grabs() -> void:
 	held = one.grips()
 	one.take_hit(999.0, 1)
 	ok("so does death", held and not one.grips() and one.pack_state() & Variants.GRIPS == 0, held)
+	# A door shuts between them.
+	prey.remove_meta(&"gripped_again")
+	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
+	held = one.grips()
+	var door := StaticBody3D.new()
+	var leaf := CollisionShape3D.new()
+	leaf.shape = BoxShape3D.new()
+	(leaf.shape as BoxShape3D).size = Vector3(2, 4, 0.05)
+	door.add_child(leaf)
+	add_child(door)
+	door.global_position = (one.global_position + prey.global_position) * 0.5
+	await ticks(3)
+	ok("so does a door between them", held and not one.grips(), held)
+	door.queue_free()
+	one.queue_free()
+	await ticks(2)
 	# One that strikes at nothing goes after its own arm.
 	Zombie.GRABS = 0.0
 	prey.remove_meta(&"gripped_again")

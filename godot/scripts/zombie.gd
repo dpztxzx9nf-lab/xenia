@@ -2716,11 +2716,14 @@ func let_go(torn := Vector3.ZERO) -> void:
 # Every step with somebody in its hands. They pull, it hangs on and bites, until it is hit
 # hard enough, they have pulled for long enough, or one of the two is down.
 func _hang_on(delta: float) -> void:
-	if not is_instance_valid(_held) or _is_down(_held) \
+	if not is_instance_valid(_held) or player == null or _is_down(_held) \
 			or humanoid.felled or _hands() == 0 or panics() or _stunned > 0.0 or balance.strain() > SHAKEN_BY:
 		let_go()
 		return
 	player = _held  # Whoever else comes near has to wait.
+	if not _clear_reach():
+		let_go()  # A door has shut between them.
+		return
 	var up := _movement_up()
 	var gap := (_held.global_position - global_position).slide(up)
 	var went := (_held.global_position - _held_from).slide(up).dot(gap.normalized())

@@ -72,7 +72,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -335,6 +335,42 @@ func _kits() -> void:
 
 ## A whole raid for two: everybody hears how it stands, and its infected are the world's own.
 ## Thrown things, and boats. Neither is steered by the server, which passes them on.
+func _air() -> void:
+	const Air := preload("res://scripts/coop/shared_air.gd")
+	const Throws := preload("res://scripts/coop/shared_throws.gd")
+	var at: Vector3 = Vector3(40, 0, 600)
+	at.y = _server.zone.height_at(at.x, at.z)
+	put(_owner, at)
+	put(_friend, at + Vector3(12, 0, 0))
+	put(_stranger, at + Vector3(700, 0, 0))
+	await ticks(40)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.log.clear()
+	var here: Vector3 = _server.zone.to_global(at)
+	_owner.say(Air.OP, {"c": [1.4, 0.2, 0.1], "d": [here.x + 20.0, here.y + 9.0, here.z, 1.0, -0.3]})
+	await ticks(12)
+	var heard := _friend.log.filter(func(word: Dictionary) -> bool: return word["op"] == Air.OP)
+	ok("a friend near by is told of a parachute and a drone", heard.size() == 1 and heard[0]["id"] == _owner.id and heard[0]["c"] == [1.0, 0.2, 0.1] and heard[0]["d"].size() == 5, heard)
+	ok("somebody far off is not", not _stranger.log.any(func(word: Dictionary) -> bool: return word["op"] == Air.OP))
+	_friend.log.clear()
+	_owner.say(Air.OP, {"d": [here.x + 900.0, here.y, here.z, 1.0, 0.0]})
+	_owner.say(Air.OP, {"c": ["x", 1], "d": {}})
+	_owner.say(Air.OP, {"sure": true})
+	await ticks(12)
+	heard = _friend.log.filter(func(word: Dictionary) -> bool: return word["op"] == Air.OP)
+	ok("nothing is flown a kilometre off, and the end is told", heard.size() == 3 and heard.all(func(word: Dictionary) -> bool: return not word.has("c") and not word.has("d")), heard)
+	_friend.log.clear()
+	for i in 80:
+		_owner.say(Air.OP, {"c": [1.0, 0.0, 0.0]})
+	await ticks(12)
+	ok("and nobody floods the others with it", _friend.log.size() <= 26, _friend.log.size())
+	_friend.log.clear()
+	_owner.say(Throws.OP, {"w": Throws.What.CAN, "n": 3, "p": WorldNet.pack_vec3(here + Vector3.UP), "v": [6.0, 2.0, 0.0]})
+	await ticks(12)
+	heard = _friend.log.filter(func(word: Dictionary) -> bool: return word["op"] == Throws.OP)
+	ok("a thrown can is told too", heard.size() == 1 and int(heard[0]["w"]) == Throws.What.CAN, heard)
+
+
 func _lure() -> void:
 	var at: Vector3 = Vector3(40, 0, 600)
 	at.y = _server.zone.height_at(at.x, at.z)

@@ -879,6 +879,14 @@ func _check_friends() -> void:
 	Net.message.emit(77, bad)
 	say.call(0, 5150)
 	ok("strangers, nonsense and arms of a hundred metres are ignored", t.friends.count_of(77) == 1 and not t.friends._things.has(5150), t.friends.count_of(77))
+	WorldStimuli._sounds.clear()
+	WorldStimuli._lures.clear()
+	Net.message.emit(77, {"t": "ow_throw", "w": What.NOISEMAKER, "n": 900, "p": WorldNet.pack_vec3(friend.global_position + Vector3.UP + p._frame), "v": [0.0, 1.0, -5.0]})
+	await ticks(150)
+	var toy: Node3D = t.friends._thing(77, 900)
+	ok("a friend's noisemaker falls and ticks here", toy != null and toy.kind == "noisemaker" and not toy.flying and toy._ticks_left < 12)
+	ok("and only their own game draws the infected to it", not (WorldStimuli._sounds + WorldStimuli._lures.values()).any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.DECOY))
+	t.friends.forget(77)
 	var theirs: Node3D = p.get_node(^"FireGrid").theirs
 	if theirs:
 		var grass: Vector3i = _grass_near(theirs)

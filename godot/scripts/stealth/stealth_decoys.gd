@@ -123,6 +123,9 @@ func throw_now(kind := "") -> Decoy:
 	var skip: Array[RID] = [_player.get_rid()]
 	body.launch(from + aim * 0.4, aim * THROW_SPEED + _player.up_direction * 2.4, _ground_at(), skip)
 	thrown.append(body)
+	var gadgets: Node = _world.get("throwables") if _world else null
+	if gadgets:
+		gadgets.tell_of_decoy(body)
 	var hold: Node3D = _player.get("throw_hold")
 	if (hold == null or hold.age < 0.0) and _player.has_method("act"):
 		_player.act("throw")

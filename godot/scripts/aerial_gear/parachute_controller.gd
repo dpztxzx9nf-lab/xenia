@@ -257,24 +257,32 @@ func _process(delta: float) -> void:
 
 
 func _hold_risers() -> void:
-	var human: Node3D = player.humanoid
+	hold_risers(player, player.humanoid, _canopy, pitch)
+
+
+## The hands of a body on the risers of the canopy over it, also for friends.
+static func hold_risers(body: Node3D, human: Node3D, over: Canopy, pitch: float) -> void:
 	if not human.visible or not human.has_method("_reach_arm") or human.get("_dst") == null:
 		return
 	for side: float in [-1.0, 1.0]:
 		var letter := "l" if side < 0.0 else "r"
-		var grip := _canopy.to_global(Vector3(0.27 * side, 0.52 - maxf(0.0, pitch) * 0.7, -0.05))
-		var elbow := player.to_global(Vector3(0.75 * side, 1.35, 0.15))
+		var grip := over.to_global(Vector3(0.27 * side, 0.52 - maxf(0.0, pitch) * 0.7, -0.05))
+		var elbow := body.to_global(Vector3(0.75 * side, 1.35, 0.15))
 		human._reach_arm("upperarm_" + letter, "lowerarm_" + letter, "hand_" + letter, grip, elbow)
 
 
 func _strap_on() -> void:
-	var bones: Variant = player.humanoid.get("_dst")
-	var at := player.global_position + player.up_direction * HANG
+	strap_on(_harness, player, player.humanoid, player.up_direction)
+
+
+static func strap_on(straps: Node3D, body: Node3D, human: Node3D, up: Vector3) -> void:
+	var bones: Variant = human.get("_dst")
+	var at := body.global_position + up * HANG
 	if bones is Skeleton3D:
 		var chest := (bones as Skeleton3D).find_bone("neck_01")
 		if chest >= 0:
-			at = bones.global_transform * bones.get_bone_global_pose(chest).origin - player.up_direction * 0.04
-	_harness.global_transform = Transform3D(player.humanoid.global_basis.orthonormalized(), at)
+			at = bones.global_transform * bones.get_bone_global_pose(chest).origin - up * 0.04
+	straps.global_transform = Transform3D(human.global_basis.orthonormalized(), at)
 
 
 func _blow(delta: float) -> void:

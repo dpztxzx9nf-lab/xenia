@@ -577,6 +577,11 @@ func _tell(what: int, thing: Node3D, at: Vector3, way := Vector3.ZERO) -> void:
 	tell.call({"t": Shared.OP, "w": what, "n": thing.get_meta(&"number"), "p": WorldNet.pack_vec3(at + _frame()), "v": WorldNet.pack_vec3(way)})
 
 
+## A rock, a can or a noisemaker of stealth_decoys.gd has left the hand.
+func tell_of_decoy(decoy: FriendsThrows.Decoy) -> void:
+	_tell(Shared.DECOYS.find_key(decoy.kind), decoy, decoy.global_position, decoy.velocity)
+
+
 func _tell_friends(words: Dictionary) -> void:
 	if Net.is_online():
 		Net.send(words)

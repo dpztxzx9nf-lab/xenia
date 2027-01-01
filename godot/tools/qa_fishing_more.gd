@@ -30,6 +30,8 @@ func _ready() -> void:
 		await _open_server(port)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
+	for id: String in ["fishing_rod"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(p, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	for i in 12:
 		await get_tree().physics_frame
 	f = p.fishing

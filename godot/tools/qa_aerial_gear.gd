@@ -40,6 +40,8 @@ func _ready() -> void:
 	seed(5)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
+	for id: String in ["drone", "parachute", "road_flare"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(p, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	g = p.get_node_or_null("AerialGear")
 	if g == null:
 		ok("the open world has its aerial gear", false)

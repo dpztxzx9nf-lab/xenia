@@ -1,6 +1,7 @@
 class_name TacticalFlashlight
 extends Node3D
-## What the player carries after dark: a flashlight on F and road flares on T, with one small
+## What the player carries after dark: a flashlight on F, which everybody has, and on T the road
+## flares they have found, see field_gear/field_gear.gd, with one small
 ## pill on the screen for both. Add it to the player. On a controller they are right and left on
 ## the D-pad, as lights and horn are in a vehicle.
 
@@ -36,6 +37,7 @@ const GOLD := Color("F7B317")
 const FLARE_RED := Color("FF5A45")
 const PLATE := Color(0.11, 0.102, 0.133, 0.62)  # As in hud/glass.gd.
 const PILL := Vector2(206.0, 30.0)
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Wheel := preload("res://scripts/hud/gadget_wheel.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
 const DARK := 0.6
@@ -204,9 +206,22 @@ func toggle() -> void:
 	_follow()
 
 
+func flares() -> int:
+	return Gear.count(world, Gear.FLARE)
+
+
+func _say_none() -> void:
+	var keeper: Variant = world.get("logistics") if world else null
+	if is_instance_valid(keeper):
+		keeper.hud.toast(Gear.where(Gear.FLARE), MUTED)
+
+
 ## A key was pressed: the flare leaves once the arm has come forward.
 func start_flare() -> void:
 	if flare_wait > 0.0 or player == null:
+		return
+	if flares() < 1:
+		_say_none()
 		return
 	var hold: Node3D = player.get("throw_hold")
 	if hold == null:
@@ -218,7 +233,7 @@ func start_flare() -> void:
 
 ## Throws a flare where the player is looking. Returns null while the next one is not ready.
 func throw_flare() -> RoadFlare:
-	if flare_wait > 0.0 or player == null:
+	if flare_wait > 0.0 or player == null or not Gear.spend(world, Gear.FLARE):
 		return null
 	flare_wait = RoadFlare.COOLDOWN
 	var up := player.up_direction
@@ -382,7 +397,7 @@ func _apply_settings() -> void:
 
 ## What the pill says, in words.
 func status() -> String:
-	return "[F] Light %s   [%s] Flare %s" % ["On" if on else "Off", OS.get_keycode_string(flare_key()), "Ready" if flare_wait <= 0.0 else "%.1f" % flare_wait]
+	return "[F] Light %s   [%s] Flare %s" % ["On" if on else "Off", OS.get_keycode_string(flare_key()), ("None" if flares() < 1 else "Ready") if flare_wait <= 0.0 else "%.1f" % flare_wait]
 
 
 func _refresh_pill() -> void:
@@ -402,8 +417,8 @@ func _draw_pill() -> void:
 	_pill.draw_style_box(back, Rect2(Vector2.ZERO, PILL))
 	_pill.draw_line(Vector2(PILL.x * 0.5, 8), Vector2(PILL.x * 0.5, PILL.y - 8), Color(INK, 0.18), 1.0)
 	_draw_item(font, 12.0, "F", "Light", GOLD if on else MUTED, on)
-	var ready_now := flare_wait <= 0.0
-	_draw_item(font, PILL.x * 0.5 + 10.0, OS.get_keycode_string(flare_key()), "Flare" if ready_now else "%.1f s" % flare_wait, FLARE_RED if ready_now else MUTED, ready_now)
+	var ready_now := flare_wait <= 0.0 and flares() > 0
+	_draw_item(font, PILL.x * 0.5 + 10.0, OS.get_keycode_string(flare_key()), "Flare" if flare_wait <= 0.0 else "%.1f s" % flare_wait, FLARE_RED if ready_now else MUTED, ready_now)
 
 
 func _draw_item(font: Font, x: float, key: String, title: String, tint: Color, lit: bool) -> void:

@@ -278,7 +278,7 @@ func _check_walk() -> void:
 		var frame := Sites.frame_of(i)
 		await _stand_at(i, false, -1.5)
 		ok("%s: a floor under the platform" % titled, p.player.is_on_floor() and absf(here().y - frame.origin.y + Sites.DEPTH) < 0.15, here().y - frame.origin.y)
-		ok("%s: nothing of the place stands in its stairs or its house" % titled, _strangers(i).is_empty(), _strangers(i))
+		ok("%s: nothing of the place stands in its stairs or its house" % titled, _strangers(i).is_empty(), _strangers(i).map(func(body: Node) -> String: return "%s at %s, %s" % [body.get_path(), (Sites.frame_of(i).affine_inverse() * p.zone.to_local(body.global_position)).snappedf(0.01), body.get_children().map(func(part: Node) -> String: return "%s %s" % [part.name, part.shape.size if part is CollisionShape3D and part.shape is BoxShape3D else ""])]))
 		await _walk_to(frame * Vector3(0, -Sites.DEPTH, 13.6))
 		var up := await _walk_to(Sites.street_of(i))
 		clear_all()

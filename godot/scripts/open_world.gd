@@ -73,6 +73,7 @@ const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
+const FieldGear := preload("res://scripts/field_gear/field_gear.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
 const DroppedKits := preload("res://scripts/survival/dropped_kit_system.gd")
@@ -638,7 +639,7 @@ func _furnish() -> void:
 		_corner_map.play_root = self
 
 
-## The flashlight and the flares. Nothing in the camp draws zombies to it.
+## The flashlight and the flares, and who has a grapple. Nothing in the camp draws zombies to it.
 func _give_field_kit() -> void:
 	WorldStimuli.reset()
 	Zombie.Wits.Meals.reset()
@@ -661,6 +662,8 @@ func _give_field_kit() -> void:
 		if Net.is_online():
 			Net.send({"t": "ow_flare", "p": WorldNet.pack_vec3(from + _frame), "v": WorldNet.pack_vec3(velocity)}))
 	player.add_child(field_kit)
+	player.grapple.owned = func() -> bool: return FieldGear.has(self, FieldGear.GRAPPLE)
+	player.grapple.missing = func() -> void: logistics.hud.toast(FieldGear.where(FieldGear.GRAPPLE), Color("AEBBC9"))
 
 
 func _accept_flare(from: int, data: Dictionary) -> void:

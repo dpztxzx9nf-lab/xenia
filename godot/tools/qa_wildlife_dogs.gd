@@ -101,6 +101,18 @@ func press(hold := 0.0) -> void:
 	await both(3)
 
 
+## The key held down for as long as the knife takes.
+func cut_up() -> void:
+	Input.action_press("interact")
+	await both(2)
+	for i in 1200:
+		if w.hunt.cutting == null:
+			break
+		await both(1)
+	Input.action_release("interact")
+	await both(3)
+
+
 func on_land(at: Vector3) -> Vector3:
 	return Vector3(at.x, Places.height_at(at.x, at.z), at.z)
 
@@ -246,7 +258,7 @@ func _check_deer() -> void:
 	await stand_at(buck.position + Vector3(1.4, 0, 0), buck.position)
 	await look_for("Dress the Deer")
 	ok("there is a prompt to dress it", "Dress the Deer" in w.offered(), w.offered())
-	await press()
+	await cut_up()
 	ok("that yields venison, a hide and its Scrap", w.raw_meat == 4 and w.hides == 1 and p.trading.scrap == scrap + 14, [w.raw_meat, w.hides, p.trading.scrap - scrap])
 	await press()
 	ok("but only once", w.raw_meat == 4)

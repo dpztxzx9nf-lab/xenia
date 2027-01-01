@@ -7,6 +7,7 @@ extends CanvasLayer
 const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 
 const INK := Glass.INK
@@ -15,6 +16,9 @@ const BAD := Glass.RED
 ## What fits on a bay.
 const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo", "garden": "Garden", "greenhouse": "Glass", "water": "Water", "bunkhouse": "Bunks"}
 const PLAN := 430.0  # How wide the plan is.
+const GIVES := {
+	Pull.Cause.GENERATOR: "Generator", Pull.Cause.LIGHTS: "Lights", Pull.Cause.COOKING: "Cooking", Pull.Cause.PEOPLE: "Voices",
+}
 const MARK := &"mark"  # What a button that is made anew stands for.
 
 var host: Node  # player_bases_manager.gd
@@ -35,6 +39,11 @@ var _kinds: VBoxContainer
 var _bays: Plan
 var _works: VBoxContainer  # What nights that were held have taught.
 var _when: Label
+var _stir: Label  # How far word of the base has spread,
+var _causes: Label  # and by what.
+var _power: Button
+var _lamps: Button
+var _look := 0.0
 var _about: Label
 var _title: Label
 var _clan: VBoxContainer
@@ -97,12 +106,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if open and (Boot.map_open or host._player.dying or host._player.in_match):
 		close()
 	# A wave can begin or end while the drawer is open.
 	if open and is_instance_valid(keeper) and host.watch.fighting(keeper) != _fighting:
 		_show_mend()
+	_look -= delta
+	if open and is_instance_valid(keeper) and _look <= 0.0:
+		_look = 1.0
+		_show_stir()
 
 
 func show_builder(base: Node = null, at := -1) -> void:
@@ -155,7 +168,6 @@ func refresh() -> void:
 		child.queue_free()
 	for kind: String in Catalog.WORKS:
 		_works.add_child(_kind_button(kind))
-	_when.text = "%s  ·  Nights held: %d" % [host.watch.night.when_words(keeper), keeper.nights_held]
 	for child in _bays.get_children():
 		child.queue_free()
 	_bays.walls = keeper.walls_tier
@@ -178,6 +190,7 @@ func refresh() -> void:
 	var built: bool = (pick == "walls" or Catalog.WORKS.has(pick)) and keeper.tier_of(pick) > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
 	_go.text = "Upgrade" if built else "Build"
 	_show_mend()
+	_show_stir()
 	_go.disabled = pick == ""
 	# Straight down from the list is the button that builds, and not the one that repairs.
 	var last := _kinds.get_child(-1) as Button
@@ -194,6 +207,29 @@ func _show_mend() -> void:
 	_mend.visible = not keeper.wear.is_empty()
 	_mend.disabled = _fighting
 	_mend.text = "Repair after this wave" if _fighting else "Repair everything for $%d and %d scrap" % [price.x, price.y]
+
+
+## What gives the base away, and what that will bring.
+func _show_stir() -> void:
+	_when.text = "%s  ·  Nights held: %d" % [host.watch.night.when_words(keeper), keeper.nights_held]
+	var out := Pull.given(keeper, 1.0)
+	var later := Pull.reach(out)
+	var now: float = keeper.stir if keeper.stir >= 0.0 else later
+	var trend := "rising" if later > now + 25.0 else "fading" if later < now - 25.0 else "steady"
+	_stir.text = "Noticed from %d m away, and %s" % [roundi(now / 10.0) * 10, trend] if now >= 10.0 else "Nobody has noticed this base yet"
+	var many: int = host.watch.night.expected(keeper)
+	if many > 0 and many < Pull.PLENTY:
+		_stir.text += ".  Few live near enough to come"
+	elif many >= Pull.PLENTY_MORE:
+		_stir.text += ".  Many live near enough to come"
+	var loud: Array = out.keys()
+	loud.sort_custom(func(a: int, b: int) -> bool: return out[a] > out[b])
+	_causes.text = "At night:  %s" % "   ".join(PackedStringArray(loud.map(func(cause: int) -> String: return "%s %d m" % [GIVES[cause], roundi(out[cause] / 10.0) * 10])))
+	_power.visible = keeper.works("generator")
+	_power.text = "Start the generator" if keeper.shut_down else "Shut down the generator"
+	_lamps.visible = _power.visible
+	_lamps.disabled = keeper.shut_down
+	_lamps.text = "Lights on" if keeper.unlit else "Lights off"
 
 
 ## Who asks to be let in, and who is in.
@@ -345,6 +381,18 @@ func _build_list() -> Control:
 	_go.custom_minimum_size.y = 48
 	Sheet.main(_go)
 	part.add_child(_go)
+	_stir = _label("", 15, INK)
+	part.add_child(_stir)
+	_causes = _label("", 14, MUTED)
+	part.add_child(_causes)
+	var switches := HBoxContainer.new()
+	switches.add_theme_constant_override("separation", 8)
+	part.add_child(switches)
+	_power = _action("", func() -> void: keeper.toggle_power(); _show_stir())
+	_lamps = _action("", func() -> void: keeper.toggle_lamps(); _show_stir())
+	for each: Button in [_power, _lamps]:
+		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		switches.add_child(each)
 	return part
 
 

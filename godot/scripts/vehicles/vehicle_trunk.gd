@@ -13,7 +13,7 @@ const ITEMS := {
 	"fuel_can": {"label": "Fuel Can", "stack": 1},
 	"repair_kit": {"label": "Repair Kit", "stack": 1},
 	"medkit": {"label": "Medkit", "stack": 2},
-	"armor": {"label": "Armor Plate", "stack": 2},
+	"armor": {"label": "Armor Plate", "stack": 10},
 	"barricade": {"label": "Wood Barricade", "stack": 2},
 	"roadblock": {"label": "Metal Roadblock", "stack": 2},
 	"road_flare": {"label": "Road Flare", "stack": 6},
@@ -35,6 +35,8 @@ const ITEMS := {
 	"medicine": {"label": "Medicine Case", "stack": 1},
 	"keepsake": {"label": "Henry's Tin", "stack": 1},
 	"envelopes": {"label": "Box of Envelopes", "stack": 1},
+	"horn_reed": {"label": "Horn Reed", "stack": 1},
+	"marble": {"label": "Envelope 41", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }
@@ -42,6 +44,8 @@ const AMMO_MAGS := 6  # Magazines of one gun's ammo in a slot.
 
 var capacity := 6
 var slots: Array[Dictionary] = []
+## How many more plates whoever wears this can lift. A trunk on wheels has none.
+var plates_fit: Callable
 
 
 func _init(room := 6) -> void:
@@ -87,7 +91,7 @@ func room_for(item: Dictionary) -> int:
 	for slot in slots:
 		if _alike(slot, item):
 			room += maxi(0, stack - int(slot["n"]))
-	return room
+	return mini(room, plates_fit.call()) if item["id"] == "armor" and plates_fit.is_valid() else room
 
 
 ## Puts in as many as fit, and says how many that was.
@@ -172,6 +176,8 @@ static func checked(row: Variant) -> Dictionary:
 		clean["rarity"] = Rarity.clamp_tier(int(row["rarity"]) if _is_number(row.get("rarity")) else 0)
 		for part: String in ["mag", "reserve"]:
 			clean[part] = clampi(int(row[part]) if _is_number(row.get(part)) else 0, 0, 9999)
+		if _is_number(row.get("dirt")):
+			clean["dirt"] = clampf(row["dirt"], 0.0, 1.0)
 	if clean["n"] < 1:
 		return {}
 	clean["n"] = mini(clean["n"], stack_of(clean))

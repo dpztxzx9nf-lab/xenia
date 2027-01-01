@@ -43,6 +43,7 @@ func _ready() -> void:
 	for bay: String in LAYOUT:
 		bases._bays[bay] = {"kind": LAYOUT[bay], "tier": 2}
 	bases.nights_held = 8
+	bases.stir = 460.0
 	bases.fitted = {"wire": 1, "walk": 1, "floods": 1, "trench": 1, "gun": 2}
 	bases._raise()
 	cam.fov = 60.0

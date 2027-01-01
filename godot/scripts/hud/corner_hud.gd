@@ -169,7 +169,7 @@ func _gun_room() -> Rect2:
 	return Rect2(-words - GUN.x, HEALTH_Y - 88.0, GUN.x, GUN.y)
 
 
-## A soft light in the colour of its rarity behind each weapon. An ordinary one has none.
+## A soft light in the colour of its condition behind each weapon.
 func _draw_rarity() -> void:
 	var gun := String(player.get("weapon"))
 	if gun != "":
@@ -182,8 +182,10 @@ func _draw_rarity() -> void:
 func _light_behind(kind: String, room: Rect2, align: float, strength: float) -> void:
 	var tier := bag.rarity_of(kind)
 	var shown := Glass.picture(kind)
-	if tier <= 0 or shown == null:
+	if shown == null or tier <= 0 and player.get("collect_weapons") != true:
 		return
+	if tier <= 0:
+		strength *= 0.6
 	var spot := Glass.fitted(shown, room, align)
 	Glass.halo(self, spot.grow_individual(spot.size.x * 0.22, spot.size.y * 0.55, spot.size.x * 0.22, spot.size.y * 0.55), Color(Rarity.color_of(tier), strength * fade))
 

@@ -40,13 +40,6 @@ static func _maker(file: String) -> Callable:
 		"shovel": return Hand.shovel
 		"riot_shield": return Hand.riot_shield
 		"riot_shield_pane": return Hand.riot_shield_pane
-		"revolver": return Guns.revolver
-		"revolver_cylinder": return Guns.cylinder
-		"revolver_crane": return Guns.crane
-		"revolver_cases": return Guns.cases
-		"revolver_loader": return Guns.loader
-		"revolver_hammer": return Guns.hammer
-		"revolver_trigger": return Guns.trigger
 		"crossbow": return Guns.crossbow
 		"crossbow_limb_r": return Guns.limb.bind(1.0)
 		"crossbow_limb_l": return Guns.limb.bind(-1.0)

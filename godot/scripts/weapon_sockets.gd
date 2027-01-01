@@ -256,8 +256,8 @@ const GUNS := {
 		"slots": SHOTGUN, "look": "metal", "scale": 0.80, "pistol": true,
 		"optics": ["iron", "reflex", "red_dot"],
 		"deck": [0.0975, 0.0150, 0.0800],
-		"muzzle": [0.2220, 0.0800, 0.0095, 0.0165, 0.120],
-		"side": {"at": [0.1650], "below": [0.0520]},
+		"muzzle": [0.1920, 0.0800, 0.0095, 0.0165, 0.120],
+		"side": {"at": [0.1450], "below": [0.0500]},
 		"cuts": {},
 	},
 	"crossbow": {

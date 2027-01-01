@@ -1,5 +1,5 @@
 extends RefCounted
-## Making a gun better at the Gunsmith Bay of a base, one tier at a time. The bay's own tier says
+## Bringing a worn gun back at the Gunsmith Bay of a base, one step of condition at a time. The bay's own tier says
 ## how far it can go, so every tier of it is worth building.
 
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -47,8 +47,8 @@ static func words(player: Node, bay: int) -> String:
 		return ""
 	var gun := String(Weapons.spec(kind).get("label", kind))
 	if best(bay) < next:
-		return "Tier %d of this bay can make your %s %s" % [bay_for(next), gun, Rarity.tier_name(next).capitalize()]
-	return "Hold to make your %s %s: $%d and %d scrap" % [gun, Rarity.tier_name(next).capitalize(), price(next).x, price(next).y]
+		return "Tier %d of this bay can restore your %s to %s" % [bay_for(next), gun, Rarity.tier_name(next).capitalize()]
+	return "Hold to restore your %s to %s: $%d and %d scrap" % [gun, Rarity.tier_name(next).capitalize(), price(next).x, price(next).y]
 
 
 ## "" when it was done, or why not.

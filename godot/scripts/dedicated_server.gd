@@ -290,6 +290,7 @@ func _build_world() -> void:
 	hordes.built = shared.walls.inside
 	hordes.bases = shared.attacks.open_bases
 	hordes.join_attack = shared.attacks.join
+	hordes.homes = func() -> Array: return shared.walls.standing.values().map(func(base: Node3D) -> Vector3: return base.core_at())
 	hordes.besieged = shared.attacks.besieged
 	shared.attacks.siege.hordes = hordes
 

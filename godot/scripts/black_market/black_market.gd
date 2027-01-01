@@ -190,7 +190,7 @@ func hint(tab: String) -> String:
 			var left := int(world.public_events.seconds_left())
 			return "Only here, and only for %d:%02d more. Attachments are for the weapon in your hands: %s" % [left / 60, left % 60, _weapon_label() if _weapon() != "" else "none"]
 		Catalog.RARE:
-			return "Better than Legendary, with parts fitted. Each is sold at one stall. You pay with what you carry"
+			return "Better than Like New, with parts fitted. Each is sold at one stall. You pay with what you carry"
 		Catalog.PARTS, Catalog.SKINS:
 			return "For the weapon in your hands: %s" % (_weapon_label() if _weapon() != "" else "none. Draw one first")
 		Catalog.BLUEPRINTS:
@@ -291,6 +291,8 @@ func hindrance(id: String) -> String:
 			var place: String = Catalog.CONTRABAND[what]["place"]
 			if _here() == null or _here().title != place:
 				return "ONLY AT %s" % place.to_upper()
+			if player.get("carry") and not player.carry.can_take(what):
+				return "TOO HEAVY"
 			return "YOU CARRY IT" if what in player.owned_weapons and player.loot_rarity_of(what) == Rarity.Tier.CONTRABAND else ""
 		"part":
 			if _weapon() == "" or not Registry.fits(_weapon(), what):
@@ -299,6 +301,8 @@ func hindrance(id: String) -> String:
 		"blueprint":
 			return "KNOWN" if _mods().knows(what) else ""
 		"supply":
+			if what == "armor" and player.get("carry") and player.carry.plates_fit() < 1:
+				return "TOO HEAVY"
 			return "" if world.logistics.pack.room_for({"id": what, "n": 1}) > 0 else "PACK FULL"
 		"skin":
 			if not WeaponBuild.can_finish(_weapon()):

@@ -43,5 +43,7 @@ func pop(at: Vector3) -> void:
 	global_position = at
 	var cloud := Cloud.new()
 	cloud.viewer = viewer
+	# In its place before it is added, because it tells WorldStimuli then where it stands.
+	var around := get_parent() as Node3D
+	cloud.position = (around.global_transform.affine_inverse() if around else Transform3D.IDENTITY) * (at + Vector3.DOWN * thick)
 	add_sibling(cloud)
-	cloud.global_position = at + Vector3.DOWN * thick

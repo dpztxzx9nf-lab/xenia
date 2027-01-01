@@ -3,7 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## walls, doors, barrels and cars, tripwire flares, and the pouch they are carried in, with its
 ## keys, its save and the loot.
 ## godot --headless --path godot res://tools/qa_throwables_traps.tscn -- --no-signin
-## Add --part=pouch, molotov, frag, c4, tripwire, loot, net or friends to run one part of it.
+## Add --part=pouch, molotov, frag, c4, tripwire, loot, net or friends (smoke too) to run one part of it.
 
 const Ground := preload("res://tools/loot_on_ground.gd")
 const Manager := preload("res://scripts/throwables/throwables_manager.gd")
@@ -157,7 +157,7 @@ func street(x := 0.0, z := 0.0, up := 0.05) -> Vector3:
 
 func _check_pouch() -> void:
 	ok("the open world has its gadgets", t != null and t.get_parent() == p)
-	ok("there are four of them", Gadgets.ORDER == (["molotov", "frag", "c4", "tripwire"] as Array[String]), Gadgets.ORDER)
+	ok("there are five of them", Gadgets.ORDER == (["molotov", "frag", "c4", "tripwire", "smoke"] as Array[String]), Gadgets.ORDER)
 	await stand(town(OPEN.x, OPEN.y))
 	ok("an empty pouch says nothing", t.total() == 0 and t.hud.status() == "" and not t.hud._card.visible, t.hud.status())
 	# The keys, against everything the game already listens for.
@@ -241,7 +241,7 @@ func _check_pouch() -> void:
 	file.store_string('{"owners": {"%s": {"counts": {"frag": 900, "c4": -3, "bomb": 4, "molotov": "x"}, "selected": "bomb"}}}' % Save.owner_key())
 	file.close()
 	t.restore()
-	ok("a damaged save does no harm", t.counts == {"molotov": 0, "frag": Gadgets.most_of("frag"), "c4": 0, "tripwire": 0} and t.selected == "molotov", [t.counts, t.selected])
+	ok("a damaged save does no harm", t.counts == {"molotov": 0, "frag": Gadgets.most_of("frag"), "c4": 0, "tripwire": 0, "smoke": 0} and t.selected == "molotov", [t.counts, t.selected])
 	for cue: String in Sounds.CUES.keys():
 		var made := Sounds.cue(cue)
 		if made == null or made.data.size() < 1000 or not Sounds.VOLUMES.has(cue) and cue != "alarm":
@@ -758,7 +758,7 @@ func _check_loot() -> void:
 		var got := Gadgets.roll(kind, t.dice)
 		seen[got] = true
 		none += int(got == "")
-	ok("containers and crates can hold all four", Gadgets.ORDER.all(func(id: String) -> bool: return seen.has(id)), seen.keys())
+	ok("containers and crates can hold all of them", Gadgets.ORDER.all(func(id: String) -> bool: return seen.has(id)), seen.keys())
 	ok("but often hold none", none > 250 and none < 480, none)
 	ok("a med case never does", Gadgets.roll("", t.dice) == "")
 	# Search real ones until one turns up.
@@ -804,6 +804,47 @@ func _check_loot() -> void:
 		if not t.pickups.is_empty():
 			break
 	ok("so does opening a loot crate", t.pickups.size() == 1, t.pickups.size())
+
+
+# Smoke
+
+func _check_smoke(friend: Node3D) -> void:
+	const What := Manager.What
+	var told: Array[Dictionary] = []
+	t.tell = func(words: Dictionary) -> void: told.append(words)
+	WorldStimuli.reset()
+	await stand(town(OPEN.x, OPEN.y), Vector3.FORWARD, -0.1)
+	var can: Node3D = t.throw_smoke(Vector3.FORWARD)
+	await until(func() -> bool: return told.size() >= 2, 6.0)
+	ok("a smoke grenade is thrown and told", told.size() == 2 and told[0]["w"] == What.SMOKE and told[1]["w"] == What.SMOKED and can.popped)
+	await ticks(30)
+	WorldStimuli.skip(3.0)  # Frames run faster here than the clock that clouds go by.
+	var through: Vector3 = can.global_position + Vector3.UP
+	ok("its cloud hides what is behind it", WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)))
+	var hp: float = p.player.health
+	await until(func() -> bool: return not is_instance_valid(can), 30.0)
+	WorldStimuli.skip(WorldStimuli.SMOKE_FOR)
+	ok("hurts nobody, and is gone after a while", not is_instance_valid(can) and p.player.health >= hp and not WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)), is_instance_valid(can))
+	t.tell = t._tell_friends
+	friend.global_position = p.player.global_position + Vector3(2, 0, 0)
+	WorldStimuli.reset()
+	t._limits.forget(77)  # Enough was said before this, in no time.
+	Net.message.emit(77, told[0].duplicate())
+	await ticks(20)
+	var theirs: Node3D = t.friends._thing(77, told[0]["n"])
+	ok("a friend's flies here too", theirs != null and not theirs.popped, [p.remotes.get(77) == friend, friend.got_state, friend.global_position, p.player.global_position, t.friends._things])
+	Net.message.emit(77, told[1].duplicate())
+	await ticks(30)
+	WorldStimuli.skip(3.0)
+	ok("and smokes where theirs did", theirs.popped and theirs.global_position.distance_to(WorldNet.vec3(told[1]["p"]) - p._frame) < 0.5 and WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)), theirs.global_position)
+	t.friends.forget(77)
+	await ticks(2)
+	Net.message.emit(77, told[1].duplicate())
+	await ticks(2)
+	theirs = t.friends._thing(77, told[1]["n"])
+	ok("also for whoever did not see it fly", theirs != null and theirs.popped)
+	t.friends.forget(77)
+	WorldStimuli.reset()
 
 
 # Friends
@@ -895,6 +936,7 @@ func _check_friends() -> void:
 	ok("a friend's noisemaker falls and ticks here", toy != null and toy.kind == "noisemaker" and not toy.flying and toy._ticks_left < 12)
 	ok("and only their own game draws the infected to it", not (WorldStimuli._sounds + WorldStimuli._lures.values()).any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.DECOY))
 	t.friends.forget(77)
+	await _check_smoke(friend)
 	var theirs: Node3D = p.get_node(^"FireGrid").theirs
 	if theirs:
 		var grass: Vector3i = _grass_near(theirs)

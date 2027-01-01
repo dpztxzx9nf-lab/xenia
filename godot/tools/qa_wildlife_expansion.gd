@@ -196,7 +196,7 @@ func _check_loot() -> void:
 		await turn_to(animal.global_transform * animal.bulk().get_center())
 		ok("the %s can be dressed" % row[0], "Dress the %s" % row[0] in w.offered(), w.offered())
 		meat += int(animal.yields()["venison"])
-		await press()
+		await cut_up()
 		await both(4)
 		ok("and gives its pelt and its meat", int(w.pelts.get(row[2], 0)) == 1 and w.raw_meat == meat, [w.pelts, w.raw_meat])
 		await get_tree().create_timer(0.5).timeout

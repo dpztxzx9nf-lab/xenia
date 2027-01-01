@@ -76,6 +76,8 @@ const LONG_MAG_RELOAD := 1.15
 const LONG_MAG_REACH := 1.75  # Against an ordinary extended magazine.
 const AMBER := Color(1.0, 0.36, 0.04)
 
+const BARE := "riot_shield"  # Nothing bolts onto it.
+
 ## The Gunsmith part each stands in for, so that the model makes room for it.
 const STANDS_FOR := {DRUM: {"muzzle": "compensator", "magazine": "standard"}, CAN: {"muzzle": "suppressor"},
 	ACOG: {"optic": "acog"}, RAIL: {"side": "laser"}, LONG_MAG: {"magazine": "extended"}}
@@ -99,7 +101,7 @@ static func tint_of(id: String) -> Color:
 
 ## Whether this weapon has a place for it.
 static func fits(kind: String, id: String) -> bool:
-	if not is_one(id) or kind == "":
+	if not is_one(id) or kind == "" or kind == BARE:
 		return false
 	if SPECS[id]["melee"]:
 		return Weapons.is_melee(kind)
@@ -123,7 +125,7 @@ static func fits(kind: String, id: String) -> bool:
 ## Every mod of the sort this weapon takes, whether or not this one has room for it.
 static func for_weapon(kind: String) -> Array[String]:
 	var made: Array[String] = []
-	if kind != "" and (Weapons.is_melee(kind) or Sockets.has(kind)):
+	if kind != "" and kind != BARE and (Weapons.is_melee(kind) or Sockets.has(kind)):
 		for id in ORDER:
 			if bool(SPECS[id]["melee"]) == Weapons.is_melee(kind):
 				made.append(id)

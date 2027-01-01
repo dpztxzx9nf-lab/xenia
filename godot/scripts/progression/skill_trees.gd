@@ -216,6 +216,9 @@ static var current: SkillTrees
 static var even_fight := false
 ## What a tool wall takes off parts and tuning here and now. The base sets it, see base_talents.gd.
 static var bench_scale := 1.0
+## What is sewn from hides does, see fur_lining.gd: how loud a step is, and more room in the backpack.
+static var soft_steps := 1.0
+static var sewn_slots := 0
 ## What a workout at a training post does, and until when.
 const WARM := {"sprint_stamina_mult": 1.20, "melee_damage_mult": 1.10}
 static var _warm_until := 0
@@ -518,7 +521,7 @@ func _tick_hunt() -> void:
 func _apply_pack() -> void:
 	var logistics: Variant = _world.get("logistics") if _world != null else null
 	if logistics != null and logistics.get("pack") != null:
-		logistics.pack.capacity = PACK_BASE + int(get_modifier("pack_slots_bonus"))
+		logistics.pack.capacity = PACK_BASE + int(get_modifier("pack_slots_bonus")) + sewn_slots
 
 
 func respec(purse: Object) -> bool:

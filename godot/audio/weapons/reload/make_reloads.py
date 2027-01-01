@@ -33,6 +33,10 @@ GUNS = {
     "mpx": dict(frame=(1210, .018), bolt=(1960, .020), mag=(1520, .009), heft=.20, loose=.18, made="poly"),
     "mp5": dict(frame=(1040, .030), bolt=(1660, .036), mag=(1450, .030), heft=.26, loose=.16, made="steel"),
     "aug": dict(frame=(700, .014), bolt=(1610, .026), mag=(900, .010), heft=.34, loose=.10, made="poly"),
+    "tavor": dict(frame=(760, .016), bolt=(1560, .028), mag=(930, .011), heft=.33, loose=.12, made="poly"),
+    "mp7": dict(frame=(1330, .016), bolt=(2120, .020), mag=(1640, .009), heft=.19, loose=.24, made="poly"),
+    "m18": dict(frame=(1160, .014), bolt=(2010, .034), mag=(1480, .018), heft=.20, loose=.12, made="poly"),
+    "spas12": dict(frame=(690, .040), bolt=(980, .046), mag=(640, .008), heft=.60, loose=.45, made="steel"),
     "uzi": dict(frame=(830, .045), bolt=(690, .034), mag=(1370, .034), heft=.42, loose=.50, made="steel", spring=.5),
     "scar": dict(frame=(800, .028), bolt=(1090, .036), mag=(850, .028), heft=.45, loose=.25, made="steel"),
     "ak": dict(frame=(640, .055), bolt=(960, .058), mag=(740, .046), heft=.50, loose=.85, made="steel"),
@@ -159,7 +163,7 @@ def make(kind, cue, stroke, seed):
         return x, -11 + 2 * heft
     if cue == "grab":  # Out of the pouch, with what is in it.
         put(x, cloth(rng, .15, 350, 3400), 0, .8)
-        full = {"revolver": 5, "bolt": 3, "crossbow": 1, "rpg": 1, "m79": 1, "mgl": 2}.get(kind, 2 if kind in ("mossberg", "mac1014", "sawed_off") else 6)
+        full = {"revolver": 5, "bolt": 3, "crossbow": 1, "rpg": 1, "m79": 1, "mgl": 2}.get(kind, 2 if kind in ("mossberg", "mac1014", "spas12", "sawed_off") else 6)
         put(x, rattle(rng, .09, mag[0] * 1.7, mag[1] * .6, full), .05, .45)
         return x, -15 + 3 * heft
     if cue.startswith("mag_out"):
@@ -388,7 +392,7 @@ def main():
                     made[cue] = strokes(plan, cue, at)
         for cue, stroke in made.items():
             # What is heard several times in one reload is never the same twice.
-            takes = 3 if cue in ("shell_in", "round_in") or cue == "grab" and kind in ("mossberg", "mac1014", "sawed_off", "bolt", "mgl") else 1
+            takes = 3 if cue in ("shell_in", "round_in") or cue == "grab" and kind in ("mossberg", "mac1014", "spas12", "sawed_off", "bolt", "mgl") else 1
             for take in range(takes):
                 name = cue + ("_%d" % (take + 1) if take else "")
                 x, level = make(kind, cue, stroke, zlib.crc32(("%s/%s" % (kind, name)).encode()))

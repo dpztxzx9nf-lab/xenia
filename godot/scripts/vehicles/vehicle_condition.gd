@@ -17,6 +17,9 @@ const DEAD := 0.5  # At or below this the engine is disabled.
 ## What one can or one kit is worth, in percent.
 const CAN := 38.0
 const KIT := 40.0
+const TAPE := 20.0  # Duct tape over a cracked tank or hose,
+const TAPE_MOST := 45.0  # which never makes an engine sound again.
+const LEAKS := 0.12  # Percent of the tank that runs out each second with the engine on and below BURNS.
 
 enum Smoke { CLEAR, LIGHT, HEAVY }
 

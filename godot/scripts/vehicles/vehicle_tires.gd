@@ -6,6 +6,7 @@ const Sounds := preload("res://scripts/vehicles/logistics_sounds.gd")
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
 
 const TIRE_HP := 16.0
+const TAPED_HP := 5.0  # What duct tape over a hole stands.
 const SHOT := 1.0  # Of a bullet's damage, spent on the tyre it struck.
 const BLAST := 22.0  # A close explosion finishes a tyre.
 const CRASH := 12.0  # Metres a second into something solid.

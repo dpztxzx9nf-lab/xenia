@@ -12,6 +12,8 @@ const PAINTS := [
 	[false, "res://shaders/flare_star.gdshader"],  # horizon_flare
 	[false, "res://shaders/pace_ponytail.gdshader"],  # Ponytail
 	[true, "res://shaders/signal_smoke.gdshader"],  # signal_smoke
+	[true, "res://shaders/smoke_cloud.gdshader"],  # smoke_cloud
+	[false, "res://shaders/gut_poncho.gdshader"],  # gut_poncho
 	[false, "res://shaders/view_arm.gdshader"],  # first_person_preview
 	[false, "res://shaders/view_hand.gdshader"],  # first_person_preview
 	[false, [0, 0, 0, 0, 0, 0, 3, false, false, true, false, false, false, false, false, true, false, false, 0, false]],  # impact_fx

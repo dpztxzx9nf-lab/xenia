@@ -882,6 +882,25 @@ func repair_vehicle(amount: float) -> float:
 	return health - had
 
 
+## Whether duct tape has anything to hold here: a flat tire or a leaking tank.
+func tape_helps() -> bool:
+	return _tires.any() or health < Condition.TAPE_MOST - 3.0  # Others know it to a seventh.
+
+
+## One flat tire, or with none the engine and its tank. Says which: "tire" or "leak".
+func tape_up() -> String:
+	if _tires.any():
+		var flat := _tires.mask()
+		_tires.apply_mask(flat & (flat - 1))
+		for i in tire_hp.size():
+			if flat & 1 << i and not _tires.popped[i]:
+				tire_hp[i] = Tires.TAPED_HP
+		_fit_tires()
+		return "tire"
+	health = maxf(health, minf(Condition.TAPE_MOST, health + Condition.TAPE))
+	return "leak"
+
+
 ## A bullet that met the bodywork. `at` is the world hit, used to pick a tyre.
 func shot_hit(amount: float, at: Vector3 = Vector3.INF) -> void:
 	apply_vehicle_damage(amount * SHOT_DENT)
@@ -924,10 +943,19 @@ func tires_mask() -> int:
 	return _tires.mask()
 
 
-func apply_tires_mask(bits: int) -> void:
-	_tires.apply_mask(bits)
+## The flat ones in the low four bits, and in the next four those that hold by a strip of tape.
+func tires_told() -> int:
+	var bits := _tires.mask()
 	for i in tire_hp.size():
-		tire_hp[i] = 0.0 if _tires.popped[i] else Tires.TIRE_HP
+		if not _tires.popped[i] and tire_hp[i] <= Tires.TAPED_HP:
+			bits |= 16 << i
+	return bits
+
+
+func apply_tires_mask(bits: int) -> void:
+	_tires.apply_mask(bits & 15)
+	for i in tire_hp.size():
+		tire_hp[i] = 0.0 if _tires.popped[i] else (Tires.TAPED_HP if bits & 16 << i else Tires.TIRE_HP)
 	_fit_tires()
 
 
@@ -1030,6 +1058,9 @@ func _tick_engine(delta: float) -> void:
 		# Left running with nobody at the wheel, it costs nothing.
 		if occupant(DRIVER) != null or not autopilot.is_empty():
 			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta / maxf(SkillTrees.modifier("fuel_economy_mult"), 0.05))
+			if health < Condition.BURNS:
+				fuel = maxf(0.0, fuel - Condition.LEAKS * delta)
+				_damage.leak(delta)
 			_miss(delta)
 			_warn_care()
 			if Condition.dead(health) or health < Condition.BURNS:
@@ -1078,8 +1109,9 @@ func get_network_state() -> Dictionary:
 		state["x"] = extra
 	if radio_on:
 		state["s"] = station
-	if _tires.any():
-		state["t"] = _tires.mask()
+	var tires := tires_told()
+	if tires != 0:
+		state["t"] = tires
 	if not variant_fixed:
 		state["w"] = Sync.VARIANTS.find(model.variant)
 	if not class_fixed:

@@ -1,7 +1,7 @@
 extends Node3D
 ## The people of one settlement, as everybody near it sees them. What each of them is about follows
 ## from who they are and the clock of the world, so every game shows much the same without a word
-## being sent. They stay in their room: in the barn they work, sit, sleep and stand watch.
+## being sent. They stay in their place: there they work, sit, sleep and stand watch.
 ##
 ## It lies over the zone, so a place in here is a place in world metres.
 
@@ -15,26 +15,10 @@ const PACE := 1.25
 const HURRY := 3.6
 const LYING := "LayToIdle"
 const ON_BED := Vector3(-0.16, 0.13, 0)
-const GUN := "bolt"
 const SHOT_EVERY := Vector2(2.4, 3.6)
 const MISSES := 0.25
 const TALKS := 5.0
 const COMES_OVER := 9.0  # Somebody who is this near the table is seen to.
-
-const HUB := Vector3(0.75, 0, 1.0)  # The open middle that every way goes through.
-const BEDS: Array[Vector3] = [Vector3(-1.3, 0, -2.8), Vector3(0.15, 0, -2.85), Vector3(1.55, 0, -2.75)]
-const ROUND := Vector3(-1.4, 0, 0.5)
-## [where they stand, what they look at, what they do]
-const SPOTS := {
-	"table": [Vector3(2.5, 0, 1.45), Vector3(2.6, 0, 9.0), ""],
-	"behind": [Vector3(3.3, 0, 1.3), Vector3(2.2, 0, 9.0), "Idle_FoldArms_Loop"],
-	"bench": [Vector3(4.55, 0, 1.3), Vector3(-4.0, 0, 1.3), "Sitting_Idle_Loop"],
-	"wheel": [Vector3(-3.35, 0, 1.45), Vector3(-3.5, 0, 2.6), "Fixing_Kneeling"],
-	"post0": [Vector3(-2.2, 0, 4.1), Vector3(-2.2, 0, 40.0), "Idle_FoldArms_Loop"],
-	"post1": [Vector3(-0.2, 0, 4.1), Vector3(-0.2, 0, 40.0), "Idle_FoldArms_Loop"],
-	"low": [Vector3(3.1, 0, 1.45), Vector3(2.6, 0, 9.0), "Crouch_Idle_Loop"],
-}
-const ON_BENCH := Vector3(4.95, 0, 1.3)
 
 
 class Person extends RefCounted:
@@ -52,6 +36,7 @@ class Person extends RefCounted:
 
 
 var index := 0
+var group: Dictionary = {}
 var town: Node3D  # settlements.gd
 var people: Array[Person] = []
 var alarm := false
@@ -61,6 +46,7 @@ var _turn := 0.0
 
 func setup(i: int, host: Node3D) -> void:
 	index = i
+	group = Town.GROUPS[i]
 	town = host
 	name = "Life%d" % i
 	frame = Town.frame_of(i)
@@ -68,7 +54,7 @@ func setup(i: int, host: Node3D) -> void:
 
 
 func _ready() -> void:
-	for bed: Vector3 in BEDS + [Town.GROUPS[index]["guest"]]:
+	for bed: Vector3 in group["beds"] + [group["guest"]]:
 		var roll := Look.raise_bedroll()
 		roll.position = frame * bed
 		roll.rotation.y = _turn + PI * 0.5
@@ -124,7 +110,7 @@ func tick(delta: float, downs: Array, foes: Array, hostile: bool, wary: bool) ->
 			each.spot = "?"
 		if hurt:
 			if folk.position == Vector3.ZERO:
-				folk.position = frame * (SPOTS["table"][0] as Vector3)
+				folk.position = frame * (group["spots"]["table"][0] as Vector3)
 			folk.hold(delta, 0.0, false)
 			continue
 		_choose(k, each, hostile or wary)
@@ -137,7 +123,7 @@ func _choose(k: int, each: Person, on_guard: bool) -> void:
 	var want := _wish(k, on_guard)
 	if want == each.spot:
 		return
-	var goal := frame * stand_of(k, want)
+	var goal := frame * stand_of(index, k, want)
 	var fresh := each.spot == ""
 	var from := each.folk.position
 	var was := each.spot
@@ -150,22 +136,22 @@ func _choose(k: int, each: Person, on_guard: bool) -> void:
 		return
 	if from.distance_to(goal) > 1.6:
 		if was == "bed":
-			each.way.append_array([frame * stand_of(k, was)] + _round(k, was))
-		each.way.append(frame * HUB)
+			each.way.append_array([frame * stand_of(index, k, was)] + _round(k, was))
+		each.way.append(frame * (group["hub"] as Vector3))
 		each.way.append_array(_round(k, want))
 	each.way.append(goal)
 
 
-static func stand_of(k: int, spot: String) -> Vector3:
-	return BEDS[k % BEDS.size()] + Vector3(0.15, 0, 1.4) if spot == "bed" else SPOTS[spot][0]
+static func stand_of(i: int, k: int, spot: String) -> Vector3:
+	return (Town.GROUPS[i]["beds"][k] as Vector3) + Vector3(0.15, 0, 1.4) if spot == "bed" else Town.GROUPS[i]["spots"][spot][0]
 
 
-## The first bed is on the other side of a post.
+## Some beds are round a corner.
 func _round(k: int, spot: String) -> Array[Vector3]:
-	return [frame * ROUND] as Array[Vector3] if spot == "bed" and k == 0 else [] as Array[Vector3]
+	return [frame * (group["round"] as Vector3)] as Array[Vector3] if spot == "bed" and k in group["rounds"] else [] as Array[Vector3]
 
 
-## June keeps the table, Cole the watch and Wren what is broken.
+## The first of them keeps the table and the second the watch. Each has work of their own.
 func _wish(k: int, on_guard: bool) -> String:
 	var hour: float = town.hour()
 	var gun := (Town.GROUPS[index]["guns"] as Array).find(people[k].number)
@@ -181,12 +167,11 @@ func _wish(k: int, on_guard: bool) -> String:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([people[k].number, floori((town.clock() + k * 23.0) / SPELL)])
 	var luck := dice.randf()
-	match k:
-		0:
-			return "table" if luck < 0.7 else "bench"
-		1:
-			return "post0" if luck < 0.8 else "post1"
-	return "wheel" if luck < 0.5 else "behind" if luck < 0.7 else "bench" if luck < 0.85 and not people[0].spot == "bench" else "wheel"
+	var work: Array = group["days"][k]
+	for row: Array in work:
+		if luck < row[1] and not (row[0] == "bench" and k > 0 and people[0].spot == "bench"):
+			return row[0]
+	return work[-1][0]
 
 
 func _go(delta: float, each: Person) -> void:
@@ -218,21 +203,21 @@ func _be(delta: float, k: int, each: Person, foes: Array, on_guard: bool) -> voi
 		return
 	folk.arm("")
 	if each.spot == "bed":
-		folk.position = folk.position.lerp(frame * (BEDS[k % BEDS.size()] + ON_BED.rotated(Vector3.UP, PI * 0.5)), 1.0 - exp(-5.0 * delta))
+		folk.position = folk.position.lerp(frame * ((group["beds"][k] as Vector3) + ON_BED.rotated(Vector3.UP, PI * 0.5)), 1.0 - exp(-5.0 * delta))
 		folk.rotation.y = lerp_angle(folk.rotation.y, _turn + PI, 1.0 - exp(-6.0 * delta))
 		folk.hold(delta, 0.0, false, true, LYING, true, 0.0)
 		return
-	var clip: String = SPOTS[each.spot][2]
+	var clip: String = group["spots"][each.spot][2]
 	if clip == "Sitting_Idle_Loop":
-		folk.position = folk.position.lerp(frame * ON_BENCH, 1.0 - exp(-5.0 * delta))
-		_face(folk, frame * (SPOTS[each.spot][1] as Vector3) - folk.position, delta)
+		folk.position = folk.position.lerp(frame * (group["seat"] as Vector3), 1.0 - exp(-5.0 * delta))
+		_face(folk, frame * (group["spots"][each.spot][1] as Vector3) - folk.position, delta)
 		folk.hold(delta, 0.0, false, true, clip)
 		return
 	if each.talks > 0.0 or each.spot in ["table", "behind"] and town.here().distance_to(folk.position) < 5.0:
 		_face(folk, town.here() - folk.position, delta)
 		folk.hold(delta, 0.0, false, true, "Idle_Talking_Loop" if each.talks > 0.0 else clip)
 		return
-	_face(folk, frame * (SPOTS[each.spot][1] as Vector3) - folk.position, delta)
+	_face(folk, frame * (group["spots"][each.spot][1] as Vector3) - folk.position, delta)
 	folk.hold(delta, 0.0, clip == "Crouch_Idle_Loop", true, clip)
 
 
@@ -240,14 +225,14 @@ func _be(delta: float, k: int, each: Person, foes: Array, on_guard: bool) -> voi
 ## shots. What they do to the infected is up to the rules.
 func _hold_post(delta: float, each: Person, foes: Array) -> void:
 	var folk := each.folk
-	folk.arm(GUN)
+	folk.arm(group["gun"])
 	var eye := folk.global_position + Vector3.UP * 1.5
 	each.looks -= delta
 	if each.looks <= 0.0:
 		each.looks = 0.4
 		each.foe = Rules.in_sight(town.zone, folk.global_position, foes)
 	each.shot -= delta
-	var goal := to_global(frame * (SPOTS[each.spot][1] as Vector3)) + Vector3.UP * 1.0
+	var goal := to_global(frame * (group["spots"][each.spot][1] as Vector3)) + Vector3.UP * 1.0
 	var at_foe: bool = is_instance_valid(each.foe) and not each.foe.dead
 	if at_foe:
 		goal = Rules.chest(each.foe)

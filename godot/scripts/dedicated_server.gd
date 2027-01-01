@@ -1879,8 +1879,13 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 ## Somebody pulls an empty vehicle with a winch. Only where it stands changes.
 func _accept_tow(rec: Dictionary, data: Dictionary) -> void:
 	var id: String = data["id"] if data.get("id") is String else ""
-	if not Highway.known(id) or rec.get("downed", false):
+	if not Highway.known(id) or rec.get("downed", false) or not Sync._is_number(data.get("n"), Sync.MAX_ID):
 		return
+	# The last word comes another way than those before it, and can overtake them.
+	var heard: Dictionary = rec.get_or_add("tows", {})
+	if int(data["n"]) <= int(heard.get(id, 0)):
+		return
+	heard[id] = int(data["n"])
 	var row: Dictionary = _buggies[id]
 	var state: Dictionary = (row["state"] as Dictionary).duplicate()
 	for key: String in ["p", "q", "l"]:

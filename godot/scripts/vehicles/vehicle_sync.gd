@@ -202,7 +202,8 @@ func _tick_haul(delta: float) -> void:
 		return
 	_wait = 1.0 / SEND_RATE
 	var pace: Vector3 = Vector3.ZERO if done else buggy.velocity
-	_send(0, {"t": "vehicle_tow", "id": vehicle_id, "p": pack(buggy.global_position + buggy.frame, 0.001), "q": pack_turn(buggy.global_basis), "l": pack(pace, 0.01), "sure": done})
+	_count += 1
+	_send(0, {"t": "vehicle_tow", "id": vehicle_id, "n": _count, "p": pack(buggy.global_position + buggy.frame, 0.001), "q": pack_turn(buggy.global_basis), "l": pack(pace, 0.01), "sure": done})
 	if done:
 		_end_haul()
 		# It rests here until the server says something else.

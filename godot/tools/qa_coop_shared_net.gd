@@ -1275,8 +1275,10 @@ func _tow() -> void:
 	stand.call(_friend, at + Vector3(-8, 0.5, 0))
 	stand.call(_stranger, at + Vector3(60, 0.5, 0))
 	await ticks(10)
+	var count := [0]
 	var pull := func(who: Guest, spot: Vector3, sure := false, words := {}) -> void:
-		who.say("vehicle_tow", {"id": car, "p": wheels.pack(spot, 0.001), "q": [0, 0, 0, 1], "l": [1, 0, 0], "sure": sure}.merged(words, true))
+		count[0] += 1
+		who.say("vehicle_tow", {"id": car, "n": count[0], "p": wheels.pack(spot, 0.001), "q": [0, 0, 0, 1], "l": [1, 0, 0], "sure": sure}.merged(words, true))
 	var gone := func() -> float: return wheels._vector(row["state"]["p"]).distance_to(at)
 	pull.call(_stranger, at + Vector3(1, 0, 0))
 	await ticks(8)
@@ -1295,6 +1297,9 @@ func _tow() -> void:
 	ok("one at a time", absf(gone.call() - 1.0) < 0.01, gone.call())
 	pull.call(_owner, at + Vector3(1.5, 0, 0), true)
 	await ticks(8)
+	pull.call(_owner, at + Vector3(1, 0, 0), false, {"n": count[0] - 1})
+	await ticks(8)
+	ok("a word that was overtaken changes nothing", absf(gone.call() - 1.5) < 0.01, gone.call())
 	pull.call(_friend, at + Vector3(0.5, 0, 0), true)
 	await ticks(8)
 	ok("and when they are done, the next", absf(gone.call() - 0.5) < 0.01, gone.call())

@@ -258,6 +258,8 @@ static func apply_player(player: Node) -> void:
 		if not WeaponBuild.field.has(kind):
 			WeaponBuild.set_field(kind, GunParts.first.get(kind, []) if enabled() else [])
 		player.wear.restore(kind, dirt_of(kind))
+		if _special.has(kind):
+			player._ensure_ammo(kind)  # Now, as it may be put away or lost before it is ever drawn.
 	if enabled():
 		_top_up(player)
 	if held != "" and player.has_weapon(held):

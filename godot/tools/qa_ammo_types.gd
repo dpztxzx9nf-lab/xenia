@@ -417,6 +417,20 @@ func _check_put_away() -> void:
 	kits._grant_kit(JSON.parse_string(JSON.stringify(kit)))
 	await ticks(3)
 	ok("nor is any of a full belt lost", pack.count(item(belt, "ap")) == all, [belt, all, pack.count(item(belt, "ap"))])
+	# The game was closed with some in a gun that is not in hand the next time.
+	await load_up("ak", "ap", 50)
+	all = int(bag_of("ak")["mag"]) + pack.count(item("ak", "ap"))
+	DevMode.save()
+	DevMode._loaded = false
+	me._ammo.erase("ak")
+	me.picked.clear()
+	me.weapon = "m4"
+	DevMode.apply_player(me)
+	kit = kits.snapshot_kit()
+	kits._strip_kit(kit)
+	kits._grant_kit(kit)
+	await ticks(3)
+	ok("nor what is in a gun that was not drawn yet", pack.count(item("ak", "ap")) == all, [all, pack.count(item("ak", "ap"))])
 
 
 func _check_places() -> void:

@@ -2020,7 +2020,7 @@ func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3
 	weapon = shell.weapon
 	_impact_count = shell.impacts
 	_shot_dir = way
-	_round = float(shell.gun["damage"]) * power
+	_round = float(shell.gun["damage"]) * power * one.left
 	BallisticsManager.worn = one.spent + PenetrationSolver.budget_of(PenetrationSolver.caliber_of(weapon)) * (1.0 - power)
 	var best := _pick_combat_target(one.at, way, along, float(shell.gun["aim"]))
 	var met := {}
@@ -2031,7 +2031,7 @@ func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3
 			_went_in(best)
 			var held := _breath_shot  # The shot that is being fired still has its kick to come.
 			_breath_shot = shell.breath
-			var dealt := _hurt_combat_target(best, _round * one.left * BallisticsManager.keep_before(self, (_picked_contact - one.at).dot(way)), _picked_zone)
+			var dealt := _hurt_combat_target(best, _round * BallisticsManager.keep_before(self, (_picked_contact - one.at).dot(way)), _picked_zone)
 			_breath_shot = held
 			met["dealt"] = dealt
 			met["zone"] = _picked_zone

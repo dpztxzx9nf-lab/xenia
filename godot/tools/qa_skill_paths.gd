@@ -136,6 +136,7 @@ func _check_pack() -> void:
 
 
 func _check_tracks() -> void:
+	Climate.hold(1.4)  # In snow anybody sees them, so this is a day in summer.
 	var life: Node3D = p.get_node(^"Wildlife")
 	var tracks: MultiMeshInstance3D = p.get_node(^"AnimalTracks")
 	var at := Vector3(-150, 0, 420)

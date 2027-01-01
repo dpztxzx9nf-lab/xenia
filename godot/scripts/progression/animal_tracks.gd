@@ -1,5 +1,6 @@
 extends MultiMeshInstance3D
-## The tracks that animals leave, for a player with Tracker. Every animal that is up has a trail
+## The tracks that animals leave, for a player with Tracker. In snow, and behind one that bleeds,
+## everybody sees the freshest of them. Every animal that is up has a trail
 ## behind it: where this game has seen it walk, and before that a way it may have come. All of it is
 ## one MultiMesh, laid anew a few times a second round the player.
 ##
@@ -15,6 +16,8 @@ const LAY_EVERY := 0.3
 const TRAILS := 6  # The nearest so many animals.
 const READ := 2.6  # Metres at which somebody notices whose they are.
 const LIFT := 0.012
+const PLAIN := 80  # The newest so many of a trail are plain to see for anybody in snow.
+const SNOW := 0.3
 ## What each leaves: hoof or paw, the size of one in metres, the length of a step, and how far apart
 ## left and right are.
 const FEET: Dictionary[StringName, Array] = {
@@ -27,6 +30,8 @@ var player: Node3D
 
 var _trails: Dictionary[int, Trail] = {}
 var _wait := 0.0
+var _keen := false
+var _snow := 0.0
 
 
 class Trail:
@@ -68,7 +73,9 @@ func _process(delta: float) -> void:
 		return
 	_wait = LAY_EVERY
 	var life: Node3D = world.get_node_or_null(^"Wildlife") if world else null
-	if life == null or player == null or SkillTrees.modifier("tracker_bonus") < 0.5:
+	_keen = SkillTrees.modifier("tracker_bonus") >= 0.5
+	_snow = Climate.snow_at(life.here.x, life.here.z) if life else 0.0
+	if life == null or player == null or not _keen and _snow < SNOW and not _any_bleeds(life):
 		if visible:
 			_trails.clear()
 			hide()
@@ -76,6 +83,14 @@ func _process(delta: float) -> void:
 	global_transform = life.global_transform
 	_follow(life)
 	_lay(life.here)
+
+
+func _any_bleeds(life: Node3D) -> bool:
+	for herd in FEET:
+		for beast: Variant in life.get(herd):
+			if is_instance_valid(beast) and not beast.dead and beast.is_bleeding():
+				return true
+	return false
 
 
 ## The nearest animals that walk, each with its trail.
@@ -143,8 +158,11 @@ func _lay(here: Vector3) -> void:
 	var count := 0
 	var noticed: Trail = null
 	for trail: Trail in _trails.values():
+		var bleeds: bool = is_instance_valid(trail.beast) and trail.beast.is_bleeding()
+		if not _keen and _snow < SNOW and not bleeds:
+			continue
 		var feet: Array = FEET[trail.herd]
-		for i in range(1, trail.steps.size()):
+		for i in range(1 if _keen or bleeds else maxi(1, trail.steps.size() - PLAIN), trail.steps.size()):
 			var at := trail.steps[i]
 			var gap := Vector2(at.x - here.x, at.z - here.z).length_squared()
 			if gap > SEEN * SEEN or count >= ROOM:
@@ -155,9 +173,9 @@ func _lay(here: Vector3) -> void:
 			if absf(lies.origin.y - here.y) > 14.0:
 				continue
 			multimesh.set_instance_transform(count, lies)
-			multimesh.set_instance_custom_data(count, Color(feet[0], float(i) / trail.steps.size(), 0, 0))
+			multimesh.set_instance_custom_data(count, Color(feet[0], float(i) / trail.steps.size(), _snow, 0))
 			count += 1
-			if gap < READ * READ and not trail.told:
+			if _keen and gap < READ * READ and not trail.told:
 				noticed = trail
 	multimesh.visible_instance_count = count
 	visible = count > 0

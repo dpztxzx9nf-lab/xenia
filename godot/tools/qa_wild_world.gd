@@ -179,7 +179,7 @@ func _check_lives() -> void:
 	await both(6)
 	await turn_to(moose.global_transform * moose.bulk().get_center())
 	ok("a moose can be dressed", "Dress the Moose" in w.offered(), w.offered())
-	await press()
+	await cut_up()
 	await both(4)
 	ok("and feeds a camp", w.raw_meat == 9 and int(w.pelts.get("moose_hide", 0)) == 1, [w.raw_meat, w.pelts])
 

@@ -475,7 +475,8 @@ func rabbit_near(at: Vector3, reach: float) -> Node3D:
 	return null
 
 
-## The nearest game that this nose can find and has not shown yet. A scent carries down the wind.
+## The nearest game that this nose can find and has not shown yet. A scent carries down the wind, and
+## blood twice as far.
 func scent_for(dog: Node3D, nose: float) -> Node3D:
 	var best: Node3D = null
 	var least := 1.0
@@ -485,7 +486,7 @@ func scent_for(dog: Node3D, nose: float) -> Node3D:
 			if not is_instance_valid(one) or one.dead or dog._told.get(one.get_instance_id(), 0.0) > WorldStimuli.now():
 				continue
 			var out: Vector3 = one.position - dog.position
-			var reach := nose * lerpf(0.55, 1.1, 0.5 - 0.5 * out.normalized().dot(blows)) * (0.45 if life.is_small(one) else 1.0)
+			var reach := nose * lerpf(0.55, 1.1, 0.5 - 0.5 * out.normalized().dot(blows)) * (0.45 if life.is_small(one) else 1.0) * (2.4 if one.is_bleeding() else 1.0)
 			if out.length() / reach < least:
 				least = out.length() / reach
 				best = one

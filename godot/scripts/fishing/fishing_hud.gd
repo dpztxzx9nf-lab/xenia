@@ -112,7 +112,10 @@ func _draw_face() -> void:
 	var by := _by()
 	_face.draw_set_transform(Vector2(_face.size.x * 0.5, _face.size.y), 0.0, Vector2.ONE * by)
 	if _note_left > 0.0 and not fight:
-		Glass.write(_face, Vector2(0, -124), note, 18, Color(1, 1, 1, clampf(_note_left * 2.0, 0.0, 1.0)), 0.5)
+		var clear := clampf(_note_left * 2.0, 0.0, 1.0)
+		var across := Glass.wide(note, 18) + 36.0
+		Glass.fill(_face, Rect2(-across * 0.5, -150.0, across, 36.0), Color(Glass.PANE, Glass.PANE.a * clear))
+		Glass.write(_face, Vector2(0, -126), note, 18, Color(1, 1, 1, clear), 0.5)
 	if not fight:
 		_draw_keys(-88.0)
 	_face.draw_set_transform(_face.size * 0.5, 0.0, Vector2.ONE * by)
@@ -131,7 +134,10 @@ func _draw_keys(y: float) -> void:
 	var wide := -26.0
 	for row in keys:
 		wide += Glass.key_wide(row[0], 15) + 8.0 + Glass.wide(row[1], 16) + 26.0
+	if keys.is_empty():
+		return
 	var x := -wide * 0.5
+	Glass.fill(_face, Rect2(x - 18.0, y - 20.0, wide + 36.0, 40.0), Glass.PANE)  # Snow and bright water are as light as the words.
 	for row in keys:
 		x += Glass.key(_face, Vector2(x, y), row[0], 15) + 8.0
 		x += Glass.write(_face, Vector2(x, y + 6.0), row[1], 16) + 26.0

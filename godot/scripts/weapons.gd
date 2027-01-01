@@ -4,8 +4,8 @@ class_name Weapons
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
 const ORDER: Array[String] = [
-	"", "m4", "ak", "scar", "aug", "tavor", "rattler", "mpx", "mp5", "mp7", "uzi", "glock", "m18", "deagle",
-	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
+	"", "m4", "ak", "scar", "aug", "tavor", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "uzi", "glock", "m18", "m1911", "deagle",
+	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",
 	"crossbow", "rpg", "m79", "mgl", "chainsaw", "flamethrower",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
 	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
@@ -127,6 +127,24 @@ static var DEFS := {
 		"recover": 10.4, "kick": 0.07, "sound": "pistol", "pellets": 1, "spread": 0.015,
 		"casing": true, "flash": 0.12,
 	},
+	"m1911": {
+		"label": "M1911", "mode": "semi", "cycle": 0.21, "damage": 1.05, "range": 34.0,
+		"aim": 0.73, "mag": 7, "reserve": 35, "reload": 1.95, "reload_dry": 2.10, "recoil": 0.034,
+		"recover": 8.4, "kick": 0.10, "sound": "pistol_heavy", "pellets": 1, "spread": 0.014,
+		"casing": true, "flash": 0.13,
+	},
+	"mini14": {
+		"label": "MINI-14", "mode": "semi", "cycle": 0.17, "damage": 1.35, "range": 84.0,
+		"aim": 0.62, "mag": 20, "reserve": 60, "reload": 2.70, "reload_dry": 3.30, "recoil": 0.040,
+		"recover": 7.6, "kick": 0.12, "sound": "rifle", "pellets": 1, "spread": 0.009,
+		"casing": true, "flash": 0.14,
+	},
+	"ruger22": {
+		"label": "RUGER 10/22", "mode": "semi", "cycle": 0.13, "damage": 0.44, "range": 60.0,
+		"aim": 0.76, "mag": 10, "reserve": 100, "reload": 2.30, "reload_dry": 2.90, "recoil": 0.010,
+		"recover": 11.5, "kick": 0.03, "sound": "pistol", "pellets": 1, "spread": 0.007,
+		"casing": true, "flash": 0.07,
+	},
 	"glock": {
 		"label": "GLOCK", "mode": "semi", "cycle": 0.15, "damage": 0.62, "range": 32.0,
 		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 2.00, "reload_dry": 2.10, "recoil": 0.022,
@@ -144,6 +162,12 @@ static var DEFS := {
 		"aim": 0.52, "mag": 10, "reserve": 40, "reload": 2.80, "reload_dry": 3.20, "recoil": 0.058,
 		"recover": 6.0, "kick": 0.17, "sound": "rifle", "pellets": 1, "spread": 0.006,
 		"casing": true, "flash": 0.14,
+	},
+	"lever3030": {
+		"label": "LEVER .30-30", "mode": "pump", "cycle": 0.82, "damage": 2.25, "range": 95.0,
+		"aim": 0.62, "mag": 6, "reserve": 30, "recoil": 0.062,
+		"recover": 6.0, "kick": 0.17, "sound": "rifle", "pellets": 1, "spread": 0.008,
+		"casing": true, "flash": 0.15,
 	},
 	"bolt": {
 		"label": "BOLT ACTION", "mode": "bolt", "cycle": 1.35, "damage": 3.10, "range": 140.0,

@@ -49,6 +49,7 @@ func _ready() -> void:
 	add_child(side)
 	for kind in _said("of", "m4").split(","):
 		p.player.give_weapon(kind)
+		p.player.set_loot_rarity(kind, int(_said("condition", "4")))  # Clean, unless told otherwise.
 		await _wait(70)
 		for view in _said("only", "eye,aim,reload,body").split(","):
 			_show_hud(view not in BESIDE)
@@ -62,6 +63,10 @@ func _ready() -> void:
 					await _wait(int(p.player.reload_time() * 60.0 * float(_said("at", "0.47"))))
 				"spray":
 					await _spray()
+				"cycle":  # A bolt, pump or lever half way through its stroke.
+					Input.action_press("attack")
+					await _wait(int(Weapons.cycle_time(kind) * 60.0 * 0.42))
+					Input.action_release("attack")
 				"swing":
 					p.player.humanoid.swing()
 					await _wait(int(Melee.contact(kind) * 60.0) - 1)

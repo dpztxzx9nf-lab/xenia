@@ -49,12 +49,13 @@ const JUMP_RADIUS := 18.0
 const SWING_RADIUS := 10.0
 const QUIET_RADIUS := 18.0
 const PISTOL_RADIUS := 55.0
+const RIMFIRE_RADIUS := 26.0
 const CARBINE_RADIUS := 65.0
 const RIFLE_RADIUS := 75.0
 const GUN_RADIUS := {
-	"glock": PISTOL_RADIUS, "m18": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
+	"glock": PISTOL_RADIUS, "m18": PISTOL_RADIUS, "m1911": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
 	"uzi": CARBINE_RADIUS, "mpx": CARBINE_RADIUS, "mp5": CARBINE_RADIUS, "aug": CARBINE_RADIUS, "tavor": CARBINE_RADIUS, "mp7": CARBINE_RADIUS, "rattler": CARBINE_RADIUS, "m4": CARBINE_RADIUS,
-	"mossberg": 78.0, "mac1014": 78.0, "spas12": 78.0, "sawed_off": 80.0, "svch": 80.0, "bolt": 80.0, "lmg_tan": 80.0,
+	"mossberg": 78.0, "mac1014": 78.0, "spas12": 78.0, "sawed_off": 80.0, "svch": 80.0, "lever3030": 78.0, "mini14": RIFLE_RADIUS, "ruger22": RIMFIRE_RADIUS, "bolt": 80.0, "lmg_tan": 80.0,
 	"cal50": 85.0, "rpg": 85.0, "m79": 60.0, "mgl": 60.0, "crossbow": 12.0, "chainsaw": 45.0, "flamethrower": 60.0,
 }
 

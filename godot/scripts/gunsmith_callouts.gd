@@ -10,7 +10,7 @@ const NAMES := {
 	"receiver": "RECEIVER", "stock": "STOCK", "front": "BARREL + HANDGUARD", "muzzle": "MUZZLE", "optic": "OPTIC",
 	"mag": "MAGAZINE", "under": "GRIP", "side": "RAIL", "action": "SLIDE", "handle": "CHARGING HANDLE",
 	"pump": "PUMP", "cover": "FEED COVER", "round": "BOLT", "cylinder": "CYLINDER", "cases": "CARTRIDGES",
-	"crane": "CRANE", "hammer": "HAMMER", "limb_r": "LIMBS",
+	"crane": "CRANE", "hammer": "HAMMER", "lever": "LEVER", "limb_r": "LIMBS",
 }
 ## Weapons whose pieces go by another name.
 const OWN := {
@@ -21,6 +21,10 @@ const OWN := {
 	"mac1014": {"front": "BARREL"},
 	"spas12": {"front": "BARREL"},
 	"mp7": {"front": "BARREL"},
+	"ruger22": {"front": "BARREL", "action": "BOLT"},
+	"mini14": {"front": "BARREL", "action": "BOLT"},
+	"lever3030": {"front": "BARREL", "action": "BOLT"},
+	"m1911": {"receiver": "FRAME", "front": "BARREL"},
 	"m18": {"receiver": "FRAME", "front": "BARREL"},
 	"uzi": {"front": "BARREL"},
 	"sawed_off": {"front": "BARREL"},
@@ -35,7 +39,7 @@ const FITTED := {
 }
 const SLOT := {"muzzle": "muzzle", "under": "underbarrel", "side": "side"}
 ## Pieces named in the row under the weapon. The rest are named above it.
-const BELOW := ["receiver", "mag", "under", "side", "pump", "crane"]
+const BELOW := ["receiver", "mag", "under", "side", "pump", "crane", "lever"]
 
 const INK := UiKit.INK
 const LINE := Color(UiKit.AMBER, 0.80)

@@ -46,9 +46,11 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			if had == null or not had.has_method("pop"):
 				had = _gadgets.new_smoke()
 				_keep(from, id, had)
-			if not had.popped:
+			if had.popped:
+				had.put_right(at)
+			else:
 				had.pop(at)
-				_gadgets._play("smoke", at)
+			_gadgets._play("smoke", at)
 		What.BOTTLE:
 			_fly(from, id, Molotov.new(), body, at, way)
 		What.CHARGE:

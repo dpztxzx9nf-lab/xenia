@@ -9,6 +9,7 @@ const LIES := 30.0  # Seconds that the empty can stays.
 
 var popped := false
 var viewer: Node3D
+var _cloud: Cloud
 
 
 func _init() -> void:
@@ -47,3 +48,12 @@ func pop(at: Vector3) -> void:
 	var around := get_parent() as Node3D
 	cloud.position = (around.global_transform.affine_inverse() if around else Transform3D.IDENTITY) * (at + Vector3.DOWN * thick)
 	add_sibling(cloud)
+	_cloud = cloud
+
+
+## Its owner says that it lies here, after it went off on its own where it landed in this game.
+func put_right(at: Vector3) -> void:
+	global_position = at
+	if is_instance_valid(_cloud):
+		_cloud.global_position = at + Vector3.DOWN * thick
+		_cloud.hides.at = _cloud.global_position

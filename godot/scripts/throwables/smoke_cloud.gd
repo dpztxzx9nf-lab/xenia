@@ -8,6 +8,7 @@ const PUFFS := 110
 ## Whoever plays here. No smoke comes between them and their own camera.
 var viewer: Node3D
 var age := 0.0
+var hides: WorldStimuli.Smoke  # What of it the infected look into.
 
 var _paint := ShaderMaterial.new()
 var _voice: AudioStreamPlayer3D
@@ -34,7 +35,7 @@ func _ready() -> void:
 	_voice = preload("res://scripts/throwables/throwables_sounds.gd").burning("hiss", -9.0, 42.0)
 	if _voice:
 		add_child(_voice)
-	WorldStimuli.smoke(global_position)
+	hides = WorldStimuli.smoke(global_position)
 	_show()
 
 

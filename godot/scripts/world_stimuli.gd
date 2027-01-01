@@ -185,7 +185,7 @@ static func smoke_share(age: float) -> float:
 	return clampf(age / SMOKE_GROWS, 0.0, 1.0) ** 0.5 * clampf((SMOKE_FOR - age) / SMOKE_THINS, 0.0, 1.0) if age >= 0.0 else 0.0
 
 
-static func smoke(at: Vector3) -> void:
+static func smoke(at: Vector3) -> Smoke:
 	_smokes = _smokes.filter(func(old: Smoke) -> bool: return now() - old.since < SMOKE_FOR)
 	if _smokes.size() >= MOST_SMOKES:
 		_smokes.pop_front()
@@ -193,6 +193,7 @@ static func smoke(at: Vector3) -> void:
 	cloud.at = at
 	cloud.since = now()
 	_smokes.append(cloud)
+	return cloud
 
 
 ## Whether a cloud lies between these two places, or around one of them.

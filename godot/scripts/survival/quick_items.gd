@@ -124,10 +124,22 @@ func done(id: String) -> void:
 		"duct_tape":
 			_tape()
 		"poncho":
-			if body_near() != null:
+			if body_near() != null and _in_pack():
 				put_on()
 	_changed()
 	_kit.save()
+
+
+## One out of a trunk goes along in the pack, as it is worn from there.
+func _in_pack() -> bool:
+	var logistics := _logistics()
+	if logistics == null or _source == logistics.pack or logistics.pack.count("poncho") > 0:
+		return true
+	if logistics.pack.add("poncho") < 1:
+		_say_no("No room in the backpack for the poncho")
+		return false
+	_source.spend("poncho")
+	return true
 
 
 func put_on() -> void:

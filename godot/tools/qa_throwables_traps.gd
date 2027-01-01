@@ -838,11 +838,20 @@ func _check_smoke(friend: Node3D) -> void:
 	WorldStimuli.skip(3.0)
 	ok("and smokes where theirs did", theirs.popped and theirs.global_position.distance_to(WorldNet.vec3(told[1]["p"]) - p._frame) < 0.5 and WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)), theirs.global_position)
 	t.friends.forget(77)
+	WorldStimuli.reset()  # The smoke of the first stays when the can goes.
 	await ticks(2)
 	Net.message.emit(77, told[1].duplicate())
 	await ticks(2)
 	theirs = t.friends._thing(77, told[1]["n"])
 	ok("also for whoever did not see it fly", theirs != null and theirs.popped)
+	# It went off here before its owner's word came, and lies elsewhere there.
+	var moved := told[1].duplicate()
+	moved["p"] = WorldNet.pack_vec3(WorldNet.vec3(told[1]["p"]) + Vector3(0, 0, 12))
+	Net.message.emit(77, moved)
+	WorldStimuli.skip(3.0)
+	var there := through + Vector3(0, 0, 12)
+	var side := Vector3(9, 0, 0)
+	ok("a cloud goes where its owner has it", WorldStimuli.in_smoke(there + side, there - side) and not WorldStimuli.in_smoke(through + side, through - side))
 	t.friends.forget(77)
 	WorldStimuli.reset()
 

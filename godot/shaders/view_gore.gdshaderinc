@@ -23,5 +23,5 @@ float gore_cover() {
 }
 
 vec3 gore_color() {
-	return mix(vec3(0.030, 0.004, 0.003), vec3(0.085, 0.004, 0.005), gore_cloud(gore_at * 60.0));
+	return mix(vec3(0.055, 0.004, 0.004), vec3(0.17, 0.008, 0.009), gore_cloud(gore_at * 60.0));
 }

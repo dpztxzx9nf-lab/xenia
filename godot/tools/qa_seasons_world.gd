@@ -62,6 +62,22 @@ func _ready() -> void:
 	kit.use_field()
 	ok("a coat may take the bear, and nobody wears the infected", kit.lining == 3 and p.wildlife.pelts["infected_pelt"] == 5, [kit.lining, p.wildlife.pelts])
 	ok("then there is nothing left to sew", not kit.can_sew() and not kit.sew())
+	var room: int = p.logistics.pack.capacity
+	p.wildlife.pelts["deer_hide"] = 4
+	p.wildlife.pelts["elk_hide"] = 4
+	ok("hides make soft boots", kit.can_sew() and "hide boots" in kit.sew_words() + kit.hint_words() and kit.sew() and kit.leather == 1 and SkillTrees.soft_steps < 1.0, kit.hint_words())
+	ok("and then a pack with more room", kit.sew() and kit.leather == 2 and p.wildlife.pelts["deer_hide"] == 0 and p.wildlife.pelts["elk_hide"] == 0, p.wildlife.pelts)
+	p.skill_trees._apply_pack()
+	ok("which the backpack has", p.logistics.pack.capacity == room + 2, [room, p.logistics.pack.capacity])
+	p.wildlife.raw_meat = 4
+	var dried: int = kit.satchel.count("spiced_jerky")
+	ok("meat can be smoked there", "Smoke" in kit.hint_words() and kit.use_field() and p.wildlife.raw_meat == 1 and kit.satchel.count("spiced_jerky") == dried + 2 and not kit.can_smoke(), kit.hint_words())
+	var kept: Dictionary = kit.pack_state()
+	kit.leather = 0
+	kit.load_state(kept)
+	ok("and what was sewn is kept", kit.leather == 2 and kit.lining == 3, [kit.leather, kit.lining])
+	kit.leather = 0
+	p.wildlife.raw_meat = 0
 	await _wait(240)
 	ok("chill leaves by a fire", kit.chill < 0.6, kit.chill)
 	fire.queue_free()

@@ -559,8 +559,8 @@ func _draw_food() -> void:
 	for need: Array in [["Food", kit.needs.food], ["Water", kit.needs.water]]:
 		x += Glass.write(_face, Vector2(x, _food_y), need[0], 16, Glass.SOFT, 0.0, 600, false) + 8.0
 		x += Glass.write(_face, Vector2(x, _food_y), "%d%%" % ceili(need[1]), 16, Glass.RED if need[1] < kit.Needs.LOW else Glass.INK, 0.0, 600, false) + 24.0
-	if kit.get("lining"):
-		Glass.write(_face, Vector2(x, _food_y), kit.Fur.WORN[kit.lining], 16, Glass.SOFT, 0.0, 600, false)
+	if kit.get("lining") or kit.get("leather"):
+		Glass.write(_face, Vector2(x, _food_y), kit.Fur.worn_words(kit.lining, kit.leather), 16, Glass.SOFT, 0.0, 600, false)
 	var lines := _food_lines()
 	if _aid_line() != "":
 		lines.append(_aid_line())

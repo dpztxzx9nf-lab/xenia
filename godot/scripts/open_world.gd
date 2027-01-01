@@ -617,10 +617,11 @@ func _furnish() -> void:
 	hordes.homes = func() -> Array: return player_bases.watch.attacks.bases.call().values().map(func(base: Node3D) -> Vector3: return base.core_at())
 	hordes.moved_in = func(house: RefCounted) -> void: stock.rules.fill(stock.rules.key_of(house.bag))
 	horde_view = HordeView.new()
-	horde_view.setup(zone, func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told)
+	var told := func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told
+	horde_view.setup(zone, told)
 	add_child(horde_view)
 	packed_view = PackedView.new()
-	packed_view.setup(self, zone, player, horde_view.rows)
+	packed_view.setup(self, zone, player, told)
 	add_child(packed_view)
 	arenas = preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading)
 	add_child(arenas)

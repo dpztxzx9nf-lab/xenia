@@ -29,7 +29,7 @@ const LURED: Array[String] = ["Walking %s along the road", "Drawn by gunfire", "
 var _beat := Beat.new(1.0 / 60.0)
 var zone: Node3D
 var hud: Hud
-var rows: Callable
+var _rows: Callable
 var _housed: Dictionary[int, Array] = {}  # [where it is told to be, the building that it fills]
 var _crowds: Array[MultiMeshInstance3D] = []
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -47,7 +47,7 @@ var _known: Dictionary[int, bool] = {}
 func setup(ground: Node3D, told: Callable) -> void:
 	name = "Hordes"
 	zone = ground
-	rows = told
+	_rows = told
 	hud = Hud.new()
 	add_child(hud)
 	var look := ShaderMaterial.new()
@@ -99,7 +99,7 @@ func _process(delta: float) -> void:
 	_feels = _feel_wait >= FEELS
 	if _feels:
 		_feel_wait = 0.0
-	for each: Array in Hordes.checked(rows.call()):
+	for each: Array in Hordes.checked(_rows.call()):
 		var slot := int(each[0])
 		up[slot] = true
 		_show(slot, each, here, delta)

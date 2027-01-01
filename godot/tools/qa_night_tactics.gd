@@ -421,6 +421,8 @@ func _check_works() -> void:
 	var row: Dictionary = siege.rows[0]
 	bring(118.0)
 	await until(func() -> bool: return attackers().size() >= 5, 4000)
+	if row["rest"] == 0:
+		siege.hold_back(siege.rows.find_key(row), 8)  # A small base draws so few that all of them come at once.
 	await until(func() -> bool: kill_all(); return row["push"] >= 1, 3000)
 	var out := Catalog.section_out(7).rotated(Vector3.UP, bases._yaw)
 	var groups: Array = bases.watch.attacks.draw.groups

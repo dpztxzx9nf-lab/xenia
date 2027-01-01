@@ -2198,9 +2198,15 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	_wall_hit = BallisticsManager.continue_shot(self, from, dir, reach, _wall_hit, glass)
 	var wall_along: float = reach if _wall_hit.is_empty() else (_wall_hit["position"] - from).dot(dir)
 	var end := from + dir * wall_along
-	for node in combat_targets():
-		if not is_instance_valid(node) or node.get("dead"):
-			continue
+	# The nearest first, so that the bodies behind the one it hits are ruled out at once.
+	var targets := combat_targets()
+	var order: Array[Vector2] = []
+	for i in targets.size():
+		if is_instance_valid(targets[i]) and not targets[i].get("dead"):
+			order.append(Vector2(from.distance_squared_to(targets[i].global_position), i))
+	order.sort()
+	for each in order:
+		var node := targets[int(each.y)]
 		var point := combat_target_center(node)
 		var zone := Zombie.Zone.BODY
 		if node.is_in_group("barrels"):
@@ -2226,6 +2232,7 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 		if along < 0.0 or along > wall_along or along >= best_along:
 			continue
 		best_along = along
+		end = from + dir * along
 		best = node
 		_picked_zone = zone
 		_picked_contact = point

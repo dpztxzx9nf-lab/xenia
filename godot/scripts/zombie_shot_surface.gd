@@ -3,12 +3,17 @@ extends RefCounted
 ## are drawn, as in skin_surface_query.gd, but only near the shot. The mesh is cut
 ## into small patches once. A posed vertex is a blend of what each of its bones
 ## does to it, so boxes carried by those bones always contain the whole patch.
+## tools/qa_zombie_skin_shots.gd checks that every answer equals posing the whole body.
 
 ## A shot that met this posed mesh is flesh, for impact routing.
 const SURFACE := "flesh"
-const PATCH_TRIANGLES := 48
+const PATCH_TRIANGLES := 64
+const PATCH_ACROSS := 0.2  # Metres from corner to corner.
+const BUNCH := 8  # Patches that are ruled out together.
 const REACH := 1.6  # nothing on a body is further than this from its hips
 const SLACK := 0.004
+const STRETCH := 1.05  # Bones that are a little longer than at rest.
+const LONG := 100.0
 
 static var _cuts := {}  # mesh -> {"task": id, "groups": [...]}
 
@@ -21,6 +26,7 @@ var _frame := -1
 var _moves: Array[Transform3D] = []
 var _bounds: Array[AABB] = []
 var _posed := {}
+var _balls: Dictionary[int, Vector4] = {}
 ## How far each limb still goes, as in the body's shader. What came off stops no shot.
 var ends := Vector4.ONE * 9.0
 
@@ -78,32 +84,81 @@ func intersect(from: Vector3, to: Vector3) -> Dictionary:
 	var rest := Vector3.ZERO
 	var along := Vector4.ZERO
 	var cut_off := minf(minf(ends.x, ends.y), minf(ends.z, ends.w)) < 1.5
+	# From the near side to the far one: what lies behind a hit is never posed.
+	var line := (b - a).normalized()
+	var reach := a.distance_to(b)
+	var near: Array[Vector2] = []
 	for g in _groups.size():
 		if _bounds[g].intersects_segment(a, b) == null:
 			continue
-		var patches: Array = _groups[g]["patches"]
-		for n in patches.size():
-			var patch: Dictionary = patches[n]
-			if _around(patch["boxes"]).intersects_segment(a, b) == null:
+		var group: Dictionary = _groups[g]
+		var patches: Array = group["patches"]
+		var bunches: Array = group["bunches"]
+		for m in bunches.size():
+			if bunches.size() > 1 and _enters(-1 - g * 1000 - m, bunches[m], a, line, reach) == INF:
 				continue
-			var key := g * 100000 + n
-			if not _posed.has(key):
-				_posed[key] = _pose(patch)
-			var corners: PackedVector3Array = _posed[key]
-			for i in range(0, corners.size(), 3):
-				if cut_off and _is_gone(_along(patch, i, Vector3.ONE / 3.0)):
-					continue
-				var hit: Variant = Geometry3D.segment_intersects_triangle(a, b, corners[i], corners[i + 1], corners[i + 2])
-				if hit != null:
-					# Only something nearer can beat this one.
-					b = hit
-					found = true
-					var share := Geometry3D.get_triangle_barycentric_coords(b, corners[i], corners[i + 1], corners[i + 2])
-					var own: PackedInt32Array = patch["corners"]
-					var points: PackedVector3Array = patch["points"]
-					rest = points[own[i]] * share.x + points[own[i + 1]] * share.y + points[own[i + 2]] * share.z
-					along = _along(patch, i, share)
+			for n in range(m * BUNCH, mini((m + 1) * BUNCH, patches.size())):
+				var key := g * 1000 + n
+				var enters := _enters(key, patches[n], a, line, reach)
+				if enters < INF:
+					near.append(Vector2(enters, key))
+	near.sort()
+	for each in near:
+		if each.x > reach:
+			break
+		var key := int(each.y)
+		var patch: Dictionary = _groups[key / 1000]["patches"][key % 1000]
+		if not _posed.has(key):
+			_posed[key] = _pose(patch)
+		var corners: PackedVector3Array = _posed[key]
+		for i in range(0, corners.size(), 3):
+			# A long line, because Godot takes a small triangle for one seen edge on when the line is short.
+			var hit: Variant = Geometry3D.ray_intersects_triangle(a, line * LONG, corners[i], corners[i + 1], corners[i + 2])
+			if hit == null or a.distance_to(hit) > reach or cut_off and _is_gone(_along(patch, i, Vector3.ONE / 3.0)):
+				continue
+			# Only something nearer can beat this one.
+			b = hit
+			reach = a.distance_to(b)
+			found = true
+			var share := Geometry3D.get_triangle_barycentric_coords(b, corners[i], corners[i + 1], corners[i + 2])
+			var own: PackedInt32Array = patch["corners"]
+			var points: PackedVector3Array = patch["points"]
+			rest = points[own[i]] * share.x + points[own[i + 1]] * share.y + points[own[i + 2]] * share.z
+			along = _along(patch, i, share)
 	return {"position": place * b, "surface": _part.name, "rest": rest, "along": along} if found else {}
+
+
+# How far along the shot it can first meet this patch or bunch, or INF where it passes by.
+func _enters(key: int, patch: Dictionary, from: Vector3, line: Vector3, reach: float) -> float:
+	var ball := _ball_of(key, patch)
+	var off := Vector3(ball.x, ball.y, ball.z) - from
+	var ahead := line.dot(off)
+	if ahead + ball.w < 0.0 or ahead - ball.w > reach or line.cross(off).length_squared() > ball.w * ball.w:
+		return INF
+	return ahead - ball.w
+
+
+# A ball that holds the whole patch as the body stands now: its middle and how far it goes round it.
+# Every point is its own blend of the same bones. It is never further from where the middle went
+# than it was at rest, and as far as its blend differs from that of the middle. The pellets of a
+# shell ask for the same ones.
+func _ball_of(key: int, patch: Dictionary) -> Vector4:
+	if _balls.has(key):
+		return _balls[key]
+	var middle: Vector3 = patch["middle"]
+	var bones: PackedInt32Array = patch["pulls"]
+	var shares: PackedVector2Array = patch["shares"]
+	var at := Vector3.ZERO
+	var went := PackedVector3Array()
+	for i in bones.size():
+		went.append(_moves[bones[i]] * middle)
+		at += went[i] * shares[i].x
+	var wide: float = patch["wide"] * STRETCH + SLACK
+	for i in bones.size():
+		wide += shares[i].y * went[i].distance_to(at)
+	var ball := Vector4(at.x, at.y, at.z, wide)
+	_balls[key] = ball
+	return ball
 
 
 # How far along each limb this spot of a triangle lies, or nothing on a piece of gear.
@@ -132,6 +187,7 @@ func _follow_pose() -> void:
 			cut["task"] = -1
 		_groups = cut["groups"]
 	_posed.clear()
+	_balls.clear()
 	_moves.clear()
 	for i in _binds.size():
 		_moves.append(_skeleton.get_bone_global_pose(_binds[i]) * _part.skin.get_bind_pose(i) if _binds[i] >= 0 else Transform3D.IDENTITY)
@@ -196,13 +252,39 @@ static func _cut(surfaces: Array, groups: Array) -> void:
 		for bone: int in sorted:
 			var list := PackedInt64Array(sorted[bone])
 			list.sort()
-			var group := {"boxes": {}, "patches": []}
-			for start in range(0, list.size(), PATCH_TRIANGLES):
-				var patch := _patch(list.slice(start, start + PATCH_TRIANGLES), points, bones, weights, corners, stride, marks)
+			var group := {"boxes": {}, "patches": [], "bunches": []}
+			var pieces := _pieces(list, points, corners)
+			for start in range(0, pieces.size(), BUNCH):
+				var all := PackedInt64Array()
+				for piece in pieces.slice(start, start + BUNCH):
+					all.append_array(piece)
+				var bunch := _patch(all, points, bones, weights, corners, stride, marks)
+				group["bunches"].append({"middle": bunch["middle"], "wide": bunch["wide"], "pulls": bunch["pulls"], "shares": bunch["shares"]})
+			for piece in pieces:
+				var patch := _patch(piece, points, bones, weights, corners, stride, marks)
 				group["patches"].append(patch)
 				for b: int in patch["boxes"]:
 					group["boxes"][b] = (group["boxes"][b] as AABB).merge(patch["boxes"][b]) if group["boxes"].has(b) else patch["boxes"][b]
 			groups.append(group)
+
+
+# Neighbours that stay close together. A few that lie apart would make the ball round them so wide
+# that nearly every shot goes through it.
+static func _pieces(list: PackedInt64Array, points: PackedVector3Array, corners: PackedInt32Array) -> Array[PackedInt64Array]:
+	var pieces: Array[PackedInt64Array] = []
+	var open := PackedInt64Array()
+	var span := AABB()
+	for entry in list:
+		var t := int(entry & 0xFFFFFF)
+		var own := AABB(points[corners[t]], Vector3.ZERO).expand(points[corners[t + 1]]).expand(points[corners[t + 2]])
+		if not open.is_empty() and (open.size() >= PATCH_TRIANGLES or span.merge(own).size.length() > PATCH_ACROSS):
+			pieces.append(open)
+			open = PackedInt64Array()
+		span = own if open.is_empty() else span.merge(own)
+		open.append(entry)
+	if not open.is_empty():
+		pieces.append(open)
+	return pieces
 
 
 static func _patch(list: PackedInt64Array, points: PackedVector3Array, bones: PackedInt32Array,
@@ -232,4 +314,28 @@ static func _patch(list: PackedInt64Array, points: PackedVector3Array, bones: Pa
 					boxes[bones[i]] = (boxes[bones[i]] as AABB).expand(points[v]) if boxes.has(bones[i]) else AABB(points[v], Vector3.ZERO)
 				starts.append(own_bones.size())
 			own_corners.append(slots[v])
-	return {"points": own_points, "bones": own_bones, "weights": own_weights, "starts": starts, "corners": own_corners, "marks": own_marks, "boxes": boxes}
+	var span := AABB(own_points[0], Vector3.ZERO)
+	for point in own_points:
+		span = span.expand(point)
+	var middle := span.get_center()
+	var wide := 0.0
+	for point in own_points:
+		wide = maxf(wide, middle.distance_to(point))
+	# How much each bone has of the patch, and how much more or less of a single point.
+	var pulls := PackedInt32Array(boxes.keys())
+	var shares := PackedVector2Array()
+	for bone in pulls:
+		var has := PackedFloat32Array()
+		var all := 0.0
+		for v in own_points.size():
+			var share := 0.0
+			for i in range(starts[v], starts[v + 1]):
+				share += own_weights[i] if own_bones[i] == bone else 0.0
+			has.append(share)
+			all += share
+		var usual := all / own_points.size()
+		var off := 0.0
+		for share in has:
+			off = maxf(off, absf(share - usual))
+		shares.append(Vector2(usual, off))
+	return {"middle": middle, "wide": wide, "pulls": pulls, "shares": shares, "points": own_points, "bones": own_bones, "weights": own_weights, "starts": starts, "corners": own_corners, "marks": own_marks, "boxes": boxes}

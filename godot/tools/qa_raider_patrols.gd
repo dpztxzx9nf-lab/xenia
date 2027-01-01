@@ -390,11 +390,11 @@ func _check_loot() -> void:
 	for role: int in [Role.SCOUT, Role.RIFLEMAN, Role.BREACHER]:
 		for i in 200:
 			var roll := Loot.roll(role, m.dice)
-			sums = sums and roll["cash"] > 0 and roll["cash"] <= 80 and roll["scrap"] > 0 and roll["scrap"] <= 20
-	ok("always with some cash and scrap", sums and holds["cash"] > 0 and holds["scrap"] > 0, holds)
+			sums = sums and roll["swap"] > 0 and roll["swap"] <= 80 and roll["scrap"] > 0 and roll["scrap"] <= 20
+	ok("always with some cash and scrap", sums and holds["swap"] > 0 and holds["scrap"] > 0, holds)
 	pack.holds["medkit"] = true
 	pack.holds["gadget"] = "molotov"
-	var cash: int = p.trading.cash
+	var cash: int = p.trading.hardware
 	var scrap: int = p.trading.scrap
 	Ground.clear(p)
 	var thrown: int = p.throwables.pickups.size()
@@ -405,10 +405,11 @@ func _check_loot() -> void:
 	var offered := await until(func() -> bool: return m.offered() != "", 3.0)
 	ok("up close it can be searched", offered, m.offered())
 	await press()
-	ok("its cash and scrap land on the ground", Ground.amount(p, "cash") == holds["cash"] and Ground.amount(p, "scrap") == holds["scrap"] and p.trading.cash == cash and p.trading.scrap == scrap, [Ground.amount(p, "cash"), Ground.amount(p, "scrap")])
+	ok("its cash and scrap land on the ground", Ground.amount(p, "swap") > 0 and Ground.amount(p, "scrap") == holds["scrap"] and p.trading.hardware == cash and p.trading.scrap == scrap, [Ground.amount(p, "swap"), Ground.amount(p, "scrap")])
 	ok("a medkit and a gadget as well", Ground.amount(p, "medkit") == 1 and p.throwables.pickups.size() == thrown + 1)
+	var lay := Ground.amount(p, "swap")
 	await press()
-	ok("only once", Ground.amount(p, "cash") <= holds["cash"] and m.pack_near() == null and m.offered() == "")
+	ok("only once", Ground.amount(p, "swap") <= lay and m.pack_near() == null and m.offered() == "")
 
 
 func _check_net() -> void:

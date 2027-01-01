@@ -52,8 +52,8 @@ const FAR := 2500.0  # Out of everybody's way, and no goal to put before anyone.
 const FAR_TIME := 45.0  # After that it comes down again, near somebody.
 const FAR_TIME_HELPED := 240.0  # Whoever had it already may want to come back for it.
 const LOOK_AGAIN := 5.0
-const PAY := Vector2(100.0, 20.0)  # Cash and Scrap,
-const PAY_KM := Vector2(80.0, 12.0)  # and for every kilometre to the camp.
+const PAY := Vector2(10.0, 20.0)  # Hardware and Scrap,
+const PAY_KM := Vector2(8.0, 12.0)  # and for every kilometre to the camp.
 const MAX_OUT := 330.0  # How far a dropped crate may wander from its cache.
 const MAX_CREW := 16
 const MAX_OUT_LIVE := 12000.0  # There a cache can be kilometres from home, and is driven.
@@ -96,10 +96,10 @@ static func drop_info(index: int) -> Dictionary:
 	return drops()[clampi(index, 0, drop_count() - 1)]
 
 
-## Cash and Scrap for each of those who bring in the crate from this place.
+## Hardware and Scrap for each of those who bring in the crate from this place.
 static func pay_of(index: int) -> Vector2i:
 	var pay := PAY + PAY_KM * (_flat(drop_spot(index), camp()) / 1000.0)
-	return Vector2i(roundi(pay.x / 10.0) * 10, roundi(pay.y))
+	return Vector2i(roundi(pay.x), roundi(pay.y))
 
 
 static func clamp_at(spot: Vector3) -> Vector3:

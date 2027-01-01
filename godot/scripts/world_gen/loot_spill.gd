@@ -4,20 +4,22 @@ extends RefCounted
 ## that was opened puts anything into a player's pockets by itself.
 ##
 ## A find is [what, how many, which, how rare]; the last two can be left out. `what` is one of the
-## keys of KINDS, an item for the field pack, "rounds", "40mm", "propane", "blueprint" or something to throw.
+## keys of KINDS, "swap" for so much worth of whatever people trade in (`which` is then what kind of place it is from, see trade/goods.gd), an item for the field pack, "rounds", "40mm", "propane", "blueprint" or something to throw.
 
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
+const Goods := preload("res://scripts/trade/goods.gd")
 
 const KINDS := {
 	"gun": Pickup.Kind.WEAPON, "ammo": Pickup.Kind.AMMO, "rounds": Pickup.Kind.AMMO, "40mm": Pickup.Kind.AMMO, "propane": Pickup.Kind.AMMO, "armor": Pickup.Kind.ARMOR, "medkit": Pickup.Kind.MEDKIT,
-	"cash": Pickup.Kind.CASH, "scrap": Pickup.Kind.SCRAP, "bandage": Pickup.Kind.BANDAGE, "food": Pickup.Kind.FOOD, "skin": Pickup.Kind.SKIN,
+	"hardware": Pickup.Kind.HARDWARE, "scrap": Pickup.Kind.SCRAP, "bandage": Pickup.Kind.BANDAGE, "food": Pickup.Kind.FOOD, "skin": Pickup.Kind.SKIN,
 	"antibiotics": Pickup.Kind.ANTIBIOTICS,
+	"coffee": Pickup.Kind.GOODS, "smokes": Pickup.Kind.GOODS, "whiskey": Pickup.Kind.GOODS, "batteries": Pickup.Kind.GOODS, "soap": Pickup.Kind.GOODS,
 }
-const PER_BUNDLE := 70  # Dollars. More than this comes out in several bundles,
-const PER_HEAP := 24  # and more scrap than this in several heaps.
+const PER_BUNDLE := 12  # Pieces of hardware. More than this comes out in several heaps,
+const PER_HEAP := 24  # and the same for scrap.
 const MOST_PARTS := 4
 const NEAR := 1.15  # Metres from where it came out.
 const STEP := 0.38
@@ -25,14 +27,20 @@ const APART := 0.42
 const THICK := 0.24  # Half of the room that one thing needs for itself.
 const WIDE := deg_to_rad(82.0)  # To either side of the way to the player.
 const FALLS := 6.0
-const SMALL_CHANGE := 60  # For a blueprint that everybody knows by now.
+const SMALL_CHANGE := 6  # Hardware, for a blueprint that everybody knows by now.
 
 
-## Money in bundles, and one of everything that is not counted.
+## What is counted in heaps, and one of everything that is not counted.
 static func split(rows: Array) -> Array[Array]:
 	var made: Array[Array] = []
-	var money := {"cash": 0, "scrap": 0}
+	var money := {"hardware": 0, "scrap": 0}
+	var plain: Array = []
 	for row: Array in rows:
+		if row[0] == "swap":
+			plain.append_array(Goods.draw(row[1], row[2] if row.size() > 2 else ""))
+		else:
+			plain.append(row)
+	for row: Array in plain:
 		var what: String = row[0]
 		if money.has(what):
 			money[what] += int(row[1])
@@ -43,7 +51,7 @@ static func split(rows: Array) -> Array[Array]:
 			made.append(row)
 	for what: String in money:
 		var all: int = money[what]
-		var parts := clampi(ceili(float(all) / (PER_BUNDLE if what == "cash" else PER_HEAP)), 1, MOST_PARTS) if all > 0 else 0
+		var parts := clampi(ceili(float(all) / (PER_BUNDLE if what == "hardware" else PER_HEAP)), 1, MOST_PARTS) if all > 0 else 0
 		for i in parts:
 			made.append([what, all * (i + 1) / parts - all * i / parts])
 	return made
@@ -157,12 +165,12 @@ static func put(world: Node, row: Array, from: Vector3, at: Vector3, why := "Loo
 		var id := which if mods and Registry.SPECS.has(which) and not _is_out(mods, which) else _unknown(mods)
 		if id != "":
 			return mods._drop(id, from, at + Vector3.UP * 0.3)
-		what = "cash"
+		what = "hardware"
 		count = SMALL_CHANGE
 	if KINDS.has(what):
 		var pickup := Pickup.new()
 		pickup.count = 0 if what in ["gun", "ammo", "medkit"] else count
-		pickup.which = Pickup.OWN_KIND[what][0] if Pickup.OWN_KIND.has(what) else which if what in ["food", "rounds"] else ""
+		pickup.which = Pickup.OWN_KIND[what][0] if Pickup.OWN_KIND.has(what) else which if what in ["food", "rounds"] else what if Goods.is_swap(what) else ""
 		pickup.why = why
 		pickup.passing = true
 		loot.add_child(pickup)

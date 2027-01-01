@@ -4,7 +4,7 @@ extends Node
 ## calendar has the same week. An owner or QA override holds one modifier until it is released.
 ##
 ##   WeeklyModifiers.salvage_scale()
-##   WeeklyModifiers.cash_scale("raid")
+##   WeeklyModifiers.goods_scale("raid")
 ##   WeeklyModifiers.override_for_qa(&"storm_front")
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
@@ -18,14 +18,14 @@ const IDS: Array[StringName] = [&"salvage_boom", &"blackout_week", &"storm_front
 const TITLES: Array[String] = ["SALVAGE BOOM", "BLACKOUT WEEK", "STORM FRONT", "HIGH TRAFFIC"]
 const BLURBS: Array[String] = [
 	"+25% scrap and loot from containers and wrecks",
-	"Longer, darker nights. 2x Cash from bunkers, raids and convoys",
+	"Longer, darker nights. 2x goods from bunkers, raids and convoys",
 	"More storms, +35% wind-turbine power, extra rare salvage",
 	"Faster supply drops and highway convoy ambushes",
 ]
 const TINTS: Array[Color] = [Color("E8C36A"), Color("8EA0FF"), Color("7EC8FF"), Color("FF8A2A")]
 
 const SALVAGE := 1.25
-const CASH := 2.0
+const WORTH := 2.0
 const TURBINE := 1.35
 const RARE := 0.22
 const CADENCE := 0.62
@@ -139,10 +139,10 @@ static func salvage_scale() -> float:
 	return SALVAGE if kind_now() == Kind.SALVAGE_BOOM else 1.0
 
 
-static func cash_scale(source: String) -> float:
+static func goods_scale(source: String) -> float:
 	if kind_now() != Kind.BLACKOUT_WEEK:
 		return 1.0
-	return CASH if source in ["bunker", "raid", "convoy"] else 1.0
+	return WORTH if source in ["bunker", "raid", "convoy"] else 1.0
 
 
 static func turbine_scale() -> float:

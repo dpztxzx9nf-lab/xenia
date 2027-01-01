@@ -41,7 +41,7 @@ func _ready() -> void:
 	bases.nights_held = 2
 	bases.stir = 460.0
 	bases.fitted = {"wire": 1, "siren": 1}
-	bases.stash_cash = 900
+	bases.stash_hardware = 90
 	bases.stash_scrap = 240
 	bases._raise()
 	var core: Vector3 = bases.core_at()

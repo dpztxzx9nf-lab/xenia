@@ -22,7 +22,7 @@ var inner: Node3D
 var lights: Lights
 ## Every sign with the name of a place on it: {label, far, station}.
 var signs: Array[Dictionary] = []
-var account: Array[Label3D] = []  # On the screen of the bank: Cash, and Scrap.
+var account: Array[Label3D] = []  # On the screen of the bank: Hardware, and Scrap.
 var _shown := Vector2i.ZERO
 
 
@@ -52,7 +52,7 @@ func show_account(money: Vector2i) -> void:
 	if money == _shown:
 		return
 	_shown = money
-	account[0].text = "$%s" % MoneyKey.grouped(money.x)
+	account[0].text = "%s HARDWARE" % MoneyKey.grouped(money.x)
 	account[1].text = "%s SCRAP" % MoneyKey.grouped(money.y)
 
 
@@ -158,11 +158,11 @@ func _bank(kit: Kit) -> void:
 	kit.frame = bank
 	kit.box(Vector3(0, Sites.BANK_SIZE.y - 0.17, 0.2), Vector3(Sites.BANK_SIZE.x - 0.3, 0.3, 0.05), BOARD, Basis.IDENTITY, 0.0)
 	kit.box(Vector3(0, Sites.BANK_SIZE.y - 0.34, 0.2), Vector3(Sites.BANK_SIZE.x - 0.3, 0.035, 0.06), AMBER, Basis.IDENTITY, 0.0)
-	_write("VAULT HUB BANK", bank * Transform3D(Basis.IDENTITY, Vector3(0, Sites.BANK_SIZE.y - 0.17, 0.232)), 60, INK)
+	_write("STRONGROOM", bank * Transform3D(Basis.IDENTITY, Vector3(0, Sites.BANK_SIZE.y - 0.17, 0.232)), 60, INK)
 	kit.box(Vector3(desk.x, desk.y + 0.56, 0.236), Vector3(Sites.BANK_SCREEN.x, Sites.BANK_SCREEN.y, 0.01), Color("10201C"), Basis.IDENTITY, 0.0)
 	var on := func(y: float) -> Transform3D: return bank * Transform3D(Basis.IDENTITY, Vector3(desk.x, desk.y + 0.56 + y, 0.246))
 	_write("IN YOUR ACCOUNT", on.call(0.17), 13, SOFT)
-	account = [_write("$0", on.call(0.03), 34, Color("7CE0A8")), _write("0 SCRAP", on.call(-0.14), 18, Color("E2B36F"))]
+	account = [_write("0 HARDWARE", on.call(0.03), 34, Color("7CE0A8")), _write("0 SCRAP", on.call(-0.14), 18, Color("E2B36F"))]
 
 
 # The two halves of a small arrow that points out to one side.

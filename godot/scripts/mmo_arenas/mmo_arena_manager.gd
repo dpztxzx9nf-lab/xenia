@@ -264,27 +264,27 @@ func _act(act: String, who: String) -> void:
 				zombies.pull_siren()
 			elif act == "extract" or act == "abort":
 				if zombies.extract() and act == "extract":
-					_pay(zombies.banked_cash, zombies.banked_scrap, "zombie extract")
+					_pay(zombies.banked_hardware, zombies.banked_scrap, "zombie extract")
 
 
 func _settle_trial(trial: TimeTrial) -> void:
 	if trial.phase != TimeTrial.Phase.DONE or trial.paid:
 		return
-	if trial.last_cash <= 0 and trial.last_scrap <= 0:
+	if trial.last_hardware <= 0 and trial.last_scrap <= 0:
 		return
 	trial.paid = true
-	_pay(trial.last_cash, trial.last_scrap, String(TimeTrial.COURSES[trial.kind]["id"]))
+	_pay(trial.last_hardware, trial.last_scrap, String(TimeTrial.COURSES[trial.kind]["id"]))
 
 
-func _pay(cash: int, scrap: int, why: String) -> void:
-	last_reward = {"cash": cash, "scrap": scrap, "why": why}
+func _pay(hardware: int, scrap: int, why: String) -> void:
+	last_reward = {"hardware": hardware, "scrap": scrap, "why": why}
 	if trading:
-		if cash > 0 and trading.has_method("add_cash"):
-			trading.add_cash(cash, why)
+		if hardware > 0 and trading.has_method("add_hardware"):
+			trading.add_hardware(hardware, why)
 		if scrap > 0 and trading.has_method("pay_scrap"):
 			trading.pay_scrap(scrap, why)
 	if hud:
-		hud.toast("+$%d   +%d Scrap" % [cash, scrap], MeshKit.GOLD)
+		hud.toast("+%d Hardware   +%d Scrap" % [hardware, scrap], MeshKit.GOLD)
 
 
 func shift_world(by: Vector3) -> void:

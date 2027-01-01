@@ -25,6 +25,8 @@ const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 
+const Goods := preload("res://scripts/trade/goods.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const STARTER := "glock"
 const LOCK_SEC := Ledger.LOCK_SEC
 const LIFE_SEC := Ledger.LIFE_SEC
@@ -244,8 +246,9 @@ func drop_on_death(leaving := false) -> String:
 	# The money is counted now: what was stored or earned since the last living moment
 	# would otherwise be in two places, or stay on the player.
 	var carried := _purse()
-	kit["cash"] = carried.cash if carried else 0
+	kit["hardware"] = carried.hardware if carried else 0
 	kit["scrap"] = carried.scrap if carried else 0
+	kit["goods"] = carried.goods.duplicate() if carried else {}
 	if not _kit_worth_dropping(kit):
 		_strip_kit(kit)
 		return ""
@@ -515,14 +518,16 @@ func snapshot_kit() -> Dictionary:
 		"gadgets": {},
 		"armor": 0.0,
 		"shield": 0.0,
-		"cash": 0,
+		"hardware": 0,
+		"goods": {},
 		"scrap": 0,
 	}
 	if player == null:
 		return kit
 	var purse := _purse()
 	if purse:
-		kit["cash"] = purse.cash
+		kit["hardware"] = purse.hardware
+		kit["goods"] = purse.goods.duplicate()
 		kit["scrap"] = purse.scrap
 	for kind: String in player.owned_weapons:
 		if kind == "" or kind == STARTER:
@@ -557,7 +562,7 @@ func _kit_worth_dropping(kit: Dictionary) -> bool:
 		return true
 	if kit.get("pack") is Array and not (kit["pack"] as Array).is_empty():
 		return true
-	if int(kit.get("bandages", 0)) + int(kit.get("antibiotics", 0)) > 0 or int(kit.get("cash", 0)) + int(kit.get("scrap", 0)) > 0:
+	if int(kit.get("bandages", 0)) + int(kit.get("antibiotics", 0)) > 0 or int(kit.get("hardware", 0)) + int(kit.get("scrap", 0)) > 0 or not Goods.clean(kit.get("goods")).is_empty():
 		return true
 	if float(kit.get("armor", 0.0)) > 0.5 or float(kit.get("shield", 0.0)) > 0.5:
 		return true
@@ -603,7 +608,10 @@ func _strip_kit(kit: Dictionary) -> void:
 	player.world_shield = 0.0
 	var purse := _purse()
 	if purse:
-		purse.hand_over(mini(int(kit.get("cash", 0)), purse.cash), mini(int(kit.get("scrap", 0)), purse.scrap))
+		purse.hand_over(mini(int(kit.get("hardware", 0)), purse.hardware), mini(int(kit.get("scrap", 0)), purse.scrap))
+		var fell := Goods.clean(kit.get("goods"))
+		for id: String in fell:
+			purse.take_goods(id, mini(fell[id], purse.goods.get(id, 0)))
 
 
 func _grant_kit(kit: Variant) -> void:
@@ -652,24 +660,34 @@ func _grant_kit(kit: Variant) -> void:
 	player.world_shield = maxf(player.world_shield, float(kit.get("shield", 0.0)))
 	var purse := _purse()
 	if purse:
-		purse.add_cash(clampi(int(kit.get("cash", 0)), 0, MOST_MONEY), "Kit")
+		purse.add_hardware(clampi(int(kit.get("hardware", 0)), 0, MOST_MONEY), "Kit")
 		purse.add_scrap(clampi(int(kit.get("scrap", 0)), 0, MOST_MONEY), "Kit")
+		var found := Goods.clean(kit.get("goods"), MOST_MONEY)
+		# It fell while there was still cash.
+		var old := Goods.for_money(clampi(int(kit.get("cash", 0)), 0, MOST_MONEY))
+		purse.add_hardware(old["hardware"], "Kit")
+		for more: Dictionary in [found, old["goods"]]:
+			for id: String in more:
+				purse.add_goods(id, more[id], "Kit", true)
 
 
 func _purse() -> Node:
 	return world.get("trading") if world else null
 
 
-## What a pack of this player's holds, for the words about it: "$240 and 35 scrap", or "".
+## What a pack of this player's holds, for the words about it: "24 hardware and 35 scrap", or "".
 static func money_words(kit: Variant) -> String:
 	if kit is not Dictionary:
 		return ""
 	var parts := PackedStringArray()
-	if int(kit.get("cash", 0)) > 0:
-		parts.append("$%d" % int(kit["cash"]))
+	if int(kit.get("hardware", 0)) > 0:
+		parts.append("%d hardware" % int(kit["hardware"]))
 	if int(kit.get("scrap", 0)) > 0:
 		parts.append("%d scrap" % int(kit["scrap"]))
-	return " and ".join(parts)
+	var goods := MoneyKey.count(Goods.clean(kit.get("goods")))
+	if goods > 0:
+		parts.append("%d trade goods" % goods)
+	return Goods.joined(Array(parts))
 
 
 func _refresh_phases() -> void:

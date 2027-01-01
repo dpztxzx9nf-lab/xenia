@@ -457,7 +457,7 @@ func _base() -> void:
 	await ticks(20)
 	p.player.look_yaw = 0.0
 	ok("a base is planted", bases.plant_core(spot), bases.last_error)
-	p.trading.add_cash(5000, "qa", true)
+	p.trading.add_hardware(5000, "qa", true)
 	p.trading.add_scrap(3000, "qa", true)
 	ok("a garden goes on a plot first", bases.snap_bay_for("garden") == 12 and bases.place_or_upgrade("garden", 12), bases.last_error)
 	ok("a greenhouse on another", bases.place_or_upgrade("greenhouse", bases.snap_bay_for("greenhouse")) and bases.bay_of(13).get("kind") == "greenhouse", bases.last_error)
@@ -572,11 +572,11 @@ func _old_base() -> void:
 	var bays := {}
 	for key: String in old:
 		bays[key] = {"kind": old[key][0], "tier": old[key][1]}
-	Save.write({"owner": "local", "planted": true, "at": Save.pack_vec(bases._at), "yaw": 0.0, "walls": 3, "bays": bays, "stash_cash": 321, "ground": 99999})
+	Save.write({"owner": "local", "planted": true, "at": Save.pack_vec(bases._at), "yaw": 0.0, "walls": 3, "bays": bays, "stash_hardware": 321, "ground": 99999})
 	bases.load_state()
 	bases._raise()
 	await ticks(4)
-	ok("a full base from before keeps everything", bases._bays == bays and bases.stash_cash == 321 and bases._farm.is_empty(), bases._bays)
+	ok("a full base from before keeps everything", bases._bays == bays and bases.stash_hardware == 321 and bases._farm.is_empty(), bases._bays)
 	ok("and has room for all of it", bases.snap_bay_for("garden") == 12 and bases.snap_bay_for("water") == 12 and bases.snap_bay_for("greenhouse") == 12)
 
 

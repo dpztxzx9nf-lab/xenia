@@ -122,7 +122,7 @@ func _check_loot() -> void:
 	dice.seed = 4
 	var one := Loot.store_rows(dice, 1, false)
 	var two := Loot.store_rows(dice, 2, false)
-	var cash := func(rows: Array) -> int: return rows.filter(func(row: Array) -> bool: return row[0] == "cash").reduce(func(sum: int, row: Array) -> int: return sum + int(row[1]), 0)
+	var cash := func(rows: Array) -> int: return rows.filter(func(row: Array) -> bool: return row[0] == "swap").reduce(func(sum: int, row: Array) -> int: return sum + int(row[1]), 0)
 	ok("there is something for one", one.size() >= 2 and cash.call(one) > 0, one)
 	ok("and more than twice as much for two", two.size() > one.size() and cash.call(two) >= cash.call(one) * 2, two)
 
@@ -232,7 +232,7 @@ func _check_store() -> void:
 	Input.action_release("interact")
 	ok("and has it open", hold.rules.doors.rows[0]["open"], hold.rules.doors.rows[0])
 	await ticks(60)
-	ok("what was in it lies in front", Ground.amount(p, "cash") > 0 and Ground.amount(p, "scrap") > 0, [Ground.amount(p, "cash"), Ground.amount(p, "scrap")])
+	ok("what was in it lies in front", Ground.amount(p, "swap") > 0 and Ground.amount(p, "scrap") > 0, [Ground.amount(p, "swap"), Ground.amount(p, "scrap")])
 	hold.reset()
 
 

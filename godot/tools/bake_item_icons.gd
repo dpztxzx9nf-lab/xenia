@@ -9,6 +9,8 @@ const Throwables := preload("res://scripts/throwables/throwables_meshes.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Pick := preload("res://scripts/world_gen/loot_pickup.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
+const Food := preload("res://scripts/survival/food_catalog.gd")
 const INTO := "res://assets/icons/items/"
 const GUN := Vector2i(384, 144)
 const THING := Vector2i(160, 160)
@@ -17,9 +19,11 @@ const OVER := 3  # Drawn this much larger, then shrunk, for clean edges.
 
 var _view := SubViewport.new()
 var _rig := Node3D.new()
+var _only: PackedStringArray = []
 var _camera := Camera3D.new()
 
 
+## `-- --only=coffee,soap` bakes no more than those.
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(INTO))
 	_view.own_world_3d = true
@@ -40,8 +44,11 @@ func _ready() -> void:
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_view.add_child(_camera)
 	_camera.make_current()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			_only = arg.trim_prefix("--only=").split(",")
 	for kind in Weapons.ORDER:
-		if kind == "":
+		if kind == "" or not _wanted(kind):
 			continue
 		var model: Node3D = WeaponModel.new()
 		model.use_saved_build = false
@@ -61,8 +68,31 @@ func _ready() -> void:
 		await _snap(Goods.make(id), id, Vector3(12, 12, 42) if id == "fishing_rod" else TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
+	# What lies on the ground, and is traded.
+	for id: String in ["coffee", "smokes", "whiskey", "batteries", "soap", "hardware", "scrap", "bandage", "antibiotics"]:
+		await _snap(_small(id), id, TILT, THING)
+	for id: String in Food.IDS:
+		if id != "canteen":
+			await _snap(_small("food", id), id, TILT, THING)
+	for id: String in ["raw_meat", "cooked_meat"]:
+		await _snap(_small("food", id), id, TILT, THING)
+	for id: String in ["hide", "fish"]:
+		await _snap(_sketch(id), id, Vector3(50, 0, 0) if id == "hide" else Vector3(0, 20, 0), THING)
 	print("bake_item_icons  DONE")
 	get_tree().quit()
+
+
+func _wanted(id: String) -> bool:
+	return _only.is_empty() or id in _only
+
+
+static func _small(what: String, which := "") -> MeshInstance3D:
+	var shown := MeshInstance3D.new()
+	shown.mesh = Small.mesh_of(what, which, 1)
+	var paint := Kit.painted()
+	paint.albedo_color = Color(0.66, 0.66, 0.66)  # The light in here is made for dark guns.
+	shown.material_override = paint
+	return shown
 
 
 func _light(turn: Vector3, tint: Color, energy: float) -> void:
@@ -86,10 +116,9 @@ static func _bounds(node: Node3D, by: Transform3D) -> AABB:
 
 
 func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--only=") and id not in arg.get_slice("=", 1).split(","):
-			what.free()
-			return
+	if not _wanted(id):
+		what.free()
+		return
 	_view.size = size * OVER
 	_rig.add_child(what)
 	_rig.rotation_degrees = turn
@@ -126,6 +155,22 @@ static func _sketch(id: String) -> Node3D:
 	var steel := Color("6E7984")
 	var wood := Color("B98350")
 	match id:
+		"hide":
+			var fur := Color("7A5233")
+			kit.pillow(Vector3.ZERO, Vector3(0.62, 0.08, 0.86), fur)
+			for side: float in [-1.0, 1.0]:
+				kit.pillow(Vector3(side * 0.34, 0, 0.3), Vector3(0.34, 0.06, 0.17), fur.darkened(0.15))
+				kit.pillow(Vector3(side * 0.34, 0, -0.3), Vector3(0.34, 0.06, 0.17), fur.darkened(0.15))
+			kit.pillow(Vector3(0, 0, -0.5), Vector3(0.24, 0.06, 0.26), fur.darkened(0.15))
+			kit.pillow(Vector3(0, 0.03, 0.02), Vector3(0.24, 0.07, 0.6), fur.lightened(0.25))
+		"fish":
+			var skin := Color("5F7F8C")
+			kit.pillow(Vector3.ZERO, Vector3(0.9, 0.3, 0.14), skin)
+			kit.pillow(Vector3(0.02, -0.05, 0.02), Vector3(0.74, 0.18, 0.13), Color("B9C8C6"))
+			for way: float in [-1.0, 1.0]:
+				kit.box(Vector3(-0.5, way * 0.1, 0), Vector3(0.2, 0.08, 0.03), skin.darkened(0.2), Basis(Vector3.BACK, -way * 0.7), 0.01)
+			kit.box(Vector3(0.0, 0.17, 0), Vector3(0.24, 0.09, 0.02), skin.darkened(0.2), Basis(Vector3.BACK, 0.15), 0.01)
+			kit.tube(Vector3(0.32, 0.04, 0.05), Vector3(0.32, 0.04, 0.075), 0.025, Color("16181C"), 10)
 		"steel":
 			for i in 5:
 				var row := i / 3

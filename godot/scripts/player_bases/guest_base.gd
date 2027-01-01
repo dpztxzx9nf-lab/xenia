@@ -143,11 +143,11 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	if not lets_me_in():
 		last_error = "No build permission"
 		return false
-	var cash := priced_cash(kind, next)
+	var hardware := priced_hardware(kind, next)
 	var scrap := priced_scrap(kind, next)
-	if not _pay(cash, scrap):
+	if not _pay(hardware, scrap):
 		return false
-	host.ask(peer, "build", {"kind": kind, "bay": bay, "tier": next}, cash, scrap)
+	host.ask(peer, "build", {"kind": kind, "bay": bay, "tier": next}, hardware, scrap)
 	return true
 
 
@@ -207,14 +207,14 @@ func toggle_lamps() -> void:
 
 
 func use_vault() -> void:
-	var cash := clampi(vault_room() - stash_cash, 0, int(trade.cash))
+	var hardware := clampi(vault_shelf() - stash_hardware, 0, int(trade.hardware))
 	var scrap := clampi(vault_room() - stash_scrap, 0, int(trade.scrap))
-	if cash + scrap > 0 and trade.hand_over(cash, scrap):
-		host.ask(peer, "put", {"cash": cash, "scrap": scrap}, cash, scrap)
+	if hardware + scrap > 0 and trade.hand_over(hardware, scrap):
+		host.ask(peer, "put", {"hardware": hardware, "scrap": scrap}, hardware, scrap)
 
 
-func withdraw_vault(cash: int, scrap: int) -> bool:
-	host.ask(peer, "take", {"cash": cash, "scrap": scrap})
+func withdraw_vault(hardware: int, scrap: int) -> bool:
+	host.ask(peer, "take", {"hardware": hardware, "scrap": scrap})
 	return true
 
 

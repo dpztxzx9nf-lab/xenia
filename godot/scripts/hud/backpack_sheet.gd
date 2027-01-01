@@ -565,19 +565,21 @@ func _draw_money() -> void:
 		return
 	var box := Rect2(PAD, PAD, WIDE - PAD * 2.0, MONEY)
 	Glass.fill(_face, box, Glass.CELL, 17.0)
-	var banks: bool = wallet.get("banked_cash") != null
+	var banks: bool = wallet.get("banked_hardware") != null
 	var x := box.position.x + 17.0
 	var y := box.position.y + (38.0 if banks else 50.0)
-	x += Glass.write(_face, Vector2(x, y), "$" + grouped(int(wallet.get("cash"))), 31, Glass.INK, 0.0, 700, false) + 14.0
+	_face.draw_texture_rect(Glass.icon("hardware"), Rect2(x, y - 20.0, 23, 23), false, Glass.INK)
+	x += 29.0
+	x += Glass.write(_face, Vector2(x, y), grouped(int(wallet.get("hardware"))), 27, Glass.INK, 0.0, 700, false) + 14.0
 	if wallet.get("scrap") != null:
 		_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, y - 19.0, 21, 21), false, Glass.SOFT)
 		Glass.write(_face, Vector2(x + 25.0, y), "%s / %s" % [grouped(int(wallet.scrap)), grouped(int(wallet.CARRY))], 23, Glass.INK if not wallet.scrap_full() else Glass.GOLD, 0.0, 600, false)
 	if not banks:
 		return
 	var right := box.end.x - 17.0
-	Glass.write(_face, Vector2(right, y), "$" + grouped(int(wallet.banked_cash)), 23, Glass.INK, 1.0, 600, false)
+	Glass.write(_face, Vector2(right, y), "%s hardware" % grouped(int(wallet.banked_hardware)), 23, Glass.INK, 1.0, 600, false)
 	Glass.write(_face, Vector2(box.position.x + 17.0, y + 25.0), "On you. Drops if you die.", 16, Glass.RED, 0.0, 600, false)
-	Glass.write(_face, Vector2(right, y + 25.0), "Safe in the bank", 16, Glass.GREEN, 1.0, 600, false)
+	Glass.write(_face, Vector2(right, y + 25.0), "Safe in the strongroom", 16, Glass.GREEN, 1.0, 600, false)
 
 
 func _kit() -> Variant:

@@ -63,6 +63,7 @@ const BLAST_GLOW := 90.0
 const STAGGER := 0.12
 
 const TELL_EVERY := 0.5
+const TELL_AT_ONCE := 3  # Of more than that in so short a time a world server takes no notice.
 const SEEN := 150.0  # Metres. Nobody sees splinters fly further off than this.
 
 var kit := ""
@@ -775,9 +776,13 @@ func _tell_the_rest() -> void:
 	for key: String in theirs.keys():
 		if _their_piece(key) == null:
 			theirs.erase(key)
+	var left := TELL_AT_ONCE
 	for piece: Variant in barricades + reinforcements + charges + cameras:
 		if is_instance_valid(piece) and not piece.get_meta(&"told", false) and piece.global_position.distance_to(_player.global_position) < Desk.NEAR:
 			_tell_of(piece)
+			left -= 1
+			if left == 0:
+				break
 	# Without a server nobody says that somebody has left.
 	if not Net.using_dedicated:
 		for key: String in theirs.keys():

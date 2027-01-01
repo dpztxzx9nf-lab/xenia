@@ -9,7 +9,7 @@ const GunFeel := preload("res://scripts/gun_feel.gd")
 const Melee := preload("res://scripts/melee.gd")
 const KickBoot := preload("res://scripts/kick_boot.gd")
 const CarryPose := preload("res://scripts/coop/carry_pose.gd")
-const PISTOLS := ["glock", "m18", "deagle", "revolver"]
+const PISTOLS := ["glock", "m18", "m1911", "deagle", "revolver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
 const HANDS := "res://mockup_assets/view_hands/"
@@ -218,7 +218,13 @@ func _firing_hand() -> ReloadMotion.Grip:
 	var grip := ReloadMotion.grip(_kind, "grip")
 	var reach: float = _model.bolt_reach()
 	if reach <= 0.0:
-		return grip
+		var levered: Transform3D = _model.lever_swing()
+		if levered == Transform3D.IDENTITY:
+			return grip
+		var thrown := ReloadMotion.Grip.new()
+		thrown.at = levered * grip.at
+		thrown.fingers = grip.fingers
+		return thrown
 	var bolt := ReloadMotion.grip(_kind, "bolt")
 	var made := ReloadMotion.Grip.new()
 	var end: Transform3D = _model.part_places()["action"] * bolt.at
@@ -716,8 +722,8 @@ func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) 
 	var breath := sin(_clock * 0.38) * 0.0015 * loose * (1.0 - movement)
 	sway.y += breath
 	_tick_sprint(player, tactical, aim or reload_phase >= 0.0, delta)
-	var held_at := Vector3(0.205, -0.285, -0.50) if _kind in ["glock", "m18"] else Vector3(0.22, -0.28, -0.48)
-	var tilt := Vector3(-0.04, _facing, -0.10) if _kind in ["glock", "m18"] else Vector3(0.0, _facing, -0.06)
+	var held_at := Vector3(0.205, -0.285, -0.50) if _kind in ["glock", "m18", "m1911"] else Vector3(0.22, -0.28, -0.48)
+	var tilt := Vector3(-0.04, _facing, -0.10) if _kind in ["glock", "m18", "m1911"] else Vector3(0.0, _facing, -0.06)
 	if not pistol:
 		held_at = _hip_place()
 		tilt = Vector3(0.0, _facing, 0.0) + HIP_TILT

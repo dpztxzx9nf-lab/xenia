@@ -84,8 +84,8 @@ const DEFAULTS := {
 	"magazine": "standard", "stock": "standard", "finish": "standard",
 }
 const EXTENDED := {
-	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42, "tavor": 42, "mp7": 50,
-	"glock": 33, "m18": 32, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
+	"m4": 40, "ak": 40, "scar": 30, "rattler": 40, "mpx": 45, "uzi": 50, "mp5": 40, "aug": 42, "tavor": 42, "mp7": 50, "ruger22": 25, "mini14": 30,
+	"glock": 33, "m18": 32, "m1911": 10, "deagle": 10, "svch": 15, "bolt": 8, "cal50": 15,
 }
 const WINDOWED := ["m4", "ak", "scar", "rattler", "mpx", "svch", "mp5", "aug"]
 const BIPODS := ["svch", "bolt"]

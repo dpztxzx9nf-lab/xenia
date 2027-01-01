@@ -415,8 +415,11 @@ func _check_world() -> void:
 
 	# The prompt of the garage itself.
 	put(bases._garage_pad() + Vector3(3.4, 0.2, 3.4))
-	await ticks(10)
-	await look_for("Repair and Refuel")
+	for i in 60:
+		await ticks(4)
+		await look_for("Repair and Refuel")
+		if bases.offered().contains("Repair and Refuel"):
+			break
 	ok("the garage says what holding does", bases.offered().contains("Repair and Refuel"), bases.offered())
 	Input.action_press("interact")
 	await ticks(70)

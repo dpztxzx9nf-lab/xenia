@@ -128,7 +128,7 @@ func _build(tint: Color) -> void:
 	model.name = "Model"
 	add_child(model)
 	Meshes.piece(model, Meshes.skiff(tint), "Hull", 520.0)
-	_wheel = _part(model, "Wheel", Vector3(0, 1.02, 0.41), Meshes.steering_wheel())
+	_wheel = _part(model, "Wheel", Vector3(0, 1.18, 0.50), Meshes.steering_wheel())
 	_wheel.rotation.x = -0.45
 	_outboard = _part(model, "Outboard", Vector3(0, 0.30, 2.66), Meshes.outboard())
 	_prop = _part(_outboard, "Propeller", Vector3(0, -0.47, 0.38), Meshes.propeller())

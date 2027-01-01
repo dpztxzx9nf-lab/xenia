@@ -519,7 +519,8 @@ func check_friend_aboard() -> void:
 		w.show_frame(0.0)
 		ok("a friend sits in seat %d and nowhere else" % seat, friend.global_position.distance_to(boat.seat_place(seat).origin) < 0.02 and friend.humanoid.transform.is_equal_approx(Transform3D.IDENTITY), friend.global_position - boat.global_position)
 		if seat == 0:
-			ok("with both hands on the wheel", ["hand_l", "hand_r"].all(func(hand: String) -> bool: return friend.humanoid._bone_pos(hand).distance_to(boat._wheel.global_position) < 0.30), friend.humanoid._bone_pos("hand_l").distance_to(boat._wheel.global_position))
+			var gaps: Array = ["hand_l", "hand_r"].map(func(hand: String) -> float: return friend.humanoid._bone_pos(hand).distance_to(boat._wheel.global_position))
+			ok("with both hands on the wheel", gaps.max() < 0.24, gaps)
 	w.accept(STRANGER, "harbor_c", -2, state)
 	await frames(3)
 	ok("and goes where their own game says once out of it", friend.is_processing() and friend.humanoid.pose_clip != "Sitting_Idle_Loop" and friend.global_position.distance_to(boat.seat_place(1).origin) > 0.5)

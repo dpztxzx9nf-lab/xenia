@@ -156,7 +156,7 @@ static func skiff(tint: Color) -> Mesh:
 			k.disc(Vector3(x, 1.025, 0.06), Vector3(0, 1, 0.25).normalized(), 0.055, CREAM, 14)
 		k.box(Vector3(0, 1.17, -0.17), Vector3(0.68, 0.34, 0.03), GLASS, Basis(Vector3.RIGHT, 0.30), 0.01)
 		k.pipe([Vector3(-0.37, 0.95, -0.12), Vector3(-0.37, 1.36, -0.24), Vector3(0.37, 1.36, -0.24), Vector3(0.37, 0.95, -0.12)] as Array[Vector3], 0.018, STEEL)
-		k.pipe([Vector3(0, 0.96, 0.12), Vector3(0, 1.02, 0.41)] as Array[Vector3], 0.025, STEEL)  # To the wheel.
+		k.pipe([Vector3(0, 0.96, 0.12), Vector3(0, 1.18, 0.50)] as Array[Vector3], 0.025, STEEL)  # To the wheel.
 		# The helm seat, and the portable tank behind it.
 		k.box(Vector3(0, 0.38, 0.74), Vector3(0.50, 0.34, 0.40), CREAM, Basis.IDENTITY, 0.03)
 		k.box(Vector3(0, 0.60, 0.74), Vector3(0.56, 0.10, 0.46), tint, Basis.IDENTITY, 0.04)

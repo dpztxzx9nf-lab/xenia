@@ -686,7 +686,7 @@ func wheel_state() -> Array:
 		return ["Let go to cook %s" % Catalog.label(next_dish()), _hands_free()]
 	if can_sew():
 		return ["Let go to sew %s" % Fur.PIECES[lining]["label"], _hands_free()]
-	var next := next_meal()
+	var next := next_meal(true)
 	if next == "":
 		return ["Nothing to eat or drink", false]
 	if not helps(next):
@@ -694,22 +694,27 @@ func wheel_state() -> Array:
 	return ["Let go to %s %s" % ["drink" if Catalog.is_drink(next) else "eat", Catalog.label(next)], _hands_free()]
 
 
-func eat_chosen() -> bool:
-	var next := next_meal()
+func eat_chosen(asked := false) -> bool:
+	var next := next_meal(asked)
 	if next == "":
 		_play(Sounds.deny())
 		return false
 	return eat(next)
 
 
-## What [F] is for now.
-func next_meal() -> String:
+## What [F] is for now. On the wheel it is `asked` for: there nobody can pick another, so what only
+## warms, cools, heals or strengthens comes up by itself once nothing else is of use.
+func next_meal(asked := false) -> String:
 	var next := satchel.suggest(Needs.FULL - needs.food, Needs.FULL - needs.water)
 	if next == "" or satchel.picked or helps(next, false):
 		return next
 	for id in satchel.have():
 		if helps(id, false):
 			return id
+	if asked and not helps(next):
+		for id in satchel.have():
+			if helps(id):
+				return id
 	return next
 
 
@@ -839,10 +844,10 @@ func serve(id: String) -> void:
 	save()
 
 
-func use_field() -> bool:
+func use_field(asked := false) -> bool:
 	if _near_campfire() and _cook_next() or sew():
 		return true
-	return eat_chosen()
+	return eat_chosen(asked)
 
 
 func _apply_food(id: String) -> void:

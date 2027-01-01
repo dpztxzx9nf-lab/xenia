@@ -310,6 +310,11 @@ func _no_waste() -> void:
 	p.player.health = p.player.max_health
 	kit.body.heat = 0.5
 	ok("and water for the overheated", kit.helps("bottled_water"))
+	kit.satchel.clear()
+	kit.satchel.add("canned_food", 1)
+	kit.satchel.add("bottled_water", 1)
+	kit.satchel.chosen = "canned_food"
+	ok("the wheel finds that water, [F] does not", kit.wheel_state()[0].contains("drink Bottled Water") and kit.next_meal() == "canned_food" and not kit.use_field() and kit.use_field(true) and kit.satchel.count("bottled_water") == 0, kit.wheel_state())
 	kit.body.heat = 0.0
 	kit.satchel.clear()
 	kit.needs.water = 98.0

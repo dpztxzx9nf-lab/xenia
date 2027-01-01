@@ -1370,7 +1370,7 @@ func show_hit(zone: int) -> void:
 	var shove := _shove_of(zone)
 	if humanoid.is_falling():
 		humanoid.jerk_fall(met, away * float(shove["add"]) * 0.8)
-	elif replica:
+	elif replica and not led:
 		# Only to be seen here. Whether it goes down is for the game that runs it to say.
 		_unsettle(float(Weapons.spec(hit_by).get("damage", 1.0)), zone, 0.8, -global_basis.z * target_speed)
 	var bleeds := _bleeds(zone)

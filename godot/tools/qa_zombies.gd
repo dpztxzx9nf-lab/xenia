@@ -400,7 +400,8 @@ func _check_dodge() -> void:
 		await get_tree().physics_frame
 	p.player.global_position = p.zone.to_global(_strip + Vector3(-6, 0, 0))
 	await ticks(62)
-	ok("a slam can be dodged", swung[0] and p.player.health == 100.0, p.player.health)
+	# Cold and thirst take a little all the time. A slam takes far more.
+	ok("a slam can be dodged", swung[0] and p.player.health > 95.0, p.player.health)
 
 
 ## Guests see the slam from the swing flag alone. It shoves them, and the host owns the damage.
@@ -413,7 +414,7 @@ func _check_replica() -> void:
 	for i in 70:
 		await get_tree().physics_frame
 		pushed = maxf(pushed, p.player.velocity.length())
-	ok("a guest is shoved but not hurt by the copy", pushed > 2.5 and p.player.health == 100.0, snappedf(pushed, 0.1))
+	ok("a guest is shoved but not hurt by the copy", pushed > 2.5 and p.player.health > 95.0, [snappedf(pushed, 0.1), p.player.health])
 
 
 # The variants

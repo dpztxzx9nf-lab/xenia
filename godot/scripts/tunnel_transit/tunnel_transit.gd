@@ -493,6 +493,37 @@ func under_way() -> bool:
 	return leg == Leg.RIDING or leg == Leg.WAITING
 
 
+## The pod that this player is in, for whoever goes with them: {pod, end, moving}, or nothing. `end` is
+## the side of it, along its z, whose doors open next or are open. Nobody is in one who steps out.
+func cabin_now() -> Dictionary:
+	match leg:
+		Leg.BOARDING:
+			return {"pod": _bay(_stop, _from_hub)["pod"], "end": -_forward(), "moving": false}
+		Leg.RIDING:
+			return {"pod": _ridden, "end": _forward(), "moving": true}
+		Leg.WAITING:
+			return {"pod": _bay(_stop, not _from_hub)["pod"], "end": _forward(), "moving": false}
+		Leg.LEAVING:
+			return {}
+	var at := Sites.bay_at(_here())
+	if at.is_empty() or not Sites.in_pod(at["i"], at["in_hub"], _here()) or runs.get(at["i"], {}).get("phase") == Desk.Phase.RUN:
+		return {}
+	return {"pod": _bay(at["i"], at["in_hub"])["pod"], "end": -1.0 if at["in_hub"] else 1.0, "moving": false}
+
+
+## The side of this pod that lies at a platform, or 0 while it drives.
+func open_end(pod: Node3D) -> float:
+	for i in bays.size():
+		for in_hub: bool in [true, false]:
+			if _bay(i, in_hub)["pod"] == pod:
+				var run: Dictionary = runs.get(i, {})
+				if run.is_empty() or run["phase"] != Desk.Phase.RUN or run["steps"] < 2:
+					return -1.0 if in_hub else 1.0
+				# Until the doors are shut for the next ride it still counts as the bay it came from.
+				return 0.0 if run["steps"] < 4 else (1.0 if in_hub else -1.0)
+	return 0.0
+
+
 ## The same for anybody: this player, or a friend.
 func has_away(body: Node3D) -> bool:
 	return under_way() if body == _player else body.get("pod") != null

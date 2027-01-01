@@ -334,7 +334,7 @@ func _check_hospital() -> void:
 	ok("which ends the mission", s.is_done(0) and p.logistics.pack.count("medicine") == 0, s.steps)
 	await ticks(90)
 	ok("Dr. Reyes speaks", s.voice.spoken.back() == "relief_reyes", s.voice.spoken)
-	ok("and what was in the cabinet lies on the ground", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	ok("and what was in the cabinet lies on the ground", Lies.amount(p, "swap") >= 360, Lies.amount(p, "swap"))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
 	ok("the map is clear of it", not Stories.News.knows(&"story:0") or s.is_done(0))
@@ -443,13 +443,13 @@ func _check_dead_air() -> void:
 	await note_at(AIR + 4, Vector3(0.0, 0, 1.2), "Read what she left")
 	ok("which ends it", s.is_done(AIR / Plan.STEPS), s.steps)
 	ok("the map is clear", not Stories.News.lines.has(Stories._news_id(AIR / Plan.STEPS)))
-	ok("what she left lies on the ground", Lies.amount(p, "cash") >= 500, Lies.amount(p, "cash"))
+	ok("what she left lies on the ground", Lies.amount(p, "swap") >= 300, Lies.amount(p, "swap"))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
-	var cash: int = Lies.amount(p, "cash")
+	var cash: int = Lies.amount(p, "swap")
 	await stand_at(AIR + 4, Vector3(0.0, 0, 1.2))
 	await press()
-	ok("it pays once", s.ui.showing == "note" and Lies.amount(p, "cash") <= cash, [cash, Lies.amount(p, "cash")])
+	ok("it pays once", s.ui.showing == "note" and Lies.amount(p, "swap") <= cash, [cash, Lies.amount(p, "swap")])
 	s.ui.close()
 	var log: Array = s.journal_rows().filter(func(row: Dictionary) -> bool: return row["id"] == AIR / Plan.STEPS)[0]["notes"]
 	ok("all of it is in the journal", log.size() == 4, log.size())
@@ -514,7 +514,7 @@ func _check_low_water() -> void:
 	ok("the boat lies off it and hails", s.voice.spoken.back() == "water_boat" and s.boat.visible, s.voice.spoken)
 	await note_at(LOW + 2, Vector3(0, 0, 1.3), "Open the crate")
 	ok("which ends it", s.is_done(LOW / Plan.STEPS), s.steps)
-	ok("what they could spare lies on the pier", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	ok("what they could spare lies on the pier", Lies.amount(p, "swap") >= 360, Lies.amount(p, "swap"))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
 	var from: Vector3 = s.boat.position
@@ -582,7 +582,7 @@ func _check_tape() -> void:
 	ok("which ends it", s.is_done(4), s.steps)
 	await ticks(90)
 	ok("Ruth Calder is heard", s.voice.spoken.back() == "tape_fire", s.voice.spoken)
-	ok("what she kept lies there", Lies.amount(p, "cash") >= 550, Lies.amount(p, "cash"))
+	ok("what she kept lies there", Lies.amount(p, "swap") >= 330, Lies.amount(p, "swap"))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
 	ok("the fire is out of their hands, and burns down", "Light" not in s.offered() and not s.props[TAPE + 2].running, s.offered())
@@ -661,7 +661,7 @@ func _check_night() -> void:
 	await press()
 	await ticks(90)
 	ok("which ends it", s.is_done(5) and pack.count("keepsake") == 0 and s.voice.spoken.back() == "night_ada", [s.steps, s.voice.spoken])
-	ok("what they could spare lies on the pier", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	ok("what they could spare lies on the pier", Lies.amount(p, "swap") >= 360, Lies.amount(p, "swap"))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
 	var from: Vector3 = s.boat.position
@@ -717,7 +717,7 @@ func _check_names() -> void:
 
 
 func _paid() -> void:
-	ok("it pays", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	ok("it pays", Lies.amount(p, "swap") >= 360, Lies.amount(p, "swap"))
 	var bad: Variant = Lies.badly_placed(p)
 	ok("where it can be reached", bad.is_empty(), bad)
 

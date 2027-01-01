@@ -247,13 +247,13 @@ static func loot_of(what: Kind, part: int, dice: RandomNumberGenerator, bonus: f
 	var plan: Array = ["blueprint", 1, Registry.ORDER[dice.randi() % Registry.ORDER.size()]]
 	match what:
 		Kind.NIGHT_DROP:
-			return [["cash", roundi(300 * bonus)], ["scrap", roundi(70 * bonus)], ["ammo", 2], ["medkit", 2], ["armor", 50], gun.call(Pickup.HEAVY), gun.call(Pickup.RARE), plan]
+			return [["swap", roundi(300 * bonus), "pay"], ["scrap", roundi(70 * bonus)], ["ammo", 2], ["medkit", 2], ["armor", 50], gun.call(Pickup.HEAVY), gun.call(Pickup.RARE), plan]
 		Kind.CRASH_SITE:
 			if part == 0:
-				return [["cash", roundi(140 * bonus)], ["scrap", roundi(60 * bonus)], ["ammo", 1], gun.call(Pickup.RARE)]
-			return [["cash", roundi(100 * bonus)], ["medkit", 2], ["armor", 50], plan]
+				return [["swap", roundi(140 * bonus), "pay"], ["scrap", roundi(60 * bonus)], ["ammo", 1], gun.call(Pickup.RARE)]
+			return [["swap", roundi(100 * bonus), "pay"], ["medkit", 2], ["armor", 50], plan]
 		Kind.MIGRATION:
-			return [["cash", roundi(280 * bonus)], ["scrap", roundi(40 * bonus)], ["ammo", 2], gun.call(Pickup.RARE), plan]
+			return [["swap", roundi(280 * bonus), "pay"], ["scrap", roundi(40 * bonus)], ["ammo", 2], gun.call(Pickup.RARE), plan]
 	return []
 
 
@@ -449,7 +449,7 @@ func _announce_start() -> void:
 			what.merge({"line": "Outside %s. The cargo is there for whoever comes first" % _place(), "voice": "crash_%s" % poi if fresh else "", "ends": SLOT_SECONDS - age})
 		Kind.FLASH_SALE:
 			var deal := Sale.of(slot)
-			what.merge({"line": "%s for $%d at %s" % [Weapons.spec(deal["gun"])["label"], deal["deals"]["rare:" + deal["gun"]], deal["place"]], "voice": deal["voice"] if fresh else "", "ends": SLOT_SECONDS - age})
+			what.merge({"line": "%s for less at %s" % [Weapons.spec(deal["gun"])["label"], deal["place"]], "voice": deal["voice"] if fresh else "", "ends": SLOT_SECONDS - age})
 	News.tell(NEWS, what)
 
 

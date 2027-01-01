@@ -38,7 +38,7 @@ const COOLDOWN := 75.0
 const HUM_RADIUS := 92.0
 const GLOW_RADIUS := 70.0
 const WAVE_GAP := 6.5
-const CASH_PAY := 260
+const WORTH_PAY := 260
 const SCRAP_PAY := 34
 const AMMO_PAY := 2
 const MEDKIT_PAY := 2
@@ -391,7 +391,7 @@ func claim(i: int, spot: Vector3) -> bool:
 	if float(rows[i]["hold"]) <= 0.0:
 		rows[i]["hold"] = linger_seconds
 	WorldStimuli.silence(self)
-	_announce(i, "RAID CACHE OPEN", "%s %s, cash and supplies" % [Rarity.tier_name(last_reward["tier"]).capitalize(), String(Weapons.spec(last_reward["weapon"])["label"])], "ok")
+	_announce(i, "RAID CACHE OPEN", "%s %s, goods and supplies" % [Rarity.tier_name(last_reward["tier"]).capitalize(), String(Weapons.spec(last_reward["weapon"])["label"])], "ok")
 	_sync()
 	return true
 
@@ -706,9 +706,9 @@ func _pay(i: int) -> void:
 	var gun := GUNS[_dice.randi_range(0, GUNS.size() - 1)]
 	var tier := Rarity.roll("hotspot", _dice, false)
 	tier = maxi(tier, Rarity.Tier.RARE)
-	var cash := Weekly.scaled_int(CASH_PAY, Weekly.cash_scale("raid"))
+	var worth := Weekly.scaled_int(WORTH_PAY, Weekly.goods_scale("raid"))
 	last_reward = {
-		"cash": cash,
+		"swap": worth,
 		"scrap": SCRAP_PAY,
 		"ammo": AMMO_PAY,
 		"medkit": MEDKIT_PAY,
@@ -720,7 +720,7 @@ func _pay(i: int) -> void:
 		return
 	var cache: Vector3 = (views[i].get_node(^"Cache") as Node3D).global_position if i < views.size() else zone.to_global(rows[i]["vault"])
 	Spill.burst(world, cache + Vector3.UP * 0.6,
-		[["cash", cash], ["scrap", SCRAP_PAY], ["ammo", 1 + AMMO_PAY], ["medkit", MEDKIT_PAY], ["gun", 1, gun, tier]], "Raid")
+		[["swap", worth, "army"], ["scrap", SCRAP_PAY], ["ammo", 1 + AMMO_PAY], ["medkit", MEDKIT_PAY], ["gun", 1, gun, tier]], "Raid")
 
 
 func _refresh_hud() -> void:

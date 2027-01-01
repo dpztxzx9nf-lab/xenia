@@ -56,7 +56,7 @@ const LIES := 900.0
 const LINGER := 60.0
 const CRATE_REACH := 5.0
 const CRATE_SPOTS: Array[Vector2] = [Vector2(7.0, 24.0), Vector2(-7.0, 24.0), Vector2(0.0, 27.0), Vector2(24.0, 7.0), Vector2(-24.0, 7.0), Vector2(0.0, -25.0)]
-const CASH := Vector2i(120, 25)  # And for each of them that came.
+const HAUL := Vector2i(120, 25)  # And for each of them that came.
 const SCRAP := Vector2i(60, 8)
 
 var attacks: RefCounted  # base_attack.gd
@@ -464,7 +464,7 @@ func _send_plane(whose: int, base: Node3D, came: int) -> void:
 static func rows_for(came: int, nights: int, many_hands: int, roll: RandomNumberGenerator) -> Array:
 	var night := true
 	# A base that has come through many nights gets more of what it cannot buy.
-	var found := [["cash", CASH.x + CASH.y * came], ["scrap", SCRAP.x + SCRAP.y * came], ["ammo", 2 + many_hands + mini(nights / 3, 3)], ["medkit", 1 + many_hands], ["armor", 50 if nights < 5 else 100], ["blueprint", clampi(1 + nights / 5, 1, 3)]]
+	var found := [["swap", HAUL.x + HAUL.y * came, "pay"], ["scrap", SCRAP.x + SCRAP.y * came], ["ammo", 2 + many_hands + mini(nights / 3, 3)], ["medkit", 1 + many_hands], ["armor", 50 if nights < 5 else 100], ["blueprint", clampi(1 + nights / 5, 1, 3)]]
 	for i in many_hands:
 		found.append(Loot._gun(Pickup.HEAVY if nights >= 3 else Pickup.RARE, roll, night))
 	return found

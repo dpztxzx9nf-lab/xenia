@@ -29,7 +29,7 @@ const ALARM := Color("F2B84B")
 const TRICKLES := -22.0
 const ROARS := -5.0
 const FOUND_AT := 14.0
-const CASH := Vector2i(35, 90)
+const WORTH := Vector2i(35, 90)
 const SCRAP := Vector2i(8, 22)
 
 var _lids := Beat.new(1.0 / 30.0)
@@ -39,7 +39,7 @@ var hud: Hud
 ## Ids of the entrances this player has found, in the order they found them.
 var found: Array[String] = []
 var pins_shown := true
-## What the last search paid: {cash, scrap, ammo, medkit}.
+## What the last search paid: {swap, scrap, ammo, medkit}.
 var last_haul: Dictionary = {}
 var dice := RandomNumberGenerator.new()
 
@@ -310,16 +310,16 @@ func search(cache: Cache) -> void:
 		return
 	if _player and _player.has_method("act"):
 		_player.act("loot")
-	var cash := dice.randi_range(CASH.x, CASH.y)
+	var worth := dice.randi_range(WORTH.x, WORTH.y)
 	var scrap := dice.randi_range(SCRAP.x, SCRAP.y)
-	last_haul = {"cash": cash, "scrap": scrap, "ammo": 1, "medkit": 1}
+	last_haul = {"swap": worth, "scrap": scrap, "ammo": 1, "medkit": 1}
 	Career.note_loot("crate")
 	var loot: Node = _host.loot
 	if loot == null:
 		return
 	var at := (cache.get_parent() as Node3D).position
 	loot._play("open", at + cache.mouth())
-	var found := [["cash", cash], ["scrap", scrap], ["ammo", 1], ["medkit", 1]]
+	var found := [["swap", worth], ["scrap", scrap], ["ammo", 1], ["medkit", 1]]
 	_host.stock.open(cache, loot.to_global(at + cache.mouth()), found, "smugglers")
 
 

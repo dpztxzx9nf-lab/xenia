@@ -200,7 +200,7 @@ func _check_loot() -> void:
 		await both(4)
 		ok("and gives its pelt and its meat", int(w.pelts.get(row[2], 0)) == 1 and w.raw_meat == meat, [w.pelts, w.raw_meat])
 		await get_tree().create_timer(0.5).timeout
-	ok("every pelt has a price", Goods.PELTS.values().all(func(one: Dictionary) -> bool: return int(one["cash"]) > 0))
+	ok("every pelt has a price", Goods.PELTS.values().all(func(one: Dictionary) -> bool: return int(one["worth"]) > 0))
 	ok("mixed meat is not called venison", w.fire_words() == "Cook Game Meat  x%d" % meat, w.fire_words())
 	w.use_fire()
 	p.player.health = 40.0

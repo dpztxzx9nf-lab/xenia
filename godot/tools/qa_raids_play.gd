@@ -64,7 +64,7 @@ func tell(op: String, words: Dictionary) -> void:
 
 func their_row(at: Vector3) -> Dictionary:
 	return {"uid": friend.uid(), "owner": "Sam", "clan": "", "shared": true, "walls": 1, "gate_locked": true, "at": WorldNet.pack_vec3(at), "yaw": 0.0, "bays": BAYS,
-		"crew": {}, "stash_cash": 300, "stash_scrap": 40, "shut_down": true}
+		"crew": {}, "stash_hardware": 300, "stash_scrap": 40, "shut_down": true}
 
 
 func _fight() -> void:
@@ -126,7 +126,7 @@ func _get_up() -> void:
 
 ## This player's own base, hit by somebody else. There is no server to ask, so this game decides.
 func _raided() -> void:
-	p.trading.add_cash(5000)
+	p.trading.add_hardware(5000)
 	p.trading.add_scrap(5000)
 	place(_surface() + Vector3.UP * 0.1)
 	friend.at = _surface() + Vector3(0, 0, 60)
@@ -136,7 +136,7 @@ func _raided() -> void:
 	await ticks(4)
 	ok("without a vault it cannot be raided", bases.wear.is_empty(), bases.wear)
 	ok("a vault goes in", bases.place_or_upgrade("vault", 0), bases.last_error)
-	bases.stash_cash = 300
+	bases.stash_hardware = 300
 	bases.stash_scrap = 40
 	bases.save_state()
 	friend.at = bases.bay_spot(0) + Vector3(0, 0, -2.5)
@@ -149,18 +149,18 @@ func _raided() -> void:
 	ok("a raider breaks the vault open", bases.stage_of("b0") == 2, bases.wear)
 	ok("half of it falls out", bases.loose == Vector2i(150, 20), bases.loose)
 	for n in 2:
-		tell("ow_base", {"do": "ask", "what": "loot", "n": n + 1, "k": "f".repeat(48), "to": 1, "cash": 0, "scrap": 0})
+		tell("ow_base", {"do": "ask", "what": "loot", "n": n + 1, "k": "f".repeat(48), "to": 1, "hardware": 0, "scrap": 0})
 		await ticks(6)
-	ok("the raider takes that, once", bases.stash_cash == 150 and bases.stash_scrap == 20, [bases.stash_cash, bases.stash_scrap])
+	ok("the raider takes that, once", bases.stash_hardware == 150 and bases.stash_scrap == 20, [bases.stash_hardware, bases.stash_scrap])
 	ok("everything that was built is still there", bases.tier_of("vault") == 1 and bases.planted(), bases._bays)
-	var news := {"n": 77, "rev": 3, "cash": 50, "scrap": 5, "news": [["took", "Sam", 0, 1]], "wear": {}, "loose": [0, 0], "gate": true}
+	var news := {"n": 77, "rev": 3, "hardware": 50, "scrap": 5, "news": [["took", "Sam", 0, 1]], "wear": {}, "loose": [0, 0], "gate": true}
 	bases._hear_away(news)
 	bases._hear_away(news)
-	ok("what was lost while away is lost once", bases.stash_cash == 100 and bases.stash_scrap == 15, [bases.stash_cash, bases.stash_scrap])
+	ok("what was lost while away is lost once", bases.stash_hardware == 100 and bases.stash_scrap == 15, [bases.stash_hardware, bases.stash_scrap])
 	bases.save_state()
 	bases.load_state()
-	bases._hear_away(news.merged({"rev": 5, "cash": 70, "scrap": 5}, true))
-	ok("and if more has gone since, only that", bases.stash_cash == 80 and bases.stash_scrap == 15, [bases.stash_cash, bases.stash_scrap])
+	bases._hear_away(news.merged({"rev": 5, "hardware": 70, "scrap": 5}, true))
+	ok("and if more has gone since, only that", bases.stash_hardware == 80 and bases.stash_scrap == 15, [bases.stash_hardware, bases.stash_scrap])
 	var kept: Dictionary = SAVES["bases"].read()
 	ok("the save knows of it", kept.has("loose") and kept.has("away"), kept.keys())
 
@@ -247,11 +247,11 @@ func _raid_away() -> void:
 	ok("half of it falls out", base.loose == Vector2i(150, 20), base.loose)
 	place(base.bay_spot(0) + (at - base.bay_spot(0)).normalized() * 1.8 + Vector3.UP * 0.4)
 	await ticks(30)
-	var had := Vector2i(p.trading.cash, p.trading.scrap)
-	ok("the game offers it", "Take $150" in ", ".join(offers()), offers())
+	var had := Vector2i(p.trading.hardware, p.trading.scrap)
+	ok("the game offers it", "Take 150 hardware" in ", ".join(offers()), offers())
 	await hold_key(1.6)
 	await ticks(40)
-	ok("holding the key takes it", Vector2i(p.trading.cash, p.trading.scrap) - had == Vector2i(150, 20), [had, p.trading.cash, p.trading.scrap])
+	ok("holding the key takes it", Vector2i(p.trading.hardware, p.trading.scrap) - had == Vector2i(150, 20), [had, p.trading.hardware, p.trading.scrap])
 	ok("and then there is nothing left", base.loose == Vector2i.ZERO and not "Take $" in ", ".join(offers()), offers())
 
 

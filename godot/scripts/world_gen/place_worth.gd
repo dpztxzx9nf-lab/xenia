@@ -14,7 +14,7 @@ const WORDS: Array[String] = ["Quiet", "Risky", "Dangerous", "Deadly"]
 const FINDS: Array[String] = ["everyday finds", "fair finds", "good finds", "the best finds"]
 const TINTS: Array[Color] = [Color("8FD98B"), Color("FFD27A"), Color("FF9A5A"), Color("FF6B57")]
 
-## What Cash and Scrap found there are multiplied by.
+## What goods and Scrap found there are multiplied by.
 const PAY: Array[float] = [1.0, 1.25, 1.6, 2.0]
 ## How often a gun is one tier better than the tables of loot_rarity.gd say.
 const BETTER: Array[float] = [0.0, 0.2, 0.45, 0.75]

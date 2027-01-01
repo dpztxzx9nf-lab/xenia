@@ -225,7 +225,7 @@ var extract_beacons
 var benches
 var fittings: VehicleFittings
 var hideouts: Hideouts
-var trading: Wallet  # Cash and Scrap, for every reward and price.
+var trading: Wallet  # Hardware, Scrap and goods, for every reward and price.
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
 var skill_trees: SkillTrees

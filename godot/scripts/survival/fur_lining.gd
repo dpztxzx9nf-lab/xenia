@@ -39,4 +39,4 @@ static func plan(have: int, pelts: Dictionary) -> Array[Array]:
 
 
 static func _worth(id: String) -> int:
-	return int(Goods.PELTS[id]["cash"]) if Goods.PELTS.has(id) else 50
+	return int(Goods.PELTS[id]["worth"]) if Goods.PELTS.has(id) else 50

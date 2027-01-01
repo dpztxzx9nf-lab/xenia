@@ -306,19 +306,19 @@ func _learn() -> void:
 
 ## What a night costs that was lost: part of what is stored, once. Everything that was built stays.
 func _pay_up() -> String:
-	last_cost = Vector2i(ceili(_host.stash_cash * COST), ceili(_host.stash_scrap * COST))
+	last_cost = Vector2i(ceili(_host.stash_hardware * COST), ceili(_host.stash_scrap * COST))
 	if last_cost != Vector2i.ZERO:
 		last_cost = _host.lose_vault(last_cost.x, last_cost.y)
-		_host.loose = Vector2i(mini(_host.loose.x, _host.stash_cash), mini(_host.loose.y, _host.stash_scrap))
+		_host.loose = Vector2i(mini(_host.loose.x, _host.stash_hardware), mini(_host.loose.y, _host.stash_scrap))
 	else:
-		last_cost = Vector2i(floori(_host.rig_cash * RIG_COST), floori(_host.rig_scrap * RIG_COST))
-		_host.rig_cash -= last_cost.x
+		last_cost = Vector2i(floori(_host.rig_hardware * RIG_COST), floori(_host.rig_scrap * RIG_COST))
+		_host.rig_hardware -= last_cost.x
 		_host.rig_scrap -= last_cost.y
 	var bundles: int = _host.lose_shelf(ceili(_host.on_shelf() * COST))
 	_host.save_state()
 	var lost := PackedStringArray()
 	if last_cost != Vector2i.ZERO:
-		lost.append("$%d and %d scrap" % [last_cost.x, last_cost.y])
+		lost.append("%d hardware and %d scrap" % [last_cost.x, last_cost.y])
 	if bundles > 0:
 		lost.append("%d from the supply shelf" % bundles)
 	return "%s lost. The rest is safe" % ", ".join(lost) if not lost.is_empty() else "There was nothing stored to lose"

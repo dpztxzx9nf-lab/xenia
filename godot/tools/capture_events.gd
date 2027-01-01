@@ -56,7 +56,7 @@ func _ready() -> void:
 			await _shoot("sale-stall", 0.0)
 			p.player.global_position = stall.front() + Vector3.UP * 0.1
 			await _wait(10)
-			p.trading.cash = 5000
+			p.trading.hardware = 5000
 			market.open_at(stall)
 			await _wait(5)
 			await _shoot("sale-screen", 0.0)

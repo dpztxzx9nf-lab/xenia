@@ -62,7 +62,7 @@ const LINGER := 40.0
 const SHOT_WEAR := 8.0  # What a round does to a turret, in blows of an infected.
 const POST := 29.0  # Metres from the core to where they cover the others from.
 
-const CASH := Vector2i(150, 45)  # In the truck they leave behind, and for each of them.
+const WORTH := Vector2i(150, 45)  # In the truck they leave behind, and for each of them.
 const SCRAP := Vector2i(40, 14)
 
 var id := 0
@@ -767,7 +767,7 @@ func search(spot: Vector3, slack := 0.0) -> bool:
 
 ## What they had with them, and what they had taken elsewhere.
 func stash() -> Array:
-	return [["cash", CASH.x + CASH.y * size], ["scrap", SCRAP.x + SCRAP.y * size], ["ammo", 2 + size / 2], ["medkit", 1 + size / 3], ["c4", 1], ["blueprint", 1], siege.gun()]
+	return [["swap", WORTH.x + WORTH.y * size, "army"], ["scrap", SCRAP.x + SCRAP.y * size], ["ammo", 2 + size / 2], ["medkit", 1 + size / 3], ["c4", 1], ["blueprint", 1], siege.gun()]
 
 
 # For the others

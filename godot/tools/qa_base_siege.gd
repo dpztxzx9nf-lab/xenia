@@ -137,7 +137,7 @@ func _check_warning() -> void:
 	var spot := _spot()
 	await stand(spot)
 	ok("a core stands", bases.plant_core(spot), bases.last_error)
-	p.trading.add_cash(9000, "QA")
+	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	before(Siege.LEAD - 1.0)
 	await ticks(40)
@@ -145,7 +145,7 @@ func _check_warning() -> void:
 	ok("there is no wire before a night was held", not bases.place_or_upgrade("wire", -1) and bases.last_error.contains("1 night"), bases.last_error)
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0]]:
 		bases.place_or_upgrade(each[0], each[1])
-	bases.stash_cash = 400
+	bases.stash_hardware = 400
 	bases.stash_scrap = 100
 	ok("something worth coming for stands", bases.worth() == 3 and Siege.wanted(bases), bases.last_error)
 	before(Siege.LEAD + 30.0)
@@ -216,7 +216,7 @@ func _check_held() -> void:
 	await ticks(60 * 34)
 	ok("silence does not send them home", siege.on(0) and attackers().size() > 0, siege.rows)
 	bases.toggle_power()
-	var cash := int(p.trading.cash)
+	var cash := int(p.trading.hardware)
 	var won: bool = await until(func() -> bool: kill_all(); return siege.rows.get(0, {}).get("phase", -1) == Siege.Phase.HELD, 9000)
 	ok("once all are down the night is held", won, [siege.rows, bases.watch.attacks.rows, p.hordes.bands])
 	await ticks(3)
@@ -225,7 +225,7 @@ func _check_held() -> void:
 	before(60.0)
 	ok("the board speaks of the next night, though this one's hour is still to come", bases.watch.night.when_words(bases).ends_with("in 49 min"), bases.watch.night.when_words(bases))
 	ok("nothing is left at the top of the screen", await until(func() -> bool: return bases.watch.hud.standing() == "", 60), bases.watch.hud.standing())
-	ok("nobody is handed money for it", int(p.trading.cash) <= cash + 60 * siege.rows.get(0, {}).get("size", 20), [cash, p.trading.cash])
+	ok("nobody is handed money for it", int(p.trading.hardware) <= cash + 60 * siege.rows.get(0, {}).get("size", 20), [cash, p.trading.hardware])
 	await ticks(60 * 12)
 	ok("once", bases.nights_held == 1 and siege.rows.is_empty() and bases.watch.night.rows.is_empty())
 
@@ -289,7 +289,7 @@ func _begin_night() -> void:
 
 
 func _check_lost() -> void:
-	bases.stash_cash = 400
+	bases.stash_hardware = 400
 	bases.stash_scrap = 100
 	var worth := bases.worth()
 	await stand(bases._at + Vector3(700, 0, 0))
@@ -304,10 +304,10 @@ func _check_lost() -> void:
 	print("TIME to break in with nobody home %.0f s" % ((Engine.get_physics_frames() - from) / 60.0))
 	await ticks(5)
 	ok("nothing of it stays on the map", told().is_empty(), told())
-	ok("it costs a quarter of what was stored", bases.stash_cash == 300 and bases.stash_scrap == 75, [bases.stash_cash, bases.stash_scrap])
+	ok("it costs a quarter of what was stored", bases.stash_hardware == 300 and bases.stash_scrap == 75, [bases.stash_hardware, bases.stash_scrap])
 	ok("and nothing that was built", bases.worth() == worth and bases._planted and bases.nights_held == 2)
 	await ticks(60 * 13)
-	ok("then they are gone, and it cost no more", siege.rows.is_empty() and bases.stash_cash == 300 and bases.watch.attacks.draw.coming(0) == 0 and siege.crates.is_empty())
+	ok("then they are gone, and it cost no more", siege.rows.is_empty() and bases.stash_hardware == 300 and bases.watch.attacks.draw.coming(0) == 0 and siege.crates.is_empty())
 	bases.mend()
 
 

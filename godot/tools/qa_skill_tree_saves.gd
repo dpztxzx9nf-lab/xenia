@@ -148,12 +148,12 @@ func _check_live() -> void:
 	live.grant_points(1)
 	live.unlocked.append_array(["field_repair", "master_smith", "grease_monkey", "nest_optics"])
 	ok("Cheap Frames is learned", live.unlock("cheap_frames"))
-	ok("and lowers what a generator costs", p.player_bases.priced_cash("generator", 1) == ceili(Catalog.cost_cash("generator", 1) * 0.85), [p.player_bases.priced_cash("generator", 1), Catalog.cost_cash("generator", 1)])
+	ok("and lowers what a generator costs", p.player_bases.priced_hardware("generator", 1) == ceili(Catalog.cost_hardware("generator", 1) * 0.85), [p.player_bases.priced_hardware("generator", 1), Catalog.cost_hardware("generator", 1)])
 	var pack: RefCounted = p.logistics.pack
 	pack.slots.clear()
 	pack.add("barricade", 500)
 	var full: int = pack.used()
-	p.trading.cash = 250
+	p.trading.goods["coffee"] = 12
 	ok("respec gives every point back", live.respec(p.trading) and live.points == 2 + 1 + 4 + 4 and live.unlocked.is_empty(), [live.points, live.unlocked])
 	await ticks(30)
 	ok("the backpack is sixteen again, and nothing fell out of it", pack.capacity == 16 and full == 18 and pack.used() == full, [pack.capacity, full, pack.used()])

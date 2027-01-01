@@ -370,7 +370,7 @@ func _check_base() -> void:
 	var bases: Bases = p.player_bases
 	var spot := Places.stand([&"camp", 160.0, 120.0])
 	await stand(spot)
-	p.trading.add_cash(9000, "QA")
+	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	ok("a base with a generator stands", bases.plant_core(spot) and bases.place_or_upgrade("generator", 0), bases.last_error)
 	var core := Hordes._flat(bases.core_at())

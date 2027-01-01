@@ -95,7 +95,7 @@ func pin(jobs: Array[Dictionary], gone: Callable) -> void:
 		papers[i].visible = up
 		if up:
 			var job := jobs[i]
-			var said := "%s\n$%d" % [job["title"], job["cash"]]
+			var said := "%s\n%s" % [job["title"], "\n".join(job["pays"].map(func(row: Array) -> String: return Plan.Trade.row_words([row])))]
 			if job["part"] != "":
 				said += "\n+ %s" % String(Registry.SPECS[job["part"]]["short"]).capitalize()
 			elif job["plan"]:

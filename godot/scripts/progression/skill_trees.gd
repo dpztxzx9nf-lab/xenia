@@ -18,7 +18,7 @@ const QuietSave := preload("res://scripts/quiet_save.gd")
 
 const LOCAL_ACCOUNT := "local"
 const SAVE_WAIT := 1.2
-const RESPEC_CASH := 250
+const RESPEC_COFFEE := 12  # Long nights of thinking it all over.
 const BASE_LEVEL_XP := 52
 const LEVEL_XP_STEP := 15
 const RANKS: Array[int] = [2, 5, 8]  # Perks in a path for what it brings to a base: I, II and III.
@@ -58,7 +58,7 @@ const TREES: Array[Dictionary] = [
 				{"id": "master_smith", "title": "Master Smith", "tip": "-20% crafting Scrap cost."},
 				{"id": "grease_monkey", "title": "Grease Monkey", "tip": "+25% fuel economy and vehicle repair."},
 				{"id": "nest_optics", "title": "Nest Optics", "tip": "+20% turret damage and range."},
-				{"id": "cheap_frames", "title": "Cheap Frames", "tip": "-15% base station Cash and Scrap cost."},
+				{"id": "cheap_frames", "title": "Cheap Frames", "tip": "-15% base station Hardware and Scrap cost."},
 			]},
 		],
 	},
@@ -70,7 +70,7 @@ const TREES: Array[Dictionary] = [
 			{"title": "FINDER", "perks": [
 				{"id": "salvage_eye", "title": "Salvage Eye", "tip": "Unsearched containers and wrecks nearby pulse."},
 				{"id": "deep_search", "title": "Deep Search", "tip": "One container in three also holds a Supply Bundle."},
-				{"id": "scavenger", "title": "Scavenger", "tip": "+25% Scrap and Cash from containers and wrecks."},
+				{"id": "scavenger", "title": "Scavenger", "tip": "+25% Scrap and Hardware from containers and wrecks."},
 				{"id": "lock_picks", "title": "Lock Picks", "tip": "Open padlocks in a second, without a sound."},
 				{"id": "deep_pockets", "title": "Deep Pockets", "tip": "Carry 30% more spare rounds."},
 			]},
@@ -137,7 +137,7 @@ const PERK_MODS := {
 	"nest_optics": {"turret_damage_mult": 1.20, "turret_range_mult": 1.20},
 	"compound_grid": {"base_cost_mult": 0.90, "rig_payout_mult": 1.15},
 	"iron_lungs": {"sprint_stamina_mult": 1.20, "sprint_regen_mult": 1.20},
-	"scavenger": {"loot_scrap_mult": 1.25, "loot_cash_mult": 1.25},
+	"scavenger": {"loot_scrap_mult": 1.25, "loot_goods_mult": 1.25},
 	"quiet_step": {"footstep_noise_mult": 0.75},
 	"field_medic": {"heal_mult": 1.30},
 	"grit": {"max_hp_bonus": 20.0, "fall_slow_mult": 0.70},
@@ -166,7 +166,7 @@ const DEFAULTS := {
 	"sprint_stamina_mult": 1.0,
 	"sprint_regen_mult": 1.0,
 	"loot_scrap_mult": 1.0,
-	"loot_cash_mult": 1.0,
+	"loot_goods_mult": 1.0,
 	"footstep_noise_mult": 1.0,
 	"heal_mult": 1.0,
 	"max_hp_bonus": 0.0,
@@ -335,10 +335,10 @@ static func _cost(amount: int, key: String) -> int:
 	return maxi(1, int(ceil(float(amount) * modifier(key))))
 
 
-static func scaled_loot(amount: int, cash := false) -> int:
+static func scaled_loot(amount: int, hardware := false) -> int:
 	if amount <= 0:
 		return 0
-	var key := "loot_cash_mult" if cash else "loot_scrap_mult"
+	var key := "loot_goods_mult" if hardware else "loot_scrap_mult"
 	return maxi(amount, int(round(float(amount) * modifier(key))))
 
 
@@ -524,9 +524,9 @@ func _apply_pack() -> void:
 func respec(purse: Object) -> bool:
 	if unlocked.is_empty():
 		return false
-	if purse == null or not purse.has_method("spend_cash"):
+	if purse == null or not purse.has_method("spend_goods"):
 		return false
-	if not bool(purse.spend_cash(RESPEC_CASH)):
+	if not bool(purse.spend_goods("coffee", RESPEC_COFFEE)):
 		return false
 	points += unlocked.size()
 	unlocked.clear()

@@ -4,8 +4,8 @@ extends RefCounted
 
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
-## Cash and Scrap to get to each tier of loot_rarity.gd.
-const PRICES: Array[Vector2i] = [Vector2i.ZERO, Vector2i(120, 20), Vector2i(300, 45), Vector2i(700, 90), Vector2i(1500, 160)]
+## Hardware and Scrap to get to each tier of loot_rarity.gd.
+const PRICES: Array[Vector2i] = [Vector2i.ZERO, Vector2i(12, 20), Vector2i(30, 45), Vector2i(70, 90), Vector2i(150, 160)]
 ## The best that a bay of each tier can make.
 const MOST: Array[int] = [Rarity.Tier.COMMON, Rarity.Tier.RARE, Rarity.Tier.EPIC, Rarity.Tier.LEGENDARY]
 
@@ -48,7 +48,7 @@ static func words(player: Node, bay: int) -> String:
 	var gun := String(Weapons.spec(kind).get("label", kind))
 	if best(bay) < next:
 		return "Tier %d of this bay can make your %s %s" % [bay_for(next), gun, Rarity.tier_name(next).capitalize()]
-	return "Hold to make your %s %s: $%d and %d scrap" % [gun, Rarity.tier_name(next).capitalize(), price(next).x, price(next).y]
+	return "Hold to make your %s %s: %d hardware and %d scrap" % [gun, Rarity.tier_name(next).capitalize(), price(next).x, price(next).y]
 
 
 ## "" when it was done, or why not.
@@ -61,6 +61,6 @@ static func improve(player: Node, bay: int, purse: Node) -> String:
 		return "Needs tier %d of the Gunsmith Bay" % bay_for(next)
 	var cost := price(next)
 	if purse == null or not purse.pay(cost.x, cost.y):
-		return "Need $%d and %d scrap" % [cost.x, cost.y]
+		return "Need %d hardware and %d scrap" % [cost.x, cost.y]
 	player.set_loot_rarity(kind, next)
 	return ""

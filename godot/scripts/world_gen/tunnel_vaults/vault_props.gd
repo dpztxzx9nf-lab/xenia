@@ -24,6 +24,8 @@ const AMBER := Color("FFB347")
 const LIT := Color("7CE08A")
 const OFF := Color("E2553F")
 
+var carried_goods := 0
+var stored_goods := 0
 var account := Vector2i.ZERO  # What is in the bank, and what the player has on them.
 var carried := Vector2i.ZERO
 
@@ -148,12 +150,12 @@ func words_for(row: Dictionary, player: CharacterBody3D) -> Array:
 	if row.has("board"):
 		return ["Read the Map", AMBER, ""]
 	if row.has("bank"):
-		var held := "In your account: %s. " % MoneyKey.words(account)
-		if carried != Vector2i.ZERO:
-			return ["Put %s in the Bank" % MoneyKey.words(carried), AMBER, held + ("Hold to take some with you" if account != Vector2i.ZERO else "It is always safe here")]
-		if account != Vector2i.ZERO:
-			return ["Hold to Take Money With You", AMBER, held + "What you carry drops if you die"]
-		return ["Bank", AMBER, "Bring Cash and Scrap here. What is on you drops if you die"]
+		var held := "Stored: %s. " % MoneyKey.words(account, stored_goods)
+		if carried != Vector2i.ZERO or carried_goods > 0:
+			return ["Store %s" % MoneyKey.words(carried, carried_goods), AMBER, held + ("Hold to take some with you" if account != Vector2i.ZERO or stored_goods > 0 else "It is always safe here")]
+		if account != Vector2i.ZERO or stored_goods > 0:
+			return ["Hold to Take Some With You", AMBER, held + "What you carry drops if you die"]
+		return ["Strongroom", AMBER, "Bring hardware, scrap and goods here. What is on you drops if you die"]
 	if row.has("circuit"):
 		return ["%s: Switch %s" % [title_of(row["circuit"]), "Off" if lights.is_on(row["circuit"]) else "On"], AMBER, ""]
 	var kind: String = row["kind"]

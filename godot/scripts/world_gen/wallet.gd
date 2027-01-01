@@ -1,14 +1,16 @@
 extends Node3D
-## Cash and Scrap: the one ledger that every reward, price and wage in the open world goes
-## through, with its two chips in the corner of the HUD.
+## What the player has to build and trade with: the one ledger that every reward, price and wage in
+## the open world goes through, with its two chips in the corner of the HUD.
 ##
-## Cash comes out of registers, contracts, raids and drops. Scrap is the material for crafting,
-## smelting and base building. It also keeps the tills that stand in the shops and offices.
+## There is no money. Hardware and Scrap are what bases, benches and guns are made with. `goods` are
+## the coffee, batteries and so on that people trade in, see trade/goods.gd. Cash that was saved up
+## before is turned into goods of the same worth once, and the old numbers stay in the save. It also
+## keeps the tills that stand in the shops and offices.
 ##
-## Money is always somewhere. `cash` and `scrap` are what the player carries, and whoever dies
-## drops all of it with their kit: see dropped_kit_system.gd. What is in the bank down in the
-## Vault Hub is safe there. The vault of a player base is a third place, and the base's own: see
-## player_bases_manager.gd. What is bought is paid with what is in reach where the player stands.
+## Everything is always somewhere. `hardware`, `scrap` and `goods` are what the player carries, and
+## whoever dies drops all of it with their kit: see dropped_kit_system.gd. What is in the strongroom
+## down in the Vault Hub is safe there. The vault of a player base is a third place, and the base's
+## own: see player_bases_manager.gd. What is built is paid with what is in reach.
 ##
 ## Scrap is heavy: with CARRY of it on them, a player takes no more along until they have stored
 ## some. Nobody loses any that way. Whoever has more keeps it, and what they are paid lies at their feet.
@@ -25,23 +27,28 @@ const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
+const Goods := preload("res://scripts/trade/goods.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
-const CASH_MIN := 60
-const CASH_MAX := 180
+## What is in a till and in a safe, and in whatever is opened and searched on top of what was in it.
+## All of it in the worth that trade/goods.gd counts in.
+const TILL_MIN := 60
+const TILL_MAX := 180
 const SAFE_MIN := 160
 const SAFE_MAX := 320
-## For whatever is opened and searched, on top of what was in it.
-const LOOT_CASH := 18
+const SAFE_GUN := 0.35
+const SAFE_GUNS: Array[String] = ["revolver", "deagle", "glock", "sawed_off"]
+const LOOT_WORTH := 18
 const LOOT_SCRAP := 6
 ## The Scrap that fits on a player. No single price may be higher than this.
 const CARRY := 300
 const FULL_WORDS := "You carry all the scrap you can"
 const SAVE_EVERY := 8.0
-const CASH_TINT := Color("3DDC97")
+const HARDWARE_TINT := Color("9DB7C9")
 const SCRAP_TINT := Color("D4A054")
 
-signal earned(cash: int, scrap: int, why: String)
+signal found_goods(id: String, amount: int, why: String)
+signal earned(hardware: int, scrap: int, why: String)
 
 var _askers: Array = []
 var world: Node
@@ -51,10 +58,16 @@ var hud: Chips
 var prompt: LootHud
 ## On the player.
 var scrap := 0
-var cash := 0
-## In the bank.
+var hardware := 0
+var goods: Dictionary[String, int] = {}
+## In the strongroom.
 var banked_scrap := 0
-var banked_cash := 0
+var banked_hardware := 0
+var banked_goods: Dictionary[String, int] = {}
+## Stall -> {at, out}: what this player has taken off its shelf since it was filled, see trade/stalls.gd.
+var sold: Dictionary = {}
+## What there was in cash before there was none: {carried, banked}. Only kept so it can be undone.
+var old_money: Dictionary = {}
 var registers: Array[Till] = []
 var owner_name := ""
 var last_crack := 0
@@ -69,7 +82,7 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _till_wait := 0.0
 var _full_told := false
-var _moved := Vector2i.ZERO  # Went into the bank with the first start since there is one.
+var _told_moved := ""  # What became of the money, to say once.
 
 
 func setup(host: Node, live_zone: Node3D, who: CharacterBody3D, with_view := true) -> void:
@@ -112,9 +125,9 @@ func offered() -> String:
 
 
 func tick_world(delta: float) -> void:
-	if _moved != Vector2i.ZERO:
-		prompt.toast("Your %s is safe in the Vault Hub Bank" % MoneyKey.words(_moved), CASH_TINT)
-		_moved = Vector2i.ZERO
+	if _told_moved != "":
+		prompt.toast(_told_moved, HARDWARE_TINT)
+		_told_moved = ""
 	_watch_extract()
 	_till_wait -= delta
 	if _till_wait <= 0.0:
@@ -192,47 +205,104 @@ func spend_scrap(amount: int) -> bool:
 
 
 ## `quiet` for what is told in another way.
-func add_cash(amount: int, why := "", quiet := false) -> int:
+func add_hardware(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
-		return cash
-	cash += amount
+		return hardware
+	hardware += amount
 	earned.emit(amount, 0, why)
 	if prompt and not quiet:
-		prompt.toast("+$%d" % amount, CASH_TINT)
+		prompt.toast("+%d Hardware" % amount, HARDWARE_TINT)
 	save()
-	return cash
+	return hardware
 
 
-func spend_cash(amount: int) -> bool:
+func add_goods(id: String, amount: int, why := "", quiet := false) -> void:
+	if amount <= 0 or not Goods.is_swap(id):
+		return
+	goods[id] = goods.get(id, 0) + amount
+	found_goods.emit(id, amount, why)
+	if prompt and not quiet:
+		prompt.toast("+%d %s" % [amount, Goods.label(id)], Goods.SWAP[id]["tint"])
+	save()
+
+
+## Of one kind, with what is stored here.
+func goods_in_reach(id: String) -> int:
+	return goods.get(id, 0) + (banked_goods.get(id, 0) if _bank_pays() else 0) + _at_home(id)
+
+
+func _at_home(id: String) -> int:
+	var base := _own_base()
+	return base.stash_goods.get(id, 0) if base else 0
+
+
+## What is carried goes first, then what is stored here.
+func spend_goods(id: String, amount: int) -> bool:
+	if amount <= 0 or goods_in_reach(id) < amount:
+		return false
+	var heaps: Array = [goods]
+	var base := _own_base()
+	if base:
+		heaps.append(base.stash_goods)
+	heaps.append(banked_goods)
+	for heap: Dictionary in heaps:
+		var some := mini(amount, heap.get(id, 0))
+		if some > 0:
+			heap[id] -= some
+			amount -= some
+			if heap[id] <= 0:
+				heap.erase(id)
+	if base:
+		base.save_state()
+	save()
+	return true
+
+
+func take_goods(id: String, amount: int) -> bool:
+	if amount <= 0 or goods.get(id, 0) < amount:
+		return false
+	goods[id] -= amount
+	if goods[id] <= 0:
+		goods.erase(id)
+	save()
+	return true
+
+
+## All the hardware and comforts of this player, here and stored, in what they are worth.
+func all_worth() -> int:
+	return (hardware + banked_hardware) * Goods.HARDWARE + Goods.worth_of(goods) + Goods.worth_of(banked_goods)
+
+
+func spend_hardware(amount: int) -> bool:
 	return amount > 0 and pay(amount, 0)
 
 
-## [Cash, Scrap] that can be spent where the player stands: what they carry, and what is stored
+## [Hardware, Scrap] that can be spent where the player stands: what they carry, and what is stored
 ## as well while they are at home.
 func within_reach() -> Vector2i:
-	var money := Vector2i(cash, scrap)
+	var money := Vector2i(hardware, scrap)
 	var base := _own_base()
 	if base:
-		money += Vector2i(base.stash_cash, base.stash_scrap)
+		money += Vector2i(base.stash_hardware, base.stash_scrap)
 	if _bank_pays():
-		money += Vector2i(banked_cash, banked_scrap)
+		money += Vector2i(banked_hardware, banked_scrap)
 	return money
 
 
 ## Both or neither. Out of the vault first, then what is carried, and the bank for the rest.
-func pay(cash_due: int, scrap_due: int) -> bool:
-	var due := Vector2i(maxi(0, cash_due), maxi(0, scrap_due))
+func pay(hardware_due: int, scrap_due: int) -> bool:
+	var due := Vector2i(maxi(0, hardware_due), maxi(0, scrap_due))
 	var have := within_reach()
 	if have.x < due.x or have.y < due.y:
 		return false
 	var base := _own_base()
 	if base:
 		due -= base.lose_vault(due.x, due.y)
-	var own := due.min(Vector2i(cash, scrap))
-	cash -= own.x
+	var own := due.min(Vector2i(hardware, scrap))
+	hardware -= own.x
 	scrap -= own.y
 	due -= own
-	banked_cash -= due.x
+	banked_hardware -= due.x
 	banked_scrap -= due.y
 	save()
 	return true
@@ -240,10 +310,10 @@ func pay(cash_due: int, scrap_due: int) -> bool:
 
 ## Out of the player's own pockets, wherever they are: into a vault, or to somebody who takes
 ## nothing else.
-func hand_over(cash_due: int, scrap_due: int) -> bool:
-	if cash_due < 0 or scrap_due < 0 or cash < cash_due or scrap < scrap_due:
+func hand_over(hardware_due: int, scrap_due: int) -> bool:
+	if hardware_due < 0 or scrap_due < 0 or hardware < hardware_due or scrap < scrap_due:
 		return false
-	cash -= cash_due
+	hardware -= hardware_due
 	scrap -= scrap_due
 	save()
 	return true
@@ -251,21 +321,42 @@ func hand_over(cash_due: int, scrap_due: int) -> bool:
 
 ## Everything that is carried. Returns how much that was.
 func bank_all() -> Vector2i:
-	var money := Vector2i(cash, scrap)
-	banked_cash += money.x
+	var money := Vector2i(hardware, scrap)
+	banked_hardware += money.x
 	banked_scrap += money.y
-	cash = 0
+	hardware = 0
 	scrap = 0
+	move_goods(goods, banked_goods)
 	save()
 	return money
 
 
+## Everything out of one heap onto the other, or so many of each.
+static func move_goods(from: Dictionary[String, int], to: Dictionary[String, int], each := 1 << 30) -> int:
+	var moved := 0
+	for id: String in from.keys():
+		var some := mini(from[id], each)
+		to[id] = to.get(id, 0) + some
+		from[id] -= some
+		moved += some
+		if from[id] <= 0:
+			from.erase(id)
+	return moved
+
+
+func goods_from_bank(each: int) -> int:
+	var moved := move_goods(banked_goods, goods, each)
+	if moved > 0:
+		save()
+	return moved
+
+
 ## As much of this as there is, and as fits, back into the player's pockets.
-func take_from_bank(cash_wanted: int, scrap_wanted: int) -> Vector2i:
-	var money := Vector2i(clampi(cash_wanted, 0, banked_cash), clampi(scrap_wanted, 0, mini(banked_scrap, scrap_fits())))
-	banked_cash -= money.x
+func take_from_bank(hardware_wanted: int, scrap_wanted: int) -> Vector2i:
+	var money := Vector2i(clampi(hardware_wanted, 0, banked_hardware), clampi(scrap_wanted, 0, mini(banked_scrap, scrap_fits())))
+	banked_hardware -= money.x
 	banked_scrap -= money.y
-	cash += money.x
+	hardware += money.x
 	scrap += money.y
 	save()
 	return money
@@ -279,7 +370,7 @@ func _own_base() -> Node3D:
 
 ## The bank pays in the Vault Hub, and for what is ordered to a base of the player or their clan.
 func _bank_pays() -> bool:
-	if player == null or zone == null or banked_cash + banked_scrap <= 0:
+	if player == null or zone == null or banked_hardware + banked_scrap + banked_goods.size() <= 0:
 		return false
 	var here := zone.to_local(player.global_position)
 	if Vaults.inside(here):
@@ -305,7 +396,7 @@ func note_kill(variant: int, night: bool) -> void:
 
 ## What is in anything that is opened, besides its own finds.
 func loose_change() -> Array:
-	return [["cash", worth_here(SkillTrees.scaled_loot(LOOT_CASH, true))],
+	return [["swap", worth_here(SkillTrees.scaled_loot(LOOT_WORTH, true))],
 		["scrap", worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale())))]]
 
 
@@ -326,23 +417,54 @@ func note_extract() -> void:
 # On disk
 
 func pack_state() -> Dictionary:
-	return {"scrap": scrap, "cash": cash, "banked_scrap": banked_scrap, "banked_cash": banked_cash}
+	var state := {"scrap": scrap, "hardware": hardware, "banked_scrap": banked_scrap, "banked_hardware": banked_hardware,
+		"goods": goods.duplicate(), "banked_goods": banked_goods.duplicate(), "sold": sold.duplicate(true)}
+	if not old_money.is_empty():
+		state["old_money"] = old_money.duplicate()
+	return state
 
 
-## A save from before there was a bank says nothing of one: all of that money begins there.
+## A save that still says "hardware" nowhere is from when there was cash. What was carried becomes
+## goods that are carried, and what was in the bank goods in the strongroom. A save from before there
+## was a bank says nothing of one: all of that begins there.
 func load_state(data: Dictionary) -> void:
 	scrap = maxi(0, int(data.get("scrap", 0)))
-	cash = maxi(0, int(data.get("cash", 0)))
+	hardware = maxi(0, int(data.get("hardware", 0)))
+	goods = Goods.clean(data.get("goods"))
 	banked_scrap = maxi(0, int(data.get("banked_scrap", 0)))
-	banked_cash = maxi(0, int(data.get("banked_cash", 0)))
-	if not data.has("banked_cash"):
-		_moved = bank_all()
+	banked_hardware = maxi(0, int(data.get("banked_hardware", 0)))
+	banked_goods = Goods.clean(data.get("banked_goods"))
+	sold = data["sold"] if data.get("sold") is Dictionary else {}
+	old_money = {}
+	if data.get("old_money") is Dictionary:
+		for where: String in ["carried", "banked"]:
+			old_money[where] = int(data["old_money"].get(where, 0))
+	if not data.has("hardware") and not data.has("banked_hardware"):
+		_trade_in(maxi(0, int(data.get("cash", 0))), maxi(0, int(data.get("banked_cash", 0))))
+		if not data.has("banked_cash"):
+			bank_all()
+
+
+func _trade_in(carried: int, stored: int) -> void:
+	if carried + stored <= 0:
+		return
+	old_money = {"carried": carried, "banked": stored}
+	var here := Goods.for_money(carried)
+	var there := Goods.for_money(stored)
+	hardware += here["hardware"]
+	banked_hardware += there["hardware"]
+	goods.merge(Goods.clean(here["goods"]), true)
+	banked_goods.merge(Goods.clean(there["goods"]), true)
+	_told_moved = "Nobody takes cash any more. Your $%s is now hardware and goods to trade%s" % [MoneyKey.grouped(carried + stored), ", safe in the Vault Hub" if stored > carried else ""]
 
 
 func restore() -> void:
 	var data := Save.read(_owner())
-	if not data.is_empty():
-		load_state(data)
+	if data.is_empty():
+		return
+	load_state(data)
+	if not data.has("hardware") and not data.has("banked_hardware"):
+		save()  # So that it is never done twice.
 
 
 func save() -> bool:
@@ -378,14 +500,25 @@ func crack(till: Till) -> bool:
 		return false
 	last_crack = till.payout
 	_play(till.cue(), till.global_position)
-	world.stock.open(till, till.to_global(till.mouth()), [["cash", till.payout]], till.title(), -INF, false)
+	world.stock.open(till, till.to_global(till.mouth()), _rows_of(till), till.title(), -INF, false)
 	return true
+
+
+## Nobody kept small change in a safe. What people locked away at the end was medicine, drink, rounds
+## and now and then the gun they slept beside, so it is worth a hard lock.
+func _rows_of(till: Till) -> Array:
+	if till.kind != Till.Kind.SAFE:
+		return [["swap", till.payout, "till"]]
+	var rows: Array = [["swap", till.payout, "safe"], ["antibiotics", _dice.randi_range(1, 2)], ["ammo", 1]]
+	if _dice.randf() < SAFE_GUN:
+		rows.append(["gun", 1, SAFE_GUNS[_dice.randi() % SAFE_GUNS.size()], Worth.tier("poi_crate", _dice, till.spot, false)])
+	return rows
 
 
 func _raise_tills() -> void:
 	for row: Array in Spots.TILLS:
 		var till := Till.new()
-		var pay := _dice.randi_range(CASH_MIN, CASH_MAX)
+		var pay := _dice.randi_range(TILL_MIN, TILL_MAX)
 		if int(row[1]) == Till.Kind.SAFE:
 			pay = _dice.randi_range(SAFE_MIN, SAFE_MAX)
 		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), Worth.pay(Spots.stand(row), pay))

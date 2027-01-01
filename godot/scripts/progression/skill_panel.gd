@@ -1,5 +1,5 @@
 extends CanvasLayer
-## The skill tree's screen: the three paths of two lanes, XP, unlock clicks, and a Cash respec.
+## The skill tree's screen: the three paths of two lanes, XP, unlock clicks, and a Hardware respec.
 ## [O] opens and closes it.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
@@ -28,7 +28,7 @@ var _drawer: PanelContainer
 var _xp_bar: ProgressBar
 var _xp_label: Label
 var _points_label: Label
-var _cash_label: Label
+var _coffee_label: Label
 var _respec: Button
 var _kept: Label
 var _counts: Dictionary[String, Label] = {}  # How far each path has come.
@@ -165,10 +165,10 @@ func _refresh() -> void:
 	_xp_label.text = "Level %d   ·   %d / %d XP" % [trees.level, trees.xp, need]
 	_points_label.text = "%d point%s to spend" % [trees.points, "" if trees.points == 1 else "s"]
 	_points_label.add_theme_color_override("font_color", AMBER if trees.points > 0 else MUTED)
-	var cash := _cash()
-	_cash_label.text = "Cash $%d" % cash
-	_respec.disabled = trees.unlocked.is_empty() or cash < Trees.RESPEC_CASH
-	_respec.text = "Respec  ·  $%d" % Trees.RESPEC_CASH
+	var coffee := _coffee()
+	_coffee_label.text = "%d coffee" % coffee
+	_respec.disabled = trees.unlocked.is_empty() or coffee < Trees.RESPEC_COFFEE
+	_respec.text = "Respec  ·  %d coffee" % Trees.RESPEC_COFFEE
 	_xp_bar.max_value = need
 	_xp_bar.value = trees.xp
 	for path in _counts:
@@ -215,11 +215,11 @@ func _paint_perks() -> void:
 			_links[id].color = GOOD if owned else (AMBER if ready else LINK)
 
 
-func _cash() -> int:
+func _coffee() -> int:
 	if world == null:
 		return 0
 	var trading: Variant = world.get("trading")
-	return trading.within_reach().x if trading != null else 0
+	return trading.goods_in_reach("coffee") if trading != null else 0
 
 
 func _try_unlock(id: String) -> void:
@@ -273,8 +273,8 @@ func _build() -> void:
 	head.add_child(title)
 	_points_label = _label("", 20, AMBER)
 	head.add_child(_points_label)
-	_cash_label = _label("", 16, MUTED)
-	head.add_child(_cash_label)
+	_coffee_label = _label("", 16, MUTED)
+	head.add_child(_coffee_label)
 	var close_btn := Button.new()
 	close_btn.text = "Close  ·  O"
 	_dress(close_btn)
@@ -307,7 +307,7 @@ func _build() -> void:
 	foot.add_theme_constant_override("separation", 16)
 	body.add_child(foot)
 	_respec = Button.new()
-	_respec.text = "Respec  ·  $%d" % Trees.RESPEC_CASH
+	_respec.text = "Respec  ·  %d coffee" % Trees.RESPEC_COFFEE
 	_dress(_respec)
 	_respec.pressed.connect(_try_respec)
 	foot.add_child(_respec)

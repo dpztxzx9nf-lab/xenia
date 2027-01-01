@@ -1,0 +1,90 @@
+extends RefCounted
+## Who stands behind each Black Market stall: what they say, what they are short of, what they have
+## plenty of, and what is on their shelf. Each wants something else, so what one shrugs at is worth
+## the way to another.
+
+const Trader := preload("res://scripts/trade/trader.gd")
+
+## What is taken off a shelf is back after so long, and how much there is differs each time.
+const REFILL := 3 * 3600
+
+## `shelf` is the most there ever is of each.
+const ALL := {
+	"Vault Hub": {
+		"line": "Everybody comes through here, so I take a little of everything.",
+		"wants": {"food": 1.1, "good:coffee": 1.3},
+		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:bundle": 2, "ammo": 3},
+	},
+	"Black Market Station": {
+		"line": "Iron and brass, no questions. Bring me smokes, whiskey or something that shoots.",
+		"wants": {"guns": 1.2, "ammo": 1.1, "good:smokes": 1.3, "good:whiskey": 1.3, "food": 0.6, "fish": 0.6},
+		"shelf": {"ammo": 8, "gun:mp5": 1, "gun:mossberg": 1, "gun:revolver": 1, "gadget:frag": 3, "gadget:molotov": 4, "gadget:c4": 2, "pack:armor": 2},
+	},
+	"Desert Rose Motel": {
+		"line": "I was a nurse. I can patch anybody up, if somebody brings me antibiotics.",
+		"wants": {"med:antibiotics": 1.4, "good:soap": 1.4, "good:whiskey": 1.3, "food": 1.1, "guns": 0.6},
+		"shelf": {"pack:medkit": 5, "med:bandage": 12, "food:herbal_tea": 4, "food:bottled_water": 8, "good:smokes": 8, "ammo": 3},
+	},
+	"Timber Lodge": {
+		"line": "The woods feed us. What they don't grow is batteries, coffee and cartridges.",
+		"wants": {"good:batteries": 1.4, "good:coffee": 1.3, "ammo": 1.3, "hides": 0.6, "food": 0.6},
+		"shelf": {"food:spiced_jerky": 8, "meat:cooked": 8, "food:hearty_stew": 3, "hide:deer_hide": 4, "pack:barricade": 4, "gadget:tripwire": 3, "ammo": 3},
+	},
+	"Kelp Bay Harbor": {
+		"line": "Fish we have. Fuel for the boats is another matter.",
+		"wants": {"pack:fuel_can": 1.5, "good:batteries": 1.3, "metal": 1.2, "fish": 0.5, "food": 0.7},
+		"shelf": {"food:grilled_fish": 8, "food:fish_stew": 4, "good:whiskey": 5, "good:smokes": 10, "pack:marine_part": 3, "pack:road_flare": 6, "ammo": 3},
+	},
+	"Red Mesa Airfield": {
+		"line": "Nothing swims or grows out here. Feed my crew, and bring fuel and parts.",
+		"wants": {"fish": 1.6, "food": 1.4, "pack:fuel_can": 1.3, "metal": 1.2, "hides": 0.8},
+		"shelf": {"pack:repair_kit": 4, "pack:roadblock": 4, "pack:barricade": 4, "pack:armor": 3, "good:batteries": 10, "ammo": 6},
+	},
+}
+
+
+static func trader(title: String) -> Trader:
+	var made := Trader.new()
+	made.title = title
+	if ALL.has(title):
+		made.line = ALL[title]["line"]
+		made.wants = ALL[title]["wants"]
+	return made
+
+
+static func filled_at() -> int:
+	return int(Time.get_unix_time_from_system()) / REFILL
+
+
+## {id, n} of what is on it. `ammo` is for the guns that are carried, and `sold` is what this player
+## has taken already, see wallet.gd.
+static func shelf(title: String, guns: Array, sold: Dictionary) -> Array[Dictionary]:
+	var made: Array[Dictionary] = []
+	if not ALL.has(title):
+		return made
+	var gone := gone_from(title, sold)
+	var all: Dictionary = ALL[title]["shelf"]
+	for id: String in all:
+		var ids: Array = [id]
+		if id == "ammo":
+			ids = guns.map(func(kind: String) -> String: return "ammo:" + kind)
+		for each: String in ids:
+			var most: int = all[id]
+			if id == "ammo":
+				most *= maxi(1, int(Weapons.spec(each.get_slice(":", 1)).get("mag", 1)))
+			var share := 0.6 + 0.4 * float(absi(hash("%s %s %d" % [title, each, filled_at()])) % 1000) / 999.0
+			var left := roundi(most * share) - int(gone.get(each, 0))
+			if left > 0:
+				made.append({"id": each, "n": left})
+	return made
+
+
+static func gone_from(title: String, sold: Dictionary) -> Dictionary:
+	var told: Variant = sold.get(title)
+	return told["out"] if told is Dictionary and told.get("out") is Dictionary and int(told.get("at", -1)) == filled_at() else {}
+
+
+static func note_sold(title: String, id: String, n: int, sold: Dictionary) -> void:
+	var gone := gone_from(title, sold)
+	gone[id] = int(gone.get(id, 0)) + n
+	sold[title] = {"at": filled_at(), "out": gone}

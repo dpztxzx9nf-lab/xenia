@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The Black Market, in the live world: stalls that are solid, on clear ground and the only place
-## to trade; what each page sells and buys; that every purchase really arrives and is still there
-## after a new start; and the Cash that changes hands.
+## to trade; what is on the shelves and what they take for it; that every purchase really arrives and is still there
+## after a new start; and the goods that change hands.
 ## godot --headless --path godot res://tools/qa_black_market.tscn -- --no-signin
 ##
 ## Everything it saves goes into files of its own, which it removes again.
@@ -87,11 +87,24 @@ func go_to(stall: Stall) -> void:
 	await ticks(6)
 
 
-func row(tab: String, id: String) -> Dictionary:
-	for each in m.goods(tab):
+## A table at the stall that they stand at.
+func table() -> RefCounted:
+	return m.ui.table if m.ui.is_open() else m.table_with(m.trader_of(m.stall_in_reach()))
+
+
+func row(id: String) -> Dictionary:
+	for each: Dictionary in table().shelf():
 		if each["id"] == id:
 			return each
 	return {}
+
+
+## Buys one thing with whatever it takes of hardware and comforts.
+func buy(id: String) -> bool:
+	var t := table()
+	t.clear()
+	t.want(id, 1)
+	return t.theirs.has(id) and t.make_fair() and t.strike()
 
 
 func _check_ground() -> void:
@@ -134,16 +147,16 @@ func _check_stalls() -> void:
 
 
 func _check_key() -> void:
-	p.trading.cash = 5000
+	p.trading.hardware = 500
 	p.player.equip_weapon("m4")
 	put(town(-8, 0))
 	await ticks(8)
 	ok("away from a stall there is nothing to press", m.offered() == "" and m.stall_in_reach() == null, m.offered())
-	ok("and nothing can be bought or opened", not m.trade("part:" + Registry.ACOG) and not m.open_at(m.stalls[0]) and p.trading.cash == 5000, p.trading.cash)
+	ok("and nothing can be opened", not m.open_at(m.stalls[0]))
 	await go_to(m.stalls[0])
 	await press()
 	ok("the key opens the trade at a stall", m.ui.is_open() and p.player.overlay_locked)
-	ok("the screen names the Cash and the pages", m.ui._purse.text == "$5000" and m.ui._tabs.values().filter(func(tab: Control) -> bool: return tab.visible).size() == 6 and not m.ui._tabs[Catalog.SALE].visible and m.ui.buttons.size() == Catalog.CONTRABAND.size(), [m.ui._purse.text, m.ui.buttons.keys()])
+	ok("the screen has all pages, and no flash sale", m.ui.pages() == ["Supplies", Catalog.RARE, Catalog.PARTS, Catalog.BLUEPRINTS, Catalog.SKINS] and m.ui.buttons.has("have hardware") and m.ui.buttons.has("want good:soap"), [m.ui.pages(), m.ui.buttons.keys()])
 	var tills: String = p.trading.prompt.offered()
 	ok("nothing else wants the key meanwhile", tills == "" and p.trading.offered() == "Trading", [tills, p.trading.offered()])
 	var held: String = p.player.weapon
@@ -154,20 +167,26 @@ func _check_key() -> void:
 
 func _check_parts() -> void:
 	var mods := p.get_node(^"WeaponMods")
-	m.ui.show_tab(Catalog.PARTS)
+	m.ui.show_page(Catalog.PARTS)
 	for id: String in [Registry.CAN, Registry.ACOG, Registry.RAIL, Registry.LONG_MAG]:
-		var before: int = p.trading.cash
-		m.ui.buttons["part:" + id].pressed.emit()
+		var before: int = p.trading.hardware
+		m.ui.buttons["want part:" + id].pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		ok("%s: nothing for nothing" % id, m.ui._verdict.text == "Not enough" and m.ui._strike.disabled, m.ui._verdict.text)
+		m.ui._fair.pressed.emit()
+		ok("%s: one key makes it fair" % id, m.ui._verdict.text == "Fair" and not m.ui._strike.disabled, m.ui._verdict.text)
+		m.ui._strike.pressed.emit()
 		await ticks(1)
-		ok("%s: bought, paid for and bolted on" % id, mods.is_fitted("m4", id) and before - p.trading.cash == Catalog.PART_PRICES[id], [before, p.trading.cash])
-		ok("%s: it cannot be bought twice" % id, not m.trade("part:" + id) and row(Catalog.PARTS, "part:" + id)["button"] == "OWNED")
+		ok("%s: traded for and bolted on" % id, mods.is_fitted("m4", id) and before - p.trading.hardware == Catalog.PART_PRICES[id] / 10, [before, p.trading.hardware])
+		ok("%s: it can't be had twice" % id, not buy("part:" + id) and row("part:" + id)["why"] == "You have it")
 	ok("the parts are what the weapon now is", WeaponBuild.suppressed("m4") and WeaponBuild.worn_id("m4", "optic") == "acog" and WeaponBuild.worn_id("m4", "side") == "laser" and WeaponBuild.mag_size("m4", 30) == 48)
-	p.trading.cash = 10
-	m.ui.refresh()
-	ok("without the Cash it is not for sale", not m.trade("part:" + Registry.DRUM) and not mods.built("m4", Registry.DRUM) and p.trading.cash == 10 and m.ui.buttons["part:" + Registry.DRUM].disabled)
+	p.trading.hardware = 1
+	ok("with too little it is not to be had", not buy("part:" + Registry.DRUM) and not mods.built("m4", Registry.DRUM) and p.trading.hardware == 1)
+	table().clear()
 	p.player.equip_weapon("revolver")
-	p.trading.cash = 5000
-	ok("a part that does not fit is not sold", not m.trade("part:" + Registry.LONG_MAG) and p.trading.cash == 5000 and row(Catalog.PARTS, "part:" + Registry.LONG_MAG)["button"] == "DOES NOT FIT")
+	p.trading.hardware = 500
+	ok("a part that does not fit is not sold", not buy("part:" + Registry.LONG_MAG) and p.trading.hardware == 500 and row("part:" + Registry.LONG_MAG)["why"] == "Does not fit")
 	# What was bought can be taken off and put back on at a bench.
 	p.player.equip_weapon("m4")
 	var bench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd").new()
@@ -188,30 +207,27 @@ func _check_others() -> void:
 	var mods := p.get_node(^"WeaponMods")
 	await go_to(m.stalls[0])
 	await press()
-	m.ui.show_tab(Catalog.BLUEPRINTS)
-	var before: int = p.trading.cash
-	var price := Catalog.blueprint_price(Registry.TORCH)
-	ok("a blueprint is learned for good", m.trade("blueprint:" + Registry.TORCH) and mods.knows(Registry.TORCH) and before - p.trading.cash == price and not m.trade("blueprint:" + Registry.TORCH), before - p.trading.cash)
-	m.ui.show_tab(Catalog.SUPPLIES)
-	var pack: Market.Trunk = p.logistics.pack
+	var before: int = p.trading.hardware
+	ok("a blueprint is learned for good", buy("blueprint:" + Registry.TORCH) and mods.knows(Registry.TORCH) and before - p.trading.hardware == Catalog.blueprint_price(Registry.TORCH) / 10 and not buy("blueprint:" + Registry.TORCH), before - p.trading.hardware)
+	var pack: RefCounted = p.logistics.pack
 	pack.slots.clear()
-	before = p.trading.cash
-	ok("fuel and a repair kit go into the field pack", m.trade("supply:fuel_can") and m.trade("supply:repair_kit") and pack.count("fuel_can") == 1 and pack.count("repair_kit") == 1 and before - p.trading.cash == 105, pack.pack_rows())
+	ok("a bundle goes into the field pack", buy("pack:bundle") and pack.count("bundle") == 1, pack.pack_rows())
 	while pack.room_for({"id": "fuel_can", "n": 1}) > 0:
 		pack.add("fuel_can")
-	before = p.trading.cash
-	ok("a full pack costs nothing", not m.trade("supply:repair_kit") and p.trading.cash == before and row(Catalog.SUPPLIES, "supply:repair_kit")["button"] == "PACK FULL")
+	before = p.trading.hardware
+	ok("with a full pack nothing is taken or given", not buy("pack:road_flare") and p.trading.hardware == before and "full" in table().hitch(), table().hitch())
+	table().put("pack:fuel_can", 1)
+	ok("unless something out of it goes the other way", table().strike() and pack.count("road_flare") == 1 and pack.used() == pack.capacity, [table().hitch(), pack.pack_rows()])
 	pack.slots.clear()
 	pack.add("fuel_can")
 	p.logistics._changed()
-	m.ui.show_tab(Catalog.SKINS)
 	ok("the skin is not theirs yet", not Career.finish_unlocked("m4", "cobalt_arc"))
-	before = p.trading.cash
-	ok("a skin is unlocked and worn", m.trade("skin:cobalt_arc") and Career.finish_unlocked("m4", "cobalt_arc") and WeaponBuild.finish_of("m4") == "cobalt_arc" and before - p.trading.cash == Catalog.SKIN_PRICES["cobalt_arc"], WeaponBuild.finish_of("m4"))
-	ok("for this weapon alone, and once", not Career.finish_unlocked("ak", "cobalt_arc") and not m.trade("skin:cobalt_arc"))
-	for odd: String in ["", "part:", "part:nothing", "skin:nothing", "supply:ammo", "sell:nothing", "blueprint:" + Registry.ACOG, "cash:1"]:
-		before = p.trading.cash
-		ok("nonsense buys nothing: '%s'" % odd, not m.trade(odd) and p.trading.cash == before)
+	before = p.trading.hardware
+	ok("a skin is unlocked and worn", buy("skin:cobalt_arc") and Career.finish_unlocked("m4", "cobalt_arc") and WeaponBuild.finish_of("m4") == "cobalt_arc" and before - p.trading.hardware == Catalog.SKIN_PRICES["cobalt_arc"] / 10, WeaponBuild.finish_of("m4"))
+	ok("for this weapon alone, and once", not Career.finish_unlocked("ak", "cobalt_arc") and not buy("skin:cobalt_arc"))
+	for odd: String in ["", "part:", "part:nothing", "skin:nothing", "pack:parcel", "gun:nothing", "blueprint:" + Registry.ACOG, "cash:1"]:
+		before = p.trading.hardware
+		ok("nonsense gets nothing: '%s'" % odd, not buy(odd) and p.trading.hardware == before)
 
 
 func _check_selling() -> void:
@@ -221,15 +237,50 @@ func _check_selling() -> void:
 	life.pelts.clear()
 	life.pelts["bear_pelt"] = 1
 	life.pelts["rabbit_pelt"] = 3
-	m.ui.show_tab(Catalog.SELL)
-	var before: int = p.trading.cash
-	ok("pelts sell for Cash", m.trade("sell:bear_pelt") and p.trading.cash - before == Catalog.worth("bear_pelt") and life.pelts["bear_pelt"] == 0, p.trading.cash - before)
-	before = p.trading.cash
-	ok("all of a kind at once", m.trade("sell:rabbit_pelt") and p.trading.cash - before == 3 * Catalog.worth("rabbit_pelt"))
-	before = p.trading.cash
-	ok("and so does meat", m.trade("sell:raw") and m.trade("sell:cooked") and life.raw_meat == 0 and life.cooked_meat == 0 and p.trading.cash - before == 4 * Catalog.worth("raw") + 2 * Catalog.worth("cooked"), p.trading.cash - before)
-	before = p.trading.cash
-	ok("nothing left sells for nothing", not m.trade("sell:raw") and not m.trade("sell:bear_pelt") and p.trading.cash == before)
+	p.player.owned_weapons.assign(["glock", "m4", "ak"])
+	p.player._ensure_ammo("ak")
+	p.player.equip_weapon("m4")
+	var hub := table()
+	hub.clear()
+	var offered: Array = hub.bag.rows().map(func(each: Dictionary) -> String: return each["id"])
+	ok("everything carried can be offered, but not the last sidearm", ["hardware", "hide:bear_pelt", "meat:raw", "gun:ak", "ammo:ak", "pack:fuel_can"].all(func(id: String) -> bool: return id in offered) and "gun:glock" not in offered, offered)
+	hub.put("hide:bear_pelt", 1)
+	hub.put("hide:rabbit_pelt", 3)
+	hub.put("meat:raw", 4)
+	hub.put("meat:cooked", 9)
+	ok("no more than there is", hub.mine["meat:cooked"] == 2, hub.mine)
+	ok("somebody has to want something for it", not hub.strike() and hub.hitch() != "")
+	var before: int = p.trading.goods.get("batteries", 0)
+	hub.want("good:batteries", 8)
+	ok("a hunt is traded for batteries", hub.strike() and p.trading.goods.get("batteries", 0) == before + 8 and life.pelts["bear_pelt"] == 0 and life.pelts["rabbit_pelt"] == 0 and life.raw_meat == 0 and life.cooked_meat == 0, [hub.hitch(), p.trading.goods, life.pelts])
+	var left: int = row("good:batteries").get("n", 0)
+	ok("and the shelf has so many less", left == m.Stalls.shelf("Vault Hub", [], {}).filter(func(each: Dictionary) -> bool: return each["id"] == "good:batteries")[0]["n"] - 8, left)
+	hub.put("gun:ak", 1)
+	hub.put("ammo:ak", 90)
+	hub.want("med:bandage", 1)
+	var worth: float = hub.pays("gun:ak")
+	ok("a gun goes with its rounds", worth > 50.0 and hub.strike() and "ak" not in p.player.owned_weapons and not p.player._ammo.has("ak"), [worth, hub.hitch(), p.player.owned_weapons])
+	hub.put("gun:m4", 1)
+	hub.want("part:" + Registry.DRUM, 1)
+	p.trading.hardware = 500
+	hub.make_fair()
+	ok("nobody gives the gun away that the part is for", not hub.strike(), hub.hitch())
+	hub.clear()
+	# Who wants what.
+	var fish := {}
+	for stall in m.stalls:
+		var there: RefCounted = m.table_with(m.trader_of(stall))
+		fish[stall.title] = there.trader.want("fish:0", "fish")
+		for id: String in m.Stalls.ALL[stall.title]["shelf"]:
+			if id != "ammo":
+				ok("%s: %s is a thing, and never buys more of itself" % [stall.title, id], there.asks(id) > there.pays(id) and not m.Bag.describe(id).is_empty(), [there.asks(id), there.pays(id)])
+		ok("%s has something to say" % stall.title, there.trader.line != "" and not there.trader.likes(m.Bag.name_of).is_empty())
+	ok("fish is worth far more inland than at the coast", fish["Red Mesa Airfield"] > fish["Kelp Bay Harbor"] * 3.0, fish)
+	Climate.hold(3.5)
+	var winter: float = m.Bag.season("food:canned_food") if Climate.season() == Climate.Season.WINTER else 0.0
+	Climate.hold(1.5)
+	ok("food is dearer in winter", winter > 1.2 and m.Bag.season("food:canned_food") == 1.0, winter)
+	Climate.release()
 	life.pelts["boar_hide"] = 2
 	life.save()
 
@@ -265,7 +316,9 @@ func _check_disk() -> void:
 	var kept := ModSave.read(ModSave.owner_key())
 	ok("the parts are kept", Registry.MARKET.all(func(id: String) -> bool: return id in kept["crafted"]["m4"] and id in kept["equipped"]["m4"]), kept["equipped"])
 	ok("the blueprint is kept", Registry.TORCH in kept["unlocked"], kept["unlocked"])
-	ok("the Cash is kept", int(TradeSave.read(TradeSave.owner_key())["cash"]) == p.trading.cash, p.trading.cash)
+	var purse := TradeSave.read(TradeSave.owner_key())
+	ok("the hardware and the goods are kept", int(purse["hardware"]) == p.trading.hardware and purse["goods"].has("batteries"), purse)
+	ok("and what was taken off the shelves", purse["sold"].has("Vault Hub"), purse["sold"])
 	ok("the pack is kept", "fuel_can" in FileAccess.get_file_as_string(PackSave.path))
 	ok("the skin is kept", "cobalt_arc" in FileAccess.get_file_as_string(FILES[5]) and "cobalt_arc" in FileAccess.get_file_as_string(BUILDS))
 	var life := p.get_node(^"Wildlife")

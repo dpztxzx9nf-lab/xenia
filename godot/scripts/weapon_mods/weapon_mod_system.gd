@@ -137,7 +137,7 @@ func unlock(id: String) -> bool:
 	return true
 
 
-## Whether there is a purse with this much Cash and Scrap in it.
+## Whether there is a purse with this much Hardware and Scrap in it.
 func can_pay(price: Array) -> bool:
 	var purse: Variant = _world.get("trading")
 	return is_instance_valid(purse) and purse.within_reach().x >= int(price[0]) and purse.within_reach().y >= int(price[1])

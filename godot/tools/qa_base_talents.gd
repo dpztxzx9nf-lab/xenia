@@ -42,7 +42,7 @@ func _ready() -> void:
 		if bases.plant_core(near):
 			break
 	ok("a base stands", bases.planted(), bases.last_error)
-	p.trading.add_cash(9000, "Test")
+	p.trading.add_hardware(9000, "Test")
 	p.trading.add_scrap(9000, "Test")
 	if only == "":
 		await _all()
@@ -187,7 +187,7 @@ func _shelf() -> void:
 	p.player._ammo["m4"]["reserve"] = full[0]
 	p.survival.satchel.bandages = full[1]
 	says({"what": "path", "path": ["scavenger", 3]})
-	bases._asked[50] = {"peer": FRIEND, "what": "shelf", "cash": 0, "scrap": 0, "spent": "", "put": 3, "do": ""}
+	bases._asked[50] = {"peer": FRIEND, "what": "shelf", "hardware": 0, "scrap": 0, "spent": "", "put": 3, "do": ""}
 	bases._hear_answer(FRIEND, {"n": 50, "ok": true, "put": 1})
 	ok("what did not fit in a friend's shelf comes back", pack.count("bundle") == 2, pack.count("bundle"))
 	if shots != "":

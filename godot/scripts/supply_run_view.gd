@@ -359,7 +359,7 @@ func _leave_case(at: Vector3) -> void:
 ## What it pays, in words.
 func _pay_words() -> String:
 	var pay := Run.pay_of(int(state.get("site", 0)))
-	return "$%d and %d scrap" % [pay.x, pay.y]
+	return "%d hardware and %d scrap" % [pay.x, pay.y]
 
 
 ## Too far off to be a goal for this player, who has no hand in it.

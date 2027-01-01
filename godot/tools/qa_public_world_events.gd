@@ -174,7 +174,7 @@ func _drop() -> void:
 	await ticks(90)
 	ok("the crate is down when it was said to be", events._drop.phase == Drop.Phase.LANDED, [events._drop.phase, Events.age_of(events.world_clock())])
 	Ground.clear(p)
-	var cash_was: int = p.trading.cash
+	var cash_was: int = p.trading.hardware
 	clear_all()
 	await turn_to(events._drop._crate)
 	await look_for("Unlock Supply Crate")
@@ -186,7 +186,7 @@ func _drop() -> void:
 			break
 		await get_tree().process_frame
 	await ticks(6)
-	ok("what it held lies on the ground", p.trading.cash == cash_was and Ground.amount(p, "cash") >= 300 and Ground.all(p, "gun").size() == 2, [Ground.amount(p, "cash"), Ground.all(p, "gun").size()])
+	ok("what it held lies on the ground", p.trading.hardware == cash_was and Ground.amount(p, "swap") >= 180 and Ground.all(p, "gun").size() == 2, [Ground.amount(p, "swap"), Ground.all(p, "gun").size()])
 	ok("the event is done, and theirs", events.phase == Events.Phase.DONE and not News.knows(Events.NEWS), events.phase)
 	ok("it cannot be opened twice", not events.rules.ask(0, events.site) and events.slot == which)
 	ok("the infected around it stay", events.guarded() and events.pack_row()["count"] == Events.DROP_PACK)
@@ -214,7 +214,7 @@ func _crash() -> void:
 		ok("the key opens it", "Open Cargo Crate" in events.offered(), events.offered())
 		events.tick_key(true, "E", true)
 		await ticks(6)
-		ok("and it spills", Ground.amount(p, "cash") >= 100 and events.open & 1 << part, [Ground.amount(p, "cash"), events.open])
+		ok("and it spills", Ground.amount(p, "swap") >= 50 and events.open & 1 << part, [Ground.amount(p, "swap"), events.open])
 	ok("the wreck is done with", events.phase == Events.Phase.DONE, events.phase)
 
 
@@ -247,7 +247,7 @@ func _horde() -> void:
 	p.hordes._walk(slot, 0.1, [])
 	await ticks(45)
 	ok("putting it down is what it was about", events.fate == Rules.Fate.FELL and events.phase == Events.Phase.DONE, [events.fate, events.phase])
-	ok("and there is something in it", Ground.amount(p, "cash") >= 280 and Ground.all(p, "gun").size() == 1, [Ground.amount(p, "cash"), Ground.all(p, "gun").size()])
+	ok("and there is something in it", Ground.amount(p, "swap") >= 160 and Ground.all(p, "gun").size() == 1, [Ground.amount(p, "swap"), Ground.all(p, "gun").size()])
 	go_to(Events.Kind.MIGRATION, 20.0)
 	p.zone.atmosphere._seconds += Events.SLOT_SECONDS * DAY
 	await ticks(45)
@@ -272,14 +272,16 @@ func _sale() -> void:
 	var price: int = deal["deals"][gun]
 	ok("the gun costs a quarter less", absf(price - market.full_price(gun) * 0.75) <= 5.0 and market.price_of(gun) == price, [price, market.full_price(gun)])
 	p.player.owned_weapons.erase(deal["gun"])  # From an earlier run.
-	p.trading.cash = price
-	ok("its page is there", market.open_at(stall) and market.ui.tab == Catalog.SALE and market.goods(Catalog.SALE).size() == 4, market.goods(Catalog.SALE).map(func(row: Dictionary) -> String: return row["detail"]))
-	ok("and that much money buys it", market.trade(gun) and p.trading.cash == 0 and deal["gun"] in p.player.owned_weapons, p.trading.cash)
+	p.trading.goods.clear()
+	p.trading.hardware = ceili(price / 10.0)
+	ok("its page is there", market.open_at(stall) and market.ui.page == Catalog.SALE and market.ui.table.shelf().filter(func(row: Dictionary) -> bool: return row.get("page") == Catalog.SALE).size() == 4, market.ui.pages())
+	market.ui.table.want(gun, 1)
+	ok("and that much hardware buys it", market.ui.table.make_fair() and market.ui.table.strike() and p.trading.hardware == 0 and deal["gun"] in p.player.owned_weapons, p.trading.hardware)
 	p.zone.atmosphere._seconds += Events.SLOT_SECONDS
 	await ticks(4)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	ok("then it costs what it did", market.price_of(gun) == market.full_price(gun) and market.ui.tab != Catalog.SALE, market.ui.tab)
+	ok("then it costs what it did", market.price_of(gun) == market.full_price(gun) and Catalog.SALE not in market.ui.pages(), market.ui.page)
 	market.ui.close()
 
 

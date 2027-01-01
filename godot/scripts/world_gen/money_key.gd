@@ -1,12 +1,13 @@
 extends RefCounted
 ## The key at a vault or at the bank. A tap puts away everything that is carried. Kept down, it
-## counts money out again, faster and faster, until it is let go: so a player takes with them just
+## counts things out again, faster and faster, until it is let go: so a player takes with them just
 ## what they mean to risk.
 
 const HOLD := 0.5  # Seconds until the counting starts.
 const EVERY := 0.2
-const NOTES: Array[int] = [20, 20, 40, 40, 80, 100, 200, 200, 400, 500]  # Cash each time. The last one goes on.
-const SCRAP_PART := 5  # For so much Cash, one Scrap.
+const PIECES: Array[int] = [2, 2, 4, 4, 8, 10, 20, 20, 40, 50]  # Hardware each time. The last one goes on.
+const SCRAP_EACH := 2  # Scrap for each of them.
+const GOODS: Array[int] = [1, 1, 1, 2, 2, 3, 4, 5, 8, 10]  # And so many of every kind of goods.
 
 var _down := -1.0  # How long the key has been down, or -1.
 var _count := 0
@@ -37,10 +38,14 @@ func tick(pressed: bool, delta: float) -> StringName:
 	return &"out"
 
 
-## [Cash, Scrap] for this time.
+## [Hardware, Scrap] for this time.
 func portion() -> Vector2i:
-	var cash := NOTES[clampi(_count - 1, 0, NOTES.size() - 1)]
-	return Vector2i(cash, ceili(cash / float(SCRAP_PART)))
+	var hardware := PIECES[clampi(_count - 1, 0, PIECES.size() - 1)]
+	return Vector2i(hardware, hardware * SCRAP_EACH)
+
+
+func goods_portion() -> int:
+	return GOODS[clampi(_count - 1, 0, GOODS.size() - 1)]
 
 
 func let_go() -> void:
@@ -52,8 +57,20 @@ func part() -> float:
 	return _down / HOLD if _down > 0.12 and _count == 0 else -1.0
 
 
-static func words(money: Vector2i) -> String:
-	return "$%s and %s scrap" % [grouped(money.x), grouped(money.y)]
+## "12 hardware, 30 scrap and 6 to trade". `goods` is how many things that are good for trading.
+static func words(money: Vector2i, goods := 0) -> String:
+	var parts: Array[String] = []
+	if money.x > 0 or money.y <= 0 and goods <= 0:
+		parts.append("%s hardware" % grouped(money.x))
+	if money.y > 0:
+		parts.append("%s scrap" % grouped(money.y))
+	if goods > 0:
+		parts.append("%s trade goods" % grouped(goods))
+	return parts[0] if parts.size() == 1 else "%s and %s" % [", ".join(parts.slice(0, -1)), parts[-1]]
+
+
+static func count(goods: Dictionary) -> int:
+	return goods.values().reduce(func(sum: int, some: int) -> int: return sum + some, 0)
 
 
 ## 12,400 rather than 12400.

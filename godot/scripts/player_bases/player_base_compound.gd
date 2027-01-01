@@ -59,7 +59,7 @@ var nights_held := 0  # Nights that this base came through.
 var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
 var flood := -1  # The side that the floodlight shines on, or -1.
 var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKING.
-var stash_cash := 0
+var stash_hardware := 0
 var stash_scrap := 0
 ## The food in the pantry and in the fridge, see base_larder.gd.
 var larder := {}
@@ -68,7 +68,7 @@ var last_error := ""
 var wear: Dictionary = {}
 ## What infected have done to it that nobody has told its owner yet, on the game that runs them.
 var bites: Dictionary = {}
-## What lies in front of the broken vault for anybody to take: cash and scrap.
+## What lies in front of the broken vault for anybody to take: hardware and scrap.
 var loose := Vector2i.ZERO
 var embattled := false  # Infected are at it right now.
 var solids_only := false  # Nobody looks at it: the server.
@@ -131,8 +131,8 @@ var _signs: Array[Node3D] = []
 var _fume_wait := 0.0
 
 
-func priced_cash(kind: String, tier: int) -> int:
-	return SkillTrees.station_cost(Catalog.cost_cash(kind, tier))
+func priced_hardware(kind: String, tier: int) -> int:
+	return SkillTrees.station_cost(Catalog.cost_hardware(kind, tier))
 
 
 func priced_scrap(kind: String, tier: int) -> int:
@@ -200,7 +200,7 @@ func read_row(told: Dictionary) -> void:
 	fitted = told["works"]
 	flood = told["flood"]
 	ditch = told["ditch"]
-	stash_cash = told["stash_cash"]
+	stash_hardware = told["stash_hardware"]
 	stash_scrap = told["stash_scrap"]
 	larder = told["larder"]
 	crew = told["crew"]
@@ -1074,7 +1074,7 @@ func take_bite(part: String, amount: float) -> void:
 	bites[part] = float(bites.get(part, 0.0)) + amount
 
 
-## What it costs to make one part as new, or all of them: cash and scrap.
+## What it costs to make one part as new, or all of them: hardware and scrap.
 func mend_price(part := "") -> Vector2i:
 	var sum := Vector2.ZERO
 	for each: String in wear if part == "" else [part]:
@@ -1082,7 +1082,7 @@ func mend_price(part := "") -> Vector2i:
 		if held.is_empty() or int(held["tier"]) <= 0:
 			continue
 		var share := float(wear.get(each, 0.0)) / 100.0 * Catalog.MEND / (Catalog.SECTIONS if each.begins_with("w") else 1)
-		sum += Vector2(priced_cash(held["kind"], held["tier"]), priced_scrap(held["kind"], held["tier"])) * share
+		sum += Vector2(priced_hardware(held["kind"], held["tier"]), priced_scrap(held["kind"], held["tier"])) * share
 	sum *= mend_scale()
 	return Vector2i(ceili(sum.x - 0.001), ceili(sum.y - 0.001))
 
@@ -1563,21 +1563,27 @@ func next_tier(kind: String, bay: int) -> int:
 	return next
 
 
+## The most Hardware in it.
+func vault_shelf() -> int:
+	return int(Catalog.tier_stat("vault", "shelf", maxi(1, tier_of("vault")), 80.0))
+
+
+## And the most Scrap.
 func vault_room() -> int:
 	return int(Catalog.tier_stat("vault", "room", maxi(1, tier_of("vault")), 800.0))
 
 
-func _pay(cash: int, scrap: int) -> bool:
-	if cash <= 0 and scrap <= 0:
+func _pay(hardware: int, scrap: int) -> bool:
+	if hardware <= 0 and scrap <= 0:
 		return true
 	if trade == null:
 		last_error = "No wallet"
 		return false
 	var money: Vector2i = trade.within_reach()
-	if money.x < cash:
-		last_error = "Need $%d" % cash
+	if money.x < hardware:
+		last_error = "Need %d hardware" % hardware
 		return false
 	if money.y < scrap:
 		last_error = "Need %d scrap" % scrap
 		return false
-	return trade.pay(cash, scrap)
+	return trade.pay(hardware, scrap)

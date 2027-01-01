@@ -110,14 +110,14 @@ func _check_unlocks() -> void:
 
 func _check_modifiers() -> void:
 	ok("Iron Lungs raises sprint stamina", is_equal_approx(trees.get_modifier("sprint_stamina_mult"), 1.20) and is_equal_approx(trees.get_modifier("sprint_regen_mult"), 1.20))
-	ok("Scavenger raises loot", is_equal_approx(trees.get_modifier("loot_scrap_mult"), 1.25) and is_equal_approx(trees.get_modifier("loot_cash_mult"), 1.25))
+	ok("Scavenger raises loot", is_equal_approx(trees.get_modifier("loot_scrap_mult"), 1.25) and is_equal_approx(trees.get_modifier("loot_goods_mult"), 1.25))
 	ok("Quiet Step cuts footsteps", is_equal_approx(trees.get_modifier("footstep_noise_mult"), 0.75))
 	ok("Field Medic raises healing", is_equal_approx(trees.get_modifier("heal_mult"), 1.30))
 	ok("Grit adds Max HP and eases falls", is_equal_approx(trees.get_modifier("max_hp_bonus"), 20.0) and is_equal_approx(trees.get_modifier("fall_slow_mult"), 0.70))
 	ok("Master Smith cuts craft cost", is_equal_approx(trees.get_modifier("craft_cost_mult"), 0.80) and Trees.scaled_cost(120) == 96, Trees.scaled_cost(120))
 	ok("Grease Monkey helps vehicles", is_equal_approx(trees.get_modifier("fuel_economy_mult"), 1.25) and is_equal_approx(trees.get_modifier("repair_mult"), 1.25))
 	ok("Bench Hand makes attachments cheaper", Trees.part_cost(100) == 75 and Mods.craft_price(PART) == (Mods.Registry.SPECS[PART]["craft"] as Array).map(func(cost: int) -> int: return ceili(cost * 0.75)), Mods.craft_price(PART))
-	ok("Fine Tuning goes one step past the bay, for less", Tuning.best(1) == Tuning.MOST[1] + 1 and Tuning.best(0) == Tuning.MOST[0] and Tuning.best(3) == Tuning.PRICES.size() - 1 and Tuning.price(2) == Vector2i(240, 36) and Tuning.bay_for(3) == 1, [Tuning.best(1), Tuning.price(2)])
+	ok("Fine Tuning goes one step past the bay, for less", Tuning.best(1) == Tuning.MOST[1] + 1 and Tuning.best(0) == Tuning.MOST[0] and Tuning.best(3) == Tuning.PRICES.size() - 1 and Tuning.price(2) == Vector2i(24, 36) and Tuning.bay_for(3) == 1, [Tuning.best(1), Tuning.price(2)])
 	ok("Salvage Eye is on", trees.get_modifier("salvage_eye") >= 0.5)
 	ok("both reload perks count", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
 	ok("and every recoil and aim perk", is_equal_approx(trees.get_modifier("recoil_mult"), 0.80 * 0.82 * 0.88) and is_equal_approx(trees.get_modifier("ads_sway_mult"), 0.80 * 0.82))
@@ -170,7 +170,7 @@ func _check_modifiers() -> void:
 	Trees.even_fight = false
 
 	var change: Array = shop.loose_change()
-	ok("Scavenger finds 8 Scrap and $23 in a search", change == [["cash", 23], ["scrap", 8]], change)
+	ok("Scavenger finds 8 Scrap and 23 worth of goods in a search", change == [["swap", 23], ["scrap", 8]], change)
 
 
 func _check_save_load() -> void:
@@ -191,17 +191,18 @@ func _check_save_load() -> void:
 
 
 func _check_respec() -> void:
-	shop.cash = 100
-	ok("a cheap purse cannot respec", not trees.respec(shop) and trees.unlocked.size() == 30 and shop.cash == 100)
-	shop.cash = 250
-	ok("Respec spends $250 and refunds every point", trees.respec(shop) and shop.cash == 0 and trees.unlocked.is_empty() and trees.points == 30, [shop.cash, trees.points, trees.unlocked.size()])
+	shop.goods.clear()
+	shop.add_goods("coffee", 11)
+	ok("a cheap purse cannot respec", not trees.respec(shop) and trees.unlocked.size() == 30 and shop.goods["coffee"] == 11)
+	shop.add_goods("coffee", 1)
+	ok("Respec costs twelve tins of coffee and refunds every point", trees.respec(shop) and shop.goods.is_empty() and trees.unlocked.is_empty() and trees.points == 30, [shop.goods, trees.points, trees.unlocked.size()])
 	ok("and no path is any good to a base", trees.path() == "" and trees.chosen == "")
 	ok("respec count is saved", trees.respecs >= 1, trees.respecs)
 	ok("modifiers return to default after respec", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.0) and is_equal_approx(trees.get_modifier("max_hp_bonus"), 0.0))
 	trees.apply_to_player(body)
 	ok("Max HP returns to 100 after respec", is_equal_approx(body.max_health, 100.0), body.max_health)
 	var change: Array = shop.loose_change()
-	ok("a search finds the base 6 Scrap and $18 after respec", change == [["cash", 18], ["scrap", 6]], change)
+	ok("a search finds the base 6 Scrap and 18 worth of goods after respec", change == [["swap", 18], ["scrap", 6]], change)
 
 
 func _check_panel() -> void:

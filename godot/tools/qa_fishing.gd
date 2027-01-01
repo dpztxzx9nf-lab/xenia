@@ -96,7 +96,7 @@ func _kinds() -> void:
 		var row: Dictionary = Catalog.FISH[id]
 		if Catalog.weigh(id, 0.0) > Catalog.weigh(id, 1.0) or absf(Catalog.weigh(id, 1.0) - row["kg"][2]) > 0.01 or not (row["likes"] as Dictionary).keys().all(func(bait: String) -> bool: return bait in Catalog.BAITS):
 			ok("%s is written right" % id, false)
-	ok("a trophy is worth more", Catalog.cash("pike", 17.0) > Catalog.cash("pike", 4.0) * 2)
+	ok("a trophy is worth more", Catalog.worth("pike", 17.0) > Catalog.worth("pike", 4.0) * 2)
 
 
 ## Whoever reels all the time loses the large ones, and whoever lets go in time never does.
@@ -353,9 +353,12 @@ func _market() -> void:
 	f.creel.land("pike", 6.0)
 	f.creel.land("bluegill", 0.2)
 	var worth := f.creel.worth(0)
-	var before: int = p.trading.cash
-	ok("each fish has its own line", market.goods(market.Catalog.SELL).any(func(row: Dictionary) -> bool: return row["label"].begins_with("Northern Pike") and row["price"] == worth))
-	ok("and is paid for", market.sell("fish:0") == worth and p.trading.cash == before + worth and f.creel.fish.size() == 1, worth)
+	var table: RefCounted = market.table_with(market.trader_of(market.stalls[0]))
+	ok("each fish has its own line", table.bag.rows().any(func(row: Dictionary) -> bool: return row["label"].begins_with("Northern Pike") and row["worth"] == worth))
+	var before: int = p.trading.hardware
+	table.put("fish:0", 1)
+	table.want("hardware", 1)
+	ok("and is taken for something else", table.strike() and p.trading.hardware == before + 1 and f.creel.fish.size() == 1, [worth, table.hitch()])
 	for i in 20:
 		f.creel.land("bluegill", 0.1 + i * 0.05)
 	ok("the creel is never overfull, and keeps the best", f.creel.fish.size() == Creel.ROOM and f.creel.fish.any(func(fish: Dictionary) -> bool: return fish["kg"] > 1.0))

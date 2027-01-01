@@ -26,31 +26,31 @@ const LONG_MAG := "long_mag"
 const MARKET: Array[String] = [ACOG, RAIL, LONG_MAG]
 const ALL: Array[String] = [COIL, TORCH, BARBS, DRUM, OPTIC, CAN, ACOG, RAIL, LONG_MAG]
 
-## `price` buys the blueprint, `craft` builds the part for one weapon. Both are [Cash, Scrap].
+## `price` buys the blueprint, `craft` builds the part for one weapon. Both are [Hardware, Scrap].
 ## `takes` are the places on the weapon it needs. Two mods cannot share one.
 const SPECS := {
 	COIL: {"label": "High-Voltage Battery Coil", "short": "BATTERY COIL", "tint": Color("35E0FF"), "melee": true,
-		"takes": ["head"], "price": [180, 24], "craft": [70, 18],
+		"takes": ["head"], "price": [18, 24], "craft": [7, 18],
 		"blurb": "A car battery and copper wire round the head.",
 		"effect": "Hits shock and stun. Recharges for each target. The zap makes noise."},
 	TORCH: {"label": "Torch-Edge Igniter", "short": "TORCH EDGE", "tint": Color("FF8A22"), "melee": true,
-		"takes": ["head"], "price": [200, 26], "craft": [80, 20],
+		"takes": ["head"], "price": [20, 26], "craft": [8, 20],
 		"blurb": "A propane canister that keeps the edge red hot.",
 		"effect": "Hits set zombies alight for 3 seconds."},
 	BARBS: {"label": "Barbed Serrated Rig", "short": "BARBED RIG", "tint": Color("FF4A3D"), "melee": true,
-		"takes": ["head"], "price": [140, 30], "craft": [50, 26],
+		"takes": ["head"], "price": [14, 30], "craft": [5, 26],
 		"blurb": "Rebar teeth bolted along the striking side.",
 		"effect": "Hits bleed for 5 seconds. A heavy smash staggers for longer."},
 	DRUM: {"label": "Heavy Compensator & Extended Drum", "short": "COMP + DRUM", "tint": Color("F7B317"), "melee": false,
-		"takes": ["muzzle", "magazine"], "price": [240, 34], "craft": [110, 28],
+		"takes": ["muzzle", "magazine"], "price": [24, 34], "craft": [11, 28],
 		"blurb": "A chunky muzzle brake and a drum magazine.",
 		"effect": "+40% magazine and much less recoil. Louder."},
 	OPTIC: {"label": "Thermal-Dot Tactical Optic", "short": "THERMAL DOT", "tint": Color("FF6A1F"), "melee": false,
-		"takes": ["optic"], "price": [220, 28], "craft": [100, 22],
+		"takes": ["optic"], "price": [22, 28], "craft": [10, 22],
 		"blurb": "A rail optic with a glowing amber hood.",
 		"effect": "Aims 30% faster. +25% headshot damage."},
 	CAN: {"label": "Suppressor Canister", "short": "SUPPRESSOR CAN", "tint": Color("9FB4C8"), "melee": false,
-		"takes": ["muzzle"], "price": [200, 32], "craft": [90, 26],
+		"takes": ["muzzle"], "price": [20, 32], "craft": [9, 26],
 		"blurb": "A thick can of matte steel.",
 		"effect": "Zombies hear shots from only a fifth of the distance."},
 	ACOG: {"label": "ACOG Combat Optic", "short": "ACOG 3.5X", "tint": Color("7FD0FF"), "melee": false,

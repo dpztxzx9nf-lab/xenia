@@ -59,7 +59,7 @@ func _alone() -> void:
 	p._run.left = 0.0
 	await ticks(12)
 	ok("a run starts, with a light and a message", view._beam.visible and view._big.text == "SUPPLY RUN", view._big.text)
-	ok("not far off, and it says what it pays", Run._flat(p._run.at, Run.camp()) < Run.NEAR and "$" in view._line.text, view._line.text)
+	ok("not far off, and it says what it pays", Run._flat(p._run.at, Run.camp()) < Run.NEAR and "HARDWARE" in view._line.text, view._line.text)
 	put(preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd").HUB + Vector3(0, 0.2, 0))
 	await ticks(12)
 	ok("down in the hub nothing points to it", p.vaults.inside() and not view._goal.visible and not view._panel.visible)
@@ -116,7 +116,7 @@ func _alone() -> void:
 	await Facing.about(p, "PICK UP")
 	await tap("interact")
 	var before: int = p._runs_done
-	var purse := Vector2i(p.trading.cash, p.trading.scrap)
+	var purse := Vector2i(p.trading.hardware, p.trading.scrap)
 	var pay: Vector2i = Run.pay_of(p._run.site)
 	p.player._ammo["m4"]["mag"] = 1
 	put(Run.gate() + Vector3(3, 0.2, 0))
@@ -127,7 +127,7 @@ func _alone() -> void:
 	ok("home and rewarded", p._run.phase == Run.Phase.REST and p._runs_done == before + 1, view._small.text)
 	await ticks(60)
 	ok("rewarded once", p._runs_done == before + 1)
-	ok("the crate throws out what it pays, once", pay.x >= 100 and Vector2i(p.trading.cash - purse.x + Ground.amount(p, "cash"), p.trading.scrap - purse.y + Ground.amount(p, "scrap")) == pay, [purse, pay, p.trading.cash, Ground.amount(p, "cash")])
+	ok("the crate throws out what it pays, once", pay.x >= 10 and Vector2i(p.trading.hardware - purse.x + Ground.amount(p, "hardware"), p.trading.scrap - purse.y + Ground.amount(p, "scrap")) == pay, [purse, pay, p.trading.hardware, Ground.amount(p, "swap")])
 	ok("with a gun, ammunition and a medkit", ["gun", "ammo", "medkit"].all(func(what: String) -> bool: return not Ground.all(p, what).is_empty()))
 	# News from the dedicated server can arrive in the wrong order.
 	p._last_tick = 0

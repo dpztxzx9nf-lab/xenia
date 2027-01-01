@@ -40,7 +40,7 @@ func _ready() -> void:
 		bases._bays[bay] = {"kind": LAYOUT[bay], "tier": 2}
 	bases.nights_held = 2
 	bases.fitted = {"wire": 1, "siren": 1}
-	bases.stash_cash = 900
+	bases.stash_hardware = 900
 	bases.stash_scrap = 240
 	bases._raise()
 	var core: Vector3 = bases.core_at()

@@ -272,7 +272,7 @@ func _holds(one: Dictionary) -> Array:
 	var night: bool = _zone.atmosphere.is_night()
 	var guns := LootCrates.GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon)
 	var gun: String = "katana" if dice.randi() % KATANA_IN == 0 else guns[dice.randi() % guns.size()]
-	var rows := [["gun", 1, gun, maxi(Rarity.Tier.RARE, Worth.tier("poi_crate", dice, one["spot"], night))], ["bundle", 1], ["cash", dice.randi_range(60, 180)]]
+	var rows := [["gun", 1, gun, maxi(Rarity.Tier.RARE, Worth.tier("poi_crate", dice, one["spot"], night))], ["bundle", 1], ["swap", dice.randi_range(60, 180)]]
 	rows.append([["ammo", 2], ["medkit", 1], ["40mm", 3], ["bandage", 3]][dice.randi() % 4])
 	return rows
 

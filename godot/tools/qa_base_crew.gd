@@ -33,7 +33,7 @@ func _ready() -> void:
 	var spot := _spot()
 	await stand(spot)
 	ok("a core stands", bases.plant_core(spot), bases.last_error)
-	p.trading.add_cash(9000, "QA")
+	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:
 		ok("up goes %s" % each[0], bases.place_or_upgrade(each[0], each[1]), bases.last_error)
@@ -65,7 +65,7 @@ func _tidy() -> void:
 			squad.leave()
 	bases.wear = {}
 	bases._raise()
-	bases.stash_cash = 800
+	bases.stash_hardware = 800
 	bases.stash_scrap = 200
 	await ticks(20)
 
@@ -144,7 +144,7 @@ func _check_schedule() -> void:
 func _check_robbed() -> void:
 	await hide()
 	var crew := send(16.0)
-	var cash: int = bases.stash_cash
+	var cash: int = bases.stash_hardware
 	await follow(func() -> bool: return crew.stage == Crew.Stage.WORK, 25.0)
 	ok("they park and get out", crew.stage == Crew.Stage.WORK, crew.stage)
 	ok("not in the yard and not far", Crew._flat(crew.stop, bases.core_at()) > 38.0 and Crew._flat(crew.stop, bases.core_at()) < 72.0, Crew._flat(crew.stop, bases.core_at()))
@@ -156,10 +156,10 @@ func _check_robbed() -> void:
 	ok("which takes a while to blow", await follow(func() -> bool: return bases.stage_of(part) == 2, 20.0), bases.wear)
 	ok("and leaves everything else standing", bases.gaps().size() == 1, bases.wear)
 	ok("somebody comes out with the bag", await follow(func() -> bool: return crew.carrier != 0, 90.0), living().map(func(one: Node3D) -> Vector3: return at(one) - bases.core_at()))
-	ok("nothing is lost yet", bases.stash_cash == cash, bases.stash_cash)
+	ok("nothing is lost yet", bases.stash_hardware == cash, bases.stash_hardware)
 	await ticks(20)
 	ok("the bag is on the back of whoever has it", bases.watch.night.show.shown.values()[0].bag != null)
-	ok("once the truck is gone it is", await follow(func() -> bool: return bases.stash_cash < cash, 90.0) and bases.stash_cash == cash - ceili(cash * 0.25), bases.stash_cash)
+	ok("once the truck is gone it is", await follow(func() -> bool: return bases.stash_hardware < cash, 90.0) and bases.stash_hardware == cash - ceili(cash * 0.25), bases.stash_hardware)
 	ok("and the night counts for nothing", bases.nights_held == 3)
 	ok("the truck drives off", await follow(func() -> bool: return siege.crews.is_empty(), 30.0) and bases.watch.night.show.shown.is_empty())
 	print("NEWS ", p.find_child("WorldNews", true, false).spoken)
@@ -211,7 +211,7 @@ func _check_beaten() -> void:
 	for one: Node3D in living().slice(1):
 		down(one)
 	ok("the last one gives up on it", await follow(func() -> bool: return crew._flees, 5.0))
-	ok("and drives off with nothing", await follow(func() -> bool: return crew.stage == Crew.Stage.OFF, 40.0) and not crew.loot and bases.stash_cash == 800, crew.loot)
+	ok("and drives off with nothing", await follow(func() -> bool: return crew.stage == Crew.Stage.OFF, 40.0) and not crew.loot and bases.stash_hardware == 800, crew.loot)
 	await ticks(30)
 	ok("which counts as a night held", bases.nights_held == nights + 1)
 
@@ -227,7 +227,7 @@ func _check_bag() -> void:
 	ok("somebody else goes for it", await follow(func() -> bool: return crew.carrier != 0, 40.0), crew.bag)
 	for one: Node3D in living():
 		down(one)
-	ok("with nobody left all of it is safe", await follow(func() -> bool: return crew.stage == Crew.Stage.STAYS, 5.0) and bases.stash_cash == 800, bases.stash_cash)
+	ok("with nobody left all of it is safe", await follow(func() -> bool: return crew.stage == Crew.Stage.STAYS, 5.0) and bases.stash_hardware == 800, bases.stash_hardware)
 	# And once more, for somebody who takes it back.
 	await _tidy()
 	crew = send()

@@ -133,7 +133,7 @@ func _check_when() -> void:
 	var spot := _spot()
 	await stand(spot)
 	ok("a core stands", bases.plant_core(spot), bases.last_error)
-	p.trading.add_cash(9000, "QA")
+	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	WorldStimuli.darkness = 0.0
 	ok("a bare core gives nothing away", draw().signals(0, bases).is_empty())
@@ -245,9 +245,9 @@ func _check_machines() -> void:
 	for i in 3:
 		bases.suffer([["b0", 400.0], ["b0", 400.0]])
 	ok("a broken generator powers nothing and the rig stands still", not bases.powered())
-	bases.rig_cash = 5.0
+	bases.rig_hardware = 5.0
 	await ticks(30)
-	ok("what was in the rig is still there", bases.rig_cash == 5.0 and bases.tier_of("generator") == 1)
+	ok("what was in the rig is still there", bases.rig_hardware == 5.0 and bases.tier_of("generator") == 1)
 	kill_all()
 	await ticks(2)
 	kill_all()
@@ -263,9 +263,9 @@ func _check_machines() -> void:
 	ok("an open builder offers repairs as soon as the wave is over", shut and bases.builder.open and not watch.fighting(bases) and not bases.builder._mend.disabled, bases.builder._mend.text)
 	bases.builder.close()
 	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 2400)
-	var cash := int(p.trading.cash)
+	var cash := int(p.trading.hardware)
 	var price := bases.mend_price("b0")
-	ok("repairs cost half of what was paid at most", price.x > 0 and price.x <= ceili(bases.priced_cash("generator", 1) * 0.5) and bases.mend("b0") and int(p.trading.cash) == cash - price.x, price)
+	ok("repairs cost half of what was paid at most", price.x > 0 and price.x <= ceili(bases.priced_hardware("generator", 1) * 0.5) and bases.mend("b0") and int(p.trading.hardware) == cash - price.x, price)
 	ok("and the generator runs again", bases.powered())
 	var all := bases.mend_price()
 	ok("everything at once", bases.mend() and bases.wear.is_empty() and bases.gaps().is_empty(), all)
@@ -346,10 +346,10 @@ func _check_leave() -> void:
 func _check_won() -> void:
 	await stand(bases._at + Vector3(2, 0, 5))
 	await _begin()
-	var cash := int(p.trading.cash)
+	var cash := int(p.trading.hardware)
 	watch.paid = Vector2i.ZERO
 	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 3600)
-	ok("holding out pays for each that came", watch.paid == Vector2i(roundi(Watch.PAY.x * 4), roundi(Watch.PAY.y * 4)) and int(p.trading.cash) >= cash + watch.paid.x, [watch.paid, int(p.trading.cash) - cash])
+	ok("holding out pays for each that came", watch.paid == Vector2i(roundi(Watch.PAY.x * 4), roundi(Watch.PAY.y * 4)) and int(p.trading.hardware) >= cash + watch.paid.x, [watch.paid, int(p.trading.hardware) - cash])
 	bases.mend()  # A hole from before would let them in to whoever is there.
 	await _begin()
 	bases.toggle_power()

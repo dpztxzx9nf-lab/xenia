@@ -7,6 +7,7 @@ extends RefCounted
 ## so there is only ever one vault and one set of walls.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Goods := preload("res://scripts/trade/goods.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
@@ -15,7 +16,7 @@ const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
 
 const MOST_CREW := 11
-const MOST_CASH := 1000000
+const MOST_STORED := 1000000
 const MOST_FOLK := 12
 ## How far from the core somebody may stand to do something in the base. Poses arrive a moment late.
 const REACH := 26.0
@@ -58,11 +59,11 @@ static func clean(raw: Variant) -> Dictionary:
 			var worn := _whole(raw["wear"][part], 100)
 			if Catalog.is_part(part) and worn > 0:
 				wear[part] = worn
-	var cash := _whole(raw.get("stash_cash"), MOST_CASH)
-	var scrap := _whole(raw.get("stash_scrap"), MOST_CASH)
+	var hardware := _whole(raw.get("stash_hardware", old_cash(raw.get("stash_cash"))), MOST_STORED)
+	var scrap := _whole(raw.get("stash_scrap"), MOST_STORED)
 	var told: Array = raw["loose"] if raw.get("loose") is Array and (raw["loose"] as Array).size() == 2 else [0, 0]
 	return {
-		"wear": wear, "loose": [_whole(told[0], cash), _whole(told[1], scrap)],
+		"wear": wear, "loose": [_whole(told[0], hardware), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
 		"clan": ClanTag.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
@@ -73,8 +74,13 @@ static func clean(raw: Variant) -> Dictionary:
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
 		"folk": clean_folk(raw.get("folk")),
-		"stash_cash": cash, "stash_scrap": scrap, "larder": Larder.clean(raw.get("larder")),
+		"stash_hardware": hardware, "stash_scrap": scrap, "larder": Larder.clean(raw.get("larder")),
 	}
+
+
+## A vault from when there was cash, in Hardware of the same worth or a little more.
+static func old_cash(told: Variant) -> int:
+	return ceili(float(told) / Goods.HARDWARE) if ClanPass.number(told) and float(told) > 0.0 else 0
 
 
 ## The owner always, and the clan while the owner shares it.

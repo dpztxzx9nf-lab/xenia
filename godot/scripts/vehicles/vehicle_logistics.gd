@@ -917,7 +917,7 @@ func restore() -> void:
 
 ## The fuel and the engine of a vehicle that somebody else runs are theirs to remember.
 func _own_wear(craft: Node3D) -> bool:
-	return craft.is_in_group("aircraft") or not Net.using_dedicated and craft.following != true
+	return not craft.sync.shared if craft.is_in_group("aircraft") else not Net.using_dedicated and craft.following != true
 
 
 func _changed() -> void:

@@ -70,11 +70,18 @@ func deploy() -> bool:
 		if craft and craft.hud:
 			craft.hud.note("HOVER 5–35 m AND SLOW TO DROP THE ROPE")
 		return false
-	deployed = true
-	_rope.visible = true
-	if craft.hud:
+	follow(true)
+	if craft.sync.following:
+		craft.sync.ask("rope")
+	if craft.hud and craft.hud.craft == craft:
 		craft.hud.note("FAST ROPE OUT  ·  F TO RAPPEL")
 	return true
+
+
+## As another game says.
+func follow(out: bool) -> void:
+	deployed = out
+	_rope.visible = out
 
 
 func stow() -> bool:
@@ -82,9 +89,10 @@ func stow() -> bool:
 		if craft and craft.hud:
 			craft.hud.note("WAIT UNTIL THE ROPE IS CLEAR")
 		return false
-	deployed = false
-	_rope.visible = false
-	if craft and craft.hud:
+	follow(false)
+	if craft.sync.following:
+		craft.sync.ask("stow")
+	if craft.hud and craft.hud.craft == craft:
 		craft.hud.note("FAST ROPE STOWED")
 	return true
 
@@ -127,7 +135,7 @@ func _physics_process(delta: float) -> void:
 	global_transform = craft.global_transform
 	_length = _drop_length()
 	_pose_rope()
-	if deployed and not can_deploy() and riders.is_empty():
+	if deployed and not craft.sync.following and not can_deploy() and riders.is_empty():
 		# Keep the rope visible while someone is on it; otherwise pull it in if the hover is lost.
 		if float(craft.altitude) < LOW * 0.5 or float(craft.altitude) > HIGH + 4.0:
 			stow()
@@ -165,8 +173,10 @@ func _pose_rope() -> void:
 	_rope.visible = deployed
 	if not deployed:
 		return
-	_rope.scale = Vector3(1.0, _length, 1.0)
-	_rope.position = Vector3(0.0, -_length * 0.5, 0.12)
+	# From the coil under the belly, and straight down however the machine leans.
+	var top := _coil.global_position
+	var long := maxf(0.3, top.y - craft.global_position.y + _length)
+	_rope.global_transform = Transform3D(Basis.from_scale(Vector3(1.0, long, 1.0)), top + Vector3.DOWN * long * 0.5)
 
 
 func _along(player: Node3D) -> float:

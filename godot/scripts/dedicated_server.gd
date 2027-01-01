@@ -51,6 +51,7 @@ const ServerDoors := preload("res://scripts/coop/server_doors.gd")
 const PropDesk := preload("res://scripts/coop/prop_desk.gd")
 const GridDesk := preload("res://scripts/coop/grid_desk.gd")
 const BoatDesk := preload("res://scripts/water/boat_desk.gd")
+const HeliDesk := preload("res://scripts/aircraft/heli_desk.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 const FriendAid := preload("res://scripts/survival/friend_aid.gd")
 const WildNet := preload("res://scripts/wildlife/wild_net.gd")
@@ -121,6 +122,7 @@ var noise: SharedNoise
 var throws := SharedThrows.new()
 var air := SharedAir.new()
 var boats: BoatDesk
+var helis: HeliDesk
 var grid: GridDesk
 var props := PropDesk.new()
 var doors: ServerDoors
@@ -266,6 +268,7 @@ func _build_world() -> void:
 	shared.attacks.siege.raiders = raiders
 	noise = SharedNoise.new(zone)
 	boats = BoatDesk.new(zone)
+	helis = HeliDesk.new(zone)
 	grid = GridDesk.new(zone.field)
 	doors = ServerDoors.new()
 	doors.setup(zone, props, func(data: Dictionary) -> void: _link.broadcast(data, data["s"] != PropDesk.KNOCK), _standing_spots)
@@ -407,6 +410,7 @@ func _simulate(delta: float) -> void:
 	_tick_extract(delta)
 	for row: Dictionary in boats.tick(delta, _standing_spots()):
 		_pass_boat(row)
+	_tell_of_helis(helis.tick(delta, _standing_spots(), _seconds()))
 	for row: Dictionary in grid.tick(delta, _standing_spots()):
 		_link.broadcast(row, true)
 	shared.tick(delta)
@@ -492,7 +496,7 @@ func _tick_lifts() -> void:
 		rec["lifted_by"] = 0
 	for rec in _by_id.values():
 		var other: Dictionary = _by_id.get(int(rec.get("lifting", 0)), {})
-		if other.is_empty() or rec["downed"] or not other["downed"] or int(other["lifted_by"]) != 0 or _rider_seat(int(rec["id"])) >= 0 \
+		if other.is_empty() or rec["downed"] or not other["downed"] or int(other["lifted_by"]) != 0 or _rider_seat(int(rec["id"])) >= 0 or helis.ridden(int(rec["id"])) != "" \
 				or rec["body"].global_position.distance_to(other["body"].global_position) > WorldNet.LIFT_LOST:
 			rec["lifting"] = 0
 			continue
@@ -554,6 +558,25 @@ func _tick_gens(delta: float) -> void:
 func _pass_boat(packet: Dictionary, skip: ENetPacketPeer = null) -> void:
 	if not packet.is_empty():
 		_link.broadcast(packet, packet["s"] < 0, skip)
+
+
+func _seconds() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+
+## See hear() in heli_desk.gd.
+func _tell_of_helis(news: Array, from: ENetPacketPeer = null) -> void:
+	for word: Array in news:
+		match word[0]:
+			"all":
+				_link.broadcast(word[1], true)
+			"one":
+				if _by_id.has(word[2]):
+					_link.send_to(_by_id[word[2]]["peer"], word[1], true)
+			"near":
+				for other: Dictionary in _by_id.values():
+					if other["peer"] != from and other.get("body") and other["body"].global_position.distance_to(word[2]) < HeliDesk.SHOWN:
+						_link.send_to(other["peer"], word[1], false)
 
 
 ## What somebody threw or set alight, to whoever is near enough to see it.
@@ -744,6 +767,7 @@ func _handle_travel(rec: Dictionary, data: Dictionary) -> void:
 	if point.is_empty():
 		return
 	_leave_buggy(int(rec["id"]))
+	_tell_of_helis(helis.leave(int(rec["id"]), _seconds()))
 	var stand := _stand_waypoint(point)
 	var body: Node3D = rec["body"]
 	body.global_position = zone.to_global(stand)
@@ -918,6 +942,8 @@ func _leave_traces() -> void:
 			if int(state["o"][0]) == int(rec["id"]):
 				Traces.drive(body, state)
 			continue
+		if helis.ridden(int(rec["id"])) != "":
+			continue
 		var pose: Dictionary = rec.get("pose", {})
 		if Time.get_ticks_msec() - int(rec.get("pose_at", 0)) < Traces.FRESH_MSEC:
 			Traces.leave(body, float(body.get_meta("pace", 0.0)), pose.get("spr", false) == true, Variants.facing(body, self), String(pose.get("mt", "")) in ["", "prone"] and pose.get("fl", true) == true)
@@ -1020,6 +1046,7 @@ func _put_down(rec: Dictionary, by: Dictionary = {}) -> void:
 	rec["down_for"] = 0.0
 	rec["body"].set_meta("downed", true)
 	_leave_buggy(int(rec["id"]))
+	_tell_of_helis(helis.leave(int(rec["id"]), _seconds()))
 	_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
 	if by.is_empty():
 		_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
@@ -1112,6 +1139,9 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"ow_boat":
 			if rec.get("body") and not rec.get("downed", false):
 				_pass_boat(boats.hear(int(rec["id"]), zone.to_local(rec["body"].global_position), data, Time.get_ticks_msec() * 0.001), from)
+		HeliDesk.Sync.OP:
+			if rec.get("body"):
+				_tell_of_helis(helis.hear(int(rec["id"]), rec["body"].global_position, not rec.get("downed", false), data, _seconds()), from)
 		"coop_raid":
 			if rec.get("body") and not rec.get("downed", false):
 				raids.handle(data, zone.to_local(rec["body"].global_position))
@@ -1364,14 +1394,14 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
 	var jumped := now < int(rec.get("travel_grace", 0))
 	var reach := BoatDesk.pose_limit(elapsed) if boats.carries(int(rec["id"])) else Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"])))
-	if not jumped and pos.distance_to(last) > reach:
+	if not jumped and pos.distance_to(last) > reach and not helis.carries(int(rec["id"]), pos):
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos
 	if not rec.has("pose_at"):
 		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 		_link.send_to(rec["peer"], {"op": "ow_fish", "gone": _fish.rows(world_clock())}, true)
-		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + grid.packets() + siege.desk.packets():
+		for packet: Dictionary in props.packets(now * 0.001) + boats.rows_for_newcomer() + helis.packets() + grid.packets() + siege.desk.packets():
 			_link.send_to(rec["peer"], packet, true)
 	rec["last_pose"] = pos
 	rec["pose"] = data
@@ -1641,6 +1671,7 @@ func _forget_player(rec: Dictionary) -> void:
 	if id > 0:
 		_leave_buggy(id)
 		boats.leave(id)
+		_tell_of_helis(helis.gone(id, _seconds()))
 		noise.forget(id)
 		throws.forget(id)
 		air.forget(id)

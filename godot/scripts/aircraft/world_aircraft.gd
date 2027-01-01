@@ -2,7 +2,7 @@ extends Node3D
 ## The helicopters of the live open world: where they wait, who may get in, and what they ask
 ## about the ground. open_world.gd adds one of these and tells it when the origin moves.
 ##
-## Flying is this player's own: the helicopter is not shown in other people's games.
+## In an online world everybody sees the same two, and up to four fly in one: see heli_sync.gd.
 
 const Helicopter := preload("res://scripts/aircraft/helicopter.gd")
 const Hud := preload("res://scripts/aircraft/helicopter_hud.gd")
@@ -21,12 +21,14 @@ const SPOTS := {
 	"airfield": {"spot": [&"airfield", 58.0, -100.0], "yaw": 0.55, "livery": "desert_rescue", "over": 0.0},
 	"lodge": {"spot": [&"timber_lodge", 48.0, 16.0], "yaw": 2.2, "livery": "mountain_patrol", "over": 0.3 + DECK},
 }
-## A dedicated server turns back anyone on foot who moves over 4.5 m between two messages, and
-## does not know about helicopters. This leaves room for a lost message.
+## A server that says nothing of helicopters turns back whoever moves over 4.5 m between two
+## messages. This leaves room for a lost one.
 const ONLINE_SPEED := 30.0
 const SIGHT := 1500.0
 const CHECK_EVERY := 0.2
 const OFFER := "Fly Helicopter"
+const OFFER_SEAT := "Ride Along"
+const LOST := 6.0  # Seconds without word after which one far off is not drawn where it was last.
 
 var helicopters: Dictionary = {}  # id -> helicopter
 var hud := Hud.new()
@@ -56,6 +58,8 @@ func _ready() -> void:
 		craft.water_of = _water_over
 		craft.tint_of = _dust_tint
 		craft.hud = hud
+		craft.sync.frame_of = func() -> Vector3: return _zone.frame
+		craft.sync.body_of = _world._body_of
 		if Net.using_dedicated:
 			craft.speed_limit = ONLINE_SPEED
 		var at := home(id)
@@ -64,6 +68,12 @@ func _ready() -> void:
 		Ride.attach(craft)
 		helicopters[id] = craft
 		_paint_pad(at, row["yaw"], id == "lodge")
+	Net.world_event.connect(_hear)
+
+
+func _hear(data: Dictionary) -> void:
+	if data.get("op") == Helicopter.Sync.OP and data.get("id") is String and helicopters.has(data["id"]):
+		helicopters[data["id"]].sync.hear(data)
 
 
 ## World metres: the middle of the landing pad, on top of it.
@@ -117,7 +127,10 @@ func beside() -> Helicopter:
 func put_down() -> void:
 	var craft := flown()
 	if craft:
-		craft.leave()
+		if craft.cabin.local_place() > 0:
+			craft.cabin.leave_seat(_player)
+		else:
+			craft.leave()
 
 
 ## The server moved the player. The helicopter they are in goes with them.
@@ -146,7 +159,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	hud.offer(OFFER if beside() and _may_board() else "")
+	var craft := beside()
+	hud.offer((OFFER if craft.cabin.preferred_seat(_player) == 0 else OFFER_SEAT) if craft and _may_board() else "")
 
 
 func _physics_process(delta: float) -> void:
@@ -156,7 +170,8 @@ func _physics_process(delta: float) -> void:
 	_wait = CHECK_EVERY
 	for id: String in helicopters:
 		var craft: Helicopter = helicopters[id]
-		craft.model.visible = craft.global_position.distance_to(_player.global_position) < SIGHT
+		var gap := craft.global_position.distance_to(_player.global_position)
+		craft.model.visible = gap < SIGHT and not (gap > SIGHT * 0.5 and craft.sync.following and craft.sync.by != 0 and craft.sync.silent > LOST)
 		if not craft.parked():
 			_standing[id] = false
 			continue

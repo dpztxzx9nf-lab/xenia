@@ -42,11 +42,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	var key: int = event.physical_keycode if event is InputEventKey else KEY_NONE
+	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_DPAD_LEFT:
+		key = KEY_G
 	if key == KEY_G and craft.rope:
 		craft.rope.toggle()
 		get_viewport().set_input_as_handled()
 	elif key == KEY_B and craft.cargo:
-		craft.cargo.drop(true)
+		craft.cargo.drop()
 		get_viewport().set_input_as_handled()
 	elif key == KEY_F and craft.rope:
 		if not craft.rope.deployed:

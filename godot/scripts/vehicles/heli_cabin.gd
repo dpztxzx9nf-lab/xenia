@@ -18,6 +18,8 @@ const EYES: Array[Vector3] = [
 	Vector3(-0.38, 1.32, 0.42),
 	Vector3(0.38, 1.32, 0.42),
 ]
+const CLIPS: Array[String] = ["Driving_Loop", "Sitting_Idle_Loop"]  # The pilot's, and everybody else's.
+const KEPT: Array[String] = ["layer", "mask", "was_locked", "interp"]
 const LOOK_YAW := 2.4
 const PITCH_LOW := -1.2
 const PITCH_HIGH := 0.85
@@ -47,9 +49,9 @@ func setup(heli: Node3D) -> void:
 
 
 func occupant(seat: int) -> Node3D:
-	if seat == 0:
-		return craft.pilot if craft else null
-	if seat < 1 or seat >= seats.size():
+	if seat == 0 and craft and craft.pilot:
+		return craft.pilot
+	if seat < 0 or seat >= seats.size():
 		return null
 	var who: Variant = seats[seat].get("player")
 	return who if is_instance_valid(who) else null
@@ -61,7 +63,7 @@ func seat_of(player: Node3D) -> int:
 	if craft and craft.pilot == player:
 		return 0
 	# Asked many times in a frame, so it looks at the seats itself.
-	for i in range(1, seats.size()):
+	for i in seats.size():
 		var who: Variant = seats[i].get("player")
 		if is_instance_valid(who) and who == player:
 			return i
@@ -86,7 +88,7 @@ func aboard(player: Node3D) -> bool:
 func anyone() -> bool:
 	if craft and craft.pilot != null:
 		return true
-	for i in range(1, seats.size()):
+	for i in seats.size():
 		if occupant(i) != null:
 			return true
 	return false
@@ -95,20 +97,81 @@ func anyone() -> bool:
 func preferred_seat(player: Node3D) -> int:
 	if player == null or craft == null:
 		return -1
-	var spot: Vector3 = craft.global_transform.affine_inverse() * player.global_position
-	if seat_free(0) and (spot.x >= 0.0 or not any_passenger_free()):
-		return 0
-	for i in range(1, seats.size()):
+	for i in seats.size():
 		if seat_free(i):
-			return i
-	return 0 if seat_free(0) else -1
+			return i  # Whoever is first flies.
+	return -1
 
 
-func any_passenger_free() -> bool:
-	for i in range(1, seats.size()):
-		if seat_free(i):
-			return true
-	return false
+## The seat of the local player, or -1.
+func local_place() -> int:
+	return 0 if craft.pilot != null else local_seat
+
+
+# Friends, as the server says
+
+## Sits this friend down here, or with null lets go of whoever had it.
+func seat_friend(seat: int, body: Node3D) -> void:
+	var had: Variant = seats[seat].get("player")
+	if is_instance_valid(had) and had == body or not seats[seat].get("far", false) and not seats[seat].is_empty():
+		return  # The local player's own place is settled in heli_sync.gd.
+	if not seats[seat].is_empty():
+		_let_friend_go(seat)
+	if body == null or seat == local_place():
+		return
+	for i in seats.size():
+		if seats[i].get("far", false) and is_same(seats[i].get("player"), body):
+			_let_friend_go(i)
+	seats[seat] = {"player": body, "far": true, "interp": body.physics_interpolation_mode}
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	body.reset_physics_interpolation()
+	body.set_process(false)
+	body.ride_vehicle = craft if seat > 0 else null
+	for stale: String in ["net_speed", "net_sprinting", "net_tactical", "net_crouching", "net_raising"]:
+		if body.get(stale) != null:
+			body.set(stale, 0.0 if stale == "net_speed" else false)
+	if seat == 0:
+		Combat.holster(body)
+	_pose(body, seat)
+	if is_instance_valid(body.humanoid):
+		body.humanoid.force_clip(CLIPS[mini(seat, 1)], 0.0)
+
+
+func _let_friend_go(seat: int) -> void:
+	var record := seats[seat]
+	seats[seat] = {}
+	if not is_instance_valid(record.get("player")):
+		return
+	var body: Node3D = record["player"]
+	body.physics_interpolation_mode = record["interp"]
+	body.ride_vehicle = null
+	body.set_process(true)
+	if is_instance_valid(body.humanoid):
+		body.humanoid.transform = Transform3D.IDENTITY
+		body.humanoid.pose_clip = ""
+		body.humanoid.force_clip("Idle_Loop", 0.0)
+
+
+func part_from_friends() -> void:
+	for i in seats.size():
+		if seats[i].get("far", false):
+			_let_friend_go(i)
+
+
+## The local player sits somewhere else than they thought, or with -1 nowhere in here.
+func put_in(seat: int) -> void:
+	var from := local_place()
+	var who := occupant(from)
+	if who == null or seat == from:
+		return
+	if seat >= 0:
+		if seats[seat].get("far", false):
+			_let_friend_go(seat)
+		swap_seat(who, seat)
+	elif from == 0:
+		craft._release(craft._way_out())
+	else:
+		leave_seat(who)
 
 
 func sit(player: Node3D, seat: int) -> bool:
@@ -180,19 +243,29 @@ func swap_seat(player: Node3D, wanted: int) -> bool:
 		var kept := String(player.get("weapon")) if player.get("weapon") != null else String(craft._record.get("weapon", ""))
 		if kept == "" and craft._record.get("weapon", "") != "":
 			kept = String(craft._record["weapon"])
+		var before: Dictionary = craft._record.duplicate()
 		if not _drop_pilot_to_rope():
 			return false
 		Combat.hold_weapon(player, kept)
-		return sit(player, wanted)
+		if not sit(player, wanted):
+			return false
+		# Getting out gives back what they had on foot, and not what a pilot has.
+		for what: String in KEPT:
+			seats[wanted][what] = before[what]
+		return true
 	var record := seats[from]
 	seats[from] = {}
 	if wanted == 0:
 		if _is_local(player):
 			_close_view()
 		Combat.disarm(player)
-		Combat.holster(player)
-		Combat.lock_driver(player)
-		return craft.board_pilot(player)
+		var held := Combat.holster(player)
+		if not craft.board_pilot(player):
+			return false
+		for what: String in KEPT:
+			craft._record[what] = record[what]
+		craft._record["weapon"] = held if held != "" else record["weapon"]
+		return true
 	seats[wanted] = record
 	_pose(player, wanted)
 	if _is_local(player):
@@ -217,10 +290,13 @@ func cycle_seat(player: Node3D) -> bool:
 func pose_riders() -> void:
 	if craft == null:
 		return
-	for i in range(1, seats.size()):
+	# The local pilot is seated in helicopter.gd.
+	for i in range(int(craft.pilot != null), seats.size()):
 		var who := occupant(i)
 		if who:
 			_pose(who, i)
+			if seats[i].get("far", false):
+				who.tick_seated()
 			if who.get("hurt_flash") != null:
 				who.hurt_flash = maxf(0.0, who.hurt_flash - get_physics_process_delta_time())
 
@@ -230,7 +306,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	for i in range(1, seats.size()):
 		var who := occupant(i)
-		if who and who.get("dying") == true:
+		if who and not seats[i].get("far", false) and who.get("dying") == true:
 			leave_seat(who)
 
 
@@ -240,6 +316,7 @@ func finish_frame(delta: float) -> void:
 	var who := occupant(local_seat)
 	if who == null:
 		return
+	_look_with_pad(who, delta)
 	_follow_camera(who, delta)
 	if int(who.get("shots_fired")) > _shots:
 		Combat.kick_camera(camera, 1.0)
@@ -255,8 +332,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var motion: Vector2 = event.screen_relative
 		var turn := MOUSE * float(Settings.get_value("look_sens"))
-		_yaw = clampf(_yaw - motion.x * turn, -LOOK_YAW, LOOK_YAW)
-		_pitch = clampf(_pitch - motion.y * turn * (-1.0 if bool(Settings.get_value("invert_y")) else 1.0), PITCH_LOW, PITCH_HIGH)
+		_turn(Vector2(motion.x, motion.y * (-1.0 if bool(Settings.get_value("invert_y")) else 1.0)) * turn)
 		get_viewport().set_input_as_handled()
 		return
 	if not event.is_pressed() or event.is_echo():
@@ -289,10 +365,28 @@ func _input(event: InputEvent) -> void:
 			craft.rope.rappel(who)
 	elif key == KEY_B:
 		if craft.cargo:
-			craft.cargo.drop(true)
+			craft.cargo.drop()
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _turn(by: Vector2) -> void:
+	_yaw = clampf(_yaw - by.x, -LOOK_YAW, LOOK_YAW)
+	_pitch = clampf(_pitch - by.y, PITCH_LOW, PITCH_HIGH)
+
+
+func _look_with_pad(who: Node3D, delta: float) -> void:
+	if Boot.map_open or who.get("chat_controls_locked") == true or who.get("overlay_locked") == true:
+		return
+	var stick := Vector2(
+		Input.get_action_raw_strength("pad_look_right") - Input.get_action_raw_strength("pad_look_left"),
+		Input.get_action_raw_strength("pad_look_down") - Input.get_action_raw_strength("pad_look_up"))
+	var inner := clampf(float(Settings.get_value("pad_deadzone_min")), 0.0, 0.95)
+	if stick.length() <= inner:
+		return
+	stick = stick.normalized() * minf((stick.length() - inner) / (1.0 - inner), 1.0) * View.PAD_SPEED * 0.7 * delta
+	_turn(Vector2(stick.x * float(Settings.get_value("pad_horizontal")), stick.y * float(Settings.get_value("pad_vertical")) * (-1.0 if bool(Settings.get_value("pad_invert_y")) else 1.0)))
 
 
 func _open_view(player: Node3D, seat: int) -> void:
@@ -348,7 +442,7 @@ func _pose(player: Node3D, seat: int) -> void:
 	var human: Variant = player.get("humanoid")
 	if is_instance_valid(human):
 		human.transform = Transform3D.IDENTITY
-		human.pose_clip = "Sitting_Idle_Loop"
+		human.pose_clip = CLIPS[mini(seat, 1)]
 
 
 func _restore(player: Node3D, record: Dictionary, spot: Vector3) -> void:

@@ -2657,7 +2657,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if _round_kind != "" and with == "" and not node is Zombie:
 		for group: String in AGAINST:
 			if node.is_in_group(group):
-				amount *= AmmoTypes.figure(_round_kind, AGAINST[group])
+				amount *= node.round_worth(_round_kind, zone) if node.has_method("round_worth") else AmmoTypes.figure(_round_kind, AGAINST[group])
 				break
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount

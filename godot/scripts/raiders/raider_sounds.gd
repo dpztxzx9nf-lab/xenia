@@ -5,7 +5,7 @@ extends RefCounted
 
 const Box := preload("res://scripts/audio/sound_box.gd")
 
-enum Bark { SPOTTED, HEARD, INFECTED, RELOAD, PUSH, FLANK, FALL_BACK, MAN_DOWN, LOST, INSPECT, MOVE_IN, CHARGE_SET, PULLED, GOT_IT, BAG_DOWN, CALL_OFF }
+enum Bark { SPOTTED, HEARD, INFECTED, RELOAD, PUSH, FLANK, FALL_BACK, MAN_DOWN, LOST, INSPECT, MOVE_IN, CHARGE_SET, PULLED, GOT_IT, BAG_DOWN, CALL_OFF, HIT, HELPING, PINNED, WHERE, ROUT, YIELD, MENDED, DOWN }
 
 const LINES := {
 	Bark.SPOTTED: ["Contact! Up ahead!", "Eyes on a survivor!", "There! Light them up!"],
@@ -24,9 +24,17 @@ const LINES := {
 	Bark.GOT_IT: ["Got the bag! To the truck!", "That's all of it! Go!"],
 	Bark.BAG_DOWN: ["The bag! Get the bag!", "Somebody grab that bag!"],
 	Bark.CALL_OFF: ["Not worth it! Truck, now!", "Forget it! We're leaving!"],
+	Bark.HIT: ["I'm hit!", "They got me!", "I'm bleeding here!"],
+	Bark.HELPING: ["Hold on, I'm coming!", "Cover me, I'll get them!", "I've got you!"],
+	Bark.PINNED: ["I'm pinned!", "Can't move! Shoot back!"],
+	Bark.WHERE: ["Where is that coming from?", "Anyone see them?", "Get down! I don't see them!"],
+	Bark.ROUT: ["I'm out of here!", "Forget this! Run!", "I'm not dying for this!"],
+	Bark.YIELD: ["Don't shoot! I'm done!", "Okay, okay! Take it!", "Please! I give up!"],
+	Bark.MENDED: ["You're good. Get up.", "On your feet. Come on."],
+	Bark.DOWN: ["I can't walk!", "Help me! Over here!", "Don't leave me!"],
 }
 ## These matter enough to be said while others are only waiting their turn.
-const URGENT: Array[int] = [Bark.SPOTTED, Bark.INFECTED, Bark.FALL_BACK, Bark.MAN_DOWN, Bark.CHARGE_SET, Bark.PULLED, Bark.GOT_IT, Bark.BAG_DOWN, Bark.CALL_OFF]
+const URGENT: Array[int] = [Bark.SPOTTED, Bark.INFECTED, Bark.FALL_BACK, Bark.MAN_DOWN, Bark.CHARGE_SET, Bark.PULLED, Bark.GOT_IT, Bark.BAG_DOWN, Bark.CALL_OFF, Bark.HELPING, Bark.WHERE, Bark.ROUT, Bark.YIELD, Bark.DOWN]
 
 const CUES := {
 	"radio": "radio_talk",

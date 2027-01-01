@@ -102,6 +102,18 @@ func _road() -> void:
 	_friend.say("ow_raid_hit", {"h": [[id, 1.0, 0], ["x"], [id, -4.0, 0], [9999999, 5.0, 0]]})
 	await settle(10)
 	ok("a second player's shot counts, and rubbish does not", is_equal_approx(lead.health, lead.max_health - 1.0), lead.health)
+	# A round that goes by, and then two in the legs with what was in the gun.
+	var nerve: float = lead.nerve.left
+	var by: Vector3 = lead.aim_center() + Vector3(0.6, 0.1, 0.0)
+	_friend.say("shot", {"from": 4, "ends": "x"})
+	_friend.say("shot", {"from": WorldNet.pack_vec3(rec(_friend)["body"].global_position), "ends": [WorldNet.pack_vec3(m.shared(by)), ["x"]], "q": 1})
+	await settle(6)
+	ok("a round that passes close by is felt, and a muffled one is known as that", lead.nerve.left < nerve and rec(_friend)["body"].get_meta(&"quiet_gun"), [nerve, lead.nerve.left])
+	for i in 2:
+		_friend.say("ow_raid_hit", {"h": [[id, 1.7, 2, 2]]})
+	await settle(20)
+	var shown := rows(_owner).filter(func(row: Array) -> bool: return int(row[0]) == id)
+	ok("one shot in the legs lies there for everybody, alive", lead.can_be_helped() and shown.size() == 1 and (int(shown[0][9]) >> 5) & 3 in [1, 2] and news(_owner, "d").is_empty(), shown)
 	for i in 3:
 		_friend.say("ow_raid_hit", {"h": [[id, 40.0, 1]]})
 	await settle(20)

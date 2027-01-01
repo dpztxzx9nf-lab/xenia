@@ -596,6 +596,14 @@ func set_on(who: Node3D) -> bool:
 	return stage == Stage.WORK and (_flees or carrier == who.raider_id)
 
 
+func needs(who: Node3D) -> bool:
+	if set_on(who) or who.busy_hands:
+		return true
+	if bag.is_finite():
+		return _fetcher() == who
+	return _planter() == who if section >= 0 else _goes_in(who)
+
+
 func order(who: Node3D, step: float) -> bool:
 	if stage != Stage.WORK:
 		return false

@@ -1358,12 +1358,14 @@ func _pick_targets() -> void:
 			_hear_shot(body, false)
 
 
-func _on_own_shot(_from: Vector3, _ends: Array) -> void:
+func _on_own_shot(from: Vector3, ends: Array) -> void:
 	if is_keeper and not Net.using_dedicated:
 		_hear_shot(player, WeaponBuild.suppressed(player.weapon), player.shot_hush)
+		get_tree().call_group(&"raider_manager", &"rounds_past", player, from, ends)
 
 
 func _hear_shot(by: Node3D, quiet: bool, hush := 1.0) -> void:
+	by.set_meta(&"quiet_gun", quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))))  # For the raiders.
 	if _standing(by) and not zone.in_camp(by.global_position):
 		Variants.hear_shot(_zombies.values(), by, quiet or Weapons.is_strung(String(by.get("weapon" if by == player else "_weapon"))), hush)
 		if by != player:  # player.gd reports this player's own.
@@ -1636,6 +1638,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 			super._on_net_message(from, data)
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and data.get("swing", false) != true:
 				_hear_shot(remotes[from], data.get("q", 0) == 1, AmmoTypes.hush_said(data))
+				get_tree().call_group(&"raider_manager", &"rounds_said", remotes[from], data)
 		"hello", "look":
 			var look: Variant = data.get("look")
 			if typeof(look) == TYPE_DICTIONARY:

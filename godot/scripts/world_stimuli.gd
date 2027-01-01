@@ -334,9 +334,9 @@ static func klaxon(at: Vector3, by: Object = null) -> void:
 	sound(Kind.KLAXON, at, KLAXON_RADIUS, by)
 
 
-## `effort` goes from 0, just rolling, to 1, flat out.
-static func engine(at: Vector3, effort: float, by: Object = null) -> void:
-	sound(Kind.ENGINE, at, lerpf(ENGINE_RADIUS.x, ENGINE_RADIUS.y, clampf(effort, 0.0, 1.0)), by)
+## `effort` goes from 0, just rolling, to 1, flat out. `loud` is less than 1 behind a big muffler.
+static func engine(at: Vector3, effort: float, by: Object = null, loud := 1.0) -> void:
+	sound(Kind.ENGINE, at, lerpf(ENGINE_RADIUS.x, ENGINE_RADIUS.y, clampf(effort, 0.0, 1.0)) * loud, by)
 
 
 ## Stop everything that this source is making, in this very moment: a machine that is switched off.

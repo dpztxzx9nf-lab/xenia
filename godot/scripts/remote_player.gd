@@ -32,6 +32,9 @@ const Mount := preload("res://scripts/vehicles/gun_mount.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Arrow := preload("res://scripts/arrow.gd")
 const CarryPose := preload("res://scripts/coop/carry_pose.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
+const CarPartMeshes := preload("res://scripts/vehicle_gear/car_part_meshes.gd")
+const PartCarrier := preload("res://scripts/vehicle_gear/part_carrier.gd")
 const PropaneMeshes := preload("res://scripts/flamethrower/propane_meshes.gd")
 const Climb := preload("res://scripts/anim_climb.gd")
 const Wits := preload("res://scripts/zombie_wits.gd")
@@ -377,22 +380,25 @@ func spraying() -> bool:
 	return not _buf.is_empty() and _buf[-1].get("fs") == true and _buf[-1].get("w") == "flamethrower" and not is_down()
 
 
-## A tank of propane in both arms, as they said last.
+## A tank of propane or a part for a vehicle in both arms, as they said last.
 func _tick_tank() -> void:
 	var said: Variant = _buf[-1].get("pt", 0)
-	var held := clampi(int(said), 0, 2) if (said is float or said is int) and _weapon == "" and not is_down() else 0
+	var held := clampi(int(said), 0, 99) if (said is float or said is int) and _weapon == "" and not is_down() else 0
+	var part := CarParts.of_word(held)
+	if held > 2 and part == "":
+		held = 0
 	if held != _tank_held:
 		_tank_held = held
 		if is_instance_valid(_tank):
 			_tank.queue_free()
 			humanoid.burden = Callable()
-		_tank = PropaneMeshes.in_hands(held == 2) if held > 0 else null
+		_tank = null if held == 0 else PropaneMeshes.in_hands(held == 2) if part == "" else PartCarrier.in_hands(part)
 		if _tank:
 			_tank.top_level = true
 			_tank.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			add_child(_tank)
 	if _tank and not humanoid.burden.is_valid():
-		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS)
+		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
 func _tick_flame(delta: float) -> void:

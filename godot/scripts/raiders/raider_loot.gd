@@ -13,6 +13,7 @@ const WORTH := {Meshes.Role.SCOUT: [18, 36], Meshes.Role.RIFLEMAN: [26, 48], Mes
 const SCRAP := {Meshes.Role.SCOUT: [4, 8], Meshes.Role.RIFLEMAN: [5, 11], Meshes.Role.BREACHER: [8, 16]}
 const AMMO_CHANCE := 0.75
 const MED_CHANCE := 0.28
+const ROUNDS_CHANCE := {Meshes.Role.SCOUT: 0.20, Meshes.Role.RIFLEMAN: 0.35, Meshes.Role.BREACHER: 0.50}  # Special ones.
 const GADGETS := {Meshes.Role.SCOUT: "molotov", Meshes.Role.RIFLEMAN: "frag", Meshes.Role.BREACHER: "c4"}
 const GADGET_CHANCE := 0.16
 
@@ -30,6 +31,7 @@ static func roll(kind: int, dice: RandomNumberGenerator) -> Dictionary:
 		"scrap": dice.randi_range(SCRAP[kind][0], SCRAP[kind][1]),
 		"ammo": dice.randf() < AMMO_CHANCE,
 		"medkit": dice.randf() < MED_CHANCE,
+		"rounds": AmmoTypes.found(AmmoTypes.carried(), ["ap", "ap", "sub", "slug"], dice) if dice.randf() < ROUNDS_CHANCE[kind] else [],
 		"gadget": GADGETS[kind] if dice.randf() < GADGET_CHANCE else "",
 	}
 

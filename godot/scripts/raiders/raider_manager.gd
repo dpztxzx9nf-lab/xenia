@@ -813,6 +813,8 @@ func take(pack: Loot) -> Dictionary:
 	for what: String in ["ammo", "medkit"]:
 		if found[what]:
 			rows.append([what, 1])
+	if not found["rounds"].is_empty():
+		rows.append(found["rounds"])
 	if found["gadget"] != "":
 		rows.append([found["gadget"], 1])
 	Spill.burst(world, at + Vector3.UP * 0.25, rows, "Raiders")

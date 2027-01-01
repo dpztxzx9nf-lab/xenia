@@ -120,6 +120,7 @@ static func _all_items() -> Dictionary:
 	var all := GOODS.duplicate()
 	for id: String in CarParts.PARTS:
 		all[CarParts.ITEM + id] = {"label": CarParts.label_of(id), "stack": 1, "size": CarParts.PARTS[id]["size"]}
+	all.merge(AmmoTypes.goods())
 	return all
 
 

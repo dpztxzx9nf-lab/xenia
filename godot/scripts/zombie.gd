@@ -287,8 +287,11 @@ var hit_by := "":
 	set(kind):
 		hit_by = kind
 		struck_how = Melee.How.SWING
+		hit_round = ""
 ## One of Melee.How. Naming the weapon starts it over, so set this after `hit_by`.
 var struck_how := Melee.How.SWING
+## The kind of round it was, see ballistics/ammo_types.gd. To be set after `hit_by` as well.
+var hit_round := ""
 ## Where the bullet met the skin, if this game fired it. Good for one hit.
 var hit_at := Vector3.ZERO
 ## Swing or camera direction of a melee blow. Empty for gunfire, which shoves away from the shooter.
@@ -865,7 +868,7 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 	var limb := _meet(zone)
 	if zone == Zone.LEGS and limb > 0 and Limbs.is_arm(Limbs.limb_in(limb)):
 		zone = Zone.BODY  # A hand that hung down there.
-	var force := Limbs.tear(amount, hit_by, struck_how)
+	var force := Limbs.tear(amount, hit_by, struck_how) * AmmoTypes.figure(hit_round, "tears")
 	var raw := amount
 	amount = _wear_down(amount, zone)
 	if asleep:
@@ -931,7 +934,7 @@ func _shoved_by(amount: float, zone: int) -> Vector3:
 	var gun := Weapons.spec(hit_by)
 	if zone == Zone.MELEE or gun.is_empty() or String(gun["mode"]) in PIN_PRICKS:
 		return Vector3.ZERO
-	return away * minf(amount * (HEAD_LEVER * 0.5 if zone == Zone.HEAD else 1.0) * Balance.PUSH, 3.4)
+	return away * minf(amount * AmmoTypes.figure(hit_round, "shoves") * (HEAD_LEVER * 0.5 if zone == Zone.HEAD else 1.0) * Balance.PUSH, 3.4)
 
 
 # A hit gets at its balance. `share` is less than 1 for one that may not count in full.
@@ -1035,12 +1038,16 @@ func _only_looks_dead(zone: int, amount: float) -> bool:
 
 ## The share of a round that counts there. A vest has its own say, in _through.
 func flesh_takes(zone: int) -> float:
-	if zone != Zone.BODY or hit_by == "":
+	if hit_by == "" or zone >= Zone.MELEE:
 		return 1.0
+	if zone != Zone.BODY:
+		return AmmoTypes.figure(hit_round, "flesh")
 	var gun := Weapons.spec(hit_by)
 	if gun.is_empty() or not String(gun["mode"]) in ["auto", "semi", "pump", "bolt"]:
 		return 1.0
-	return FLESH_TAKES if FX.tracer_class(hit_by) in ["light", "rifle"] else 1.0
+	if FX.tracer_class(hit_by) in ["light", "rifle"]:
+		return AmmoTypes.figure(hit_round, "torso", FLESH_TAKES)
+	return AmmoTypes.figure(hit_round, "flesh")
 
 
 # Fire
@@ -1157,7 +1164,7 @@ func foretell(amount: float, zone: int) -> int:
 	var limb := _meet(zone)
 	if dead or limb == 0:
 		return limb
-	var gone := _torn_by(limb, Limbs.tear(amount, hit_by, struck_how), health - after_armor(amount, zone) <= 0.0, zone)
+	var gone := _torn_by(limb, Limbs.tear(amount, hit_by, struck_how) * AmmoTypes.figure(hit_round, "tears"), health - after_armor(amount, zone) <= 0.0, zone)
 	if gone != lost:
 		_guess_ms = Time.get_ticks_msec()
 		show_lost(gone)
@@ -1315,13 +1322,16 @@ func _keenness() -> float:
 
 # Whether the last shot was of a kind that no vest or helmet stops.
 func _pierced(zone: int) -> bool:
+	if zone >= Zone.VEST and hit_round in ["hp", "ap"]:
+		return hit_round == "ap"
 	var gun := Weapons.spec(hit_by)
 	return zone >= Zone.VEST and not gun.is_empty() and (gun.get("pierces", false) or FX.tracer_class(hit_by) in Gear.PIERCING)
 
 
 # How much of any other bullet gets through this piece.
 func _through(part: int) -> float:
-	return Gear.THROUGH[humanoid.gear.outfit][part]
+	var lets: float = Gear.THROUGH[humanoid.gear.outfit][part]
+	return lets * AmmoTypes.figure(hit_round, "through") if lets < 1.0 else lets
 
 
 # Whether all of a shot at gear reaches the body behind it.

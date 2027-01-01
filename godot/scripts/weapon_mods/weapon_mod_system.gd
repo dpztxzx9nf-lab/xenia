@@ -250,7 +250,13 @@ func _wear(kind: String, worn: Array[String]) -> void:
 	_settle()
 	# Rounds that a smaller magazine has no room for go back into the pocket.
 	if not bag.is_empty() and had > float(_player._ammo[kind]["mag"]):
-		_player._ammo[kind]["reserve"] += int(had - float(_player._ammo[kind]["mag"]))
+		var over := int(had - float(_player._ammo[kind]["mag"]))
+		if _player.loaded_round(kind) == "":
+			_player._ammo[kind]["reserve"] += over
+		else:
+			DevMode.note_special(kind, _player.loaded_round(kind), int(_player._ammo[kind]["mag"]))
+			DevMode.save_special()
+			AmmoTypes.pocket(AmmoTypes.item_of(kind, _player.loaded_round(kind)), over)
 
 
 func _settle() -> void:

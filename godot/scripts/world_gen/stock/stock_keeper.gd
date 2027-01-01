@@ -93,6 +93,8 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 		full.append(["bundle", 1])
 	if change and randf() < part_chance(thing):
 		full.append([GunFind.loose(), 1])
+	if change and randf() < rounds_chance(thing):
+		full.append(AmmoTypes.found(AmmoTypes.carried()))
 	if change:
 		var book := _book_in(thing)
 		if book != "":
@@ -117,6 +119,17 @@ func part_chance(thing: Variant) -> float:
 	if thing is Dictionary:
 		return GunFind.IN_WRECK if thing.has("searched") else 0.0
 	return float(GunFind.INDOORS.get(thing.get("style"), 0.0)) if thing is Node else 0.0
+
+
+## And how likely a box of special rounds.
+func rounds_chance(thing: Variant) -> float:
+	if thing is Crate:
+		return AmmoTypes.IN_CRATE[clampi(thing.kind, 0, 2)]
+	if thing is Searchable:
+		return AmmoTypes.IN_BOX[clampi(thing.kind, 0, 2)]
+	if thing is Dictionary:
+		return AmmoTypes.IN_WRECK if thing.has("searched") else 0.0
+	return float(AmmoTypes.INDOORS.get(thing.get("style"), 0.0)) if thing is Node else 0.0
 
 
 # A book that this player has not read, where such a book would lie. Every look that finds nothing

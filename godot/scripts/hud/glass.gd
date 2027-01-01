@@ -62,7 +62,7 @@ static func icon(id: String) -> Texture2D:
 
 ## The picture of a weapon or an item, or null when it has none.
 static func picture(id: String) -> Texture2D:
-	return _load(PICTURES + id + ".png")
+	return _load(PICTURES + (AmmoTypes.look_of(id) if AmmoTypes.is_item(id) else id) + ".png")
 
 
 static func _load(path: String) -> Texture2D:

@@ -236,6 +236,8 @@ func _on_local_shot(from: Vector3, ends: Array) -> void:
 	var shot := {"t": "shot", "from": [snappedf(from.x, 0.01), snappedf(from.y, 0.01), snappedf(from.z, 0.01)], "ends": packed}
 	if WeaponBuild.suppressed(player.weapon):
 		shot["q"] = 1
+	if player.shot_hush < 1.0:
+		shot["sb"] = 1  # Slower than sound, see ammo_types.gd.
 	Net.send(shot)
 
 

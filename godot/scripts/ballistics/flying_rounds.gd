@@ -8,6 +8,7 @@ const STREAK := preload("res://shaders/fx_tracer.gdshader")
 const ROOM := 64  # Streaks drawn at once.
 const EASE_OVER := 14.0  # Metres in which a streak comes from the muzzle onto the real path.
 const WIDE := 4.0  # A body farther than this from the path is not asked.
+const AFTER_A_BODY := 0.6  # What is left of a round that goes on through somebody.
 const FORESEE := 0.05  # Seconds to a step when looking where a shot will end.
 
 class Round:
@@ -18,6 +19,7 @@ class Round:
 	var aside: Vector3  # From its path to the muzzle, where it is drawn to start.
 	var left := 1.0  # Of its punch, after what it went through,
 	var spent := 0.0  # and how much cover that was.
+	var passed: Array[Node] = []  # The bodies it went through.
 
 ## What one pull of the trigger sent off.
 class Shell:
@@ -165,6 +167,16 @@ func _fly(shell: Shell, delta: float, behind: float) -> void:
 		if behind > 0.0 or _may_meet(one.at, way, along):
 			var power := Rounds.power(shell.load, speed)
 			var hit: Dictionary = _player.round_path(shell, one, way, along, power)
+			while hit.has("through"):
+				met.append(hit)
+				one.passed.append(hit["through"])
+				one.left *= AFTER_A_BODY
+				var on := maxf(0.0, (hit["position"] - one.at).dot(way))
+				one.at += way * on
+				one.gone += on
+				along -= on
+				behind = maxf(0.0, behind - on)
+				hit = _player.round_path(shell, one, way, along, power) if along > 0.01 else {}
 			if not hit.is_empty():
 				shell.ends.append(hit["position"])
 				shell.flying.remove_at(i)

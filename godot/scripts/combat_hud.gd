@@ -24,6 +24,7 @@ const EMPTY_AT := 58.0  # Pixels below the reticle, where the reload bar comes n
 
 ## Incoming damage: an arc on a ring around the reticle, turned toward whoever dealt it.
 const TUBES_FOR := 1.8
+const TELLS := 6  # Times. By then they know.
 const ARC_TIME := 1.25
 const ARC_RING := 158.0
 const ARC_HALF := 0.40
@@ -34,6 +35,7 @@ const ARC_STEPS := 14
 
 var _player: CharacterBody3D
 var _aimed := 0.0  # Seconds.
+var _told := 0  # How often it was said what else could be loaded.
 var _numbers: Array[Dictionary] = []
 var _arcs: Array[Dictionary] = []
 var _turn := 0  # Every other number leans the other way, so a fast gun stays readable.
@@ -119,7 +121,12 @@ func _process(delta: float) -> void:
 		_arcs[i].age += delta
 		if _arcs[i].age >= ARC_TIME or _player.dying:
 			_arcs.remove_at(i)
-	_aimed = _aimed + delta if _player.is_aiming() else 0.0
+	if _player.is_aiming():
+		if _aimed == 0.0:
+			_told += 1 if _has_choice() else 0
+		_aimed += delta
+	else:
+		_aimed = 0.0
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
 			and (not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low() or _trouble() != "" or _tubes())
 	if visible:
@@ -142,7 +149,7 @@ func _draw() -> void:
 	elif _trouble() == "dirty":
 		_draw_key("Hold to clean")
 	elif _tubes():
-		_draw_key("Buckshot" if _player.slugs else "Slugs")
+		_draw_key(AmmoTypes.short(_next_kind()) if not Weapons.has_slugs(String(_player.weapon)) else "Buckshot" if _player.slugs else "Slugs")
 	_draw_numbers(quiet)
 
 
@@ -198,7 +205,17 @@ func _trouble() -> String:
 
 ## A gun with two tubes offers the other one each time it is aimed, and not for long.
 func _tubes() -> bool:
-	return Weapons.has_slugs(String(_player.weapon)) and _aimed > 0.0 and _aimed < TUBES_FOR and _player._mag() > 0
+	return (Weapons.has_slugs(String(_player.weapon)) or _told <= TELLS and _has_choice()) and _aimed > 0.0 and _aimed < TUBES_FOR and _player._mag() > 0
+
+
+## Whether there is something else in the pack for the gun in hand, see ammo_types.gd.
+func _has_choice() -> bool:
+	return _player.has_method("round_choices") and _player.round_choices(String(_player.weapon)).size() > 1
+
+
+func _next_kind() -> String:
+	var choices: Array[String] = _player.round_choices(String(_player.weapon))
+	return choices[(choices.find(_player.next_round(String(_player.weapon))) + 1) % choices.size()]
 
 
 ## Few rounds left, with more to put in.
@@ -208,7 +225,7 @@ func _low() -> bool:
 	if gun == "" or gun == "chainsaw" or rounds is not Dictionary or not rounds.has(gun) or _player.dying:
 		return false
 	var whole: int = _player.mag_capacity(gun) if _player.has_method("mag_capacity") else 0
-	return whole >= 5 and int(rounds[gun]["mag"]) <= ceili(whole * LOW_ROUNDS) and int(rounds[gun]["reserve"]) > 0
+	return whole >= 5 and int(rounds[gun]["mag"]) <= ceili(whole * LOW_ROUNDS) and (_player.spare_rounds(gun) if _player.has_method("spare_rounds") else int(rounds[gun]["reserve"])) > 0
 
 
 static func _reload_key() -> String:

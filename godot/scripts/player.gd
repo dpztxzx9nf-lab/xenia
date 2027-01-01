@@ -802,8 +802,8 @@ func ammo_text() -> String:
 	if weapon == "chainsaw":
 		return "FUEL  %d / %d" % [int(bag["mag"]), int(bag["reserve"])]
 	if _reloading:
-		return "RELOAD  %d / %d" % [int(bag["mag"]), int(bag["reserve"])]
-	return "%d / %d" % [int(bag["mag"]), int(bag["reserve"])]
+		return "RELOAD  %d / %d" % [int(bag["mag"]), spare_rounds(weapon)]
+	return "%d / %d" % [int(bag["mag"]), spare_rounds(weapon)]
 
 
 func _stealth_scale(node: Node) -> float:
@@ -826,6 +826,7 @@ func combat_target_center(node: Node3D) -> Vector3:
 
 
 func resupply_match_ammo() -> void:
+	unload_all()
 	_ammo.clear()
 	_shared.clear()
 	_shared_by.clear()
@@ -836,6 +837,7 @@ func resupply_match_ammo() -> void:
 
 
 func resupply_world_ammo() -> void:
+	unload_all()
 	_ammo.clear()
 	_shared.clear()
 	_shared_by.clear()
@@ -894,6 +896,7 @@ func take_weapon(kind: String, tier := -1, parts := []) -> void:
 	if tier >= 0:
 		set_loot_rarity(kind, maxi(tier, loot_rarity_of(kind)) if kind in owned_weapons else tier)
 	_ensure_ammo(kind)
+	unload_special(kind)
 	var bag: Dictionary = _ammo[kind]
 	bag["mag"] = mag_capacity(kind)
 	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
@@ -910,6 +913,7 @@ func take_weapon(kind: String, tier := -1, parts := []) -> void:
 ## Never wakes up with nothing to shoot: a full magazine and the spare rounds it starts with.
 func ready_gun(kind: String) -> void:
 	_ensure_ammo(kind)
+	unload_special(kind)
 	var bag: Dictionary = _ammo[kind]
 	bag["mag"] = maxi(int(bag["mag"]), mag_capacity(kind))
 	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
@@ -1043,7 +1047,8 @@ func gun_empty() -> bool:
 func reload_rounds() -> int:
 	if _reloading or weapon == "" or not _ammo.has(weapon):
 		return _reload_rounds
-	return maxi(0, mini(mag_capacity(weapon) - int(_ammo[weapon]["mag"]), int(_ammo[weapon]["reserve"])))
+	var next := next_round(weapon)
+	return maxi(0, mini(mag_capacity(weapon) - (int(_ammo[weapon]["mag"]) if next == loaded_round(weapon) else 0), _spare_of(weapon, next)))
 
 
 ## What a gun with nothing in it needs: "reload", "none" when there is nothing to reload with,
@@ -1051,7 +1056,7 @@ func reload_rounds() -> int:
 func empty_gun() -> String:
 	if weapon == "" or _reloading or dying or not _ammo.has(weapon) or Weapons.is_melee(weapon) or float(_ammo[weapon]["mag"]) > 0.0:
 		return ""
-	return "reload" if int(_ammo[weapon]["reserve"]) > 0 else "none"
+	return "reload" if spare_rounds(weapon) > 0 else "none"
 
 
 ## Below zero while there is no reload. The bow then says how far it is drawn: from -1 up to just
@@ -1250,6 +1255,12 @@ func _ensure_ammo(kind: String) -> void:
 	if gun.is_empty():
 		return
 	_ammo[kind] = {"mag": mag_capacity(kind), "reserve": int(gun["reserve"])}
+	# The special rounds that were in it when the game was closed still are.
+	var left: Array = DevMode.special_in(kind) if collect_weapons and not in_match else []
+	if not left.is_empty():
+		_ammo[kind]["mag"] = mini(left[1], mag_capacity(kind))
+		_ammo[kind]["round"] = left[0]
+		picked[kind] = left[0]
 
 
 func mag_capacity(kind: String) -> int:
@@ -1306,6 +1317,8 @@ func spare_with(kind: String) -> int:
 
 ## Drop a carried gun, as a stash locker does. The next owned gun comes to hand.
 func drop_weapon(kind: String) -> void:
+	unload_special(kind)
+	picked.erase(kind)
 	if collect_weapons:
 		WeaponBuild.drop_field(kind)
 	loot_rarity.erase(kind)
@@ -1333,6 +1346,129 @@ func drop_weapon(kind: String) -> void:
 				next = carried
 				break
 	equip_weapon(next)
+
+
+# Special rounds, see ballistics/ammo_types.gd. What is in a gun is "round" in its row of _ammo.
+
+signal rounds_picked(kind: String, round: String)
+
+const SWITCH_AGAIN := 0.25  # Seconds before the same button picks another one.
+var picked: Dictionary[String, String] = {}  # What each gun is loaded with from now on.
+var _loading := ""  # What this reload puts in.
+var _round_kind := ""  # Of the bullet that is landing right now.
+var _switched_ms := 0
+var shot_hush := 1.0  # How much less far the last shot was heard for what was in the gun.
+
+
+func loaded_round(kind := "") -> String:
+	return String(_ammo.get(kind if kind != "" else weapon, {}).get("round", ""))
+
+
+## Where there is a backpack to carry them in, and no rules against it.
+func _takes_special() -> bool:
+	return collect_weapons and not in_match and AmmoTypes.pack() != null
+
+
+func _spare_of(kind: String, round: String) -> int:
+	if round == "":
+		return int(_ammo.get(kind, {}).get("reserve", 0))
+	return AmmoTypes.pack().count(AmmoTypes.item_of(kind, round)) if _takes_special() else 0
+
+
+## The kinds that this gun could be loaded with now, the ordinary one first.
+func round_choices(kind: String) -> Array[String]:
+	var made: Array[String] = [""]
+	if kind != "" and _takes_special():
+		for round: String in AmmoTypes.kinds(kind):
+			if _spare_of(kind, round) > 0 or loaded_round(kind) == round and int(_ammo[kind]["mag"]) > 0:
+				made.append(round)
+	return made
+
+
+## What goes in next: what was picked while there is any, then the ordinary ones, and then anything.
+func next_round(kind: String) -> String:
+	var choices := round_choices(kind)
+	var want: String = picked.get(kind, "")
+	if want not in choices:
+		want = ""
+	if want == "" and _spare_of(kind, "") <= 0 and choices.size() > 1 and (int(_ammo.get(kind, {}).get("mag", 0)) <= 0 or loaded_round(kind) != ""):
+		want = loaded_round(kind) if loaded_round(kind) in choices and loaded_round(kind) != "" else choices[1]
+	return want
+
+
+## How many more there are of what goes in next.
+func spare_rounds(kind: String) -> int:
+	return _spare_of(kind, next_round(kind))
+
+
+## Reload while aiming: the next kind that is carried for this gun.
+func _switch_round() -> bool:
+	var choices := round_choices(weapon)
+	if choices.size() < 2 or not is_aiming() or hands_full or _raise_left > 0.0 or _mag() <= 0 and not _reloading or guns_wear() and wear.jammed(weapon) or _reloading and _work != &"":
+		return false
+	if Time.get_ticks_msec() - _switched_ms >= int(SWITCH_AGAIN * 1000.0):
+		_switched_ms = Time.get_ticks_msec()
+		pick_round(weapon, choices[(choices.find(next_round(weapon)) + 1) % choices.size()])
+	return true
+
+
+## From now on this gun is loaded with these. If it is in hand, that starts at once.
+func pick_round(kind: String, round: String) -> bool:
+	if round not in round_choices(kind):
+		return false
+	_ensure_ammo(kind)
+	picked[kind] = round
+	rounds_picked.emit(kind, round)
+	if kind == weapon and not (_reloading and _work != &""):
+		_reloading = false
+		_reload_left = 0.0
+		_start_reload()
+	return true
+
+
+## Takes special rounds out of a gun and back to where they are carried. Everything that puts a gun
+## away, or fills one up for nothing, comes here first.
+func unload_special(kind: String) -> void:
+	var round := loaded_round(kind)
+	if round == "":
+		return
+	var bag: Dictionary = _ammo[kind]
+	var n := int(bag["mag"])
+	bag["mag"] = 0
+	bag.erase("round")
+	if in_match:
+		return  # What they had is put away by then, with the rounds in it. See matches_manager.gd.
+	DevMode.note_special(kind, "", 0)
+	DevMode.save_special()
+	AmmoTypes.pocket(AmmoTypes.item_of(kind, round), n)
+
+
+## The special rounds in all the guns, or in these, as rows for a pack.
+func special_rows(guns: Array = _ammo.keys()) -> Array:
+	var rows := []
+	for kind: String in guns:
+		if loaded_round(kind) != "" and int(_ammo[kind]["mag"]) > 0:
+			var item := AmmoTypes.item_of(kind, loaded_round(kind))
+			var left := int(_ammo[kind]["mag"])
+			while left > 0:  # A belt is more than goes on one place.
+				rows.append({"id": item, "n": mini(left, int(AmmoTypes.CARTRIDGES[AmmoTypes.cartridge(kind)]["stack"]))})
+				left -= int(rows[-1]["n"])
+	return rows
+
+
+## They went with the pack that was dropped.
+func lose_special() -> void:
+	for kind: String in _ammo:
+		if loaded_round(kind) != "":
+			_ammo[kind]["mag"] = 0
+			_ammo[kind].erase("round")
+			DevMode.note_special(kind, "", 0)
+	DevMode.save_special()
+
+
+func unload_all() -> void:
+	for kind: String in _ammo:
+		unload_special(kind)
 
 
 func _mag() -> int:
@@ -1796,7 +1932,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or (dying or health <= 0.0) and not last_stand:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
-	if event.is_action_pressed("reload") and not fortify_lock and not _switch_tube():
+	if event.is_action_pressed("reload") and not fortify_lock and not _switch_tube() and not _switch_round():
 		_start_reload()
 
 
@@ -1818,7 +1954,7 @@ const TUBE_TIME := 0.35  # Seconds from one tube to the other, before it can fir
 
 ## What the gun in hand fires now. Only one with two tubes has a choice.
 func loaded_gun() -> Dictionary:
-	return Weapons.slug(weapon) if slugs and Weapons.has_slugs(weapon) else Weapons.spec(weapon)
+	return Weapons.slug(weapon) if slugs and Weapons.has_slugs(weapon) else AmmoTypes.gun(weapon, loaded_round())
 
 
 ## Reload while aiming a gun with two tubes: the other one. Empty, it is loaded as any other.
@@ -1840,13 +1976,14 @@ func _start_reload() -> void:
 		_start_work(&"jam")
 		return
 	_work = &""
-	var gun: Dictionary = Weapons.spec(weapon)
-	var bag: Dictionary = _ammo[weapon]
-	if int(bag["mag"]) >= mag_capacity(weapon):
+	_loading = next_round(weapon)
+	# Another kind than what is in it: that comes out first.
+	var other := _loading != loaded_round() and _mag() > 0
+	if _mag() >= mag_capacity(weapon) and not other:
 		return
-	if int(bag["reserve"]) <= 0:
+	if _spare_of(weapon, _loading) <= 0:
 		return
-	_reload_dry = gun_empty()
+	_reload_dry = gun_empty() or other
 	_reload_rounds = reload_rounds()
 	_reloading = true
 	_reload_left = reload_time()
@@ -1901,10 +2038,25 @@ func _load_rounds(most: int) -> void:
 			bag["mag"] = mag_capacity(weapon)
 			bag["reserve"] = int(bag["reserve"]) - 1
 		return
-	var take := mini(mini(most, mag_capacity(weapon) - int(bag["mag"])), int(bag["reserve"]))
+	if _spare_of(weapon, _loading) <= 0:
+		return  # Traded or put away in the middle of it.
+	if _loading != loaded_round():
+		if loaded_round() != "":
+			unload_special(weapon)
+		else:
+			bag["reserve"] = int(bag["reserve"]) + int(bag["mag"])
+			bag["mag"] = 0
+	var take := mini(mini(most, mag_capacity(weapon) - int(bag["mag"])), _spare_of(weapon, _loading))
+	if _loading == "":
+		bag["reserve"] = int(bag["reserve"]) - take
+	else:
+		take = AmmoTypes.spend(AmmoTypes.item_of(weapon, _loading), take)
+		bag["round"] = _loading
 	bag["mag"] = int(bag["mag"]) + take
-	bag["reserve"] = int(bag["reserve"]) - take
 	_ammo[weapon] = bag
+	if _loading != "":
+		DevMode.note_special(weapon, _loading, int(bag["mag"]))
+		DevMode.save()
 
 
 func _shoot(gun: Dictionary) -> void:
@@ -1912,9 +2064,13 @@ func _shoot(gun: Dictionary) -> void:
 	var bag: Dictionary = _ammo[weapon]
 	bag["mag"] = int(bag["mag"]) - 1
 	_ammo[weapon] = bag
+	var round := String(gun.get("round", ""))
+	if round != "":
+		DevMode.note_special(weapon, round if bag["mag"] > 0 else "", int(bag["mag"]))
+	shot_hush = AmmoTypes.figure(round, "hushed" if WeaponBuild.suppressed(weapon) else "noise")
 	if _audio:
-		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon))
-	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.hush(weapon))
+		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon), shot_hush)
+	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.hush(weapon) * shot_hush)
 	var mode := String(gun["mode"])
 	_breath_shot = breath_held() and mode != "rocket"
 	_breath = 0.0
@@ -1979,6 +2135,7 @@ func reticle_spread() -> float:
 
 ## One round from the gun on a vehicle. It is worked out as from the gun it is like.
 func fire_mounted(post: Dictionary) -> void:
+	shot_hush = 1.0
 	_impact_count = 0
 	var was := weapon
 	weapon = String(post["like"])
@@ -2018,7 +2175,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	if spread > 0.0:
 		dir = _spread_dir(dir, spread)
 	_shot_dir = dir
-	_send_rounds(gun, Rounds.of(weapon, slugs and Weapons.has_slugs(weapon)), aim["from"], [dir], _behind(aim), _muzzle(), float(gun["flash"]))
+	_send_rounds(gun, Rounds.SLUG if slugs and Weapons.has_slugs(weapon) else AmmoTypes.load_of(weapon, String(gun.get("round", ""))), aim["from"], [dir], _behind(aim), _muzzle(), float(gun["flash"]))
 
 
 func _fire_pellets(gun: Dictionary) -> void:
@@ -2057,7 +2214,10 @@ func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3
 	_impact_count = shell.impacts
 	_shot_dir = way
 	_round = float(shell.gun["damage"]) * power * one.left
-	BallisticsManager.worn = one.spent + PenetrationSolver.budget_of(PenetrationSolver.caliber_of(weapon)) * (1.0 - power)
+	_round_kind = String(shell.gun.get("round", ""))
+	BallisticsManager.cuts = AmmoTypes.figure(_round_kind, "cover")
+	BallisticsManager.worn = one.spent + PenetrationSolver.budget_of(PenetrationSolver.caliber_of(weapon)) * BallisticsManager.cuts * (1.0 - power)
+	_gone_through = one.passed
 	var best := _pick_combat_target(one.at, way, along, float(shell.gun["aim"]))
 	var met := {}
 	if best != null or not _wall_hit.is_empty():
@@ -2067,16 +2227,24 @@ func round_path(shell: FlyingRounds.Shell, one: FlyingRounds.Round, way: Vector3
 			_went_in(best)
 			var held := _breath_shot  # The shot that is being fired still has its kick to come.
 			_breath_shot = shell.breath
-			var dealt := _hurt_combat_target(best, _round * BallisticsManager.keep_before(self, (_picked_contact - one.at).dot(way)), _picked_zone)
+			var kept := BallisticsManager.keep_before(self, (_picked_contact - one.at).dot(way))
+			var dealt := _hurt_combat_target(best, _round * kept, _picked_zone)
 			_breath_shot = held
 			met["dealt"] = dealt
 			met["zone"] = _picked_zone
+			if one.passed.size() < int(AmmoTypes.figure(_round_kind, "bodies", 0.0)) and not best.is_in_group("barrels"):
+				met["through"] = best
+				one.left *= kept
+				one.spent += BallisticsManager.used_before((_picked_contact - one.at).dot(way))
 			if dealt > 0.0:
 				_show_body_hit(best, end, way)
 	else:
 		one.left *= BallisticsManager.keep(self)
 		one.spent += BallisticsManager.used
 	BallisticsManager.worn = 0.0
+	BallisticsManager.cuts = 1.0
+	_gone_through = NOBODY
+	_round_kind = ""
 	_round = -1.0
 	shell.impacts = _impact_count
 	weapon = was
@@ -2221,6 +2389,8 @@ func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary
 
 var rounds := FlyingRounds.new()
 var _round := -1.0  # Damage of the bullet that is landing right now.
+const NOBODY: Array[Node] = []
+var _gone_through: Array[Node] = NOBODY  # Whom the bullet now flying has behind it.
 var _picked_contact := Vector3.ZERO
 var _contact := Vector3.ZERO  # Where the bullet now landing met the body, for its flinch.
 func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: float) -> Node:
@@ -2240,7 +2410,7 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	var targets := combat_targets()
 	var order: Array[Vector2] = []
 	for i in targets.size():
-		if is_instance_valid(targets[i]) and not targets[i].get("dead"):
+		if is_instance_valid(targets[i]) and not targets[i].get("dead") and targets[i] not in _gone_through:
 			order.append(Vector2(from.distance_squared_to(targets[i].global_position), i))
 	order.sort()
 	for each in order:
@@ -2429,6 +2599,9 @@ func armor_broken(body: Node) -> void:
 		report_hit(HitFeedback.Kind.CRACK)
 
 
+const AGAINST := {"raiders": "raider", "rivals": "rival", "wildlife": "game"}  # The figures in ammo_types.gd.
+
+
 func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY, with: String = "") -> float:
 	if node == null or not node.has_method("take_hit"):
 		return 0.0
@@ -2438,6 +2611,8 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if node is Zombie:
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 		node.struck_how = _how
+		if with == "":
+			node.hit_round = _round_kind
 		node.hit_at = _contact
 		node.hit_from = global_position
 		var melee_blow := zone == Zombie.Zone.MELEE or with == "kick" or Weapons.is_melee(weapon)
@@ -2469,6 +2644,11 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		amount *= BREATH_HITS
 	if node is Zombie and SkillTrees.modifier("crowd_damage_mult") > 1.0 and _close_infected() >= CROWD:
 		amount *= SkillTrees.modifier("crowd_damage_mult")
+	if _round_kind != "" and with == "" and not node is Zombie:
+		for group: String in AGAINST:
+			if node.is_in_group(group):
+				amount *= AmmoTypes.figure(_round_kind, AGAINST[group])
+				break
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	_went_through = felt >= amount * (node.flesh_takes(zone) if node is Zombie else 1.0) - 0.0001

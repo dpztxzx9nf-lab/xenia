@@ -536,13 +536,14 @@ func snapshot_kit() -> Dictionary:
 		kit["weapons"].append({
 			"kind": kind,
 			"rarity": player.loot_rarity_of(kind),
-			"mag": int(bag.get("mag", 0)),
+			"mag": int(bag.get("mag", 0)) if String(bag.get("round", "")) == "" else 0,
 			"reserve": int(bag.get("reserve", 0)),
 			"parts": GunParts.on(kind).duplicate(),
 			"dirt": Carry.dirt_on(player, kind),
 		})
 	if world and world.get("logistics") and world.logistics:
-		kit["pack"] = world.logistics.pack.pack_rows()
+		# The special rounds that are in the guns lie in it with the others.
+		kit["pack"] = world.logistics.pack.pack_rows() + player.special_rows()
 	if world and world.get("survival") and world.survival:
 		var satchel: Dictionary = world.survival.satchel.pack_state()
 		kit["food"] = satchel.get("food", {})
@@ -583,6 +584,7 @@ func _kit_worth_dropping(kit: Dictionary) -> bool:
 func _strip_kit(kit: Dictionary) -> void:
 	if player == null:
 		return
+	player.lose_special()
 	var guns: Array = kit.get("weapons", [])
 	for item: Variant in guns:
 		if item is Dictionary:
@@ -638,6 +640,7 @@ func _grant_kit(kit: Variant) -> void:
 				DevMode.save()
 			player.set_loot_rarity(kind, int(item.get("rarity", 0)))
 			player._ensure_ammo(kind)
+			player.unload_special(kind)
 			var loaded := clampi(int(item.get("mag", 0)), 0, 9999)
 			var fits: int = mini(loaded, player.mag_capacity(kind))
 			player._ammo[kind] = {
@@ -651,7 +654,9 @@ func _grant_kit(kit: Variant) -> void:
 		world.logistics.pack.plates_fit = Callable()
 		for slot: Variant in kit["pack"]:
 			var clean := Trunk.checked(slot)
-			if not clean.is_empty():
+			if not clean.is_empty() and AmmoTypes.is_item(clean["id"]):
+				AmmoTypes.pocket(clean["id"], clean["n"])
+			elif not clean.is_empty():
 				world.logistics.pack.put(clean)
 		world.logistics.pack.plates_fit = lifts
 		world.logistics.save()

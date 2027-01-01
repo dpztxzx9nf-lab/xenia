@@ -74,6 +74,11 @@ func _ready() -> void:
 		await _snap(_dimmed(Goods.make(id)), id, TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
+	var looks: Array[String] = []
+	for item: String in AmmoTypes.all():  # One picture for all the rifle rounds of a kind.
+		if AmmoTypes.look_of(item) not in looks:
+			looks.append(AmmoTypes.look_of(item))
+			await _snap(_dimmed(Goods.make(item)), looks[-1], Vector3(24, 24, 0), THING)
 	for part in GunParts.all():
 		await _snap(Attachments.alone(part), GunParts.item_of(part), Vector3(16, 24, 0), PART)
 	# What lies on the ground, and is traded.
@@ -91,7 +96,7 @@ func _ready() -> void:
 
 
 func _wanted(id: String) -> bool:
-	return _only.is_empty() or id in _only or (id.begins_with("part_") and "part_" in _only)
+	return _only.is_empty() or id in _only or (id.begins_with("part_") and "part_" in _only) or (id.begins_with("rounds_") and "rounds_" in _only)
 
 
 static func _small(what: String, which := "") -> MeshInstance3D:

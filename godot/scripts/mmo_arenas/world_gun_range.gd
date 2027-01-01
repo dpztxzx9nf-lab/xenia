@@ -141,6 +141,8 @@ func refill() -> bool:
 	player.add_ammo()
 	if player.has_method("_ensure_ammo") and String(player.get("weapon")) != "":
 		player._ensure_ammo(player.weapon)
+		if player.has_method("unload_special"):
+			player.unload_special(player.weapon)  # These are for nothing, so they are ordinary ones.
 		var bag: Dictionary = player._ammo[player.weapon]
 		bag["mag"] = int(player.mag_capacity(player.weapon)) if player.has_method("mag_capacity") else int(bag["mag"])
 		player._ammo[player.weapon] = bag

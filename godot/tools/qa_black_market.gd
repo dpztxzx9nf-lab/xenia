@@ -308,6 +308,8 @@ func _check_selling() -> void:
 		var there: RefCounted = m.table_with(m.trader_of(stall))
 		fish[stall.title] = there.trader.want("fish:0", "fish")
 		for id: String in m.Stalls.ALL[stall.title]["shelf"]:
+			if id.begins_with(m.Stalls.SPECIAL):  # Boxes for the guns that are carried.
+				id = "pack:" + AmmoTypes.item_of("mossberg" if id.ends_with("slug") else "ak", id.trim_prefix(m.Stalls.SPECIAL))
 			if id != "ammo":
 				ok("%s: %s is a thing, and never buys more of itself" % [stall.title, id], there.asks(id) > there.pays(id) and not m.Bag.describe(id).is_empty(), [there.asks(id), there.pays(id)])
 		ok("%s has something to say" % stall.title, there.trader.line != "" and not there.trader.likes(m.Bag.name_of).is_empty())

@@ -17,6 +17,8 @@ static var active: BallisticsManager
 static var worn := 0.0
 ## and how much more the cover on it has cost.
 static var used := 0.0
+## What kind of round it is, as so many times the cover that its caliber goes through.
+static var cuts := 1.0
 static var last_hits: Array[Dictionary] = []
 static var last_from := Vector3.ZERO
 static var last_dir := Vector3.FORWARD
@@ -66,6 +68,15 @@ static func keep_before(shooter: Object, along: float) -> float:
 	return left
 
 
+## What the cover closer than `along` metres took out of the round.
+static func used_before(along: float) -> float:
+	var sum := 0.0
+	for hit in last_hits:
+		if bool(hit.get("penetrated", false)) and ((hit["position"] as Vector3) - last_from).dot(last_dir) + 0.001 < along:
+			sum += float(hit.get("cost", 0.0))
+	return sum
+
+
 ## After glass has already been skipped, walk any remaining thin cover and remember how
 ## much damage is left. Returns the wall that finally stops the round, or empty.
 static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: float, wall: Dictionary, glass: Array[Dictionary] = []) -> Dictionary:
@@ -80,7 +91,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 	var weapon := String(shooter.get("weapon"))
 	var caliber: int = PenetrationSolver.caliber_of(weapon)
 	var damage := 1.0
-	var budget: float = PenetrationSolver.budget_of(caliber) - worn
+	var budget: float = PenetrationSolver.budget_of(caliber) * cuts - worn
 	var skip: Array[RID] = _skip_of(shooter, glass)
 	var heading := dir.normalized()
 	last_hits = []
@@ -96,7 +107,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 			used += float(verdict["cost"])
 			budget = float(verdict["budget"])
 			damage = float(verdict["damage"])
-			last_hits.append({"position": pane.get("position", from), "penetrated": true, "keep": damage / maxf(before, 0.0001)})
+			last_hits.append({"position": pane.get("position", from), "penetrated": true, "keep": damage / maxf(before, 0.0001), "cost": float(verdict["cost"])})
 	var hops := 0
 	while hops < PenetrationSolver.MAX_SURFACES and not wall.is_empty():
 		var collider: Object = wall.get("collider")
@@ -117,7 +128,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 		used += float(verdict["cost"])
 		budget = float(verdict["budget"])
 		damage = float(verdict["damage"])
-		last_hits.append({"position": at, "penetrated": true, "keep": damage / maxf(before, 0.0001), "collider": collider, "carried": before})
+		last_hits.append({"position": at, "penetrated": true, "keep": damage / maxf(before, 0.0001), "collider": collider, "carried": before, "cost": float(verdict["cost"])})
 		if collider is Node and (collider as Node).has_method("shot_hit"):
 			var struck := collider as Node
 			if struck.is_in_group("vehicles") or struck.is_in_group("aircraft"):

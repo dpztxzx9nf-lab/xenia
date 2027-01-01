@@ -486,6 +486,7 @@ func _too_heavy(pickup: Pickup) -> bool:
 ## One that somebody put down has the rounds it had then. Otherwise putting it down would fill it.
 func _take_used(pickup: Pickup) -> void:
 	var had: bool = pickup.weapon in _player.owned_weapons
+	_player.unload_special(pickup.weapon)
 	var bag: Dictionary = _player._ammo.get(pickup.weapon, {})
 	var mag := int(bag.get("mag", 0)) if had else pickup.rounds.x
 	var spare := int(bag.get("reserve", 0))

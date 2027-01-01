@@ -1232,7 +1232,9 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 			return false
 		if zone_hit != Zombie.Zone.BLAST:
 			node.hit_from = player.global_position
+		var round: String = node.hit_round
 		node.hit_by = player.weapon
+		node.hit_round = round
 		node.hit_dir = Zombie.blow_dir(player) if zone_hit == Zombie.Zone.MELEE or node.struck_how > 0 or Weapons.is_melee(player.weapon) else Vector3.ZERO
 		if zone_hit == Zombie.Zone.HEAD:
 			WorldSfx.headshot_tick()

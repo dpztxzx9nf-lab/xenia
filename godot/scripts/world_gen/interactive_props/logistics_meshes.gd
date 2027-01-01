@@ -39,6 +39,8 @@ static func mesh_of(item: String) -> Mesh:
 		return CarMeshes.loose(CarParts.of_item(item))
 	if GunParts.is_item(item):
 		return WeaponBuild.Attachments.loose(GunParts.part_of(item))
+	if AmmoTypes.is_item(item):
+		item = AmmoTypes.look_of(item)
 	if not _meshes.has(item):
 		var kit := Kit.new()
 		kit.ground_shade = false
@@ -66,6 +68,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_medicine(kit)
 		elif item == "keepsake":
 			_draw_keepsake(kit)
+		elif item.begins_with(AmmoTypes.PREFIX):
+			_draw_rounds(kit, item)
 		elif item.begins_with("book_"):
 			_draw_book(kit, item)
 		elif item in Gadgets.IDS:
@@ -226,6 +230,63 @@ static func _draw_kit(kit: Kit) -> void:
 	kit.tube(Vector3(-0.17, 0.27, -0.075), Vector3(0.17, 0.27, -0.075), 0.011, STEEL, 8)
 	kit.box(Vector3(0.18, 0.27, -0.075), Vector3(0.05, 0.018, 0.045), STEEL, Basis.IDENTITY, 0.0)
 	kit.box(Vector3(-0.18, 0.27, -0.075), Vector3(0.05, 0.018, 0.045), STEEL, Basis.IDENTITY, 0.0)
+
+
+const BRASS := Color("C79A45")
+const COPPER := Color("B86B3C")
+## The tip and the label of each kind of round, as makers colour them.
+const TIPS := {"hp": Color("C2382E"), "ap": Color("22252A"), "sub": Color("3F7FC4"), "slug": Color("2F7A4C")}
+
+
+## An open carton with rows of cartridges standing in it, and one laid in front. `item` is the look
+## of ammo_types.gd, such as "rounds_rifle_ap".
+static func _draw_rounds(kit: Kit, item: String) -> void:
+	var look := item.get_slice("_", 1)
+	var kind := item.get_slice("_", 2)
+	var card := Color("B59A6E")
+	var label: Color = TIPS[kind]
+	var tall: float = {"pistol": 0.085, "rifle": 0.13, "shell": 0.12}[look]
+	kit.box(Vector3(0, tall * 0.5, 0), Vector3(0.27, tall, 0.17), card, Basis.IDENTITY, 0.006)
+	kit.box(Vector3(0, tall * 0.5, 0.001), Vector3(0.274, tall * 0.5, 0.172), label, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-0.055, tall * 0.5, 0.0875), Vector3(0.09, tall * 0.22, 0.002), Color("F1EBDC"), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, tall + 0.001, 0), Vector3(0.245, 0.004, 0.145), card.darkened(0.55), Basis.IDENTITY, 0.0)
+	# The lid, folded back.
+	kit.box(Vector3(0, tall + 0.035, -0.105), Vector3(0.27, 0.006, 0.09), card.lightened(0.08), Basis(Vector3.RIGHT, 1.05), 0.0)
+	var across := 4 if look == "shell" else 6
+	var deep := 2 if look == "shell" else 3
+	for i in across:
+		for k in deep:
+			var at := Vector3(lerpf(-0.1, 0.1, float(i) / (across - 1)), tall - 0.01, lerpf(-0.048, 0.048, float(k) / (deep - 1)))
+			_draw_one(kit, look, kind, at, Vector3.UP)
+	_draw_one(kit, look, kind, Vector3(-0.1, 0.02, 0.135), Vector3(0.97, 0.0, 0.24).normalized(), true)
+
+
+# One cartridge, from its foot. Those in a carton only show the upper half.
+static func _draw_one(kit: Kit, look: String, kind: String, foot: Vector3, way: Vector3, whole := false) -> void:
+	var tip: Color = TIPS[kind]
+	if look == "shell":
+		var wide := 0.024
+		kit.tube(foot, foot + way * 0.03, wide * 1.06, BRASS, 12)
+		kit.tube(foot + way * 0.03, foot + way * (0.11 if whole else 0.05), wide, tip, 12)
+		return
+	var wide := 0.0135 if look == "pistol" else 0.0145
+	var case := (0.05 if look == "pistol" else 0.085) if whole else 0.022
+	var nose := 0.028 if look == "pistol" else 0.045
+	kit.tube(foot, foot + way * case, wide, BRASS, 10)
+	if whole:
+		kit.tube(foot, foot + way * 0.006, wide * 1.12, BRASS.darkened(0.2), 10)
+	var neck := foot + way * case
+	var ball := wide * (0.86 if look == "pistol" else 0.66)
+	if look == "rifle":
+		kit.tube(neck, neck + way * 0.01, wide, BRASS, 10, ball)
+		neck += way * 0.01
+	# A hollow point is cut off flat with a hole in it; the others run out to a tip in their colour.
+	kit.tube(neck, neck + way * nose * 0.55, ball, COPPER, 10, ball * (0.86 if kind == "hp" else 0.74))
+	if kind == "hp":
+		kit.tube(neck + way * nose * 0.55, neck + way * nose * 0.72, ball * 0.86, tip, 10, ball * 0.62)
+		kit.tube(neck + way * nose * 0.70, neck + way * nose * 0.725, ball * 0.36, INK, 8)
+	else:
+		kit.tube(neck + way * nose * 0.55, neck + way * nose, ball * 0.74, tip, 10, ball * 0.16)
 
 
 ## Cut plate, a beam, pipes and a gear, strapped together to be carried.

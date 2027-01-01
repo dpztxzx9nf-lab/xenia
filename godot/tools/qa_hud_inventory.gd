@@ -120,6 +120,7 @@ func _ready() -> void:
 	await ticks(2)
 	await _check_hotbar()
 	await _check_heal_key()
+	await _check_corner()
 	await _check_pack_toggle()
 	_check_swap_stack_drop_equip()
 	await _check_orphans()
@@ -200,6 +201,53 @@ func _check_heal_key() -> void:
 	player.health = had
 	bag.select(4)
 	await ticks(2)
+
+
+## Every slot keeps its place, the row leaves again, one thing at a time speaks, and nothing jumps.
+func _check_corner() -> void:
+	var corner: Control = hud.corner
+	player.health = 100.0
+	bag.put({"id": "fuel_can", "n": 1})
+	hud.choose(0)
+	for i in 100:
+		corner.tick(0.016)
+	var places := range(6).map(func(i: int) -> float: return corner._cell(i).position.x)
+	hud.choose(1)
+	corner.tick(0.016)
+	ok("the mark slides from one slot to the next", corner._mark > 0.0 and corner._mark < 1.0 and corner.moving(), corner._mark)
+	ok("the slots keep their places", places == range(6).map(func(i: int) -> float: return corner._cell(i).position.x), places)
+	ok("it says what was chosen", corner.says())
+	corner.hush()
+	ok("unless a throwable has news", not corner.says())
+	hud.choose(0)
+	corner.tick(0.01)
+	ok("and again with the next choice", corner.says())
+	var tall: float = corner.reach()
+	for i in 400:
+		corner.tick(0.01)
+	ok("the slots go away again and the rest stays", corner._keys == 0.0 and corner.reach() < tall and corner.fade > 0.0 and not corner.moving(), [corner._keys, corner.reach(), tall])
+	hud.choose(5)
+	for i in 400:
+		corner.tick(0.01)
+	ok("what is chosen but not in the hands stays marked", corner._keys == 1.0 and corner.says())
+	hud.choose(4)
+	corner.tick(0.01)
+	ok("the throwable speaks for itself", not corner.says())
+	hud.choose(0)
+	player.health = 50.0
+	corner.tick(0.016)
+	ok("health glides down", corner._life < 1.0 and corner._life > 0.55, corner._life)
+	for i in 100:
+		corner.tick(0.016)
+	ok("to just where it is", corner._life == 0.5 and corner._lost == 0.5, [corner._life, corner._lost])
+	corner.tick(0.016, true)
+	ok("it makes room without a jump", corner.visible and corner.fade < 1.0, corner.fade)
+	for i in 20:
+		corner.tick(0.016, true)
+	ok("and is gone", not corner.visible and corner.reach() == 0.0)
+	corner.tick(0.016)
+	ok("it comes back with everything in place", corner.visible and corner._life == 0.5)
+	player.health = 72.0
 
 
 func _medkits() -> int:

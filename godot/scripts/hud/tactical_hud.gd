@@ -24,6 +24,7 @@ var _core_btn: Button
 var _paint := ""
 var _hands := ""  # What is held and what is left in it.
 var _look_wait := 0.0
+var _owed := 0.0  # Time the corner has not been told of yet.
 var _open_nodes := 0
 ## A key of a weapon slot, or Y, that is down: [slot or -1, its key, its button, its device, whether a tap still has to act].
 var _press: Array = []
@@ -93,8 +94,12 @@ func _process(delta: float) -> void:
 			_close_pack()
 		return
 	_tick_press(delta)
+	_owed += delta
 	delta = _beat.due(delta)
 	if delta <= 0.0:
+		# What glides does so in every frame, or it would stutter on a fast screen.
+		if corner.moving():
+			_tick_corner()
 		return
 	# What is in the hands shows at once. The rest is only looked over a few times a second.
 	_look_wait -= delta
@@ -103,9 +108,18 @@ func _process(delta: float) -> void:
 		_hands = hands
 		_look_wait = LOOK_EVERY
 		_refresh(false)
-	corner.tick(delta)
+	_tick_corner()
 	dogs.present(bag.open, delta)
-	corner.visible = corner.visible and not bag.open and not _driving()
+
+
+func _tick_corner() -> void:
+	corner.tick(_owed, bag.open or _driving())
+	_owed = 0.0
+
+
+## How high what stands on top of the corner has to be, at the normal size. At the wheel the speed is there.
+func reach() -> float:
+	return CornerHud.TALL if _driving() else corner.reach()
 
 
 ## The driver has the corner for the speed.
@@ -169,12 +183,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("weapon_next"):
 		bag.cycle(1)
-		corner.wake()
+		corner.wake_keys()
 		_refresh(true)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("weapon_prev"):
 		bag.cycle(-1)
-		corner.wake()
+		corner.wake_keys()
 		_refresh(true)
 		get_viewport().set_input_as_handled()
 
@@ -212,7 +226,7 @@ func _tick_press(delta: float) -> void:
 			bag.cycle(1)
 		else:
 			bag.turn(was[0])
-		corner.wake()
+		corner.wake_keys()
 		_refresh(true)
 
 
@@ -223,7 +237,7 @@ func choose(slot: int) -> void:
 	bag.select(slot)
 	if heals:
 		bag.equip(bag._find_id(Bag.HEAL_IDS))
-	corner.wake()
+	corner.wake_keys()
 	_refresh(true)
 
 

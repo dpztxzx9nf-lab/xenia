@@ -490,6 +490,7 @@ func _raid() -> void:
 		fewest = mini(fewest, attacks.rows[0]["held"].size() if attacks.rows.has(0) else 0)
 	ok("the guard goes up to the wall with a gun", fired, life.people[guard].folk.position - bases.core_at())
 	ok("the others hide", hidden, life.people[medic].task)
+	ok("not one inside the other", life.people[medic].task["at"].distance_to(life.people[mechanic].task["at"]) > 0.7, [life.people[medic].task["at"], life.people[mechanic].task["at"]])
 	# Whom the shots hit is up to chance, so what counts is the harm done: a dead one counts whole.
 	var harm := (4.0 - fewest) * 3.0
 	for zombie: Variant in p._zombies.values():
@@ -544,6 +545,11 @@ func _story() -> void:
 	p.stories._quiet = 1e6
 	await ticks(90)
 	ok("nor while the first mission is not over", not p.stories.is_started(1))
+	# A friend's mission puts her there. This player is on another one, and sees her like anybody else.
+	p.stories.rules.holders[Plan.REYES] = {99: true}
+	folk.rules.tick(1.0, [])
+	folk._hear(folk.rules.pack())
+	ok("a friend's mission shows as somebody trapped", folk.rules.rows.has(number) and folk.News.knows(folk._news_id(number)), folk.told)
 	p.stories.steps[0] = Plan.count_of(0)
 	for i in 600:
 		p.stories._quiet = 1e6

@@ -315,7 +315,8 @@ func _check_skills() -> void:
 	skills._grow("hunting")
 	ok("a pack perk is learned", skills.has_perk("tracker") and skills.pick("trail_pack"))
 	skills.tick_world()
-	ok("and adds to them", pack.capacity == before + 2 and _hud().bag.room() == before + 2, [pack.capacity, _hud().bag.room()])
+	var more := int(SkillTrees.PERK_MODS["trail_pack"]["pack_slots_bonus"])
+	ok("and adds to them", pack.capacity == before + more and _hud().bag.room() == before + more, [pack.capacity, _hud().bag.room()])
 	skills.practice["shooting"] = 40.0
 	skills._grow("shooting")
 	ok("a steadier hand is learned", skills.has_perk("steady_ads"))

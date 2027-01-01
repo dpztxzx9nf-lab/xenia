@@ -76,6 +76,12 @@ func _check_all() -> void:
 	ok("the player flies", craft.board(p.player))
 	await ticks(20)
 	ok("the hint names the buttons", "Cargo" in craft.hud.hint() and "D-PAD" in craft.hud.hint(), craft.hud.hint())
+	await pad(JOY_BUTTON_BACK)
+	var flat: bool = p._full_map._world.flat
+	await pad(JOY_BUTTON_Y)
+	ok("with the map open Y is the map's", craft.pilot == p.player and p._full_map._world.flat != flat)
+	await pad(JOY_BUTTON_B)
+	await ticks(3)
 	await pad(JOY_BUTTON_Y)
 	await ticks(10)
 	ok("Y goes to the next seat", craft.cabin.local_seat > 0, craft.cabin.local_seat)

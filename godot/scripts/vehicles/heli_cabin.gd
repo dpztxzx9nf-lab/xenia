@@ -324,7 +324,7 @@ func finish_frame(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if local_seat < 1 or craft == null:
+	if local_seat < 1 or craft == null or Boot.map_open:
 		return
 	var who := occupant(local_seat)
 	if who == null:

@@ -39,7 +39,7 @@ static func attach(heli: Node3D) -> Node:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if craft == null or craft.pilot == null:
+	if craft == null or craft.pilot == null or Boot.map_open:
 		return
 	if not event.is_pressed() or event.is_echo():
 		return

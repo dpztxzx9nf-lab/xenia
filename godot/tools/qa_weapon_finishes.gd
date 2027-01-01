@@ -166,7 +166,9 @@ func _measure(gun: Node3D) -> Dictionary:
 		surfaces += piece.mesh.get_surface_count()
 		for s in piece.mesh.get_surface_count():
 			var arrays := piece.mesh.surface_get_arrays(s)
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var indices := PackedInt32Array()
+			if arrays[Mesh.ARRAY_INDEX] != null:
+				indices = arrays[Mesh.ARRAY_INDEX]
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			tris += indices.size() / 3 if indices.size() > 0 else verts.size() / 3
 		var look: Variant = piece.get_instance_shader_parameter("skin")

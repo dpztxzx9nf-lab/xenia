@@ -7,7 +7,6 @@ extends Node3D
 const Forge := preload("res://scripts/weapon_forge.gd")
 const Attachments := preload("res://scripts/weapon_attachments.gd")
 const Guns := preload("res://scripts/forge_guns.gd")
-const SPEED := 68.0
 const DROP := 9.8
 # The sights are set for this distance.
 const ZERO := 15.0
@@ -19,6 +18,12 @@ const MAX_STUCK := 12
 const MIDDLE := Vector3(0.271, Guns.GROOVE, 0.0)
 const HALF := 0.209
 
+# An arrow (arrow.gd) has others.
+var kind := "crossbow"
+var speed := 68.0
+var power := 1.0  # Of its damage.
+var middle := MIDDLE
+var half := HALF
 var breath := false  # Loosed in one breath, see the skill tree.
 var _shooter: CharacterBody3D
 var _from: Vector3
@@ -50,15 +55,15 @@ func launch_remote(tip: Vector3, end: Vector3) -> void:
 func _set_off(from: Vector3, dir: Vector3, tip: Vector3) -> void:
 	_from = from
 	_up = Boot.surface_up(from) if _shooter == null else _shooter.up_direction
-	_velocity = dir * SPEED
+	_velocity = dir * speed
 	if _shooter:
-		_velocity += _up * (DROP * ZERO / (2.0 * SPEED))
+		_velocity += _up * (DROP * ZERO / (2.0 * speed))
 	_aside = tip - from
 	_aside -= dir * _aside.dot(dir)
-	_bolt.mesh = Forge.mesh("crossbow_round")
-	_bolt.material_override = Attachments.material()
+	_bolt.mesh = _shape()
+	_bolt.material_override = _paint()
 	_bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bolt.position = -MIDDLE
+	_bolt.position = -middle
 	add_child(_bolt)
 	var line := BoxMesh.new()
 	line.size = Vector3(1.5, 0.010, 0.010)
@@ -67,9 +72,17 @@ func _set_off(from: Vector3, dir: Vector3, tip: Vector3) -> void:
 	pale.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_streak.material_override = pale
 	_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_streak.position = Vector3(-HALF - 0.75, 0.0, 0.0)
+	_streak.position = Vector3(-half - 0.75, 0.0, 0.0)
 	add_child(_streak)
 	_draw_at(from, dir)
+
+
+func _paint() -> Material:
+	return Attachments.material()
+
+
+func _shape() -> Mesh:
+	return Forge.mesh("crossbow_round")
 
 
 func _physics_process(delta: float) -> void:
@@ -84,7 +97,7 @@ func _advance(delta: float) -> void:
 	var dir := step / along
 	along = minf(along, _reach - _gone)
 	if is_instance_valid(_shooter):
-		var hit: Dictionary = _shooter.bolt_path(_from, dir, along, breath)
+		var hit: Dictionary = _shooter.bolt_path(_from, dir, along, kind, power, breath)
 		if not hit.is_empty():
 			_land(hit, dir)
 			return
@@ -108,13 +121,13 @@ func _draw_at(at: Vector3, dir: Vector3) -> void:
 
 func _land(hit: Dictionary, dir: Vector3) -> void:
 	set_physics_process(false)
-	_streak.hide()
 	var holder := hit.get("holder") as Node3D
 	if not hit.get("sticks", false):
 		queue_free()
 		return
 	_aside = Vector3.ZERO
-	_draw_at(hit["position"] - dir * (HALF - SINK), dir)
+	_draw_at(hit["position"] - dir * (half - SINK), dir)
+	_streak.hide()
 	if holder:
 		reparent(holder)
 	_stuck = _stuck.filter(is_instance_valid)

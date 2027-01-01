@@ -63,6 +63,8 @@ const Practice := preload("res://scripts/progression/practice.gd")
 const Melee := preload("res://scripts/melee.gd")
 const Brawl := preload("res://scripts/melee_combat.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
+const Arrow := preload("res://scripts/arrow.gd")
+const StuckArrows := preload("res://scripts/stuck_arrows.gd")
 const Casing := preload("res://scripts/casing.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
@@ -231,6 +233,7 @@ var _resume_from_modal := false
 var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
+var _bow_draw := 0.0  # How far the bow is drawn, from 0 to 1.
 var _arm_spent := false  # Behind the riot shield, until there is some stamina again.
 var _strike_in := -1.0  # seconds until the swing under way lands
 var punch_age := 99.0  # Seconds since the last punch began.
@@ -1004,15 +1007,17 @@ func empty_gun() -> String:
 	return "reload" if int(_ammo[weapon]["reserve"]) > 0 else "none"
 
 
+## Below zero while there is no reload. The bow then says how far it is drawn: from -1 up to just
+## below 0, and everybody who poses a weapon is told in this one number.
 func reload_phase() -> float:
-	return clampf(1.0 - _reload_left / reload_time(), 0.0, 1.0) if _reloading else -1.0
+	return clampf(1.0 - _reload_left / reload_time(), 0.0, 1.0) if _reloading else -1.0 + 0.95 * _bow_draw
 
 
 ## The same for the frame being drawn. The reload only counts down with the physics, and drawn
 ## at that rate the hands would stutter on a faster screen.
 func shown_reload_phase() -> float:
 	if not _reloading:
-		return -1.0
+		return -1.0 + 0.95 * _bow_draw
 	var early := (1.0 - Engine.get_physics_interpolation_fraction()) * get_physics_process_delta_time()
 	return clampf(1.0 - (_reload_left + early) / reload_time(), 0.0, 1.0)
 
@@ -1364,6 +1369,7 @@ func _tick_combat(delta: float) -> void:
 			_strike()
 	if chat_controls_locked or overlay_locked:
 		_pending_shot = false
+		_bow_draw = 0.0
 		_stop_saw()
 		return
 	if weapon == "":
@@ -1383,6 +1389,9 @@ func _tick_combat(delta: float) -> void:
 		_flamer.tick(delta, gun, _ammo[weapon], Input.is_action_pressed("attack") and not _reloading and _raise_left <= 0.0 and health > 0.0)
 		return
 	_stop_saw()
+	if mode == "bow":
+		_tick_bow(delta, gun)
+		return
 	if mode == "melee":
 		brawl.tick_weapon(delta)
 		return
@@ -1423,6 +1432,36 @@ func _tick_combat(delta: float) -> void:
 	_fire_cd += Weapons.cycle_time(weapon)
 	_shoot(gun)
 	_wear_gun()
+
+
+const BOW_TIME := 0.70  # Seconds to draw the bow all the way,
+const BOW_EASE := 0.22  # and to let it down again without a shot.
+const BOW_LEAST := 0.30  # Less than this much of a draw shoots nothing.
+
+
+## Held to draw the bow, let go to shoot. The next arrow goes on the string by itself.
+func _tick_bow(delta: float, gun: Dictionary) -> void:
+	if get_node_or_null(^"../StuckArrows") == null:
+		StuckArrows.walk_up(self)
+	var held := Input.is_action_pressed("attack") and not hands_full
+	var ready := not _reloading and _mag() > 0 and _raise_left <= 0.0 and _fire_cd <= 0.0
+	if ready and held:
+		if _bow_draw <= 0.0 and _audio:
+			_audio._play_part(weapon, "bow_draw")
+		_bow_draw = minf(1.0, _bow_draw + delta / BOW_TIME)
+		return
+	if ready and _bow_draw >= BOW_LEAST and not hands_full:
+		_fire_cd = Weapons.cycle_time(weapon)
+		_shoot(gun)
+		_bow_draw = 0.0
+		return
+	_bow_draw = maxf(0.0, _bow_draw - delta / BOW_EASE)
+	if _mag() <= 0 and not _reloading and _fire_cd <= 0.0:
+		if int(_ammo[weapon]["reserve"]) > 0:
+			_start_reload()
+		elif held and not _dry_held and _audio:
+			_audio.play_dry()
+	_dry_held = held
 
 
 ## `drawn` is how many seconds of it have already been seen, under the button.
@@ -1811,7 +1850,7 @@ func _shoot(gun: Dictionary) -> void:
 	if mode == "rocket":
 		_shot_left = 0.12
 		_fire_rocket(gun)
-	elif mode == "crossbow":
+	elif mode in ["crossbow", "bow"]:
 		_fire_bolt(gun)
 	elif int(gun["pellets"]) > 1:
 		_fire_pellets(gun)
@@ -2011,15 +2050,20 @@ func _fire_bolt(gun: Dictionary) -> void:
 	var from: Vector3 = aim["from"]
 	from += dir * maxf(0.0, (global_position - from).dot(dir))
 	var tip: Vector3 = _visual_anchor().get("position", _muzzle())
-	var bolt := Bolt.new()
+	var bolt: Node3D = Arrow.new() if weapon == "bow" else Bolt.new()
+	if weapon == "bow":
+		bolt.loose(_bow_draw)
 	get_parent().add_child(bolt)
+	# Friends see one fly to where this one is meant to go.
+	var wall := _world_hit(from, dir, float(gun["range"]))
+	net_shot.emit(tip, [wall.get("position", from + dir * float(gun["range"]))])
 	bolt.breath = _breath_shot
 	bolt.launch(self, from, dir, tip, float(gun["range"]))
 
 
-## A crossbow bolt covers this much of its path. Says what it met, or nothing.
-func bolt_path(from: Vector3, dir: Vector3, reach: float, breath := false) -> Dictionary:
-	var gun := Weapons.spec("crossbow")
+## A bolt or an arrow covers this much of its path. Says what it met, or nothing.
+func bolt_path(from: Vector3, dir: Vector3, reach: float, kind := "crossbow", power := 1.0, breath := false) -> Dictionary:
+	var gun := Weapons.spec(kind)
 	_impact_count = 0
 	_shot_dir = dir
 	var best := _pick_combat_target(from, dir, reach, float(gun["aim"]))
@@ -2030,12 +2074,12 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float, breath := false) -> Di
 		return {"position": end, "sticks": true}
 	_went_in(best)
 	_breath_shot = breath
-	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
+	var dealt := _hurt_combat_target(best, float(gun["damage"]) * power, _picked_zone, kind)
 	_breath_shot = false
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)
 		_mark_hit(_picked_zone, dealt)
-	return {"position": end}
+	return {"position": end, "target": best}
 
 
 func _spread_dir(dir: Vector3, spread: float) -> Vector3:
@@ -2461,7 +2505,7 @@ func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 	net_shot.emit(from, ends)
 	_shot_left = 0.065
 	if _visual_shots:
-		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) not in ["rocket", "crossbow"])
+		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) not in ["rocket", "crossbow", "bow"])
 
 
 func set_muzzle_flash_view_layer(layer: int) -> void:
@@ -2474,6 +2518,7 @@ func _clear_control_latches() -> void:
 	_sprint_latched = false
 	_shift_tap_age = 99.0
 	tactical = false
+	_bow_draw = 0.0  # Or letting go under the map would shoot once it closes.
 
 
 ## The riot shield is up in front.
@@ -3009,6 +3054,7 @@ func _set_weapon(kind: String) -> void:
 	_reloading = false
 	_reload_left = 0.0
 	_dry_held = false
+	_bow_draw = 0.0
 	_stop_saw()
 	_pending_shot = false
 	_strike_in = -1.0

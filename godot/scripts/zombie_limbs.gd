@@ -135,7 +135,7 @@ static func tear(amount: float, weapon: String, how: int) -> float:
 	match String(gun["mode"]):
 		"saw":
 			return amount * SAW
-		"crossbow":
+		"crossbow", "bow":
 			return amount * BOLT
 		"rocket":
 			return 0.0

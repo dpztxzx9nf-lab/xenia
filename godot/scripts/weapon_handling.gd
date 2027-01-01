@@ -45,6 +45,7 @@ const DEFS := {
 	"glock": {"finish": "slide", "travel": 0.078},
 	"deagle": {"finish": "rack", "travel": 0.095},
 	"revolver": {"finish": "none", "travel": 0.0},
+	"bow": {"finish": "none", "travel": 0.0},
 	"crossbow": {"finish": "none", "travel": 0.0},
 }
 
@@ -85,7 +86,7 @@ static var RECOIL := {
 	"mossberg": [0.066, 0.090, 0.026, 0.30],
 	"mac1014": [0.050, 0.068, 0.022, 0.23], "sawed_off": [0.072, 0.190, 0.060, 0.36], "rpg": [0.018, 0.045, 0.030, 0.50],
 	"chainsaw": [0.0, 0.0, 0.0, 0.1], "flamethrower": [0.002, 0.002, 0.002, 0.1],
-	"revolver": [0.040, 0.250, 0.040, 0.26], "crossbow": [0.016, 0.022, 0.012, 0.20],
+	"revolver": [0.040, 0.250, 0.040, 0.26], "bow": [0.010, 0.012, 0.008, 0.16], "crossbow": [0.016, 0.022, 0.012, 0.20],
 }
 
 const LIFT := -1.12

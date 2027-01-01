@@ -52,6 +52,7 @@ GUNS = {
     "mac1014": dict(frame=(860, .028), bolt=(1210, .036), mag=(660, .008), heft=.44, loose=.20, made="poly"),
     "sawed_off": dict(frame=(610, .042), bolt=(770, .046), mag=(590, .008), heft=.58, loose=.80, made="poly"),
     "crossbow": dict(frame=(520, .014), bolt=(1300, .026), mag=(1700, .012), heft=.30, loose=.20, made="poly"),
+    "bow": dict(frame=(640, .012), bolt=(1500, .022), mag=(2100, .010), heft=.14, loose=.15, made="poly"),
     "rpg": dict(frame=(235, .085), bolt=(560, .050), mag=(330, .040), heft=.85, loose=.30, made="steel"),
     "m79": dict(frame=(560, .050), bolt=(840, .050), mag=(390, .024), heft=.55, loose=.18, made="steel"),
     "mgl": dict(frame=(430, .036), bolt=(980, .040), mag=(370, .022), heft=.70, loose=.30, made="steel"),
@@ -328,6 +329,20 @@ def make(kind, cue, stroke, seed):
             at += rng.uniform(.018, .034) * (1 + 1.2 * u)
         put(x, np.sin(2 * np.pi * np.cumsum(70 + 60 * (t / end) ** 2) / SR) * (t / end) ** 2 * np.minimum(1, (end - t) / .01), 0, .22)
         return x, -11
+    if cue == "bow_draw":  # Cams roll and the limbs load, nearly without a sound.
+        end = stroke[0]
+        put(x, slide(rng, end, 260, 2300, .5, .3), 0, .30)
+        for at in np.arange(.05, end, .085):
+            hit((760 - 260 * at / end + rng.uniform(-30, 30), .010), at, .10 + .25 * at / end, BOX, .0008, .3)
+        hit(frame, end, .30, contact=.0009)
+        return x, -19
+    if cue == "bow_shot":  # The string slaps home, the limbs thump, and the arrow hisses away.
+        put(x, slide(rng, .030, 900, 5200, .2), 0, .55)
+        hit((410, .020), .016, 1.0, BOX, .0007)
+        put(x, twang(rng, .16, 92), .016, .34)
+        put(x, thump(rng, .30), .016, .8)
+        put(x, slide(rng, .16, 2600, 7600, .2, .1), .022, .16)
+        return x, -8
     if cue == "crossbow_latch":
         hit(bolt, 0, 1.0, BAR, .00012)
         hit(frame, .002, .7, BOX, .0005)
@@ -389,6 +404,8 @@ def main():
         folder = os.path.join(HOME, kind)
         os.makedirs(folder, exist_ok=True)
         made = {"dry": [0.0]}
+        if kind == "bow":
+            made.update({"bow_draw": [.66], "bow_shot": [0.0]})
         for dry in "10":
             plan = plans["%s_%s" % (kind, dry)]
             for at, cue in plan["cues"]:

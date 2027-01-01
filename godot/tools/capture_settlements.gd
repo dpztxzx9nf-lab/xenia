@@ -37,6 +37,10 @@ func _ready() -> void:
 		await _trade()
 		get_tree().quit()
 		return
+	if only.begins_with("chapel"):
+		await _chapel()
+		get_tree().quit()
+		return
 	if only.begins_with("crew"):
 		await _crew()
 		get_tree().quit()
@@ -137,3 +141,32 @@ func still(name: String, from: Vector3, at: Vector3, group := 0) -> void:
 	get_viewport().get_texture().get_image().save_jpg(out.path_join(name + ".jpg"), 0.9)
 	print("WROTE ", name)
 	RenderingServer.render_loop_enabled = false
+
+
+func _chapel() -> void:
+	p.settlements.rules.rows[2]["stores"] = [80.0, 40.0, 70.0]
+	p.settlements.rules.rows[2]["rest"] = 1e9
+	put(Town.frame_of(2) * Vector3(2.9, 0.2, 7.2))
+	await ticks(600)
+	if only == "chapel":
+		await still("21_church", Vector3(5.5, 2.4, 24.0), Vector3(-0.5, 3.2, 9.0), 2)
+		await still("22_pews", Vector3(-3.0, 1.6, 15.5), Vector3(-0.5, 1.0, 10.0), 2)
+		await still("23_way_in", Vector3(5.0, 1.6, 13.6), Vector3(2.4, 1.3, 9.0), 2)
+		await still("24_table", Vector3(1.7, 1.65, 8.0), Vector3(3.0, 0.95, 5.3), 2)
+		await still("25_inside", Vector3(1.6, 2.2, 8.3), Vector3(-1.4, 0.8, 0.0), 2)
+		await ticks(240)
+		await still("26_altar", Vector3(-0.4, 1.6, -1.9), Vector3(0.6, 0.7, -6.5), 2)
+		await still("27_beds", Vector3(3.6, 2.2, 1.6), Vector3(-3.4, 0.4, 5.0), 2)
+		return
+	p.zone.atmosphere.set_time_of_day(23.3)
+	p.zone.atmosphere.snap()
+	put(Town.frame_of(2) * Vector3(0.0, 0.2, 6.6))
+	await ticks(200)
+	await still("28_candles", Vector3(0.2, 1.7, 4.0), Vector3(0.5, 1.0, -7.0), 2)
+	p.settlements.rules.start(2, 2)
+	for i in 60 * 40:
+		await ticks(1)
+		p.player.health = p.player.max_health
+		if p.settlements.rules.rows[2]["wall"] < 90.0:
+			break
+	await still("29_night", Vector3(0.3, 1.9, 8.4), Vector3(-0.8, 1.0, 13.0), 2)

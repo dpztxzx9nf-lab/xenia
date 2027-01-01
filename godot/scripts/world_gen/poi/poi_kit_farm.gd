@@ -362,15 +362,16 @@ static func barn(b: PoiBuilder, tint: Color) -> void:
 	b.lamp(Vector3(0, 3.4, -5.0), 9.0, 0.6)
 
 
-## White boards and a steeple: 10 by 18, pews and all.
-static func church(b: PoiBuilder, graves := 12) -> void:
+## White boards and a steeple: 10 by 18, pews and all. Where people live in it the doors are off, the
+## back is nailed shut, and the last pews have gone to other uses, see settlements/chapel_place.gd.
+static func church(b: PoiBuilder, graves := 12, lived_in := false) -> void:
 	var wide := 10.0
 	var deep := 18.0
 	var tall := 5.0
 	b.use(Tier.SHELL)
 	b.plinth(Rect2(-5.2, -9.2, 10.4, 20.4), 0.0, P.STONE_LIGHT, P.STONE, 0.5, 0.45)
 	var lights := [Parts.clear_window(-5.6, 1.3, 1.1, 2.6), Parts.clear_window(-1.6, 1.3, 1.1, 2.6), Parts.clear_window(2.4, 1.3, 1.1, 2.6)]
-	Suburb._shell(b, wide, deep, tall, P.WHITE, [Parts.doorway(0, 1.8, 2.8, P.RED)], [Parts.doorway(3.2, 1.2, 2.2, P.RED)], lights, lights, P.WHITE, P.CREAM)
+	Suburb._shell(b, wide, deep, tall, P.WHITE, [Parts.gap(0, 1.8, 2.8) if lived_in else Parts.doorway(0, 1.8, 2.8, P.RED)], [Parts.door(3.2, 1.2, 2.2, P.RED) if lived_in else Parts.doorway(3.2, 1.2, 2.2, P.RED)], lights, lights, P.WHITE, P.CREAM)
 	b.push(0, tall, 0, 90)
 	Parts.gable(b, deep, wide, 4.4, P.SLATE, P.WHITE)
 	b.pop()
@@ -395,7 +396,7 @@ static func church(b: PoiBuilder, graves := 12) -> void:
 	b.block(Vector3(-1.9, 0.78, -6.0), Vector3(0.7, 1.1, 0.5), P.TIMBER)
 	b.box(Vector3(0, 3.1, -8.6), Vector3(0.16, 2.2, 0.1), P.TIMBER_DARK)
 	b.box(Vector3(0, 3.5, -8.6), Vector3(1.3, 0.16, 0.1), P.TIMBER_DARK)
-	for k in 5:
+	for k in 3 if lived_in else 5:
 		for side: float in [-1.0, 1.0]:
 			var z := -3.0 + k * 1.9
 			b.block(Vector3(side * 2.75, 0.44, z), Vector3(3.4, 0.08, 0.46), P.TIMBER_LIGHT)

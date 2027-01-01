@@ -460,8 +460,8 @@ func _left(i: int, store: int, what: String, badly: bool) -> bool:
 		# What they can spare, in return.
 		Spill.burst(world, to_global(Town.spot(i, "table")) + Vector3.UP * 1.0, [row["gives"][chats % row["gives"].size()]], "From %s" % Town.GROUPS[i]["name"])
 	_meet(i)
-	# What is needed badly is worth more to them.
-	_change(i, StringName("gave_%s" % row["id"]), WORTH["gave"] * (1.5 if badly else 1.0) * float(row["takes"][what]) / 12.0)
+	# What is needed badly is worth more to them, and some find it easier to forgive.
+	_change(i, StringName("gave_%s" % row["id"]), WORTH["gave"] * (1.5 if badly else 1.0) * (float(Town.GROUPS[i].get("forgives", 1.0)) if Standing.of(who(i)) < 0.0 else 1.0) * float(row["takes"][what]) / 12.0)
 	return true
 
 
@@ -474,7 +474,7 @@ func _short(i: int) -> int:
 
 func _offer_bed(i: int, key: String, pressed: bool) -> void:
 	if not (_foes.get(i, []) as Array).is_empty():
-		prompt.say("Your Bedroll", LootHud.GOLD, "Not with infected at the bales")
+		prompt.say("Your Bedroll", LootHud.GOLD, "Not with infected this close")
 		return
 	prompt.offer(key, "Hold to Sleep", TINT, "They keep watch")
 	if _held_down(pressed) and world.hideouts:
@@ -658,6 +658,8 @@ func _has(what: String) -> bool:
 			return world.survival != null and world.survival.satchel.bandages > 0
 		"antibiotics":
 			return world.survival != null and world.survival.satchel.antibiotics > 0
+		"batteries", "soap":
+			return world.trading != null and world.trading.goods.get(what, 0) > 0
 	return world.survival != null and world.survival.satchel.count(what) > 0
 
 
@@ -670,6 +672,8 @@ func _take(what: String) -> bool:
 			return world.survival.satchel.take_bandage()
 		"antibiotics":
 			return world.survival.satchel.take_antibiotics()
+		"batteries", "soap":
+			return world.trading.take_goods(what, 1)
 	return world.survival.satchel.take(what)
 
 

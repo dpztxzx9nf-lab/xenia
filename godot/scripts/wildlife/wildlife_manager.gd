@@ -38,6 +38,7 @@ const DogGuests := preload("res://scripts/wildlife/dog_guests.gd")
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Save := preload("res://scripts/wildlife/wildlife_save.gd")
+const Hunt := preload("res://scripts/wildlife/hunt.gd")
 const Cue := preload("res://scripts/wildlife/wildlife_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -99,6 +100,7 @@ var hunters: Array[Node3D] = []  # Coyotes, foxes and cougars.
 var fowl: Array[Node3D] = []
 var soarers: Array[Node3D] = []
 var share := Share.new(self)
+var hunt := Hunt.new(self)
 var flocks: Array[Dictionary] = []  # {key, birds, fence}
 var strays: Array[Node3D] = []
 var carcasses: Array[Node3D] = []
@@ -164,6 +166,7 @@ func _ready() -> void:
 	add_child(cue)
 	Audio.warm()
 	_list_bodies()
+	add_child(hunt)
 	guests = DogGuests.new(self)
 	add_child(guests)
 	here = to_local(player.global_position)
@@ -185,6 +188,7 @@ func _exit_tree() -> void:
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	force_update_transform()
+	hunt.shift_world(by)
 
 
 func _process(delta: float) -> void:
@@ -233,6 +237,7 @@ func advance(delta: float) -> void:
 		else:
 			soarers[i].tick(delta)
 	share.tick(delta)
+	hunt.tick(delta)
 	crew.tick(delta)
 	for dog: Dog in crew.dogs.duplicate():
 		if is_instance_valid(dog):
@@ -636,8 +641,14 @@ func strike(animal: Node, amount: float, how: int) -> bool:
 		return false
 	if how != Zombie.Zone.BLAST:
 		animal.hit_from = player.global_position
-	if animal.take_hit(amount, how):
-		player.confirm_kill.call_deferred()
+	if how in [Zombie.Zone.BLAST, Zombie.Zone.MELEE]:
+		animal.went_in = Hunt.Where.NONE
+	var where: int = animal.went_in
+	if animal.take_hit(amount * Hunt.harder(animal, where), how):
+		if not animal.mine:  # Then it has been said.
+			player.confirm_kill.call_deferred()
+	else:
+		hunt.struck(animal, where)
 	return true
 
 
@@ -1075,6 +1086,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	var target := _target() if free else []
 	if target.is_empty():
 		_pressing = false
+		hunt.put_down()
 		prompt.offer("", "")
 		return
 	var node: Node3D = target[1]
@@ -1084,9 +1096,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				revive_dog(node)
 		&"dress":
-			var gives: Dictionary = node.yields()
-			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl else "Dress", node.called()], MEAT_TINT, "Pelt" if int(gives["venison"]) <= 0 else ("Meat and feathers" if node is Fowl else "Meat and hide" if gives.has("meat") else "Venison and hide"))
-			if pressed:
+			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl else "Dress", node.called()], MEAT_TINT, hunt.about(node))
+			if hunt.work(node, pressed, get_process_delta_time()):
 				dress(node)
 		&"stray":
 			_offer_stray(node, key, pressed)
@@ -1111,6 +1122,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				guests.ask(guests.DogNet.Ask.THROW, int(node.get_meta(&"peer", 0)), node.position, float(player.look_yaw))
 	if target[0] != &"dog":
 		_pressing = false
+	if target[0] != &"dress":
+		hunt.put_down()
 
 
 ## [what, who]: the thing that the crosshair is on. Only a dog that is down is helped up without aiming.
@@ -1324,6 +1337,8 @@ func dress(animal: Node3D) -> Dictionary:
 	get_tree().create_timer(0.35).timeout.connect(animal.queue_free)
 	share.pass_dressed(animal)
 	var gives: Dictionary = animal.yields()
+	hunt.share_of(animal, gives)
+	hunt.leave_rest(animal)
 	# What the vultures or a pack had of it is gone.
 	if animal.eaten > 0.05 and int(gives["venison"]) > 0:
 		gives["venison"] = maxi(0, ceili(int(gives["venison"]) * (1.0 - animal.eaten)))
@@ -1331,15 +1346,18 @@ func dress(animal: Node3D) -> Dictionary:
 	raw_meat += fits
 	mixed_meat = mixed_meat or fits > 0 and gives.has("meat")
 	hides += 1
+	var ruined := gives.has("ruined")
 	var pelt: String = gives["pelt"]
-	pelts[pelt] = mini(int(pelts.get(pelt, 0)) + 1, Goods.MOST_PELTS)
+	if not ruined:
+		pelts[pelt] = mini(int(pelts.get(pelt, 0)) + 1, Goods.MOST_PELTS)
 	if fits > 0:
 		say("+%d Raw %s%s" % [fits, gives.get("meat", "Venison"), "" if fits == int(gives["venison"]) else ", all you can carry"], MEAT_TINT)
 	elif int(gives["venison"]) > 0:
 		say("You carry all the food you can", MEAT_TINT)
 	# Hides are worth Scrap, like everything else that is any use.
-	say("+1 %s" % gives["hide"], MEAT_TINT)
-	if world.get("trading"):
+	say("+1 %s" % gives["hide"] if not ruined else "The hide is shot to pieces", MEAT_TINT)
+	hunt.enter(animal)
+	if world.get("trading") and not ruined:
 		world.trading.pay_scrap(int(gives["scrap"]), String(gives["hide"]))
 	WorldSfx.play_pickup(player.global_position)
 	save()
@@ -1426,7 +1444,7 @@ func use_fire() -> bool:
 func pack_state() -> Dictionary:
 	var dogs := crew.dogs.filter(func(dog: Variant) -> bool: return is_instance_valid(dog)).map(func(dog: Dog) -> Dictionary: return dog.pack_state())
 	# "dog" is what a game from before there were packs reads.
-	return {"dogs": dogs, "dog": dogs[0] if not dogs.is_empty() else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides, "pelts": pelts, "mixed": mixed_meat}
+	return {"dogs": dogs, "dog": dogs[0] if not dogs.is_empty() else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides, "pelts": pelts, "mixed": mixed_meat, "best": hunt.best}
 
 
 func load_state(data: Dictionary) -> void:
@@ -1441,6 +1459,7 @@ func load_state(data: Dictionary) -> void:
 			if count > 0:
 				pelts[id] = count
 	mixed_meat = data.get("mixed") == true
+	hunt.load_best(data.get("best"))
 	_mind_label()
 	for dog: Variant in crew.dogs:
 		if is_instance_valid(dog):

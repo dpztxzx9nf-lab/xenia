@@ -3,7 +3,8 @@ extends RefCounted
 ## One game thinks for a herd and says how it goes: "g" holds rows of [sort x, y, z, 1 if that player is far off,
 ## [animals]], and an animal is [which, x, y, z, yaw, pace, how it holds itself, health, calls, snaps, coat].
 ## Of a dead one the pace is how much of it has been eaten, and how it holds itself the seconds until it gets
-## up as one of the infected, or 0.
+## up as one of the infected, or 0,
+## and the calls how shot up it is, in hundredths.
 ## "h", "d", "b" and "m" in the other message are hits, bodies that were dressed, bites, and what else became
 ## of a body: how much of it is eaten, 1 if the infected killed it or 2 if a dog moved it, and where it is.
 
@@ -53,7 +54,8 @@ static func clean_deeds(data: Dictionary) -> Array:
 		var list: Variant = data.get(["h", "d", "b", "m"][i])
 		if list is Array:
 			for row: Variant in list.slice(0, MOST_DEEDS):
-				if _numbers(row, [8, 4, 5, 10][i]):
+				# The last number of a hit says where it went in, see hunt.gd. Older games leave it out.
+				if _numbers(row, [8, 4, 5, 10][i]) or i == 0 and _numbers(row, 9):
 					made[i].append(row)
 	for hit: Array in made[0]:
 		hit[4] = clampf(hit[4], 0.0, HARDEST_HIT)

@@ -999,6 +999,7 @@ func _strike_barrel_ahead(from: Vector3, dir: Vector3, reach: float, amount: flo
 		return false
 	if best.has_method("zone_on_ray"):
 		best.zone_on_ray(from, dir, 0.22)
+	_went_in(best)
 	_hurt_combat_target(best, amount, Zombie.Zone.BODY)
 	return true
 
@@ -1470,6 +1471,12 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 		camera_rig.add_shake(0.004, randf_range(-0.006, 0.006), 12.0)
 
 
+## A bullet, a pellet or a bolt is about to land, along the line that was last tried. An animal minds where.
+func _went_in(node: Node) -> void:
+	if node.has_method("shot_there"):
+		node.shot_there()
+
+
 func _cut_combat_targets(gun: Dictionary) -> bool:
 	var up := Boot.surface_up(global_position)
 	var forward := cam_forward - up * cam_forward.dot(up)
@@ -1719,6 +1726,7 @@ func fire_mounted(post: Dictionary) -> void:
 		var end := _shot_end(best, from, dir, reach)
 		var dealt := 0.0
 		if best != null:
+			_went_in(best)
 			dealt = _hurt_combat_target(best, float(post["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
 		_show_shot(gun_post.anchor()["position"], [end], 1.0)
 		if dealt > 0.0:
@@ -1755,6 +1763,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var end := _shot_end(best, from, dir, reach)
 	var dealt := 0.0
 	if best != null:
+		_went_in(best)
 		dealt = _hurt_combat_target(best, float(gun["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
 	_show_shot(muzzle, [end], float(gun["flash"]))
 	if dealt > 0.0:
@@ -1785,6 +1794,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 			if along > falloff_start:
 				var t := clampf((along - falloff_start) / maxf(reach - falloff_start, 0.01), 0.0, 1.0)
 				dmg *= lerpf(1.0, 0.18, t)
+			_went_in(best)
 			var dealt := _hurt_combat_target(best, dmg * BallisticsManager.keep_before(self, (end - from).dot(pellet_dir)), _picked_zone)
 			if dealt > 0.0:
 				_show_body_hit(best, end, pellet_dir)
@@ -1855,6 +1865,7 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	var end := _shot_end(best, from, dir, reach)
 	if best == null:
 		return {"position": end, "sticks": true}
+	_went_in(best)
 	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)

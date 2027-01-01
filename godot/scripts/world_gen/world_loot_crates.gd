@@ -34,6 +34,7 @@ const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 const GUNS: Array[String] = [
 	"m4", "ak", "scar", "rattler", "mpx", "mp5", "uzi", "glock", "deagle", "revolver", "mossberg",
 	"mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan", "crossbow", "rpg", "aug", "m79",
+	"tavor", "mp7", "m18", "spas12",
 ]
 
 var unseen := UNSEEN

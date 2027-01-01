@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/sound_normal.gdshaderinc"
 // Protective gear on a zombie: cloth, webbing, scuffed shell and worn steel in one paint
 // map. Its alpha says where the piece gives way first. The relief map is laid out as on
 // the bodies: folds in red and green, roughness in blue.
@@ -22,6 +23,9 @@ void vertex() {
 }
 
 void fragment() {
+	NORMAL = sound_normal(NORMAL, VIEW);
+	TANGENT = sound_normal(TANGENT, vec3(0.0));
+	BINORMAL = sound_normal(BINORMAL, vec3(0.0));
 	if (camera_fade) {
 		vec2 px = floor(FRAGCOORD.xy);
 		float grain = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));

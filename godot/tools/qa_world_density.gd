@@ -8,7 +8,6 @@ const Manager := preload("res://scripts/world_gen/density/world_density_manager.
 const Plan := preload("res://scripts/world_gen/density/density_plan.gd")
 const Network := preload("res://scripts/world_gen/density/power_pole_network.gd")
 const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
-const BaseSites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
 const Wrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 
@@ -246,10 +245,6 @@ func _check_layout() -> void:
 			var gap: float = Vector2(pad["x"] - at.x, pad["z"] - at.z).length() - pad["inner"] - reach
 			if gap < 0.0:
 				close.append([pad["id"], gap])
-		for site in BaseSites.SITES:
-			var pad := field.poi(site["pad"])
-			if Vector2(pad["x"] + site["at"].x - at.x, pad["z"] + site["at"].y - at.z).length() < reach + BaseSites.HALF.length():
-				close.append(site["id"])
 		for spot: Vector2 in [Landmarks.RADAR, Landmarks.HANGAR, Landmarks.FREIGHTER, Landmarks.OVERPASS, Landmarks.MEADOW]:
 			if spot.distance_to(Vector2(at.x, at.z)) < reach + 60.0:
 				close.append(spot)
@@ -274,10 +269,6 @@ func _check_layout() -> void:
 		for pad in field.pads:
 			if at.distance_to(Vector2(pad["x"], pad["z"])) < pad["inner"]:
 				hit.append(pad["id"])
-		for site in BaseSites.SITES:
-			var pad := field.poi(site["pad"])
-			if at.distance_to(Vector2(pad["x"], pad["z"]) + site["at"]) < BaseSites.HALF.length() + 12.0:
-				hit.append(site["id"])
 		for spot: Vector2 in [Landmarks.RADAR, Landmarks.HANGAR, Landmarks.FREIGHTER, Landmarks.OVERPASS, Landmarks.MEADOW]:
 			if at.distance_to(spot) < 45.0:
 				hit.append(spot)

@@ -98,6 +98,45 @@ static func _draw_leaf(kit: Kit, wide: float, tall: float, side: float, tint: Co
 		kit.box(Vector3(side * 0.012, tall * part, 0), Vector3(0.03, 0.14, 0.085), P.STEEL_DARK)
 
 
+## The door of a strongroom, a hand thick: a wheel and a dial outside, and inside the works of its
+## bolts with a wheel of their own. It hangs like leaf() with a side of 1.
+static func vault_leaf(wide: float, tall: float, tint: Color) -> Mesh:
+	return _make("vault%.2f_%.2f_%s" % [wide, tall, tint.to_html()], _draw_vault_leaf.bind(wide, tall, tint))
+
+
+static func _draw_vault_leaf(kit: Kit, wide: float, tall: float, tint: Color) -> void:
+	var x := wide * 0.5
+	var y := tall * 0.5
+	kit.box(Vector3(x, y, 0), Vector3(wide, tall, 0.26), tint, Basis.IDENTITY, 0.03)
+	kit.box(Vector3(x, y, 0.15), Vector3(wide * 0.86, tall * 0.88, 0.05), tint.lightened(0.14), Basis.IDENTITY, 0.02)
+	kit.box(Vector3(x, y, -0.15), Vector3(wide * 0.8, tall * 0.84, 0.05), P.STEEL_DARK, Basis.IDENTITY, 0.02)
+	for face: float in [-1.0, 1.0]:
+		# The wheel, with three spokes that run on past its rim.
+		var hub := Vector3(x, tall * 0.44, face * 0.18)
+		var out := Vector3(0, 0, face)
+		kit.tube(hub, hub + out * 0.14, 0.06, P.STEEL_DARK, 14)
+		for k in 16:
+			var a := Vector3.RIGHT.rotated(Vector3.BACK, k * TAU / 16.0) * 0.27
+			var c := Vector3.RIGHT.rotated(Vector3.BACK, (k + 1) * TAU / 16.0) * 0.27
+			kit.tube(hub + out * 0.11 + a, hub + out * 0.11 + c, 0.02, BRASS, 8)
+		for k in 3:
+			var way := Vector3.UP.rotated(Vector3.BACK, k * PI / 3.0) * 0.35
+			kit.tube(hub + out * 0.11 - way, hub + out * 0.11 + way, 0.016, BRASS, 8)
+	# The dial over it.
+	var dial := Vector3(x, tall * 0.68, 0.17)
+	kit.tube(dial, dial + Vector3(0, 0, 0.05), 0.11, P.STEEL_DARK, 24)
+	kit.tube(dial + Vector3(0, 0, 0.05), dial + Vector3(0, 0, 0.09), 0.075, P.CREAM, 24)
+	kit.tube(dial + Vector3(0, 0, 0.09), dial + Vector3(0, 0, 0.13), 0.035, P.STEEL_DARK, 16)
+	# Bolts, four to a side, and the bars that move them.
+	for part: float in [0.2, 0.4, 0.6, 0.8]:
+		for side: float in [-1.0, 1.0]:
+			kit.tube(Vector3(x + side * wide * 0.24, tall * part, -0.2), Vector3(x + side * wide * 0.46, tall * part, -0.2), 0.035, P.STEEL, 10)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(x + side * wide * 0.25, y, -0.2), Vector3(0.05, tall * 0.68, 0.05), P.STEEL)
+	for part: float in [0.16, 0.84]:
+		kit.tube(Vector3(0.02, tall * part - 0.16, 0.12), Vector3(0.02, tall * part + 0.16, 0.12), 0.07, P.STEEL_DARK, 14)
+
+
 ## What stays on the hinges when a leaf is broken down.
 static func leaf_stub(tall: float, side: float, tint: Color) -> Mesh:
 	return _make("stub%.2f_%d_%s" % [tall, int(side), tint.to_html()], func(kit: Kit) -> void:

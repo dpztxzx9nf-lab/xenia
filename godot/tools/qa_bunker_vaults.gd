@@ -19,7 +19,6 @@ const WorldMap := preload("res://scripts/world_gen/world_map.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const D := Sites.DEPTH
 
-const ClanSites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 var b: Vaults
@@ -121,14 +120,6 @@ func sounded(kind: int) -> bool:
 
 func _check_shape() -> void:
 	ok("five bunkers, each under a landmark", b.views.size() == 5 and Sites.SITES.size() == 5)
-	var gap := INF
-	for base in ClanSites.SITES:
-		var yard := Places.flat([base["pad"], base["at"].x, base["at"].y])
-		for i in Sites.SITES.size():
-			for z: float in [-2.0, 22.0, 44.0]:
-				var spot := Sites.frame_of(i) * Vector3(0, 0, z)
-				gap = minf(gap, yard.distance_to(Vector2(spot.x, spot.z)))
-	ok("none of them under a clan base", gap > 20.0, "%.0f m between them at least" % gap)
 	for i in Sites.SITES.size():
 		var id: String = Sites.SITES[i]["id"]
 		stand(i, Vector3(0, 0, -4))

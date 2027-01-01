@@ -18,6 +18,7 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const SLOTS := 8
+const MOST := 40  # What was carried over from the old camps may be more than one can put in.
 const OPEN_ANGLE := deg_to_rad(102.0)
 const OPEN_TIME := 0.42
 const STASH_PATH := "user://xenia_stash.json"
@@ -48,11 +49,13 @@ var lockers: Array[Dictionary] = []
 var hud: LootHud
 var stash: Array[Dictionary] = []
 var supplies: Dictionary = {"ammo": 0, "armor": 0, "meds": 0}
-var stash_path := STASH_PATH
+static var first_path := STASH_PATH  # Tests put this elsewhere before the world is made.
+var stash_path := first_path
 ## When set, used instead of Account so a check can sign a name in.
 var owner_name := ""
 ## What the prompt and the panel call it.
 var title := "Stash Locker"
+var room := SLOTS  # Guns that one can put in.
 ## Optional POI generators. Hubs with a generator only open while that set is running.
 var generators = null
 
@@ -61,6 +64,7 @@ var _player: CharacterBody3D
 var _open_i := -1
 var _ui: CanvasLayer
 var _panel: PanelContainer
+var _heading: Label
 var _list: VBoxContainer
 var _held: Label
 var _note: Label
@@ -176,7 +180,7 @@ func bank_held() -> bool:
 	if _player == null or _player.weapon == "" or Weapons.is_melee(_player.weapon):
 		_say("No firearm to bank")
 		return false
-	if stash.size() >= SLOTS:
+	if stash.size() >= room:
 		_say("Stash is full")
 		return false
 	var kind: String = _player.weapon
@@ -269,7 +273,7 @@ func secure_extract() -> int:
 		return 0
 	var moved := 0
 	for kind: String in _player.owned_weapons:
-		if Weapons.is_melee(kind) or stash.size() >= SLOTS:
+		if Weapons.is_melee(kind) or stash.size() >= room:
 			continue
 		var already := false
 		for row: Dictionary in stash:
@@ -321,21 +325,29 @@ func load_stash() -> void:
 			if typeof(row) != TYPE_DICTIONARY:
 				continue
 			var kind := Weapons.resolve(String(row.get("weapon", "")))
-			if kind == "" or Weapons.spec(kind).is_empty() or Weapons.is_melee(kind):
-				continue
+			if kind == "" or Weapons.spec(kind).is_empty():
+				continue  # Blades are let through: some came here from the old camps, see old_camps.gd.
 			stash.append({
 				"weapon": kind,
 				"rarity": Rarity.clamp_tier(int(row.get("rarity", 0))),
 				"mag": maxi(0, int(row.get("mag", 0))),
 				"reserve": maxi(0, int(row.get("reserve", 0))),
 			})
-			if stash.size() >= SLOTS:
+			if stash.size() >= MOST:
 				break
 	var bag: Variant = mine.get("supplies", {})
 	if typeof(bag) == TYPE_DICTIONARY:
 		supplies["ammo"] = maxi(0, int(bag.get("ammo", 0)))
 		supplies["armor"] = maxi(0, int(bag.get("armor", 0)))
 		supplies["meds"] = maxi(0, int(bag.get("meds", 0)))
+
+
+## Guns and supplies that come from elsewhere, all of them, whether there is room or not.
+func take_in(guns: Array, more: Dictionary) -> void:
+	stash.append_array(guns)
+	for kind: String in more:
+		supplies[kind] = int(supplies.get(kind, 0)) + int(more[kind])
+	save_stash()
 
 
 func _slot_key() -> String:
@@ -483,18 +495,23 @@ func _build_ui() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_panel.add_child(col)
-	var heading := Label.new()
-	heading.text = title.to_upper()
-	heading.add_theme_font_size_override("font_size", 26)
-	heading.add_theme_color_override("font_color", AMBER)
-	col.add_child(heading)
+	_heading = Label.new()
+	_heading.add_theme_font_size_override("font_size", 26)
+	_heading.add_theme_color_override("font_color", AMBER)
+	col.add_child(_heading)
 	_held = Label.new()
 	_held.add_theme_font_size_override("font_size", 16)
 	_held.add_theme_color_override("font_color", INK)
 	col.add_child(_held)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
-	col.add_child(_list)
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.follow_focus = true
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roll.add_child(_list)
+	col.add_child(roll)
 	_note = Label.new()
 	_note.add_theme_font_size_override("font_size", 15)
 	_note.add_theme_color_override("font_color", UiKit.MUTED)
@@ -521,8 +538,17 @@ func _button(into: Control, words: String, call: Callable) -> void:
 	into.add_child(button)
 
 
+## Open one that somebody else has built, with what lies in the file at `path`.
+func open_kept(called: String, path: String) -> void:
+	title = called
+	stash_path = path
+	load_stash()
+	_show_ui()
+
+
 func _show_ui() -> void:
 	_ui_open = true
+	_heading.text = title.to_upper()
 	_was_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _player:

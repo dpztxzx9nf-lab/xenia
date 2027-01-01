@@ -10,7 +10,7 @@ extends Node3D
 
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Gear := preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd")
-const Garage := preload("res://scripts/world_gen/base_garage_mesh.gd")
+const Garage := preload("res://scripts/vehicle_gear/vehicle_fittings_mesh.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const DIRT := Color("A08257")

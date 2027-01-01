@@ -54,7 +54,7 @@ const Still := preload("res://scripts/world_gen/still_batches.gd")
 ## The furnished parts of the world. The ground, the landmarks on the horizon, people, vehicles
 ## and the signals of events keep the ranges they were made with.
 const FURNISHED: Array[StringName] = [
-	&"ClanBases", &"PoiInteriors", &"NoFakeProps", &"WorldDensity", &"BunkerVaults", &"StormDrains",
+	&"PoiInteriors", &"NoFakeProps", &"WorldDensity", &"BunkerVaults", &"StormDrains",
 	&"SearchableWrecks", &"WorldDestruction", &"MmoArenas", &"InteractiveProps",
 	&"VehicleGear", &"PoiGenerators", &"PoiExtractBeacons", &"PoiStashLockers",
 	&"WorldWeaponBenches", &"LootCrates", &"Wallet", &"CoopRaids", &"FireGrid",
@@ -73,7 +73,6 @@ const SHADELESS: Array[StringName] = [&"BunkerVaults", &"StormDrains", &"WorldDe
 
 ## [parent, name of the group or * for each, metres]
 const GROUPS: Array[Array] = [
-	[^"ClanBases", "*/Yard", 130.0],
 	[^"PoiGenerators", "PoiHub*", 130.0],
 	[^"CoopRaids", "RaidSite*", 130.0],
 ]

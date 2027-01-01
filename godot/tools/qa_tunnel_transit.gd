@@ -12,7 +12,6 @@ const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
 const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
-const Bases := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
@@ -97,8 +96,6 @@ func _check_list() -> void:
 		ok("the landmark %s has a stop" % place, Sites.at_place(place) >= 0)
 	ok("so has the Black Market", Sites.Vaults.STATIONS[Sites.by_id("black_market")].get("market", false))
 	ok("no stop is anybody's base", not Sites.lists_a_base())
-	for site in Bases.SITES:
-		ok("%s is not on the network" % site["name"], Sites.by_id(String(site["id"])) < 0)
 	ok("names from before still lead somewhere", Sites.FORMER.values().all(func(id: String) -> bool: return Sites.by_id(id) >= 0))
 	ok("the ladders are gone", p.vaults.get("hatches") == null and not FileAccess.file_exists("res://scripts/world_gen/tunnel_vaults/vault_hatch.gd"))
 	ok("and the menu with them", net.get("board_open") == null and not net.has_method("ui_open"))
@@ -122,12 +119,6 @@ func _check_place() -> void:
 		var street := Sites.street_of(i)
 		ok("%s: off the road" % titled, Places.field().roads.gap_at(street.x, street.z) > 3.0)
 		ok("%s: no pack waits at the stairs" % titled, Places.packs().all(func(pack: Array) -> bool: return Vector2(pack[0] - street.x, pack[2] - street.z).length() > 20.0))
-		ok("%s: outside every clan yard" % titled, p.clan_bases.base_at(street) < 0)
-		var yards := INF
-		for site in Bases.SITES:
-			var yard := Places.stand([site["pad"], site["at"].x, site["at"].y])
-			yards = minf(yards, Vector2(yard.x - street.x, yard.z - street.z).length() - Bases.HALF.length())
-		ok("%s: well away from every clan yard" % titled, yards > 12.0, yards)
 		var refused := true
 		for off: Vector3 in [Vector3.ZERO, Vector3(0, 0, -14), Vector3(0, 0, 20), Vector3(16, 0, 3), Vector3(-16, 0, 3), Vector3(18, 0, 18)]:
 			var core := frame * off

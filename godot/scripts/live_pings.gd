@@ -80,8 +80,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		ping_key = true
 	if not ping_key:
 		return
-	if _try_danger() or try_place():
+	if mark():
 		get_viewport().set_input_as_handled()
+
+
+## As one press of the key: what is looked at, and danger when it comes soon after the last one.
+func mark() -> bool:
+	return _try_danger() or try_place()
 
 
 func _process(delta: float) -> void:

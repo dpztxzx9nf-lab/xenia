@@ -55,6 +55,7 @@ const CRIMSON := Color("FF2E3A")
 const NIGHT_LAMP := Color("FFA436")
 
 var map: WorldMap
+var pad := false  # A controller points at the middle.
 var hovered: StringName = &""
 
 var _view: TextureRect
@@ -846,6 +847,17 @@ func snap() -> void:
 	_ground = _land(spot_of(_front()))
 
 
+## Turns it so that what lies this many pixels away comes to the middle.
+func push(by: Vector2) -> void:
+	_going = false
+	_spin = Vector2.ZERO
+	_look += Vector2(by.x / maxf(cos(_look.y), 0.25), -by.y) * _far * _per_pixel()
+
+
+func zoom(by: float) -> void:
+	_want_far = clampf(_want_far * by, NEAREST, FARTHEST)
+
+
 func _front() -> Vector3:
 	return Vector3(cos(_look.y) * sin(_look.x), cos(_look.y) * cos(_look.x), -sin(_look.y))
 
@@ -876,7 +888,7 @@ func _process(delta: float) -> void:
 	_tend_pins()
 	if Heatmaps.live:
 		Heatmaps.live.paint_globe(self)
-	hovered = _place_at(_pointer) if _pointer.is_finite() and not _dragged else &""
+	hovered = _place_at(size * 0.5) if pad else _place_at(_pointer) if _pointer.is_finite() and not _dragged else &""
 	_signs.queue_redraw()
 
 
@@ -890,7 +902,7 @@ func _fit() -> void:
 	_vp.scaling_3d_scale = get_tree().root.scaling_3d_scale
 
 
-## Only the mouse turns and zooms the globe; the keys and sticks that walk leave it alone.
+## The mouse turns and zooms the globe, or the sticks by way of full_map.gd; the keys that walk leave it alone.
 func _steer(delta: float) -> void:
 	_far = lerpf(_far, _want_far, 1.0 - exp(-delta * 6.5))
 	if _pressing:

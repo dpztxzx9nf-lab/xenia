@@ -32,6 +32,7 @@ const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
 const Dog := preload("res://scripts/wildlife/companion_dog.gd")
 const Breeds := preload("res://scripts/wildlife/dog_breeds.gd")
 const Body := preload("res://scripts/wildlife/dog_body.gd")
+const Rails := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const DogPack := preload("res://scripts/wildlife/dog_pack.gd")
 const DogGuests := preload("res://scripts/wildlife/dog_guests.gd")
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
@@ -306,6 +307,15 @@ func player_view() -> Vector3:
 
 func riding() -> bool:
 	return is_instance_valid(player.ride_vehicle) or world.has_method("_riding") and world._riding()
+
+
+## Whether a place down in a station or the hub is where the pods stand and drive, past the glass.
+func on_rails(spot: Vector3) -> bool:
+	if world.get("tunnel_transit") == null or not under_ground(spot):
+		return false
+	var at: Vector3 = zone.to_local(to_global(spot))
+	var bay := Rails.bay_at(at, 2.0)
+	return not bay.is_empty() and Rails.on_track(bay["i"], bay["in_hub"], at)
 
 
 ## Everyone on foot, as [place, 0 creeping or still, 1 walking, 2 sprinting].

@@ -8,6 +8,8 @@ const AIR := 2 * Story.STEPS
 const LOW := 3 * Story.STEPS
 const TAPE := 4 * Story.STEPS
 const NIGHT := 5 * Story.STEPS
+const NAMES := 6 * Story.STEPS
+const CLEAN := 7 * Story.STEPS
 const Shared := preload("res://scripts/missions/story_rules.gd")
 
 var _heard: Dictionary[int, Array] = {}  # Guest -> what the server last said of it all.
@@ -43,6 +45,8 @@ func _ready() -> void:
 	await _lamp()
 	await _tape()
 	await _night()
+	await _names()
+	await _clean()
 	await _gone()
 	for guest in all():
 		guest.close()
@@ -300,6 +304,62 @@ func _tape() -> void:
 			break
 	await ticks(20)
 	ok("and it counts for both", did(_one).has(TAPE + 2) and did(_two).has(TAPE + 2) and not did(_other).has(TAPE + 2), _steps)
+
+
+## Forty-One Names: two dig at one hole, and a stranger has no business there.
+func _names() -> void:
+	tell(_one, {"do": "legs", "held": [NAMES + 2]})
+	tell(_two, {"do": "legs", "held": [NAMES + 2]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, NAMES + 2, Vector3(0, 0.1, 1.7))
+	at_leg(_two, NAMES + 2, Vector3(0.8, 0.1, 1.5))
+	at_leg(_other, NAMES + 2, Vector3(-0.8, 0.1, 1.5))
+	await ticks(20)
+	var rules: Shared = _server.shared.stories
+	tell(_other, {"do": "leg", "leg": NAMES + 2, "part": 0})
+	await ticks(12)
+	ok("a stranger digs nothing up", not rules.boards.has(NAMES + 2), rules.boards)
+	for guest: Guest in [_one, _two, _one]:
+		tell(guest, {"do": "leg", "leg": NAMES + 2, "part": 0})
+		await ticks(4)
+	await ticks(12)
+	ok("both see what each of them has dug", _heard[_two.id][0].any(func(row: Array) -> bool: return row[0] == NAMES + 2 and row[1].size() == 3), _heard[_two.id][0])
+	for guest: Guest in [_two, _one]:
+		tell(guest, {"do": "leg", "leg": NAMES + 2, "part": 0})
+		await ticks(4)
+	await ticks(14)
+	ok("and the box is there for both", did(_one).has(NAMES + 2) and did(_two).has(NAMES + 2), _steps)
+
+
+## Clean Water: each at a wheel.
+func _clean() -> void:
+	tell(_one, {"do": "legs", "held": [CLEAN + 1]})
+	tell(_two, {"do": "legs", "held": [CLEAN + 1]})
+	at_leg(_one, CLEAN + 1, Vector3(0, 0.1, 1.3))
+	at_leg(_two, CLEAN + 1, Vector3(0.6, 0.1, 1.3))
+	at_leg(_other, CLEAN + 1, Vector3(300, 0.1, 0))
+	await ticks(20)
+	var rules: Shared = _server.shared.stories
+	tell(_one, {"do": "leg", "leg": CLEAN + 1, "part": 7})
+	tell(_one, {"do": "leg", "leg": CLEAN + 1, "part": -2})
+	for row: Array in [[_one, 0, 2], [_two, 1, 3], [_two, 2, 1]]:
+		for k: int in row[2]:
+			ok("it does not run yet", not rules.boards.has(CLEAN + 1) or rules.boards[CLEAN + 1]["left"] == 0.0)
+			tell(row[0], {"do": "leg", "leg": CLEAN + 1, "part": row[1]})
+			await ticks(5)
+	await ticks(14)
+	ok("both hear it run", _heard[_one.id][0].any(func(row: Array) -> bool: return row[0] == CLEAN + 1 and row[2] > 60.0) and _heard[_two.id][0].any(func(row: Array) -> bool: return row[0] == CLEAN + 1 and row[2] > 60.0), _heard[_two.id][0])
+	rules.boards[CLEAN + 1]["left"] = 1.0
+	await ticks(90)
+	ok("and the mains are clean for both", did(_one).has(CLEAN + 1) and did(_two).has(CLEAN + 1), _steps)
+	for guest in all():
+		guest.lying.clear()
+	at_leg(_one, CLEAN + 2, Vector3(0, 0.1, 1.2))
+	at_leg(_two, CLEAN + 2, Vector3(1, 0.1, 2.0))
+	await ticks(12)
+	tell(_one, {"do": "leg", "leg": CLEAN + 2, "part": 0})
+	await ticks(30)
+	ok("the hydrant pays", did(_one).has(CLEAN + 2) and did(_two).has(CLEAN + 2) and _one.lying.size() > 3, [_steps, _one.lying.size()])
 
 
 ## Night Watch: the server knows the number too, and who is not that far opens nothing.

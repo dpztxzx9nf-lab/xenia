@@ -104,7 +104,18 @@ func _check_messages() -> void:
 	await get_tree().create_timer(0.4).timeout
 	ok("news of the own base is shown to a new player too", _news() == [TopBanners.Row.BASE_NEWS], _news())
 	tips.queue_free()
+	# While they come, neither the bonus of the night nor a drop far away stands in between.
+	var night := Label.new()
+	night.text = "Night bonus"
+	p.hud.add_child(night)
+	TopBanners.join(night, TopBanners.Row.NIGHT)
+	var rows := func() -> Array: return TopBanners.shown().map(func(row: Array) -> int: return row[0])
+	p._drop_view.announce("SUPPLY DROP INBOUND", "Near the lodge", Color.WHITE, "")
+	await get_tree().create_timer(0.4).timeout
+	ok("the night and far drops step aside for the own base", _news() == [TopBanners.Row.BASE_NEWS] and TopBanners.Row.NIGHT not in rows.call(), rows.call())
 	await get_tree().create_timer(6.0).timeout
+	ok("the night is back when it is quiet", TopBanners.Row.NIGHT in rows.call(), rows.call())
+	night.queue_free()
 	var map: Control = p._full_map._world
 	var view := map.get_viewport_rect().size
 	map._sheet.position.y = 32.0

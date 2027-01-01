@@ -231,6 +231,11 @@ func floor_y(at: Vector3) -> float:
 		var hit: Dictionary = life.ray(at + Vector3.UP * 0.9, at + Vector3.DOWN * 1.8)
 		if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.4:
 			return life.to_local(hit["position"]).y
+		if at.y < Places.height_at(at.x, at.z) - UNDER_LAND:
+			# One that is under the floor down there finds it again.
+			hit = life.ray(at + Vector3.UP * 2.2, at + Vector3.UP * 0.8)
+			if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.7:
+				return life.to_local(hit["position"]).y
 	# Down in the tunnels or a bunker the land is overhead, so it stays on the level it is on.
 	var land := Places.height_at(at.x, at.z)
 	return at.y if at.y < land - UNDER_LAND else land

@@ -143,7 +143,8 @@ func _check_crate(crate: Crate) -> void:
 	ok("%s says so" % named(crate), loot.hud.offered().ends_with("] Open " + crate.title()) and loot.hud.offered().begins_with("["), loot.hud.offered())
 	await press()
 	var out := crate.pickups.size()
-	ok("%s opens on the key, with one or two inside" % named(crate), crate.is_open and out in [1, 2], out)
+	# Of ammo, shells for the launcher can lie on top.
+	ok("%s opens on the key, with one or two inside" % named(crate), crate.is_open and out in [1, 2, 3], out)
 	await get_tree().create_timer(0.75).timeout
 	ok("%s has its lid up" % named(crate), absf(rad_to_deg(crate.lid_angle()) - 106.0) < 2.0, rad_to_deg(crate.lid_angle()))
 	for i in crate.pickups.size():

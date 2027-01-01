@@ -57,6 +57,14 @@ func _ready() -> void:
 	get_tree().quit(mini(fails, 1))
 
 
+## Wolves and wandering infected find the player here now and then, and a dead one presses no key.
+func _physics_process(_delta: float) -> void:
+	if is_instance_valid(me) and not me.dying:
+		if me.health < 60.0:
+			print("somebody hurt the player: %.0f left, infected near %s, last hit by %s" % [me.health, p._zombies.values().filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.is_physics_processing() and one.global_position.distance_to(me.global_position) < 20.0).size(), p.survival.bleeding])
+		me.health = maxf(me.health, 100.0)
+
+
 # Hands
 
 func stand(local: Vector3) -> void:
@@ -158,7 +166,7 @@ func _check_lean() -> void:
 	ok("Q without aiming still swaps shoulders", Boot.camera_left_shoulder != shoulder or not rig._gameplay_pointer_captured(), Boot.camera_left_shoulder)
 	shoulder = Boot.camera_left_shoulder
 	Input.action_press("weapon_aim")
-	await ticks(30)
+	await ticks(75)  # Until the view has settled, or the first lean is measured against a moving eye.
 	var eye: Vector3 = rig.camera.global_position
 	var right: Vector3 = me.cam_forward.cross(Vector3.UP).normalized()
 	var level: Vector3 = rig.camera.global_basis.x
@@ -179,7 +187,7 @@ func _check_lean() -> void:
 		ok("a shot starts from the leaned eye", (me._aim()["from"] as Vector3).distance_to(rig.camera.global_position) < 0.1)
 		key(row[0], false)
 		await ticks(50)
-		ok("letting go comes back to the middle", rig.lean_offset == Vector3.ZERO and rig.camera.global_position.distance_to(eye) < 0.02 and rig.camera.global_basis.x.angle_to(level) < 0.01)
+		ok("letting go comes back to the middle", rig.lean_offset == Vector3.ZERO and rig.camera.global_position.distance_to(eye) < 0.02 and rig.camera.global_basis.x.angle_to(level) < 0.01, "%s, %.3f m off, turned %.3f" % [rig.lean_offset, rig.camera.global_position.distance_to(eye), rig.camera.global_basis.x.angle_to(level)])
 	ok("the shoulder has not been swapped", Boot.camera_left_shoulder == shoulder)
 	# With the body against the wall on the right.
 	await stand(Vector3(Building.WIDE * 0.5 - 0.46, 0.25, 1.3))
@@ -383,10 +391,11 @@ func _check_breach() -> void:
 	var hp: float = zombie.health
 	var hp_aside: float = aside.health
 	var at: Vector3 = charge.global_position
+	var before := "armed %d, busy %s, dying %s, health %.0f, map %s" % [siege.armed(), siege._busy(), me.dying, me.health, Boot.map_open]
 	await tap(KEY_J)
 	await ticks(12)
 	var trace := WorldStimuli.signature(at, 3.0)
-	ok("J sets it off, and it is heard and seen from afar", trace["noise"] > 100.0 and trace["light"] > 20.0, trace)
+	ok("J sets it off, and it is heard and seen from afar", trace["noise"] > 100.0 and trace["light"] > 20.0, [trace, before])
 	ok("the barricade is gone", siege.last_blast == "open" and siege.barricades.is_empty() and siege.charges.is_empty())
 	ok("whoever stood behind it is hurt", not is_instance_valid(zombie) or zombie.dead or zombie.health < hp)
 	ok("and nobody on the near side", is_instance_valid(aside) and aside.health == hp_aside)

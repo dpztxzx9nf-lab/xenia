@@ -254,7 +254,7 @@ func _do(what: String) -> void:
 			else:
 				decoys.start_throw()
 		"food":
-			world.survival.use_field()
+			world.survival.use_field(true)
 		"aid":
 			world.survival.do_aid()
 		"rod":

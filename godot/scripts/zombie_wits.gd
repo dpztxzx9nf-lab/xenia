@@ -30,6 +30,12 @@ const CROUCHED := 0.72
 const PRONE := 0.46
 const DARK := 0.62
 const LIT := 1.15
+# One covered in their own kind's blood, see survival/quick_items.gd. They take no notice, unless it
+# runs as they never do, or walks into them.
+const MASK_RUNS := 4.6  # Metres a second.
+const MASK_NEAR := 7.0
+const MASK_TOUCH := 0.75
+const MASK_BRUSH := 0.02
 # Smell.
 const BLEEDING := 50.0  # Below this much health somebody leaves blood.
 const SCENT := 18.0
@@ -185,6 +191,10 @@ func heard(what: WorldStimuli.Stimulus) -> void:
 ## Whether this may turn it from what it is doing. While it looks for somebody, a lamp that burns
 ## there all night does not.
 func minds(what: WorldStimuli.Stimulus) -> bool:
+	if what.kind == WorldStimuli.Kind.FOOTSTEP:
+		var by := instance_from_id(what.source) as Node3D
+		if by and passes(by):
+			return false
 	if mood == Mood.SEARCH and WorldStimuli.now() - _struck_at < OWN_FOR and what.kind == WorldStimuli.Kind.CRASH and what.position.distance_to(me.global_position) < OWN_NOISE:
 		return false
 	return mood != Mood.SEARCH or what.kind not in AMBIENT
@@ -373,6 +383,10 @@ func _makes_out(body: Node3D, step: float) -> bool:
 func _clear(body: Node3D) -> float:
 	var out := body.global_position - me.global_position
 	var gap := out.length()
+	if masked(body) and not (mood == Mood.HUNT and body == quarry):
+		if gap < MASK_TOUCH:
+			return MASK_BRUSH
+		return 0.0 if passes(body) or gap > MASK_NEAR else 1.0 - gap / MASK_NEAR
 	if gap < (FELT.y if _creeps(body) else FELT.x):
 		return 1.0
 	var after := mood == Mood.HUNT and body == quarry
@@ -398,6 +412,8 @@ func _in_view(body: Node3D) -> bool:
 	var up := me.up_direction
 	var from := me.global_position + up * (EYES_LOW if me.crawling else EYES_FED if me.feeding else EYES)
 	var low := _creeps(body)
+	if me.global_position.distance_to(body.global_position) > FELT.x and WorldStimuli.in_smoke(from, body.global_position + up * (0.5 if low else 1.2)):
+		return false
 	return _open(from, body.global_position + up * (0.5 if low else 1.1), body) or not low and _open(from, body.global_position + up * 1.6, body)
 
 
@@ -429,6 +445,15 @@ static func _shows(body: Node3D) -> float:
 	return share * lerpf(1.0, DARK, WorldStimuli.darkness)
 
 
+static func masked(body: Node3D) -> bool:
+	return body.get_meta(&"masked", false) == true
+
+
+## Whether it goes for one of them, by its looks and its gait.
+static func passes(body: Node3D) -> bool:
+	return masked(body) and Variants.pace_of(body) < MASK_RUNS
+
+
 static func _creeps(body: Node3D) -> bool:
 	return Variants.creeping(body) or body.get_meta("prone", false) == true
 
@@ -440,6 +465,8 @@ func _smell(open: Array[Node3D]) -> void:
 	for body in open:
 		var gap := me.global_position.distance_to(body.global_position)
 		if gap > SCENT * WorldStimuli.step_scale() or not bleeds(body):
+			continue
+		if masked(body):
 			continue
 		var off := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * minf(SCENT_OFF, gap * 0.4)
 		_met = false

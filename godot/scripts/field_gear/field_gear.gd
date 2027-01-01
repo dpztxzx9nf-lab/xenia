@@ -31,17 +31,20 @@ const WHERE := {
 const HOW := {
 	GRAPPLE: "Aim at a ledge and press [U]", DRONE: "Tap [X] to launch it", WRECK: "Tap [X] to mend it", RADIO: "[N] switches it on, hold for stations",
 	ROD: "Look at water to fish", CHUTE: "Jump again while falling", SIEGE: "[L] takes it out", FLARE: "Throw one from the gadget wheel", NOISE: "[`] throws it",
+	"painkillers": "For a limp or a fever. Use it from the backpack", "adrenaline": "Use it from the backpack or the gadget wheel", "duct_tape": "For a flat tire, a leaking tank or your armor", "poncho": "Use it beside a dead infected",
 }
 const HOW_PAD := "On the gadget wheel: hold D-pad left"
 
 ## What searching a container turns up besides its usual find, as [item, chance, how many at most].
 ## First by the kind of container,
 const BOXES := {
-	&"tool_chest": [[FLARE, 0.34, 3], [SIEGE, 0.05, 1], [GRAPPLE, 0.03, 1]],
-	&"parts_crate": [[FLARE, 0.2, 2], [NOISE, 0.15, 2], [SIEGE, 0.03, 1]],
-	&"gear_locker": [[FLARE, 0.34, 3], [RADIO, 0.1, 1], [CHUTE, 0.03, 1], [GRAPPLE, 0.04, 1]],
-	&"armory_case": [[DRONE, 0.06, 1], [SIEGE, 0.09, 1], [RADIO, 0.08, 1]],
-	&"supply_crate": [[FLARE, 0.25, 3], [RADIO, 0.05, 1], [ROD, 0.04, 1]],
+	&"med_cabinet": [["painkillers", 0.45, 2], ["adrenaline", 0.05, 1]],
+	&"med_cart": [["painkillers", 0.35, 2], ["adrenaline", 0.22, 1]],
+	&"tool_chest": [["duct_tape", 0.4, 2], [FLARE, 0.34, 3], [SIEGE, 0.05, 1], [GRAPPLE, 0.03, 1]],
+	&"parts_crate": [["duct_tape", 0.3, 1], [FLARE, 0.2, 2], [NOISE, 0.15, 2], [SIEGE, 0.03, 1]],
+	&"gear_locker": [["poncho", 0.14, 1], [FLARE, 0.34, 3], [RADIO, 0.1, 1], [CHUTE, 0.03, 1], [GRAPPLE, 0.04, 1]],
+	&"armory_case": [["adrenaline", 0.12, 1], [DRONE, 0.06, 1], [SIEGE, 0.09, 1], [RADIO, 0.08, 1]],
+	&"supply_crate": [["poncho", 0.08, 1], ["duct_tape", 0.15, 1], [FLARE, 0.25, 3], [RADIO, 0.05, 1], [ROD, 0.04, 1]],
 }
 ## and then by the room it stands in: the kind of container, and what the people there worked with.
 const ROOMS := {

@@ -38,6 +38,19 @@ func show_it(from: int, body: CollisionObject3D, data: Dictionary, at: Vector3) 
 			frag.ticked.connect(func(spot: Vector3) -> void: _gadgets._play("tick", spot))
 			frag.bounced.connect(func(spot: Vector3, speed: float) -> void: _gadgets._play("clink", spot, linear_to_db(clampf(speed / 7.0, 0.15, 1.0))))
 			_fly(from, id, frag, body, at, way)
+		What.SMOKE:
+			var can: Node3D = _gadgets.new_smoke()
+			can.fuse += LATE
+			_fly(from, id, can, body, at, way)
+		What.SMOKED:
+			if had == null or not had.has_method("pop"):
+				had = _gadgets.new_smoke()
+				_keep(from, id, had)
+			if had.popped:
+				had.put_right(at)
+			else:
+				had.pop(at)
+			_gadgets._play("smoke", at)
 		What.BOTTLE:
 			_fly(from, id, Molotov.new(), body, at, way)
 		What.CHARGE:

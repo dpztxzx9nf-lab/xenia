@@ -155,7 +155,11 @@ func finish_other(leg: int, spot: Vector3) -> void:
 
 ## Who has to be trapped somewhere for the sake of a mission, as rescue_rules.gd counts them.
 func wanted() -> Array:
-	return [REYES] if holders.has(Plan.REYES) else []
+	return named_in(holders.keys())
+
+
+static func named_in(legs: Array) -> Array:
+	return [REYES] if Plan.REYES in legs else []
 
 
 ## Somebody was got out, see rescue_rules.gd.

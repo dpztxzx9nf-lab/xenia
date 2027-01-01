@@ -76,7 +76,8 @@ func hold(delta: float, pace: float, crouched: bool, on_floor := true, clip := "
 	_line.visible = _line_left > 0.0
 	var tall: float = 0.75 if down else NAMED[low]
 	_name_tag.position.y = move_toward(_name_tag.position.y, tall, delta * 2.0)
-	_line.position.y = _name_tag.position.y + 0.42
+	# Whoever kneels beside somebody who is down has their name where the words would be.
+	_line.position.y = _name_tag.position.y + (-0.38 if down else 0.42)
 	if _line.visible:
 		_line.modulate.a = minf(_line_left / 0.4, 1.0)
 	if down:

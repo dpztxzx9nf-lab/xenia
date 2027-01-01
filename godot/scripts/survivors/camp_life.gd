@@ -21,6 +21,7 @@ const PACE := 1.35
 const HURRY := 4.8
 const BEDROLL := Vector3(-3.1, 0.0, 3.1)  # For the first who comes, before there is a bunkhouse.
 const LYING := "LayToIdle"
+const ELBOWS := 0.75  # Metres between two who hide.
 const ON_BED := Vector3(-0.16, 0.03, 0)  # From the middle of it, for the head to be on the pillow.
 
 const LIES_FOR := 60.0  # Seconds that one of the dead is still there.
@@ -184,6 +185,24 @@ func bed_of(i: int) -> Array:
 	return [middle + (beds[i - 1][0] as Vector3).rotated(Vector3.UP, turn), middle + (beds[i - 1][1] as Vector3).rotated(Vector3.UP, turn), turn + float(beds[i - 1][2])]
 
 
+## Whoever has the bunk over somebody else's gets up on the same side of it, so they go a step further
+## when both hide in there.
+func _apart(number: int, wish: Vector3, at: Vector3) -> Vector3:
+	var others: Array = people.keys().filter(func(who: int) -> bool: return who != number and people[who].task.get("kind") == "hide").map(func(who: int) -> Vector3: return people[who].task["at"])
+	var clear := func(spot: Vector3) -> bool: return others.all(func(other: Vector3) -> bool: return other.distance_to(spot) > ELBOWS)
+	if clear.call(at):
+		return at
+	var bay: int = base._bay_with("bunkhouse")
+	var room := Transform3D(Basis(Vector3.UP, Catalog.bay_turn(bay) + base._yaw), base.bay_spot(bay)).affine_inverse() if bay >= 0 else Transform3D.IDENTITY
+	for far: float in [0.9, 1.3, 1.8, 2.4]:
+		for turn in 8:
+			var spot := _paths.stand(wish + Vector3(far, 0, 0).rotated(Vector3.UP, turn * TAU / 8.0), 0.4)
+			var inside := room * spot
+			if spot.is_finite() and clear.call(spot) and (bay < 0 or maxf(absf(inside.x), absf(inside.z)) < Rooms.HALF - 0.3):
+				return spot
+	return at
+
+
 func _show_roll() -> void:
 	if _roll == null:
 		_roll = Look.raise_bedroll()
@@ -297,6 +316,8 @@ func _choose(number: int, i: int, spell: int, alarm: bool, taken: Array[int]) ->
 		var kind := "bed" if spell == -2 else "hide"
 		if not bed.is_empty():
 			var at := _paths.stand(bed[0], 2.4)
+			if kind == "hide" and at.is_finite():
+				at = _apart(number, bed[0], at)
 			if at.is_finite():
 				return {"kind": kind, "at": at, "exact": bed[1] + ON_BED.rotated(Vector3.UP, bed[2]) if kind == "bed" else Vector3.INF, "turn": bed[2] + PI * 0.5, "clip": LYING if kind == "bed" else "Crouch_Idle_Loop", "look": base.core_at(), "i": -1}
 	var dice := RandomNumberGenerator.new()

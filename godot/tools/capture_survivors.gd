@@ -149,8 +149,9 @@ func _raid() -> void:
 			await still("guard_from_outside", each.folk.position + out * 6.0 + out.cross(Vector3.UP) * 3.0 + Vector3.UP * 0.6, each.folk.position + Vector3.UP * 0.8)
 	var part: String = preload("res://scripts/survivors/household.gd").shelter(bases)
 	bases.wear[part] = 100.0
-	for i in 60:
-		bases.suffer([[part, 12.0]])
+	for i in 100:
+		if bases.folk.filter(func(row: Array) -> bool: return row[3] <= 0.0).size() < 2:
+			bases.suffer([[part, 12.0]])
 	await ticks(90)
 	for each: Object in life.people.values():
 		if each.folk.down:

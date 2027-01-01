@@ -188,6 +188,8 @@ func _process(delta: float) -> void:
 func _mind_trapped() -> void:
 	var near := {}
 	for row: Array in told:
+		if Rules.is_named(row[0]) and _story_marks(row[0]) == News.knows(_news_id(row[0])):
+			_mark_trapped(row[0], false)
 		var at: Vector3 = Spots.ROWS[Rules.spot_of(row[0])][1]
 		if at.distance_to(here()) < (SHOWN if not trapped.has(row[0]) else SHOWN + 15.0):
 			near[row[0]] = true
@@ -273,16 +275,29 @@ func _hear(rows: Array) -> void:
 		now[row[0]] = true
 		if row[0] in before:
 			continue
-		if Rules.is_named(row[0]) and world.stories and not world.stories.legs().is_empty():
-			continue  # The mission has its own mark there.
+		if _story_marks(row[0]):
+			continue
 		var spot: Array = Spots.ROWS[Rules.spot_of(row[0])]
 		var near := (spot[1] as Vector3).distance_to(here()) < HEARD
-		News.tell(_news_id(row[0]), {"title": "Survivor trapped", "line": "Somebody is holding out in %s" % spot[4], "at": spot[1], "tint": TINT, "say": near and not _first, "waits": true})
+		_mark_trapped(row[0], near and not _first)
 	for number: int in before:
 		if not now.has(number):
 			News.forget(_news_id(number))
 	_first = false
 	_mind_trapped()
+
+
+## Whether this player is on the mission about that person, which has its own mark there.
+func _story_marks(number: int) -> bool:
+	return Rules.is_named(number) and world.stories and number in world.stories.rules.named_in(world.stories.legs())
+
+
+func _mark_trapped(number: int, say: bool) -> void:
+	if _story_marks(number):
+		News.forget(_news_id(number))
+		return
+	var spot: Array = Spots.ROWS[Rules.spot_of(number)]
+	News.tell(_news_id(number), {"title": "Survivor trapped", "line": "Somebody is holding out in %s" % spot[4], "at": spot[1], "tint": TINT, "say": say, "waits": true})
 
 
 func _hear_freed(rows: Array) -> void:

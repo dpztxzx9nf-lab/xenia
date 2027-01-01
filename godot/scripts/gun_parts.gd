@@ -178,8 +178,10 @@ static func pocket(parts: Array) -> void:
 		if logistics.pack.add(item_of(part)) < 1:
 			logistics.supplies.leave(item_of(part), 1, here.player.global_position + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(-0.5, 0.5)))
 	logistics.save()
-	if here.get("bag") and here.bag.has_method("sync"):
-		here.bag.sync()
+	var hud: Variant = here.get("hud")
+	var kit: Variant = hud.get("kit") if is_instance_valid(hud) else null
+	if is_instance_valid(kit) and kit.get("bag"):
+		kit.bag.sync()
 
 
 ## The gun they came on was one that is carried already.

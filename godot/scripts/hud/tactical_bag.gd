@@ -380,8 +380,11 @@ func _equip_gun(index: int) -> bool:
 	if kind == "" or player == null:
 		return false
 	var previous := String(player.get("weapon"))
+	# One of the same kind that is carried stays as it is. The parts of this one go into the pack,
+	# but only after the pack has been written back.
+	var spare: Array = GunParts.in_row(kind, item) if kind in player.owned_weapons else []
 	if player.has_method("take_weapon"):
-		player.take_weapon(kind, int(item.get("rarity", 0)), GunParts.in_row(kind, item))
+		player.take_weapon(kind, int(item.get("rarity", 0)), GunParts.in_row(kind, item) if spare.is_empty() else [])
 	else:
 		_equip_kind(kind)
 	tiles[index] = {}
@@ -393,6 +396,7 @@ func _equip_gun(index: int) -> bool:
 			_write_pack()
 			return false
 	_write_pack()
+	GunParts.stripped(kind, spare)
 	sync()
 	if Weapons.is_melee(kind):
 		active = 2

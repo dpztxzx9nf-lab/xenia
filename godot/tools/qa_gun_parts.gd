@@ -175,6 +175,13 @@ func _check_travel() -> void:
 	p.player.equip_weapon("glock")
 	p.player._ammo["scar"]["reserve"] = 0
 	ok("rounds from a trunk gun's larger magazine are kept too", p.logistics._take_weapon(boot, 0) and p.player._ammo["scar"]["mag"] == full and p.player._ammo["scar"]["reserve"] == 109 - full and pack.count("part_drum") == 1, [p.player._ammo["scar"], pack.slots])
+	# The same out of the backpack, by hand.
+	pack.slots.clear()
+	pack.put(Trunk.checked({"id": "weapon", "n": 1, "weapon": "scar", "rarity": 0, "mag": 5, "reserve": 10, "parts": ["brake", "holo"]}))
+	var bag: RefCounted = p.hud.kit.bag
+	bag.sync()
+	p.player.equip_weapon("scar")
+	ok("nor are the parts of one that is taken out of the backpack", bag._equip_gun(0) and GunParts.on("scar") == on and pack.count("part_brake") == 1 and pack.count("part_holo") == 1 and pack.count("weapon") == 0, pack.slots)
 	# A kit whose pack was full, with a gun of a kind that is carried again by now.
 	pack.slots.clear()
 	while pack.room_for({"id": "salvage", "n": 1}) > 0:

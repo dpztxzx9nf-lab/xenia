@@ -4,6 +4,9 @@ extends Node
 
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 
+const Facing := preload("res://tools/qa_look.gd")
+const Standing := preload("res://scripts/settlements/standing.gd")
+
 var p: Node3D
 var out := "user://"
 
@@ -14,6 +17,7 @@ func _ready() -> void:
 			out = arg.trim_prefix("--out=")
 	RenderingServer.render_loop_enabled = false
 	Career.use_qa_account("capture_trade")
+	Standing.path = "user://capture_standing.json"
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await _wait(12)
@@ -62,6 +66,7 @@ func _ready() -> void:
 			await _wait(3)
 			await _shoot("parts")
 		market.ui.close()
+	await _keepers(market)
 	p.player.global_position += -(-p.player.global_basis.z) * 9.0 + Vector3.UP * 0.3
 	await _wait(60)
 	p.player.camera_rig.yaw += PI
@@ -73,6 +78,38 @@ func _ready() -> void:
 	await _wait(90)
 	await _shoot("ground")
 	get_tree().quit()
+
+
+## Whoever keeps a stall: seen by a customer, at gunpoint, and what a friend is shown.
+func _keepers(market: Node3D) -> void:
+	for title: String in ["Timber Lodge", "Kelp Bay Harbor", "Vault Hub"]:
+		var stall: Node3D = market.stalls.filter(func(each: Node3D) -> bool: return each.title == title)[0]
+		p.player.global_position = stall.to_global(Vector3(0.3, 0.1, 3.2))
+		await _wait(90)
+		await Facing.at(p, stall.to_global(Vector3(-1.2, 1.1, 0.2)))
+		await _shoot("keeper-" + title.get_slice(" ", 0))
+	var stall: Node3D = market.stalls.filter(func(each: Node3D) -> bool: return each.title == "Timber Lodge")[0]
+	p.player.global_position = stall.to_global(Vector3(-1.4, 0.1, 2.9))
+	p.player.equip_weapon("m4")
+	await _wait(90)
+	var folk: Node3D = market.keepers.folk_of(stall.title)
+	await Facing.at(p, folk.global_position + Vector3.UP * 1.1)
+	Input.action_press("weapon_aim")
+	await _wait(40)
+	await Facing.at(p, folk.global_position + Vector3.UP * 1.1)
+	Input.action_press("interact")
+	await _wait(50)
+	await _shoot("rob")
+	Input.action_release("interact")
+	Input.action_release("weapon_aim")
+	Standing.did(&"stall_Timber Lodge", &"traded", 30.0)
+	p.player.global_position = stall.front() + Vector3.UP * 0.1
+	await _wait(30)
+	market.open_at(stall)
+	market.ui.show_page("Under the Counter")
+	await _wait(3)
+	await _shoot("friend")
+	market.ui.close()
 
 
 func _wait(count: int) -> void:

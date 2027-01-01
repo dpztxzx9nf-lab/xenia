@@ -427,6 +427,36 @@ func _physics_process(_delta: float) -> void:
 		_tick_held_back(0.0, {})
 
 
+## Their game says that they swing, and nothing of what they meet. What stands in the way is here as well.
+func _land_blow(after: float) -> void:
+	if WorldSfx.silent:
+		return
+	get_tree().create_timer(after, false).timeout.connect(_meet.bind(_weapon))
+
+
+## What a blow of theirs meets is heard. Returns where, or Vector3.INF for thin air.
+func _meet(kind: String) -> Vector3:
+	if kind != _weapon or not is_processing():
+		return Vector3.INF
+	var moves := Melee.of(kind)
+	var up := global_basis.y.normalized()
+	var ahead := -global_basis.z.normalized()
+	var chest := global_position + up * 1.2
+	var reach := float(Weapons.spec(kind)["range"])
+	var met := Vector3.INF
+	for body: Node3D in get_tree().get_nodes_in_group("zombies"):
+		var gap := body.global_position - global_position
+		if body.get("dead") != true and gap.length() <= reach and (gap.slide(up).length() < 0.05 or ahead.angle_to(gap.slide(up)) <= deg_to_rad(float(moves["arc"]) * 0.5)):
+			met = chest
+			break
+	if not met.is_finite():
+		var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + ahead * reach, 1))
+		met = wall.get("position", Vector3.INF)
+	if met.is_finite():
+		WorldSfx.play_melee_hit(kind, met)
+	return met
+
+
 ## A heavy blow held back, and the chainsaw.
 func _tick_held_back(delta: float, pose: Dictionary) -> void:
 	_smash_left = maxf(0.0, _smash_left - delta)
@@ -686,8 +716,11 @@ func _render_shot(data: Dictionary) -> void:
 			humanoid.smash()
 			_wound_up = false
 			_smash_left = SMASH_LATE
+			_land_blow(Melee.smash_contact(_weapon))
 		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
+			if Melee.has(_weapon):
+				_land_blow(Melee.contact(_weapon))
 		return
 	var post := _post()
 	if post:

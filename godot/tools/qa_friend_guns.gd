@@ -257,6 +257,17 @@ func _check_blows() -> void:
 	await say.call({"w": "sledgehammer"}, 3)
 	ok("and comes down as one", friend.humanoid.swing_side() == preload("res://scripts/melee.gd").HEAVY and not friend.humanoid._winding and friend.humanoid.swing_phase() > 0.0, [friend.humanoid.swing_side(), friend.humanoid.swing_phase()])
 	await say.call({"w": "sledgehammer"}, 24)
+	ok("a blow into thin air meets nothing", not friend._meet("sledgehammer").is_finite())
+	var post := StaticBody3D.new()
+	var thick := CollisionShape3D.new()
+	thick.shape = BoxShape3D.new()
+	post.add_child(thick)
+	add_child(post)
+	post.global_position = friend.global_position + Vector3(0, 1.2, -1.4)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	ok("but a wall rings", friend._meet("sledgehammer").is_finite())
+	post.free()
 	await say.call({"w": "sledgehammer", "wu": 0.5})
 	await say.call({"w": "sledgehammer"})
 	ok("or is thought better of", not friend.humanoid._winding)

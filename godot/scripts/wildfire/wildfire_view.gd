@@ -393,6 +393,7 @@ func _burn(step: float) -> void:
 		var at := zone.to_local(zombie.global_position)
 		if Wildfire.heat_at(at.x, at.z) > HURTS_FROM and not zone.is_underground(at):
 			grid.fires._burn_zombie(zombie, BURNS_INFECTED * step)
+			BurningInfected.set_alight(zombie, 1.5)
 
 
 ## Every animal that the front comes near to runs, away from it and with the wind.

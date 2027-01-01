@@ -39,7 +39,7 @@ const SPECS := {
 	"walls": {
 		"short": "Wall",
 		"title": "PERIMETER WALLS & GATE",
-		"blurb": "Locking gate and a solid ring. It takes the beating when infected attack. Tier up for thicker plate.",
+		"blurb": "Locking gate and a solid ring. It takes the beating when infected attack. Thicker plate also muffles the generator.",
 		"next": ["Ribbed steel sheets on concrete", "Bolted plate", "Heavy plate with bars and spikes"],
 		"bay": false,
 		"hardware": [8, 14, 22],
@@ -59,7 +59,7 @@ const SPECS := {
 	"generator": {
 		"short": "Generator",
 		"title": "POWER GENERATOR / TYCOON RIG",
-		"blurb": "Powers turrets and lights, and fills with hardware and scrap while you play. Infected hear it running, so shut it down to stay hidden.",
+		"blurb": "Powers turrets and lights, and fills with hardware and scrap while you play. Each tier is louder, and infected hear it from further off.",
 		"next": ["Runs the lights and one turret", "Earns more and runs two turrets", "Earns the most and runs three turrets"],
 		"bay": true,
 		"hardware": [12, 20, 32],

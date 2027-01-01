@@ -8,6 +8,9 @@ extends RefCounted
 ## happens at the walls. The night is won once nobody is left or the day comes. It is lost once they
 ## have broken open what the base keeps its things in. Then they have what they came for and leave.
 ##
+## How many come is no fixed number. They are the infected who live near enough to have noticed the
+## base, see base_pull.gd, and some off the roads. To one that nobody has noticed nobody comes.
+##
 ## On some nights it is no horde but people in a truck, see base_crew.gd. A row stands for either.
 ##
 ## After a night that was held a plane drops a crate beside the base, for whoever is there.
@@ -16,6 +19,7 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const Draw := preload("res://scripts/player_bases/base_draw.gd")
+const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
@@ -32,16 +36,16 @@ const WORTH := 3  # Tiers of anything that stand there. Whoever has only begun i
 const LEAD := 240.0  # Seconds from the warning until they are there,
 const SIREN := 120.0  # and how much sooner a siren on a mast gives it.
 const LATE := 20.0  # A world that comes to it later than this waits for the next night.
-const LEAST := 8
+const LEAST := 6
 const MOST_CAME := 40
-const EACH_WORTH := 0.8
-const EACH_NIGHT := 1.2
 const EACH_HAND := 4.0  # For everybody of the clan who is in the world, after the first.
-const DARK := 0.7  # Of them, if nothing at the base can be heard or seen.
+const TOWARD := 3.0  # How much worse a way is, at the most, that does not come from where they live.
+const COUNTS := 20.0  # Seconds between two looks at who would come next.
 const BEARINGS := 12
 const STRIDE := 28.0  # Metres between two looks at the ground on the way.
 const CLEAR := 170.0  # Metres that nobody may be near to where they set out.
 const TOLD_FOR := 10.0
+const MOST_DUE := 400
 const MOST := 40  # Of either, in what another game says. A crate lies for a quarter of an hour.
 
 ## The number of the push goes above the side in one number, which games from before it can read too.
@@ -75,6 +79,8 @@ var dice := RandomNumberGenerator.new()
 
 var _seen: Dictionary[int, int] = {}  # Whose base -> the last night that was seen to.
 var _next := 1
+var due: Dictionary[int, int] = {}  # Whose base -> how many would come next, if all stays as it is.
+var _count := 0.0
 var _said := ""
 var news := false  # Until whoever tells the others has seen to it.
 
@@ -105,10 +111,36 @@ static func lead_of(base: Node3D) -> float:
 	return LEAD + (SIREN if base.tier_of("siren") > 0 else 0.0)
 
 
-## So many of them. `hands_on` are those of the clan who are in the world.
-static func size_for(base: Node3D, hands_on: int) -> int:
-	var many: float = LEAST + base.worth() * EACH_WORTH + mini(base.nights_held, 10) * EACH_NIGHT + maxi(hands_on - 1, 0) * EACH_HAND
-	return clampi(roundi(many * (1.0 if base.powered() else DARK)), LEAST, MOST_CAME)
+## So many of them, and 0 if word of it has not spread far enough. `hands_on` are those of the clan who
+## are in the world, and `packs` is where infected live.
+static func size_for(base: Node3D, hands_on: int, packs: Array, stir: float) -> int:
+	if stir < Pull.UNNOTICED:
+		return 0
+	var many := Pull.crowd(base, Pull.near(base.core_at(), packs, stir), stir) + maxi(hands_on - 1, 0) * EACH_HAND
+	return clampi(roundi(many), LEAST, MOST_CAME)
+
+
+static func stir_of(base: Node3D) -> float:
+	return base.stir if base.stir >= 0.0 else Pull.tonight(base, 0.0)
+
+
+## Who would come next to each base, for whoever lives there.
+func _count_due(standing: Dictionary, now: float) -> void:
+	due.clear()
+	for whose: int in standing:
+		var base: Node3D = standing[whose]
+		if on(whose) or not wanted(base) or attacks.absent.call(whose):
+			continue
+		var day_long: float = day.call()
+		var at := next_at(base.core_at(), now, day_long)
+		if at - now < lead_of(base):
+			at += day_long  # That one has been seen to already.
+		var wait := at - lead_of(base) - now
+		var stir := Pull.tonight(base, wait)
+		if Crew.comes(base.core_at(), floori(at / day_long), base.nights_held):
+			due[whose] = Crew.size_for(base.nights_held, hands.call(whose), base.worth()) if stir >= Pull.UNNOTICED else 0
+		else:
+			due[whose] = size_for(base, hands.call(whose), attacks.host._packs, stir)
 
 
 ## What they are after: where things are kept, or else what earns, or else whatever there is.
@@ -158,7 +190,11 @@ func tick(step: float, people: Array) -> bool:
 			_tend(whose, standing[whose], step, now)
 	_tend_crates(step)
 	_tend_crews(standing, step, people)
-	var words := JSON.stringify([rows.keys().map(func(whose: int) -> Array: return [whose, rows[whose]["phase"], rows[whose]["left"], roundi(rows[whose]["eta"] / 5.0)]), crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["open"]]), crews.map(func(crew: Crew) -> int: return crew.id)])
+	_count -= step
+	if _count <= 0.0 or due.keys().any(func(whose: int) -> bool: return not standing.has(whose)):
+		_count = COUNTS
+		_count_due(standing, now)
+	var words := JSON.stringify([rows.keys().map(func(whose: int) -> Array: return [whose, rows[whose]["phase"], rows[whose]["left"], roundi(rows[whose]["eta"] / 5.0)]), crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["open"]]), crews.map(func(crew: Crew) -> int: return crew.id), due])
 	if words == _said and not crews.any(func(crew: Crew) -> bool: return crew.news):
 		return false
 	for crew in crews:
@@ -174,13 +210,13 @@ func _due(whose: int, base: Node3D, now: float) -> bool:
 	var late := now - (arrives(base.core_at(), night, day_long) - lead_of(base))
 	if late < 0.0 or late > LATE or _seen.get(whose, -1) == night:
 		return false
-	return wanted(base) and not attacks.absent.call(whose)
+	return wanted(base) and not attacks.absent.call(whose) and stir_of(base) >= Pull.UNNOTICED
 
 
 ## Also for checks, which cannot wait for the night.
 func _begin(whose: int, night: int) -> void:
 	_seen[whose] = night
-	rows[whose] = {"phase": Phase.COMING, "night": night, "size": 0, "left": 0, "side": 0.0, "eta": 0.0, "prize": "", "slot": -2, "secs": 0.0, "look": 0, "best": {}, "rest": 0, "push": 0, "called": 0, "from": dice.randf() * TAU}
+	rows[whose] = {"phase": Phase.COMING, "night": night, "size": 0, "left": 0, "side": 0.0, "eta": 0.0, "prize": "", "slot": -2, "secs": 0.0, "look": 0, "best": {}, "rest": 0, "push": 0, "called": 0, "from": dice.randf() * TAU, "toward": INF}
 
 
 ## People come this time. Also for checks.
@@ -279,16 +315,25 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 	for who: Vector3 in people:
 		if Vector2(who.x - at.x, who.z - at.z).length() < CLEAR:
 			bad += 3.0
+	if row["look"] == 0:
+		row["toward"] = Pull.side(core, attacks.host._packs, Pull.near(core, attacks.host._packs, stir_of(base)))
+	if row["toward"] != INF:
+		bad += absf(angle_difference(side, row["toward"])) / PI * TOWARD
 	if row["best"].is_empty() or bad < row["best"]["bad"]:
 		row["best"] = {"bad": bad, "at": at, "side": side}
 	row["look"] += 1
 	if row["look"] < BEARINGS:
 		return
-	row["size"] = size_for(base, hands.call(whose))
+	var stir := stir_of(base)
+	row["size"] = size_for(base, hands.call(whose), attacks.host._packs, stir)
+	if row["size"] <= 0:
+		rows.erase(whose)  # It has gone dark just in time.
+		return
 	row["slot"] = hordes.send(whose, row["best"]["at"], core, mini(row["size"], Hordes.MOST), people)
 	if row["slot"] < 0:
 		rows.erase(whose)  # The roads are full of them already.
 		return
+	Pull.take(attacks.host._packs, Pull.near(core, attacks.host._packs, stir), row["size"])
 	row["rest"] = maxi(0, row["size"] - Hordes.MOST)
 	row["prize"] = prize_of(base)
 	row["side"] = row["best"]["side"]
@@ -424,7 +469,7 @@ func call_off(whose: int) -> void:
 
 
 func renamed(from: int, to: int) -> void:
-	for kept: Dictionary in [rows, _seen]:
+	for kept: Dictionary in [rows, _seen, due]:
 		if kept.has(from):
 			kept[to] = kept[from]
 			kept.erase(from)
@@ -502,7 +547,7 @@ func pack() -> Dictionary:
 		var row := rows[whose]
 		if row["slot"] != -2:
 			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT | int(row.has("crew")) << CREW_BIT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
-	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"]), "crews": crews.map(func(crew: Crew) -> Array: return crew.pack())}
+	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"]), "crews": crews.map(func(crew: Crew) -> Array: return crew.pack()), "due": due.keys().map(func(whose: int) -> Array: return [whose, due[whose]])}
 
 
 ## Which way they came from, in eighths of a turn, which push this is, and how many a screamer has
@@ -529,6 +574,15 @@ static func checked(told: Variant) -> Array:
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
 		return each is Array and each.size() == 8 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
 			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 1023), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
+
+
+static func checked_due(told: Variant) -> Dictionary:
+	var found := {}
+	if told is Array:
+		for each: Variant in (told as Array).slice(0, MOST_DUE):
+			if each is Array and each.size() == 2 and each.all(ClanPass.number):
+				found[int(each[0])] = clampi(int(each[1]), 0, MOST_CAME)
+	return found
 
 
 static func checked_crates(told: Variant) -> Array:
@@ -578,5 +632,7 @@ func forget() -> void:
 		crew.quit()
 	crews.clear()
 	rows.clear()
+	due.clear()
+	_count = 0.0
 	crates.clear()
 	_said = ""

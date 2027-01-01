@@ -40,6 +40,7 @@ func _ready() -> void:
 	bases.gate_locked = true
 	bases._raise()
 	bases.nights_held = 3
+	bases.stir = 420.0
 	for part: Array in [["schedule", _check_schedule], ["robbed", _check_robbed], ["pulled", _check_pulled], ["killed", _check_killed], ["beaten", _check_beaten], ["bag", _check_bag], ["unseen", _check_unseen], ["guns", _check_guns], ["hands", _check_hands], ["handover", _check_handover]]:
 		if only == "" or part[0] in only.split(","):
 			await _tidy()

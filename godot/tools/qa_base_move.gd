@@ -81,7 +81,7 @@ func here() -> Vector3:
 func holds() -> Dictionary:
 	bases.save_state()
 	var told := Save.read()
-	for part: String in ["at", "yaw", "rig_hardware", "rig_scrap", "rig_minutes"]:
+	for part: String in ["at", "yaw", "rig_hardware", "rig_scrap", "rig_minutes", "stir"]:
 		told.erase(part)
 	return told
 

@@ -202,6 +202,10 @@ func toggle_power() -> void:
 	host.ask(peer, "power", {"off": not shut_down})
 
 
+func toggle_lamps() -> void:
+	host.ask(peer, "power", {"unlit": not unlit})
+
+
 func use_vault() -> void:
 	var hardware := clampi(vault_shelf() - stash_hardware, 0, int(trade.hardware))
 	var scrap := clampi(vault_room() - stash_scrap, 0, int(trade.scrap))

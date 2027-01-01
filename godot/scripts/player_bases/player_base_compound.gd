@@ -54,6 +54,9 @@ var trim_i := 0
 var accent_i := 0
 var gate_locked := true
 var shut_down := false  # The generator, by somebody's own hand: no power, and nothing to hear.
+var unlit := false  # The lamps, by somebody's own hand, while the generator may well run.
+var stove_on := false  # Somebody has cooked not long ago, and it can still be smelled.
+var stir := -1.0  # How far word of this base has spread, in metres, see base_pull.gd. -1 if nobody says.
 var walls_tier := 0
 var nights_held := 0  # Nights that this base came through.
 var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
@@ -113,6 +116,7 @@ var _stood_as: Dictionary = {}  # bay -> its kind and tier as last raised, for w
 var _stood_at := Vector3.INF
 var _lit: Array[Node3D] = []
 var _glowing := true
+var _battery: Array[Node3D] = []  # What shines without the generator.
 var _doors: Dictionary[Node3D, float] = {}  # Of the home and the bunkhouse -> how far it is open.
 var _home_lamp: OmniLight3D
 var _home: Node3D
@@ -195,6 +199,9 @@ func read_row(told: Dictionary) -> void:
 	accent_i = told["accent"]
 	gate_locked = told["gate_locked"]
 	shut_down = told["shut_down"]
+	unlit = told["unlit"]
+	stove_on = told["stove"]
+	stir = told["stir"]
 	walls_tier = told["walls"]
 	nights_held = told["held"]
 	fitted = told["works"]
@@ -246,7 +253,7 @@ func deck_top(section: int) -> float:
 
 ## The side that draws infected with its light, or -1.
 func lit_side() -> int:
-	return flood if tier_of("floods") > 0 and powered() else -1
+	return flood if tier_of("floods") > 0 and lamps_on() else -1
 
 
 ## The side of the trench that burns, or -1. Nobody is there to put it out while its owner is away.
@@ -402,10 +409,11 @@ func _raise() -> void:
 	_show_shelf()
 	_show_larder()
 	_lit.clear()
+	_battery.clear()
 	for vis: Node3D in _root.find_children("*", "GeometryInstance3D", true, false):
 		# The core runs on its own battery, and so does the lock of the gate.
-		if vis.has_meta(&"lit") and not _core.is_ancestor_of(vis) and vis.get_parent().name != &"Gate":
-			_lit.append(vis)
+		if vis.has_meta(&"lit"):
+			(_battery if _core.is_ancestor_of(vis) or vis.get_parent().name == &"Gate" else _lit).append(vis)
 	_glowing = true
 	if _note_new():
 		# What comes up out of the ground has to be up before its shade is joined to the rest.
@@ -856,9 +864,12 @@ func _step_aside(i: int, kind: String) -> void:
 	_player.reset_physics_interpolation()
 
 
-## Light, only while the generator runs.
+## Light, only while the generator runs. The gate and the core have batteries, so only a hand puts those out.
 func _glow() -> void:
-	var on := powered()
+	var on := lamps_on()
+	for vis in _battery:
+		if is_instance_valid(vis):
+			vis.visible = not unlit
 	if on == _glowing:
 		return
 	_glowing = on
@@ -1304,7 +1315,7 @@ func _aim(delta: float, zombies: Variant) -> void:
 		if gun.wait <= 0.0 and is_instance_valid(gun.target) and absf(angle_difference(gun.head.rotation.y, yaw - station.rotation.y)) < ON_TARGET:
 			gun.wait = SHOT_EVERY
 			_show_shot(gun)
-	var shine := WorldStimuli.darkness > 0.35 and powered()
+	var shine := WorldStimuli.darkness > 0.35 and lamps_on()
 	for beam in _beams:
 		if not is_instance_valid(beam):
 			continue
@@ -1501,7 +1512,7 @@ func _cull() -> void:
 	var lamp := _core.get_node_or_null("CoreLamp") if _core else null
 	if lamp is OmniLight3D:
 		var near := _zone.to_local(_player.global_position).distance_to(_at) <= LIGHTS_NEAR
-		var on := near and powered()
+		var on := near and lamps_on()
 		(lamp as OmniLight3D).visible = on
 		if is_instance_valid(_home_lamp):
 			_home_lamp.visible = on
@@ -1512,6 +1523,10 @@ func _cull() -> void:
 
 func powered() -> bool:
 	return not shut_down and works("generator")
+
+
+func lamps_on() -> bool:
+	return powered() and not unlit
 
 
 ## What the next tier of a station in this bay would be, or 0 with the reason in `last_error`.

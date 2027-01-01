@@ -182,7 +182,7 @@ func tick(delta: float) -> void:
 	if satchel.creel == null and world and world.get("fishing"):
 		satchel.creel = world.fishing.creel
 	played += delta
-	needs.tick(delta, _running(), body.hunger(), body.thirst())
+	needs.tick(delta, _running(), body.hunger() * SkillTrees.modifier("appetite_mult"), body.thirst() * SkillTrees.modifier("appetite_mult"))
 	_hint_left = maxf(_hint_left - delta, 0.0)
 	_news_left = maxf(_news_left - delta, 0.0)
 	_tick_buffs(delta)
@@ -452,7 +452,7 @@ func on_hurt(amount: float) -> void:
 	if wrap_left > 0.0 and aid != "adrenaline":
 		cancel_wrap()
 	if player and player.health > 0.0 and not _paused() and played >= EASY_FOR and wounds.spared <= 0.0 and wounds.bite <= 0.0 \
-			and randf() < bite_chance and player.hit_by_infected():
+			and randf() < bite_chance * SkillTrees.modifier("bite_mult") and player.hit_by_infected():
 		bitten()
 	# Somebody frozen stiff is hurt worse. It goes the way of bleeding, which a server counts too.
 	if player and player.health > 0.0 and body.frail() > 0.0 and not _paused():
@@ -465,7 +465,7 @@ func on_land(approach: float) -> void:
 	if approach >= HARD_FALL:
 		fall_left = FALL_SLOW
 	# Soft Landing, the skill, is worth some height as well.
-	if played >= EASY_FOR and approach >= Wounds.BREAKS_AT / sqrt(maxf(SkillTrees.modifier("fall_slow_mult"), 0.25)):
+	if played >= EASY_FOR and approach >= Wounds.BREAKS_AT * SkillTrees.modifier("landing_mult") / sqrt(maxf(SkillTrees.modifier("fall_slow_mult"), 0.25)):
 		break_leg()
 	elif approach >= HARD_FALL and wounds.lame():
 		player.bleed(Wounds.BREAK_HURTS * 0.5)
@@ -576,6 +576,7 @@ func do_aid() -> void:
 func treat(injury: String, fully := false) -> bool:
 	if injury not in injuries():
 		return false
+	SkillTrees.practise("treat")
 	match injury:
 		"bleeding":
 			_close_wound()
@@ -610,6 +611,8 @@ func wants_rest() -> bool:
 
 ## A medkit has what a bandage has, and more.
 func on_medkit() -> void:
+	if bleeding or wounds.bite > 0.0:
+		SkillTrees.practise("treat")
 	_close_wound()
 
 
@@ -974,11 +977,11 @@ func cancel_wrap() -> void:
 func _tick_bleed(delta: float) -> void:
 	if not bleeding or player == null:
 		return
-	if wounds.clot(delta, _keeps_still(), _running()):
+	if wounds.clot(delta / SkillTrees.modifier("bleed_mult"), _keeps_still(), _running()):
 		bleeding = false
 		wounds.stop_bleeding()
 		return
-	player.bleed(Wounds.BLEEDS * delta)
+	player.bleed(Wounds.BLEEDS * delta * SkillTrees.modifier("bleed_mult"))
 	_drip -= delta
 	if _drip <= 0.0 and player.is_inside_tree():
 		_drip = randf_range(DRIPS.x, DRIPS.y)

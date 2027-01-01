@@ -30,4 +30,11 @@ const CLIPS := {
 		[13.82, "Leave it in the cabinet, and take what is in there. I have no more use for guns."],
 		[18.47, "Thank you."],
 	]],
+	"reyes_call": [49.047, 15.508, "Dr. Reyes", [
+		[0.00, "This is Doctor Reyes, for whoever brought me that case."],
+		[3.31, "My patients are away safe. Somebody had to stay behind and hold the door."],
+		[8.03, "I am in the church in Millbrook, and they are all around it."],
+		[11.57, "I have water for one more day."],
+		[13.77, "If you can hear this, please come."],
+	]],
 }

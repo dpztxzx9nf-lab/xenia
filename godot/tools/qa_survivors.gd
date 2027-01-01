@@ -2,7 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## A survivor from the clinic to a bed: who is trapped, the infected at the door, getting them out,
 ## the way back on foot, being bitten and helped up, and living at a base by day and at night.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_survivors.tscn -- --no-signin
-## Add --only=rules, way, bites, home, needs, raid or spots for one part.
+## Add --only=rules, way, bites, home, needs, raid, story or spots for one part.
 
 const Rules := preload("res://scripts/survivors/rescue_rules.gd")
 const Spots := preload("res://scripts/survivors/hiding_spots.gd")
@@ -43,7 +43,7 @@ func _ready() -> void:
 	await ticks(50)
 	clear_all()
 	folk = p.survivors
-	for part: Array in [["rules", _rules], ["way", _way], ["bites", _bites], ["home", _home], ["needs", _needs], ["raid", _raid], ["spots", _spots]]:
+	for part: Array in [["rules", _rules], ["way", _way], ["bites", _bites], ["home", _home], ["needs", _needs], ["raid", _raid], ["story", _story], ["spots", _spots]]:
 		if only in ["", part[0]] and (only != "" or part[0] != "spots"):
 			await part[1].call()
 	print("DONE fails=", fails)
@@ -490,6 +490,7 @@ func _raid() -> void:
 		fewest = mini(fewest, attacks.rows[0]["held"].size() if attacks.rows.has(0) else 0)
 	ok("the guard goes up to the wall with a gun", fired, life.people[guard].folk.position - bases.core_at())
 	ok("the others hide", hidden, life.people[medic].task)
+	ok("not one inside the other", life.people[medic].task["at"].distance_to(life.people[mechanic].task["at"]) > 0.7, [life.people[medic].task["at"], life.people[mechanic].task["at"]])
 	# Whom the shots hit is up to chance, so what counts is the harm done: a dead one counts whole.
 	var harm := (4.0 - fewest) * 3.0
 	for zombie: Variant in p._zombies.values():
@@ -526,3 +527,54 @@ func _raid() -> void:
 	await ticks(100)
 	ok("who is left dies, and is seen lying there", bases.folk.size() == 2 and life._dead.size() == 1 and not life.people.has(mechanic), bases.folk)
 	ok("the others hear how they are", bases.pack()["folk"].size() == 2 and bases.pack()["folk"][0].size() == 4, bases.pack()["folk"])
+
+
+## The doctor from the first mission, who calls once that is over.
+func _story() -> void:
+	const Plan := preload("res://scripts/missions/story_plan.gd")
+	if is_instance_valid(p.first_steps):
+		p.first_steps.queue_free()
+		p.first_steps = null
+	folk.rules.forget()
+	folk.rules.adopt([[_only(PERSON, 0), []]])
+	folk.rules.wait = 1e9
+	var number: int = People.DOCTOR * Spots.MOST + Spots.CHURCH
+	await ticks(60)
+	ok("nobody waits there before she calls", not folk.rules.rows.has(number))
+	p.stories.steps[0] = Plan.count_of(0) - 1
+	p.stories._quiet = 1e6
+	await ticks(90)
+	ok("nor while the first mission is not over", not p.stories.is_started(1))
+	# A friend's mission puts her there. This player is on another one, and sees her like anybody else.
+	p.stories.rules.holders[Plan.REYES] = {99: true}
+	folk.rules.tick(1.0, [])
+	folk._hear(folk.rules.pack())
+	ok("a friend's mission shows as somebody trapped", folk.rules.rows.has(number) and folk.News.knows(folk._news_id(number)), folk.told)
+	p.stories.steps[0] = Plan.count_of(0)
+	for i in 600:
+		p.stories._quiet = 1e6
+		await ticks(1)
+		if p.stories.is_started(1):
+			break
+	await ticks(90)
+	ok("she calls over the radio", "reyes_call" in p.stories.voice.spoken, p.stories.voice.spoken)
+	ok("then she does, on top of the others", folk.rules.rows.has(number) and folk.rules.rows.size() == 2, folk.told)
+	var marks: Array = folk.News.rows().filter(func(row: Dictionary) -> bool: return row["at"] is Vector3 and row["at"].distance_to(Spots.ROWS[Spots.CHURCH][1]) < 5.0)
+	ok("with one mark on the map", marks.size() == 1 and marks[0]["title"] == "Get Dr. Reyes out", marks)
+	var row: Array = Spots.ROWS[Spots.CHURCH]
+	put(row[3] + Vector3(0, 0.3, 12))
+	await ticks(260)
+	for id: int in folk.rules.rows[number]["out"]:
+		p._land_hit(0, id, 90.0, 1)
+	put(row[1] + Vector3(0, 0.2, -1.4).rotated(Vector3.UP, row[2]))
+	p.player.health = 100.0
+	await ticks(60)
+	await turn_to(folk.trapped[number].global_position + Vector3.UP * 0.6)
+	ok("the key gets her out", folk.offered().contains("Dr. Reyes Out"), folk.offered())
+	await _press()
+	await ticks(40)
+	ok("the mission is done, and she comes along", p.stories.is_done(1) and folk.walkers.size() == 1 and folk.walkers[0].folk.person["title"] == "Doctor" and not folk.rules.rows.has(number), [p.stories.steps, folk.walkers.size()])
+	ok("she knows who brought the case", folk.walkers[0].folk.said == People.of(People.DOCTOR)["freed"], folk.walkers[0].folk.said)
+	await ticks(90)
+	ok("and nobody takes her place", not folk.rules.rows.has(number), folk.told)
+	ok("she is kept like anybody else", Base.clean_folk([[People.DOCTOR, 5]]).size() == 1 and WalkNet.clean([[People.DOCTOR, 1, 2, 3, 0, 1, 0, 0]]).size() == 1)

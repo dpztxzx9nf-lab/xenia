@@ -58,6 +58,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.stories.setup(server, ground, made.events.spill, func(at: Vector3, reach: float) -> void: WorldStimuli.crash(ground.to_global(at), reach), func(who: int, amount: float) -> void:
 		if server._by_id.has(who):
 			server.hurt_player(server._by_id[who], amount))
+	made.rescues.wanted = made.stories.wanted
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
@@ -529,6 +530,8 @@ func _handle_rescue(rec: Dictionary, data: Dictionary) -> void:
 
 func _tell_rescues(news: bool) -> void:
 	var freed := rescues.take_freed()
+	for row: Array in freed:
+		stories.got_out(row[0])
 	if news or not freed.is_empty():
 		_tell_all({"op": "ow_folk", "rows": rescues.pack(), "freed": freed})
 

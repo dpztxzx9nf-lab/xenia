@@ -65,9 +65,10 @@ func still(name: String, from: Vector3, at: Vector3) -> void:
 
 
 func _trapped() -> void:
-	for i: int in [7, 19]:
+	for i: int in [7, Spots.CHURCH]:
 		folk.rules.forget()
-		var number: int = folk.rules.put(PEOPLE[i % PEOPLE.size()], i)
+		folk.rules.wanted = Callable()  # So that she stays without the mission.
+		var number: int = folk.rules.put(PEOPLE[i % PEOPLE.size()] if i != Spots.CHURCH else 900001, i)
 		folk.rules._fresh = false
 		folk.rules.wait = 1e9
 		folk._hear(folk.rules.pack())
@@ -148,8 +149,9 @@ func _raid() -> void:
 			await still("guard_from_outside", each.folk.position + out * 6.0 + out.cross(Vector3.UP) * 3.0 + Vector3.UP * 0.6, each.folk.position + Vector3.UP * 0.8)
 	var part: String = preload("res://scripts/survivors/household.gd").shelter(bases)
 	bases.wear[part] = 100.0
-	for i in 60:
-		bases.suffer([[part, 12.0]])
+	for i in 100:
+		if bases.folk.filter(func(row: Array) -> bool: return row[3] <= 0.0).size() < 2:
+			bases.suffer([[part, 12.0]])
 	await ticks(90)
 	for each: Object in life.people.values():
 		if each.folk.down:

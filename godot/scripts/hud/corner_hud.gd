@@ -391,9 +391,9 @@ func _draw_gun() -> void:
 		spare = Glass.write(_body, Vector2(0, foot), rounds[1], 23, Color(Glass.SOFT, Glass.SOFT.a * alpha), 1.0) + 8.0
 	Glass.write(_body, Vector2(-spare, foot), rounds[0], 50, Color(Glass.INK.lerp(Glass.RED, _few), alpha), 1.0)
 	if Weapons.has_slugs(gun):
-		Glass.write(_body, Vector2(0, foot - 41.0), "Slugs" if player.get("slugs") else "Buckshot", 14, Color(Glass.SOFT, Glass.SOFT.a * alpha), 1.0)
+		Glass.write(_body, Vector2(0, foot - 44.0), "Slugs" if player.get("slugs") else "Buckshot", 15, Color(Glass.INK, alpha), 1.0)
 	elif player.has_method("loaded_round") and player.loaded_round() != "":
-		Glass.write(_body, Vector2(0, foot - 41.0), AmmoTypes.short(player.loaded_round()), 14, Color(Glass.GOLD, alpha), 1.0)
+		Glass.write(_body, Vector2(0, foot - 44.0), AmmoTypes.short(player.loaded_round()), 15, Color(Glass.GOLD.lerp(Color.WHITE, 0.45), alpha), 1.0)
 
 
 func _draw_keys(alpha: float) -> void:

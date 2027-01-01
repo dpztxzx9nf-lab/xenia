@@ -673,9 +673,9 @@ func _on_homework(id: String) -> void:
 
 
 func _tick_toast(delta: float) -> void:
-	# Over the map, the Gunsmith or the backpack it would hide what one looks at. It goes on after that.
+	# Over the map, the backpack or any other screen it would hide what one looks at. It goes on after that.
 	var kit := world.get_node_or_null(^"TacticalHud") if is_instance_valid(world) else null
-	var busy: bool = Boot.map_open or kit != null and kit.is_open()
+	var busy: bool = Boot.map_open or kit != null and kit.is_open() or player != null and player.get("overlay_locked") == true
 	if _toast_left > 0.0:
 		_toast.visible = not busy
 		if busy and not open:

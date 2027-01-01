@@ -97,7 +97,7 @@ func open(craft: Node3D) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	keeper._player.overlay_locked = true
 	_panel.scale = Vector2.ONE * Prefs.hud_scale()
-	say("E or Esc closes it")
+	say(Controller.either("E or Esc closes it", "B closes it"))
 	refresh()
 
 

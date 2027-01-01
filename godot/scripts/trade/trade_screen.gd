@@ -16,6 +16,8 @@ const SIDE := 410.0
 const SHELF := "Supplies"  # The page of everything that says no page of its own.
 const UP := "▲"
 const DOWN := "▼"
+## So many things are named of what somebody wants, or the line runs off the screen.
+const NAMES := 5
 
 var page := SHELF
 var table: Table
@@ -75,17 +77,21 @@ func open(on: Table) -> void:
 	_player.overlay_locked = true
 	_title.text = table.trader.title
 	_line.text = "“%s”" % table.trader.line if table.trader.line != "" else ""
+	page = ""
+	refresh()
+	_first()
+
+
+## What they would rather have, and what not. It can change while the table is open.
+func _say_wants() -> void:
 	var likes: Array = table.trader.likes(Bag.name_of)
 	var plenty: Array = table.trader.has_plenty(Bag.name_of)
 	var said := PackedStringArray()
 	if not likes.is_empty():
-		said.append("Gives more for %s." % Goods.joined(likes))
+		said.append("Gives more for %s." % Goods.joined(likes.slice(0, NAMES)))
 	if not plenty.is_empty():
-		said.append("Gives little for %s." % Goods.joined(plenty))
+		said.append("Gives little for %s." % Goods.joined(plenty.slice(0, NAMES)))
 	_said = " ".join(said)
-	page = ""
-	refresh()
-	_first()
 
 
 func close() -> void:
@@ -136,6 +142,7 @@ func refresh() -> void:
 	_dirty = false
 	if not _open:
 		return
+	_say_wants()
 	_wants.text = (String(table.trader.standing.call()) + " " if table.trader.standing.is_valid() else "") + _said
 	var held := _focus_next
 	_focus_next = ""

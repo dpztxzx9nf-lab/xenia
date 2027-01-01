@@ -53,6 +53,8 @@ var _slow := 0.0
 var _held := -1.0
 var _gifts := 0
 var _asked: Dictionary = {}  # A gift that waits for its answer.
+var _deal: Trade.Trader  # The trade that is open at one of their tables, and at whose.
+var _deal_at := -1
 var _foes: Dictionary[int, Array] = {}
 var _halted: Dictionary[int, bool] = {}  # Where they have told this player to put the gun away.
 var _halt_wait := 0.0
@@ -124,6 +126,7 @@ func _one_of(from: Array) -> String:
 
 func _process(delta: float) -> void:
 	_tick_shared(delta)
+	_mind_trade()
 	_halt_wait -= delta
 	_slow -= delta
 	if _slow <= 0.0:
@@ -374,7 +377,30 @@ func trade(i: int) -> bool:
 	var trader := Trade.trader(i, told[i][0], line, guns, world.trading)
 	trader.struck.connect(func(gave: Dictionary, _got: Dictionary, worth: float) -> void: _traded(i, gave, worth))
 	prompt.offer("", "")
+	_deal = trader
+	_deal_at = i
 	return world.trading.market.trade_with(trader, tables[i].middle())
+
+
+func _is_trading() -> bool:
+	return _deal != null and world.trading != null and is_instance_valid(world.trading.market) and world.trading.market.ui.is_open() and world.trading.market.ui.table.trader == _deal
+
+
+## An open trade goes by what is so now: what they have left changes what they pay, and when infected
+## come or nobody is on their feet any more it is off.
+func _mind_trade(news := false) -> void:
+	if _deal == null:
+		return
+	if not _is_trading():
+		_deal = null
+	elif not may_trade(_deal_at):
+		world.trading.market.ui.close()
+		_deal = null
+	elif news:
+		var wants := Trade.wants(_deal_at, told[_deal_at][0])
+		if wants != _deal.wants:
+			_deal.wants = wants
+			world.trading.market.ui.refresh_soon()
 
 
 ## What they needed goes into the stores that everybody sees.
@@ -667,6 +693,7 @@ func _hear(rows: Array) -> void:
 			if was.size() == 7 and near:
 				_settle_night(i, rows[i][3] > was[3], rows[i][4] > was[4], killed)
 			News.forget(_news_id("night", i))
+	_mind_trade(true)
 
 
 func _settle_night(i: int, held: bool, lost: bool, killed: int) -> void:

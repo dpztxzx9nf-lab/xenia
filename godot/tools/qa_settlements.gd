@@ -246,7 +246,21 @@ func _trade() -> void:
 	ok("and it is gone from their shelf", left.is_empty() or left[0]["n"] <= 8, left)
 	Standing.did(WHO, &"stood", 50.0)
 	ok("a friend is asked less, and may have the medkit", table.asks("food:corn") <= stranger and table.shelf().any(func(row: Dictionary) -> bool: return row["id"] == "pack:medkit" and row["why"] == ""), [stranger, table.asks("food:corn")])
-	ui.close()
+	homes.rules.rows[0]["stores"] = [95.0, 60.0, 20.0]
+	homes._hear(homes.rules.pack())
+	await ticks(3)
+	ok("an open trade goes by what they have now", table.trader.want("med:bandage", "meds") < 0.7 and table.trader.want("meat:raw", "food") > 1.3 and "Gives little for bandages" in ui._wants.text, [table.trader.wants, ui._wants.text])
+	for each in life.people:
+		each.folk.down = true
+	homes._mind_trade()
+	ok("with nobody on their feet it is off", not ui.is_open() and homes._deal == null)
+	for each in life.people:
+		each.folk.down = false
+	ok("and may be opened again", homes.trade(0) and ui.is_open())
+	homes._foes[0] = [p.player]
+	homes._mind_trade()
+	ok("when infected come it is off", not ui.is_open())
+	homes._foes[0] = []
 	Standing.did(WHO, &"shot", -200.0)
 	await ticks(10)
 	ok("nobody trades with somebody they want gone", not homes.may_trade(0) and not homes.trade(0))

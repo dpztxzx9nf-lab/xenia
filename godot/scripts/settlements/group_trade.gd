@@ -48,14 +48,14 @@ static func trader(i: int, stores: Array, line: String, guns: Array, trading: No
 
 
 static func wants(i: int, stores: Array) -> Dictionary:
-	var made: Dictionary = (Town.GROUPS[i]["trade"]["wants"] as Dictionary).duplicate()
+	var made := {}  # What matters today is named first.
 	for k in mini(stores.size(), Town.GROUPS[i]["stores"].size()):
 		var much := float(stores[k])
 		if much >= Town.SHORT and much < Town.FULL:
 			continue
 		for what: String in Town.GROUPS[i]["stores"][k]["takes"]:
 			made[id_of(what)] = SHORT_OF if much < Town.SHORT else ENOUGH
-	return made
+	return made.merged(Town.GROUPS[i]["trade"]["wants"])
 
 
 static func shelf(i: int, guns: Array, sold: Dictionary) -> Array[Dictionary]:

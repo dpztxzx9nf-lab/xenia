@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Hunger and thirst once they are low, active food-buff badges, the bandage wrap bar, and the edge of the screen while bleeding or cold.
 
+const Beat := preload("res://scripts/beat.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const ScreenEdge := preload("res://scripts/screen_edge.gd")
@@ -13,6 +14,7 @@ const FROST := Color(0.80, 0.91, 1.0)
 const FOOT := 46.0  # Clear of the bottom of the screen, at a HUD scale of 1.
 const DRIVING := 78.0  # Above the row of car keys.
 
+var _beat := Beat.new(1.0 / 60.0)
 var kit: Node
 
 var _badges: HBoxContainer
@@ -106,6 +108,9 @@ func _fit() -> void:
 
 func _process(delta: float) -> void:
 	if kit == null:
+		return
+	delta = _beat.due(delta)
+	if delta <= 0.0:
 		return
 	_pulse += delta
 	if _driving != _at_the_wheel():

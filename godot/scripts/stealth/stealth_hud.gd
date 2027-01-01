@@ -2,6 +2,7 @@ extends CanvasLayer
 ## A compact eye and a noise ring. It shows while crouched, prone, or close enough that
 ## someone could notice, and fades out when standing in the open with nobody near.
 
+const Beat := preload("res://scripts/beat.gd")
 const Awareness := preload("res://scripts/stealth/stealth_awareness.gd")
 const Senses := preload("res://scripts/stealth/stealth_senses.gd")
 const Stance := preload("res://scripts/stealth/stealth_stance.gd")
@@ -11,6 +12,8 @@ const FADE := 5.5
 const FOOT := 78.0  # Its middle, over the bottom of the screen.
 const BESIDE := 34.0  # Left of hunger, thirst and what was eaten, where any of those shows.
 
+var _beat := Beat.new(1.0 / 30.0)
+var _want := false
 var player: CharacterBody3D
 var stance: Stance
 var senses: Senses
@@ -41,11 +44,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_aware = _nearest_state()
+	var look_round := _beat.due(delta) > 0.0
+	if look_round:
+		_aware = _nearest_state()
 	_see = senses.last if senses else 1.0
 	_noise = senses.noise_share() if senses else 0.0
-	var want := _wanted()
-	_shown = move_toward(_shown, 1.0 if want else 0.0, delta * FADE)
+	if look_round:
+		_want = _wanted()
+	_shown = move_toward(_shown, 1.0 if _want else 0.0, delta * FADE)
 	if _draw:
 		_draw.visible = _shown > 0.02
 		var look := Vector4(_shown, _noise, _see, _aware)

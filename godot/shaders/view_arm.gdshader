@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled, cull_disabled;
+#include "res://shaders/sound_normal.gdshaderinc"
 // A first-person arm in its own sleeve. Matches person_body: the inside of a cuff is drawn dark.
 #include "res://shaders/view_arm.gdshaderinc"
 #include "res://shaders/view_gore.gdshaderinc"
@@ -26,6 +27,9 @@ void vertex() {
 }
 
 void fragment() {
+	NORMAL = sound_normal(NORMAL, VIEW);
+	TANGENT = sound_normal(TANGENT, vec3(0.0));
+	BINORMAL = sound_normal(BINORMAL, vec3(0.0));
 	vec3 color = texture(albedo_map, UV).rgb;
 	float plain = smoothstep(-0.075, -0.045, height) * (1.0 - smoothstep(0.10, 0.22, distance(color, skin.rgb)));
 	ALBEDO = mix(color, skin.rgb, plain) * (FRONT_FACING ? SHADE : mix(0.2, SHADE, plain));

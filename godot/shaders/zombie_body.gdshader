@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/sound_normal.gdshaderinc"
 // One surface for a whole zombie: dead skin, worn cloth, leather and hair. The paint
 // map holds color, and in alpha what each point is, so it can be tinted by itself: 1.0 is a
 // jacket, 0.8 trousers, 0.6 a shirt, 0.4 skin, 0.2 hair and 0 anything left alone. The relief map holds the
@@ -83,6 +84,9 @@ float part(float mask, float code) {
 }
 
 void fragment() {
+	NORMAL = sound_normal(NORMAL, VIEW);
+	TANGENT = sound_normal(TANGENT, vec3(0.0));
+	BINORMAL = sound_normal(BINORMAL, vec3(0.0));
 	// Let the camera see past a zombie that is right against the lens.
 	if (camera_fade) {
 		vec2 px = floor(FRAGCOORD.xy);

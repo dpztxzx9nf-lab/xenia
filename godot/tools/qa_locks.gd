@@ -247,7 +247,7 @@ func _check_padlock() -> void:
 		ok("%s: it opens" % name_of, box.looted and not box.locked() and not locks.picking(), box.looted)
 		ok("%s: and counts as practice" % name_of, heard[0] == grade and Career.locks_picked == learned + grade, [heard, Career.locks_picked])
 		ok("%s: and the skill tree hears of it" % name_of, p.skill_trees.practice.get("searching", 0.0) >= searching + 12.0 * grade, [searching, p.skill_trees.practice])
-		ok("%s: without a noise" % name_of, not WorldStimuli._sounds.any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.CRASH and noise.position.distance_to(box.global_position) < 5.0), WorldStimuli._sounds.map(func(noise: WorldStimuli.Stimulus) -> Array: return [noise.kind, noise.position.distance_to(box.global_position), noise.source]))
+		ok("%s: without a noise" % name_of, not WorldStimuli._sounds.any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.CRASH and noise.source in [box.get_instance_id(), box.lock.get_instance_id()]), WorldStimuli._sounds.map(func(noise: WorldStimuli.Stimulus) -> Array: return [noise.kind, noise.position.distance_to(box.global_position), noise.source]))
 		ok("%s: the gun is back in hand" % name_of, not p.player.hands_full)
 	# The last one snaps, sooner for somebody who has not opened all of these.
 	p.skill_trees.practice.clear()

@@ -1058,6 +1058,8 @@ func _say_keys() -> void:
 			said = [[attack, "Hold, aim, let go to cast"], [key_of("reload"), "Bait: %s" % Catalog.BAIT_NAMES[bait]], [key_of("kick"), "Fish log"]]
 		Phase.WIND:
 			said = [[attack, "Let go to cast"]]
+		Phase.WAIT when hud.bite > 0.0:
+			said = []  # Now there is only one thing to do, and it stands in the middle.
 		Phase.WAIT:
 			said = [[attack, {"worm": "Wait for a bite. Hold to reel in", "spinner": "Hold to draw it past them", "fly": "Tap to twitch it", "live": "Wait for a bite. Hold to reel in"}[bait]], [key_of("weapon_aim"), "Bring it in"]]
 		Phase.SHOW:

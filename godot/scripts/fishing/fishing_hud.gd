@@ -72,7 +72,7 @@ func show_catch(id: String, kilos: float, sick: bool, legend: String, told: Dict
 		var meals := Catalog.meals(kilos)
 		use = "Trades for %s" % Trade.in_magazines(Catalog.worth(id, kilos, false, legend))
 		if legend == "":
-			use = "%s, or %s" % ["1 meal" if meals == 1 else "%d meals" % meals, use]
+			use = "%s, or %s" % ["1 meal" if meals == 1 else "%d meals" % meals, use.to_lower()]
 	_lines.append([use, 16, Glass.SOFT])
 	if told.get("let_go", "") != "":
 		_lines.append(["Creel full. You let the %s go" % told["let_go"], 15, Glass.SOFT])

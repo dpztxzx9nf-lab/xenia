@@ -1,6 +1,7 @@
 extends Node
 ## Where the time of a frame goes in a close fight with 30 infected, for a real graphics card.
 ##   godot --path godot --resolution 1920x1080 res://tools/frame_fight.tscn -- --no-signin [--turns=3]
+## Start it with a user folder of its own (APPDATA on Windows, HOME on Linux), as every measurement.
 ## Each part adds one thing to the one before. Of every frame: the ticks (physics), the scripts of the frame, handing
 ## it to the driver (draw), the rest (waiting for the card), and what the card itself says it took.
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -25,10 +26,12 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--turns="):
 			turns = int(arg.trim_prefix("--turns="))
+	Career.use_qa_account("frame_fight")  # What is killed in here teaches nobody anything.
 	Save.path = "user://frame_fight.json"
 	Save.wipe()
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
+	p.skill_trees.use_qa_account("frame_fight")
 	process_priority = -2000000
 	get_tree().physics_frame.connect(func() -> void:
 		if _ticks_from == 0:

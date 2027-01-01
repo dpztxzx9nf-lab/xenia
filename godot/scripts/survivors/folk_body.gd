@@ -135,10 +135,23 @@ func _look(delta: float) -> void:
 	if not seen and camera and visible:
 		var head := to_global(Vector3(0, 0.35 if down else 1.1 if low else 1.6, 0))
 		if camera.global_position.distance_to(head) < _line.visibility_range_end and not camera.is_position_behind(head):
-			var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(camera.global_position, head, 1))
-			seen = hit.is_empty() or hit["collider"] is CharacterBody3D
+			seen = _clear(camera.global_position, head)
 	if seen != in_front:
 		in_front = seen
+
+
+## People and cars hide nobody for long, so only what stands still counts. There may be a wall behind them.
+func _clear(from: Vector3, to: Vector3) -> bool:
+	var ask := PhysicsRayQueryParameters3D.create(from, to, 1)
+	var space := get_world_3d().direct_space_state
+	for i in 4:
+		var hit := space.intersect_ray(ask)
+		if hit.is_empty():
+			return true
+		if not hit["collider"] is CharacterBody3D:
+			return false
+		ask.exclude = ask.exclude + [hit["rid"]]
+	return false
 
 
 ## On their feet and ready, looking so far up or down.

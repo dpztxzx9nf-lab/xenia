@@ -96,7 +96,18 @@ func _words() -> void:
 	await ticks(3)
 	body.hold(0.3, 0.0, false)
 	ok("behind a wall they stay hidden", not body.in_front and not body._line.no_depth_test and body._name_tag.render_priority == 0)
-	for each: Node in [wall, body, eye]:
+	var somebody := CharacterBody3D.new()
+	somebody.add_child(shape.duplicate())
+	p.add_child(somebody)
+	somebody.global_position = eye.global_position + Vector3(0, 0, -1.0)
+	await ticks(3)
+	body.hold(0.3, 0.0, false)
+	ok("also with somebody else in front of the wall", not body.in_front)
+	wall.collision_layer = 0
+	await ticks(3)
+	body.hold(0.3, 0.0, false)
+	ok("and somebody in between hides no words", body.in_front)
+	for each: Node in [wall, somebody, body, eye]:
 		each.queue_free()
 	await ticks(2)
 

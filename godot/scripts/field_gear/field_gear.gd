@@ -34,6 +34,7 @@ const HOW := {
 	ROD: "Look at water to fish", CHUTE: "Jump again while falling", SIEGE: "[L] takes it out", FLARE: "Throw one from the gadget wheel", NOISE: "[`] throws it",
 	PICK: "Tap the use key at a padlock or a safe",
 	"painkillers": "For a limp or a fever. Use it from the backpack", "adrenaline": "Use it from the backpack or the gadget wheel", "duct_tape": "For a flat tire, a leaking tank or your armor", "poncho": "Use it beside a dead infected",
+	"banknotes": "Worth nothing now, but a wad lights a fire. Use it from the backpack",
 }
 const HOW_PAD := "On the gadget wheel: hold D-pad left"
 

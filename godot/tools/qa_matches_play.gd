@@ -579,14 +579,14 @@ class Friend:
 		link.received.connect(func(_from: ENetPacketPeer, data: Dictionary, _sure: bool) -> void:
 			if data.get("op") == "welcome":
 				id = int(data["id"])
-			elif data.get("op") in ["ow_duel", "ow_wild", "ow_wild_do", "ow_treat"]:
+			elif data.get("op") in ["ow_duel", "ow_wild", "ow_wild_do", "ow_treat", "ow_swap"]:
 				log.append(data))
 		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
 
-	func say(words: Dictionary) -> void:
+	func say(words: Dictionary, op := "ow_duel") -> void:
 		words["u"] = uid()
-		words["op"] = "ow_duel"
-		words["t"] = "ow_duel"
+		words["op"] = op
+		words["t"] = op
 		if server:
 			link.send(words, true)
 		else:

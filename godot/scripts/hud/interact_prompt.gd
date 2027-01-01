@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 	var gun: Node = null
 	for i in ROWS:
 		var voice: Node = _voices[i] if i < _voices.size() else null
-		if voice and gun == null and voice.gun.size() == 2:
+		if voice and gun == null and voice.gun.size() >= 2:
 			gun = voice
 			voice = null
 		_fill(_rows[i], voice)

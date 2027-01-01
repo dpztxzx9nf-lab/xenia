@@ -21,6 +21,12 @@ const DEFS := {
 	"aug": {"type": "dot", "rear": Vector2(0.040, 0.2212), "front": Vector2(0.430, 0.2212), "eye": 0.105, "zoom": 1.35, "time": 0.22,
 		"optic": ["optic_reflex", Vector2(0.030, 0.1887)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
 	"flamethrower": {"type": "iron", "rear": Vector2(-0.018, 0.1560), "front": Vector2(0.370, 0.1580), "eye": 0.100, "zoom": 1.15, "time": 0.25},
+	"tavor": {"type": "dot", "rear": Vector2(0.042, 0.2185), "front": Vector2(0.510, 0.2185), "eye": 0.105, "zoom": 1.38, "time": 0.22, "fit": 1.2,
+		"optic": ["optic_reflex", Vector2(0.030, 0.1795)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
+	"mp7": {"type": "dot", "rear": Vector2(0.015, 0.1578), "front": Vector2(0.405, 0.1578), "eye": 0.105, "zoom": 1.25, "time": 0.16,
+		"optic": ["optic_reflex", Vector2(0.005, 0.1253)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
+	"m18": {"type": "iron", "rear": Vector2(-0.056, 0.2155), "front": Vector2(0.267, 0.2125), "eye": 0.135, "zoom": 1.18, "time": 0.14},
+	"spas12": {"type": "iron", "rear": Vector2(0.0665, 0.1665), "front": Vector2(0.755, 0.1700), "eye": 0.100, "zoom": 1.18, "time": 0.27},
 	# The ladder stands far out on the barrel, so the eye is well behind it.
 	"m79": {"type": "bead", "rear": Vector2(0.2922, 0.0985), "front": Vector2(0.4480, 0.0978), "eye": 0.360, "zoom": 1.20, "time": 0.25},
 	"mgl": {"type": "dot", "rear": Vector2(0.200, 0.2715), "front": Vector2(0.600, 0.2715), "eye": 0.215, "zoom": 1.25, "time": 0.31,

@@ -984,7 +984,7 @@ func _look_around() -> void:
 	blizzard = _climate.blizzard_intensity if _climate else 0.0
 	if not _around.roof:
 		_around.fire *= 1.0 - BLOWN_OUT * blizzard
-	if _powered_base() if forced_powered < 0 else forced_powered == 1:
+	if forced_powered == 1:
 		_around.room = HEATED
 	elif zone and zone.has_method("is_underground") and zone.is_underground(spot):
 		_around.room = DEEP
@@ -1074,14 +1074,6 @@ func _under_roof() -> bool:
 	query.exclude = [player.get_rid()]
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty()
-
-
-func _powered_base() -> bool:
-	if world == null or world.get("clan_bases") == null or player == null:
-		return false
-	var bases = world.clan_bases
-	var i: int = bases.base_at(player.global_position)
-	return i >= 0 and bases.powered(i)
 
 
 # Body scales

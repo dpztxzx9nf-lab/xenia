@@ -10,15 +10,18 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
-const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
+const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
+const Household := preload("res://scripts/survivors/household.gd")
+const People := preload("res://scripts/survivors/survivor_people.gd")
 
 const MOST_CREW := 11
 const MOST_CASH := 1000000
+const MOST_FOLK := 12
 ## How far from the core somebody may stand to do something in the base. Poses arrive a moment late.
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "larder"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -61,7 +64,7 @@ static func clean(raw: Variant) -> Dictionary:
 	return {
 		"wear": wear, "loose": [_whole(told[0], cash), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
-		"clan": Terminal.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
+		"clan": ClanTag.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
@@ -69,6 +72,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
+		"folk": clean_folk(raw.get("folk")),
 		"stash_cash": cash, "stash_scrap": scrap, "larder": Larder.clean(raw.get("larder")),
 	}
 
@@ -101,6 +105,16 @@ static func allow(purse: Dictionary, amount: float, blast: bool, clock: float) -
 
 static func bunk_of(row: Dictionary) -> Vector3:
 	return Catalog.bunk_stand(WorldNet.vec3(row["at"]), float(row["yaw"]), row["bays"])
+
+
+## The survivors who live there: [who, when they came].
+static func clean_folk(raw: Variant) -> Array:
+	var found: Array = []
+	if raw is Array:
+		for row: Variant in (raw as Array).slice(0, MOST_FOLK):
+			if row is Array and (row as Array).size() >= 2 and People.is_one(row[0]) and ClanPass.number(row[1]) and not found.any(func(had: Array) -> bool: return had[0] == int(row[0])):
+				found.append(Household.clean(row))
+	return found
 
 
 static func clean_works(raw: Variant) -> Dictionary:

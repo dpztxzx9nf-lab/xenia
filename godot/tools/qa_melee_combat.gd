@@ -335,7 +335,9 @@ func _check_swings() -> void:
 	await ticks(2)
 	ok("letting go swings it", not brawl.winding and brawl.smashes == 1 and absf(brawl.stamina - (100.0 - brawl.HEAVY_COST)) < 0.1, brawl.stamina)
 	fastest = 0.0
+	x = heavy.global_position.x
 	for i in 60:
+		x = minf(x, heavy.global_position.x)  # It runs in until it is hit.
 		fastest = maxf(fastest, heavy.velocity.x)
 		await get_tree().physics_frame
 	var heavy_hurt: float = before - heavy.health

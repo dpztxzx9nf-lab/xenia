@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## The thin strip at the top of the screen: a compass that rolls with the camera, and under it
 ## the name of where you are, and the hour when night is near. Small signs sit on the ticks for what is worth
-## heading for: pod stations, the player's camp and main home, held bases and live events. Only
+## heading for: pod stations, the player's camp and hideouts and live events. Only
 ## the player's own waypoint, or else whatever lies straight ahead, says how far it is. Shots,
 ## crashes and flares near by blink on it for a few seconds. A place says so the first time
 ## anyone reaches it.
@@ -53,7 +53,7 @@ const SHOT := UiKit.BAD
 const CRASH := UiKit.AMBER
 const FLARE := Color("FF7BA8")
 
-enum Sign { PLACE, DOT, RING, DIAMOND, BASE, STATION, CAMP, HOME, BLIP, HOSTILE, FRIEND }
+enum Sign { PLACE, DOT, RING, DIAMOND, BASE, STATION, CAMP, BLIP, HOSTILE, FRIEND }
 
 
 ## One sign on the strip. They are never thrown away, only filled in again.
@@ -76,14 +76,13 @@ var hotspots: Array[Vector2] = []
 var news: Array[Dictionary] = []  # What goes on in the world, as world_news.gd has it.
 var extracts: Array[Vector2] = []
 var raids: Array[Vector2] = []
-## The clan bases that somebody holds, as clan_bases.gd describes them.
+## The hideouts that this player holds, as hideouts.gd describes them.
 var bases: Array[Dictionary] = []
 ## Where the pod goes that this player is under way in, which tunnel_transit.gd sets.
 var riding_to := ""
 ## The stations of the pod network, which tunnel_transit.gd sets, and where this player wakes up.
 var stations: Array[Vector2] = []
 var camp_at := Vector2.INF
-var home_at := Vector2.INF
 
 var _zone: Node3D
 var _player: Node3D
@@ -358,12 +357,10 @@ func _gather_marks() -> void:
 	for row in news:
 		_put(Sign.DOT, Vector2(row["at"].x, row["at"].z), row["tint"])
 	for row in bases:
-		if row["at"] != home_at:
-			_put(Sign.BASE, row["at"], row["tint"], 20.0, SIGHT, "", row)
+		_put(Sign.BASE, row["at"], row["tint"], 20.0, SIGHT, "", row)
 	for spot in stations:
 		_put(Sign.STATION, spot, Pins.VAULT, 6.0, STATION_SIGHT)
 	_put(Sign.CAMP, camp_at, Color("8FD18A"), 6.0)
-	_put(Sign.HOME, home_at, GOLD, 20.0)
 	for row in _ping_rows():
 		var at: Vector3 = _zone.to_local(row["at"])
 		var kind := String(row.get("kind", "move"))
@@ -486,8 +483,6 @@ func _draw_sign(mark: Mark, at: Vector2, fade: float) -> void:
 			Pins.station(_strip, at, 5.2, tint)
 		Sign.CAMP:
 			Pins.tent(_strip, at, 5.6, tint)
-		Sign.HOME:
-			Pins.home(_strip, at, 5.6, tint)
 		Sign.HOSTILE:
 			_diamond(at, 5.5, tint)
 		Sign.FRIEND:

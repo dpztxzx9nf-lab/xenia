@@ -47,7 +47,7 @@ const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
 const Tires := preload("res://scripts/vehicles/vehicle_tires.gd")
 const Wrench := preload("res://scripts/vehicles/vehicle_wrench.gd")
-const GarageKit := preload("res://scripts/world_gen/base_garage_mesh.gd")
+const GarageKit := preload("res://scripts/vehicle_gear/vehicle_fittings_mesh.gd")
 const Rider := preload("res://scripts/vehicles/bike_rider.gd")
 const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 

@@ -392,6 +392,8 @@ func _check_vehicle(stage: Node3D) -> void:
 func _check_open_world() -> void:
 	var world: Node3D = load("res://scenes/play.tscn").instantiate()
 	add_child(world)
+	for id: String in ["road_flare"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(world, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	await ticks(40)
 	player = world.player
 	kit = player.get_node_or_null("TacticalFlashlight")

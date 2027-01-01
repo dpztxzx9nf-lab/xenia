@@ -8,6 +8,7 @@ const ORDER: Array[String] = [
 	"revolver", "mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
 	"crossbow", "rpg", "m79", "mgl", "chainsaw",
 	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
+	"sledgehammer", "katana", "spear", "shovel", "riot_shield",
 ]
 
 ## Weapons that left the roster, and the closest one that stayed. Saved loadouts and
@@ -222,6 +223,26 @@ static var DEFS := {
 	},
 	"fire_axe": {
 		"label": "FIRE AXE", "mode": "melee", "cycle": 1.15, "damage": 4.20, "range": 2.80,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"sledgehammer": {
+		"label": "SLEDGEHAMMER", "mode": "melee", "cycle": 1.38, "damage": 2.70, "range": 2.80,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"katana": {
+		"label": "KATANA", "mode": "melee", "cycle": 0.50, "damage": 2.60, "range": 2.75,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"spear": {
+		"label": "SPEAR", "mode": "melee", "cycle": 0.72, "damage": 2.20, "range": 3.90,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"shovel": {
+		"label": "SHOVEL", "mode": "melee", "cycle": 0.80, "damage": 1.90, "range": 2.55,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"riot_shield": {
+		"label": "RIOT SHIELD", "mode": "melee", "cycle": 0.84, "damage": 0.45, "range": 1.95,
 		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
 	},
 }

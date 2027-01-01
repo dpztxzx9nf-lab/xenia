@@ -42,6 +42,17 @@ const SPOTS: Array[Array] = [
 	[&"gull_cove", 72.0, 24.0, "fire_axe"],
 	[&"gull_cove", -41.6, 88.0, "machete"],
 	[&"gull_cove", 34.0, 104.0, "crowbar"],
+	[&"cinder_ridge", -122.4, -68.6, "sledgehammer"],
+	[&"kelp_bay_port", 30.0, 64.2, "sledgehammer"],
+	[&"millbrook", -69.2, 32.0, "sledgehammer"],
+	[&"gull_cove", 36.0, 104.0, "spear"],
+	[&"timber_lodge", 7.8, -24.0, "spear"],
+	[&"camp", 11.8, 3.0, "shovel"],
+	[&"millbrook", 80.0, 135.2, "shovel"],
+	[&"silver_gulch", -76.2, 7.0, "shovel"],
+	[&"maple_heights", 74.0, 28.2, "shovel"],
+	[&"kelp_bay_city", 47.0, -98.6, "riot_shield"],
+	[&"airfield", -62.2, -84.0, "riot_shield"],
 ]
 
 ## One for each spot: {"spot", "weapon", "pickup", "laid", "taken", "of"}.

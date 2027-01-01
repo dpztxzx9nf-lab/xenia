@@ -11,6 +11,7 @@ const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Events := preload("res://scripts/world_gen/event_rules.gd")
 const Jobs := preload("res://scripts/bounties/job_rules.gd")
+const Rescues := preload("res://scripts/survivors/rescue_rules.gd")
 const Stories := preload("res://scripts/missions/story_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
@@ -32,6 +33,7 @@ var holdouts := Holdouts.new()
 var drops := Drops.new()
 var events := Events.new()
 var jobs := Jobs.new()
+var rescues := Rescues.new()
 var stories := Stories.new()
 var stock := Stock.new()
 var walls := Walls.new()
@@ -52,6 +54,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.holdouts.spill = func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot)
 	made.events.setup(server, ground, server.world_clock, func(rows: Array, from: Vector3, spot: Vector3) -> void: made.drops.loot.spill(rows, from, spot))
 	made.jobs.setup(server, ground, made.events.spill, func(site: int) -> bool: return made.holdouts.rows.get(site, {}).get("phase", 0) == Holdouts.Phase.DONE)
+	made.rescues.setup(server, ground)
 	made.stories.setup(server, ground, made.events.spill, func(at: Vector3, reach: float) -> void: WorldStimuli.crash(ground.to_global(at), reach), func(who: int, amount: float) -> void:
 		if server._by_id.has(who):
 			server.hurt_player(server._by_id[who], amount))
@@ -106,6 +109,7 @@ func tick(delta: float) -> void:
 		if not rec["downed"]:
 			standing[int(rec["id"])] = _spot(rec)
 	_tell_jobs(jobs.tick(delta, standing))
+	_tell_rescues(rescues.tick(delta, spots))
 	_tell_stories(stories.tick(delta, _people()))
 	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
 	stock.tick(delta, spots)
@@ -253,6 +257,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_stock(rec, data)
 		"ow_job":
 			_handle_event(rec, data)
+		"ow_folk":
+			_handle_rescue(rec, data)
 		"ow_story":
 			_handle_story(rec, data)
 		"ow_fight":
@@ -509,6 +515,22 @@ func _tell_jobs(news: bool) -> void:
 	var done := jobs.take_done()
 	if news or not done.is_empty():
 		_tell_all({"op": "ow_job", "jobs": jobs.pack(), "did": done})
+
+
+## The people who are trapped somewhere, see rescue_rules.gd.
+func _handle_rescue(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			_tell(rec, {"op": "ow_folk", "rows": rescues.pack(), "freed": []})
+		"free":
+			if not rec["downed"] and ClanPass.number(data.get("id")) and rescues.get_out(int(rec["id"]), int(data["id"]), _spot(rec), SLACK):
+				_tell_rescues(false)
+
+
+func _tell_rescues(news: bool) -> void:
+	var freed := rescues.take_freed()
+	if news or not freed.is_empty():
+		_tell_all({"op": "ow_folk", "rows": rescues.pack(), "freed": freed})
 
 
 ## Where everybody is in the missions with a story, and what is done of them, see story_rules.gd.

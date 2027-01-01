@@ -12,6 +12,7 @@ extends "res://scripts/play.gd"
 ## or goes quiet, the next player in line carries on with the zombies they already see. A
 ## takeover raises the term, and everyone follows the highest term, so there is only ever one.
 
+const Shield := preload("res://scripts/riot_shield.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Held := preload("res://scripts/coop/held_infected.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
@@ -40,7 +41,11 @@ const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd"
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
 const SharedNoise := preload("res://scripts/coop/shared_noise.gd")
-const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
+const News := preload("res://scripts/world_gen/world_news.gd")
+const OldCamps := preload("res://scripts/world_gen/old_camps.gd")
+const VehicleFittings := preload("res://scripts/vehicle_gear/vehicle_fittings.gd")
+const Hideouts := preload("res://scripts/hideouts/hideouts.gd")
+const MilestoneWatch := preload("res://scripts/milestone_watch.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
@@ -212,11 +217,13 @@ var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
 var bounties: Node3D
+var survivors: Node3D
 var stories: Node3D
 var poi_gens
 var extract_beacons
 var benches
-var clan_bases: ClanBases
+var fittings: VehicleFittings
+var hideouts: Hideouts
 var trading: Wallet  # Cash and Scrap, for every reward and price.
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
@@ -252,9 +259,7 @@ var _skill_boxes: Dictionary = {}
 var _skill_vaults: Dictionary = {}
 var _skill_raids := 0
 var _skill_extracts := 0
-var _skill_dawns := 0
 var _skill_forts := 0
-var _skill_foundry := 0
 var _skill_seeded := false
 var _skill_public := false
 var hud: WorldHud
@@ -325,8 +330,8 @@ func _ready() -> void:
 		_become_keeper()
 	Joining.beat(0.92)
 	_spawn_buggies()
-	if clan_bases and clan_bases.garage:
-		clan_bases.garage.apply_all()
+	if fittings:
+		fittings.apply_all()  # Before the trunks are filled again, some of which are bigger for it.
 	logistics = Logistics.new()
 	logistics.setup(self, zone, player)
 	add_child(logistics)
@@ -463,6 +468,7 @@ func _furnish() -> void:
 	var finds := MeleeFinds.new()
 	finds.setup(zone, player, loot)
 	add_child(finds)
+	add_child(preload("res://scripts/world_gen/buried_stashes.gd").boot(zone, player))
 	props = InteractiveProps.new()
 	props.setup(zone, player)
 	props.hurt = _on_player_hit
@@ -498,13 +504,22 @@ func _furnish() -> void:
 	benches.setup(zone, player)
 	benches.generators = poi_gens
 	add_child(benches)
-	clan_bases = ClanBases.new()
-	clan_bases.setup(zone, player, no_fake, landmarks)
-	clan_bases.changed.connect(func() -> void: field_hud.bases = clan_bases.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
-	add_child(clan_bases)
 	trading = Wallet.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
+	fittings = VehicleFittings.new()
+	fittings.setup(self, stash._slot_key())
+	add_child(fittings)
+	hideouts = Hideouts.new()
+	hideouts.setup(self, zone, player, stash._slot_key())
+	hideouts.changed.connect(func() -> void: field_hud.bases = hideouts.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
+	add_child(hideouts)
+	var milestones := MilestoneWatch.new()
+	milestones.setup(self, player)
+	add_child(milestones)
+	var had := OldCamps.carry_over(stash._slot_key(), stash, fittings, trading)
+	if not had.is_empty():
+		News.over(&"old_camps", "The claimable camps are gone", OldCamps.words(had))
 	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
 	Joining.beat(0.80)
 	throwables = Throwables.install(self, zone, player)
@@ -597,6 +612,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	bounties = preload("res://scripts/bounties/bounties.gd").boot(self, zone, player)
 	add_child(bounties)
+	survivors = preload("res://scripts/survivors/survivors.gd").boot(self, zone, player)
+	add_child(survivors)
 	stories = preload("res://scripts/missions/stories.gd").boot(self, zone, player)
 	add_child(stories)
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
@@ -733,6 +750,8 @@ func _become_keeper() -> void:
 		public_events.take_over()
 	if bounties:
 		bounties.take_over()
+	if survivors:
+		survivors.take_over()
 	if stories:
 		stories.take_over()
 	if tunnel_transit:
@@ -757,6 +776,8 @@ func _follow(id: int, term: int) -> void:
 			public_events.rules.forget()
 		if bounties:
 			bounties.rules.forget()
+		if survivors:
+			survivors.rules.forget()
 		if stories:
 			stories.rules.forget()
 		if player_bases:
@@ -859,8 +880,7 @@ func _process(delta: float) -> void:
 		_present(&"extracts", extract_beacons, extract_beacons.stirs, delta)
 		if field_hud:
 			field_hud.extracts = extract_beacons.map_spots()
-	if clan_bases:
-		_present(&"bases", clan_bases, clan_bases.stirs, delta)
+	WorldStimuli.darkness = zone.atmosphere.get_light_trigger_factor()
 	if trading and ledger and _ledger_turn == 2:
 		trading.tick_world(_trade_wait)
 		_trade_wait = 0.0
@@ -951,14 +971,8 @@ func _tick_skills() -> void:
 		_skill_seeded = true
 		_skill_raids = int(raids.get("completed")) if raids else 0
 		_skill_extracts = int(extract_beacons.completed) if extract_beacons else 0
-		_skill_dawns = Career.dawns_held
 		if forts and forts.get("_placed") is Dictionary:
 			_skill_forts = (forts.get("_placed") as Dictionary).size()
-		if clan_bases and clan_bases.get("foundry"):
-			var start_tiers := 0
-			for row: Dictionary in clan_bases.foundry.rows:
-				start_tiers += int(row.get("tier", 1))
-			_skill_foundry = start_tiers
 		return
 	if loot:
 		for crate in loot.crates:
@@ -999,9 +1013,6 @@ func _tick_skills() -> void:
 	if extract_beacons and int(extract_beacons.completed) > _skill_extracts:
 		skill_trees.award_xp(SkillTrees.XP["raid"] * (int(extract_beacons.completed) - _skill_extracts), "raid")
 		_skill_extracts = int(extract_beacons.completed)
-	if Career.dawns_held > _skill_dawns:
-		skill_trees.award_xp(SkillTrees.XP["siege"] * (Career.dawns_held - _skill_dawns), "siege")
-		_skill_dawns = Career.dawns_held
 	if public_events and public_events.phase == PublicWorldEvents.Phase.DONE:
 		if not _skill_public:
 			_skill_public = true
@@ -1015,15 +1026,6 @@ func _tick_skills() -> void:
 		if placed > _skill_forts:
 			skill_trees.award_xp(SkillTrees.XP["craft"] * (placed - _skill_forts), "craft")
 			_skill_forts = placed
-	if clan_bases and clan_bases.get("foundry"):
-		var tiers := 0
-		for row: Dictionary in clan_bases.foundry.rows:
-			tiers += int(row.get("tier", 1))
-		if _skill_foundry == 0:
-			_skill_foundry = tiers
-		elif tiers > _skill_foundry:
-			skill_trees.award_xp(SkillTrees.XP["craft"] * (tiers - _skill_foundry), "craft")
-			_skill_foundry = tiers
 
 
 func _tick_place() -> void:
@@ -1288,6 +1290,8 @@ func _pick_targets() -> void:
 			open.append(body)
 		if _standing(body) and _is_prey(body):
 			pressed.append(body)
+	if survivors:
+		open.append_array(survivors.prey())
 	var others: Array[Node3D] = []
 	for band in get_tree().get_nodes_in_group(&"raider_manager"):
 		others.append_array(band.prey())
@@ -1329,14 +1333,16 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		return
 	if target == player:
 		if not (matches and matches.busy(player)):
-			player.take_damage(damage)
+			if not player.holds_off(damage):
+				player.take_damage(damage)
 		return
 	if target.has_method("take_bite"):
 		target.take_bite(damage)
 		return
 	for id: int in remotes:
 		if remotes[id] == target and not (matches and matches.busy(target)):
-			Net.send_to(id, {"t": "ow_bite", "d": damage})
+			var held: bool = Shield.takes(remotes[id].blocking(), remotes[id], remotes[id].global_basis)
+			Net.send_to(id, {"t": "ow_bite", "d": damage, "held": held})
 
 
 func _send_snapshot() -> void:
@@ -1479,9 +1485,6 @@ static func _numbers(row: Variant, count: int) -> bool:
 # Everyone else: draw what the keeper sends
 
 func _on_net_message(from: int, data: Dictionary) -> void:
-	if from == 0 and Net.using_dedicated and data.get("t") == "ow_base_flip" and clan_bases:
-		clan_bases.obey(data)
-		return
 	if not Net.peers.has(from):
 		return
 	match String(data.get("t", "")):
@@ -1492,7 +1495,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				_accept_hits(from, data)
 		"ow_bite":
 			var damage := float(data.get("d", 0.0))
-			if from == _keeper and is_finite(damage) and damage > 0.0:
+			if from == _keeper and is_finite(damage) and damage > 0.0 and data.get("held") == true:
+				player.feel_block(minf(damage, MAX_BITE))
+			elif from == _keeper and is_finite(damage) and damage > 0.0:
 				player.take_damage(minf(damage, MAX_BITE))
 		"ow_revive":
 			if player.dying and remotes.has(from) and not remotes[from].is_down() and remotes[from].global_position.distance_to(player.global_position) < REVIVE_RANGE + 1.5:
@@ -1513,6 +1518,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_dogs":
 			if wildlife and not Net.using_dedicated:
 				wildlife.guests.accept(from, data)
+		"ow_walk":
+			if survivors and not Net.using_dedicated:
+				survivors.hear_walkers(from, data)
 		"ow_fish":
 			if fishing and from == _keeper and not Net.using_dedicated:
 				fishing.waters.hear_gone(data.get("gone"))
@@ -1522,15 +1530,6 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_gen":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
-		"ow_bases":
-			if clan_bases:
-				clan_bases.accept(from, data.get("b"))
-		"ow_foundry":
-			if clan_bases:
-				clan_bases.foundry.accept(from, data.get("f"))
-		"ow_base_flip":
-			if clan_bases and remotes.has(from) and remotes[from].got_state:
-				clan_bases.accept_flip(data, zone.to_local(remotes[from].global_position), from == _keeper)
 		"ow_lift":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_extract(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -1610,7 +1609,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story":
 			_hear_shared(from, data)
 		"ow_fight":
 			if fights:
@@ -1651,6 +1650,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 				public_events.accept(from, data)
 			if bounties:
 				bounties.accept(from, data)
+		"ow_folk":
+			if survivors:
+				survivors.accept(from, data)
 		"ow_story":
 			if stories:
 				stories.accept(from, data)
@@ -2379,10 +2381,10 @@ func _refill() -> void:
 func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
-	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
-	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
+	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, hideouts, benches, landmarks, trading, no_fake]
+	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid", ^"BuriedStashes"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2878,7 +2880,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_story":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true
@@ -2896,6 +2898,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_dogs":
 			if wildlife:
 				wildlife.guests.accept(int(data.get("id", 0)), data)
+		"ow_walk":
+			if survivors:
+				survivors.hear_walkers(int(data.get("id", 0)), data)
 		"ow_fish":
 			if fishing:
 				fishing.waters.hear_gone(data.get("gone"))
@@ -2914,6 +2919,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"left":
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("leave", data)
+		"held_off":
+			if player and not player.dying:
+				player.feel_block(clampf(float(data.get("d", 0.0)), 0.0, MAX_BITE))
 		"hurt":
 			if player:
 				if not stale and data.has("shield"):

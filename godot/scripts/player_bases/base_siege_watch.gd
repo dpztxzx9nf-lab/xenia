@@ -21,6 +21,7 @@ const WAILS := 24.0  # Seconds that a siren goes when they set out.
 const PRY := 2.6
 const ASK_EVERY := 1.0
 const XP := "siege"
+const NIGHT_XP := 240  # For the career.
 const WINDS: Array[String] = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"]
 
 var siege: Siege
@@ -219,6 +220,7 @@ func _follow(row: Array) -> void:
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				Career.note_dawn(NIGHT_XP)
 				_host.save_state()
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
 			if home and _near(base):

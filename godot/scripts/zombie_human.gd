@@ -111,6 +111,7 @@ const TIP_PULL := 15.0  # Gravity over the length of a body, as fast as things f
 const TIP_DONE := 1.55  # Radians: flat on its back.
 const STILL_AFTER := 2.4  # Seconds after death by when nothing moves any more.
 const RISE_TIME := 0.95
+const FELLED_TIME := 0.34  # Down, when it is knocked down.
 const SPRING_TIME := 0.42  # Up from a crouch.
 const LYING_AT := 1.2  # How far into the fall a sleeper lies.
 
@@ -229,6 +230,8 @@ var slope := Basis.IDENTITY  # The ground under a sleeper.
 var _stiff := Basis.IDENTITY  # The slope it was last posed on,
 var _stiff_for := 0  # and for how many poses nothing about it has moved.
 var _down := 0.0
+## It did not lie down by itself.
+var felled := false
 var _sneak := 0.0
 var _fed := 0.0
 var _haul := 0.0  # How far it has taken hold of a wall,
@@ -593,13 +596,13 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 		return
 	_on_ground = on_floor
 	_speed = speed
-	eyes.tick(delta, lying)
+	eyes.tick(delta, lying and not felled)
 	_attack_left = maxf(_attack_left - delta, 0.0)
 	if _slam_due and ATTACK_TIME[gait] - _attack_left >= ATTACK_LANDS[gait]:
 		_slam_due = false
 		slammed.emit()
 	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / CRAWL_TIME)
-	_down = move_toward(_down, 1.0 if lying else 0.0, delta / rise_time())
+	_down = move_toward(_down, 1.0 if lying else 0.0, delta / (FELLED_TIME if lying and felled else rise_time()))
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
 	_fed = move_toward(_fed, 1.0 if feeding and not crawling else 0.0, delta / 0.8)
 	_haul = move_toward(_haul, 1.0 if climbing else 0.0, delta / 0.3)

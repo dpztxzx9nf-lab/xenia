@@ -162,6 +162,9 @@ func _check_room(room: Room) -> void:
 	if room.archetype == &"mine_mill":  # The gantry along its wall.
 		floors = [[start, room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y < 2.0)],
 			[Vector3(-7.6, 3.76, -4.0), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y > 2.0)]]
+	if room.archetype == &"city_bank":  # Behind the door of the vault, which stands shut.
+		var vault := func(box: Room.Box) -> bool: return box.position.z < -7.0 and absf(box.position.x) < 5.8
+		floors = [[start, room.boxes.filter(func(box: Room.Box) -> bool: return not vault.call(box))], [Vector3(0, 0.16, -9.6), room.boxes.filter(vault)]]
 	if room.archetype in [&"gulch_saloon", &"gulch_hotel"]:  # From the head of the stairs.
 		floors = [[start, room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y < 2.0)],
 			[Vector3(6.9 if room.archetype == &"gulch_saloon" else 5.9, 4.06, -5.0), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y > 2.0)]]
@@ -297,7 +300,6 @@ func night() -> void:
 	var sky: Node = p.zone.atmosphere
 	sky.set_process(false)
 	sky.set("time_of_day", 0.0)
-	p.clan_bases.set_process(false)
 	WorldStimuli.darkness = 1.0
 
 

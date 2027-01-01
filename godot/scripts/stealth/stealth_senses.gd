@@ -31,9 +31,7 @@ func tick() -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	last = factor()
-	var held := float(player.get_meta(&"exposure", 1.0))
-	# Clan bases write a lying-low share of their own. Keep the quieter of the two.
-	player.set_meta(&"exposure", minf(held, last) if held < 0.999 else last)
+	player.set_meta(&"exposure", last)
 
 
 func factor() -> float:

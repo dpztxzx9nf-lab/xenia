@@ -93,6 +93,7 @@ const GOODS := {
 	"marble": {"label": "Envelope 41", "stack": 1},
 	"dog_tags": {"label": "Tom's Tags", "stack": 1},
 	"vet_kit": {"label": "Vet's Bag", "stack": 1},
+	"headset": {"label": "Henry's Headset", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

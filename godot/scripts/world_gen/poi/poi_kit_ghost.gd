@@ -13,6 +13,7 @@ const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
 const Suburb := preload("res://scripts/world_gen/poi/poi_kit_suburb.gd")
 const Farm := preload("res://scripts/world_gen/poi/poi_kit_farm.gd")
 const Props := preload("res://scripts/world_gen/poi/poi_props.gd")
+const Chapel := preload("res://scripts/settlements/chapel_place.gd")
 
 const FLOOR := 0.16
 const WALK := 2.6  # How far the boards reach out over the street.
@@ -83,7 +84,8 @@ static func silver_gulch(b: PoiBuilder) -> void:
 	b.pop()
 	b.group(&"Church")
 	b.push(CHURCH.x, FLOOR, CHURCH.y, CHURCH.z)
-	Farm.church(b, 0)
+	Farm.church(b, 0, true)
+	Chapel.furnish(b)
 	b.pop()
 	for i in CABINS.size():
 		b.group(StringName("Cabin%d" % (i + 1)))

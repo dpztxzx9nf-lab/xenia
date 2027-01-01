@@ -190,7 +190,7 @@ const LATE_PACKS: Array[Array] = [
 	[&"cinder_ridge", -117.0, -75.0, 9.0, 5], [&"cinder_ridge", -150.0, -75.0, 9.0, 3],
 	# Silver Gulch's: down the street, behind the shops, along the lane, at the claim and among the graves.
 	[&"silver_gulch", -86.0, 0.0, 7.0, 4], [&"silver_gulch", -40.0, 0.0, 7.0, 5], [&"silver_gulch", -10.0, 4.0, 6.0, 4], [&"silver_gulch", 32.0, 0.0, 7.0, 4],
-	[&"silver_gulch", 82.0, 0.0, 6.0, 4], [&"silver_gulch", -138.0, -30.0, 8.0, 3], [&"silver_gulch", -50.0, -40.0, 8.0, 4], [&"silver_gulch", 24.0, -40.0, 7.0, 3],
+	[&"silver_gulch", 74.0, -48.0, 6.0, 4], [&"silver_gulch", -138.0, -30.0, 8.0, 3], [&"silver_gulch", -50.0, -40.0, 8.0, 4], [&"silver_gulch", 24.0, -40.0, 7.0, 3],
 	[&"silver_gulch", -56.0, 58.0, 7.0, 4], [&"silver_gulch", 40.0, 58.0, 7.0, 4], [&"silver_gulch", 60.0, -80.0, 7.0, 4], [&"silver_gulch", 112.0, 44.0, 9.0, 6],
 	# Gull Cove's: down the high street, along both lanes, on the quay, at the boatyard and on the beach.
 	[&"gull_cove", 0.0, -92.0, 7.0, 4], [&"gull_cove", 0.0, -56.0, 6.0, 4], [&"gull_cove", 0.0, -12.0, 6.0, 5], [&"gull_cove", 0.0, 44.0, 7.0, 4],

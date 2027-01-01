@@ -14,6 +14,9 @@ const WREN := 900004
 const HESTER := 900005
 const AMOS := 900006
 const JORY := 900007
+const LUCILLE := 900016
+const TOBIAS := 900017
+const NICO := 900018
 
 const FULL := 88.0  # They take nothing more of what they have so much of.
 const SHORT := 45.0  # Under this they ask for it.
@@ -95,10 +98,52 @@ const GROUPS: Array[Dictionary] = [
 			{"id": "medicine", "title": "Medicine", "heap": "medicine", "takes": {"bandage": 12.0, "antibiotics": 30.0}, "gives": [["food", 3, "fish"], ["scrap", 14]]},
 		],
 	},
+	{
+		"id": &"chapel", "pad": &"silver_gulch", "room": Vector3(104.0, 0.16, 0.0), "yaw": -90.0, "name": "The Open Door", "place": "the church in Silver Gulch",
+		"people": [LUCILLE, TOBIAS, NICO],
+		"guns": [TOBIAS, NICO],
+		"posts": [Vector3(-2.4, 0, 10.1), Vector3(1.0, 0, 10.1)],
+		"front": Vector3(-0.8, -0.1, 11.9),
+		"table": Vector3(2.9, 0, 6.0), "board": Vector3(2.75, 1.6, 9.1), "guest": Vector3(3.9, 0, 3.0),
+		"yard": Rect2(-5.0, -9.0, 10.0, 20.0),
+		"gun": "lever3030", "gift": "revolver",
+		"forgives": 2.0,  # What is given to make up for something counts for so much more.
+		"trade": {
+			"wants": {"good:coffee": 1.3, "hides": 1.2, "ammo": 0.5, "guns": 0.5},
+			"shelf": {"ammo": 4, "food:herbal_tea": 6, "good:smokes": 6, "pack:poncho": 2, "pack:duct_tape": 2},
+			"friends": {2: {"pack:painkillers": 3, "good:whiskey": 2}, 3: {"pack:armor": 2, "pack:medkit": 2}},
+		},
+		"spots": {
+			"table": [Vector3(2.8, 0, 5.05), Vector3(2.9, 0, 12.0), ""],
+			"behind": [Vector3(1.4, 0, 5.1), Vector3(1.6, 0, 12.0), "Idle_FoldArms_Loop"],
+			"bench": [Vector3(1.7, 0, 0.1), Vector3(1.7, 0, -9.0), "Sitting_Idle_Loop"],
+			"candles": [Vector3(1.0, 0, -4.75), Vector3(1.0, 0, -6.0), "Fixing_Kneeling"],
+			"pulpit": [Vector3(-1.9, 0.24, -6.75), Vector3(-1.9, 0.24, 4.0), "Idle_FoldArms_Loop"],
+			"stove": [Vector3(-3.3, 0, 7.0), Vector3(-4.1, 0, 7.9), "Idle_FoldArms_Loop"],
+			"post0": [Vector3(-2.4, 0, 10.1), Vector3(-2.4, 0, 40.0), "Idle_FoldArms_Loop"],
+			"post1": [Vector3(1.0, 0, 10.1), Vector3(1.0, 0, 40.0), "Idle_FoldArms_Loop"],
+			"low": [Vector3(3.3, 0, 5.05), Vector3(2.9, 0, 12.0), "Crouch_Idle_Loop"],
+		},
+		"seat": Vector3(1.7, 0, 0.8),
+		# What lies between the hub and some of them: the aisle, the step and the door.
+		"by": {"bench": [Vector3(0, 0, 0.1)], "candles": [Vector3(0, 0, -4.5)], "pulpit": [Vector3(0, 0, -5.1), Vector3(-0.4, 0.24, -6.9)],
+			"post0": [Vector3(0, 0, 8.2), Vector3(0, 0, 9.7)], "post1": [Vector3(0, 0, 8.2), Vector3(0, 0, 9.7)]},
+		"days": [[["table", 0.5], ["pulpit", 0.7], ["bench", 1.0]], [["post0", 0.8], ["bench", 1.0]], [["candles", 0.35], ["stove", 0.6], ["behind", 0.75], ["post1", 1.0]]],
+		"hub": Vector3(0, 0, 5.3),
+		"round": Vector3(0, 0, 7.0), "rounds": [],
+		"beds": [Vector3(-4.05, 0, 3.0), Vector3(-2.75, 0, 3.05), Vector3(-1.45, 0, 2.95)],
+		"words": {"seen": "Candles in the church", "door": "GUNS AWAY. COME IN AND EAT", "way": "The way in is past the right end of the pews. Put the gun away first",
+			"night": "Infected at the church", "held": "The church held", "lost": "They got into the church"},
+		"stores": [
+			{"id": "meals", "title": "Food of any kind", "heap": "tins", "takes": {"canned_food": 12.0, "hearty_stew": 16.0, "fish_stew": 14.0, "cooked_meat": 14.0, "grilled_fish": 12.0, "spiced_jerky": 10.0, "corn": 8.0, "potato": 8.0, "tomato": 8.0, "fish": 8.0}, "gives": [["ammo", 1], ["food", 1, "herbal_tea"]]},
+			{"id": "light", "title": "Batteries", "heap": "cells", "takes": {"batteries": 9.0}, "gives": [["food", 1, "herbal_tea"], ["ammo", 1]]},
+			{"id": "sick", "title": "Soap and dressings", "heap": "soap", "takes": {"soap": 8.0, "bandage": 12.0, "antibiotics": 30.0}, "gives": [["ammo", 1], ["smokes", 1]]},
+		],
+	},
 ]
 const LOT := {"scrap": 20}  # How much of it goes on the table at once, where that is not one.
 const THINGS := {"bandage": "a bandage", "antibiotics": "antibiotics", "scrap": "20 scrap", "canned_food": "a tin of beans", "cooked_meat": "cooked meat", "raw_meat": "raw meat", "fish": "a fish", "grilled_fish": "grilled fish", "fish_stew": "fish stew",
-	"corn": "corn", "tomato": "a tomato", "potato": "a potato", "bottled_water": "a bottle of water"}
+	"corn": "corn", "tomato": "a tomato", "potato": "a potato", "bottled_water": "a bottle of water", "hearty_stew": "stew", "spiced_jerky": "jerky", "batteries": "batteries", "soap": "a bar of soap"}
 
 # What they say. {n} is the store they are shortest of.
 
@@ -188,11 +233,54 @@ const LINES := {
 			JORY: ["I can hear them in the cannery, some nights."],
 		},
 	},
+	&"chapel": {
+		"halt": ["You're welcome in here. That isn't.", "Put it away, friend. Then come in and eat.", "I've had guns on me by better people than you. Put it down."],
+		"eased": ["Thank you. Mind the step.", "There. That wasn't so hard."],
+		"shut": ["Not today. Go and think about it.", "The door's open to everybody. You're working hard at being the one it isn't."],
+		"shut_gift": ["Thank you. That's a start. I mean that."],
+		"alarm": ["They're in the street! Get behind the pews!", "Away from the windows! Talk after!"],
+		"hit": ["We've got one down! Get behind the pews!"],
+		"held": ["That's all of them. Nico, get the shovel."],
+		"lost": ["They got in among the beds. We lost half of what was on that table."],
+		"stole": ["You could have asked. We'd have given it to you.", "That was for somebody who needed it. Maybe that's you. Was it?"],
+		"took": ["That's supper for somebody you'll never meet. Thank you.", "People leave their bullets here. Take some. We'd rather they were gone.", "Bless you. Is that too much? People say it's too much."],
+		"traded": ["Fair's fair. Sit a while, if you like.", "Done. Nobody walks out of here cheated.", "Good. That was somebody's, once. Now it's yours."],
+		"enough": ["We have plenty of that. Give it to somebody on the road."],
+		"none": ["We're short of {n}. There's a table by the beds."],
+		"full": ["Nobody goes hungry tonight. Write down the date."],
+		"need": {"meals": "We feed whoever comes through that door. Lately that's more people than soup.", "light": "The candles won't last. Batteries would, if you come across any.", "sick": "It's never the bite that we see. It's a scratch, and dirty hands. Soap would save more people than bullets."},
+		"rise": {2: "I know your step by now. Come in, come in.", 3: "The bed by the table is yours. It was always somebody's. Now it's yours.", 4: "You keep coming back here. I think that's all church ever was."},
+		"fall": {0: "Go outside. Come back when you're sorry. I'll be here."},
+		"sleep": ["Sleep. Somebody is always awake in here."],
+		"rifle": ["A man left this at the door the first winter, and went out without it. I've kept it clean for him. He's not coming back for it."],
+		"tip": ["You shouldn't sleep outside. There's the {p}, over in {q}. I put it on your map."],
+		"recall": {
+			"stood": ["You stood at the pews with us that night. I had a speech ready for the end. I never had to give it.", "Tobias says you don't scare. I told him everybody scares."],
+			"gave_meals": ["A woman came through with two boys. They ate what you brought."],
+			"gave_light": ["We read until ten last night. That was your batteries."],
+			"gave_sick": ["Nobody in here has had a fever since you brought that."],
+			"traded": ["That thing you traded us went out of the door again with a girl from the mine road. It does go round."],
+			"stole": ["I left that locker open, you know. After you. I left it open on purpose."],
+			"shot": ["You shot one of us. I've said I forgive you. I'm still working on it."],
+			"watched": ["You watched. I've done that, too. It doesn't leave you."],
+		},
+		"talk": {
+			LUCILLE: ["Lucille Ames. The pastor left in the first week. I only played the organ. But I had the key.", "People ask me if I still believe. I believe in soup. Sit down.", "We took the front doors off. A door that's shut makes people wonder what you have.", "A crew in Gull Cove sent us fish once. It had turned by the time it got here. We said thank you anyway.", "I don't ring the bell. Everybody in this valley would come, and most of them are dead."],
+			TOBIAS: ["I kept people in, for nineteen years. Now I keep things out. Same chair, same hours.", "They come straight up the street. Main street, sunset, all of it. You'd laugh, if you had the time.", "Lucille lets anybody in. So I look at everybody twice.", "Some of the men I locked up were better than the men who paid me. I think about that up here."],
+			NICO: ["I taught third grade. You'd be surprised how much of it still helps.", "I bury them. Theirs and ours. Somebody has to write the names down.", "There was a grave up on the hill when we came. Fresh, with a name on it. I've dug enough of them to know when nobody's in one.", "The kids always asked what I did before I was a teacher. Nobody ever asks what comes after."],
+		},
+		"night": {
+			LUCILLE: ["Leave that candle. Somebody out there might be looking for it."],
+			TOBIAS: ["Long street. You see them coming for a good while. That's the bad part."],
+			NICO: ["I do the names at night. It's quieter, and nobody sees my face."],
+		},
+	},
 }
 
 
 ## What one of them says -> the mission after which it is no longer so, as in missions/story_plan.gd.
-const UNTIL := {"There's a boat called Marguerite off the long pier. Ada Okafor keeps to it. We leave fish on her rail.": 11}
+const UNTIL := {"There's a boat called Marguerite off the long pier. Ada Okafor keeps to it. We leave fish on her rail.": 11,
+	"There was a grave up on the hill when we came. Fresh, with a name on it. I've dug enough of them to know when nobody's in one.": 6}
 
 
 static func number(told: Variant) -> bool:

@@ -87,6 +87,25 @@ static func _heap(what: String, step: int) -> ArrayMesh:
 					kit.box(at + Vector3.UP * 0.045, Vector3(0.16, 0.09, 0.11), PALE, Basis(Vector3.UP, 0.2 * (n - 2)), 0.004)
 					kit.box(at + Vector3(0, 0.0915, 0), Vector3(0.06, 0.002, 0.018), RED, Basis(Vector3.UP, 0.2 * (n - 2)), 0.0)
 					kit.box(at + Vector3(0, 0.0915, 0), Vector3(0.018, 0.002, 0.06), RED, Basis(Vector3.UP, 0.2 * (n - 2)), 0.0)
+			"soap":  # Bars of it, and dressings.
+				var at := Vector3(-0.84 + 0.1 * n, 0.835, -0.15 + 0.13 * (n % 2))
+				var turn := Basis(Vector3.UP, 0.25 * (n - 2))
+				if n % 3 == 2:
+					kit.box(at + Vector3.UP * 0.045, Vector3(0.16, 0.09, 0.11), PALE, turn, 0.004)
+					kit.box(at + Vector3(0, 0.0915, 0), Vector3(0.06, 0.002, 0.018), RED, turn, 0.0)
+					kit.box(at + Vector3(0, 0.0915, 0), Vector3(0.018, 0.002, 0.06), RED, turn, 0.0)
+				else:
+					for j in 2:
+						kit.box(at + Vector3(0, 0.017 + 0.036 * j, 0), Vector3(0.085, 0.032, 0.055), [Color("D9CFA8"), Color("A9BFA6")][(n + j) % 2], turn * Basis(Vector3.UP, 0.3 * j), 0.006)
+			"cells":  # Batteries, standing in a row and in their boxes.
+				var at := Vector3(-0.28 + 0.1 * n, 0.835, -0.15)
+				kit.box(at + Vector3.UP * 0.035, Vector3(0.085, 0.07, 0.06), Color("2E3338"), Basis.IDENTITY, 0.003)
+				kit.box(at + Vector3(0, 0.035, 0.0305), Vector3(0.07, 0.03, 0.001), Color("C98A3A"), Basis.IDENTITY, 0.0)
+				for j in 2:
+					var foot := at + Vector3(-0.02 + 0.042 * j, 0, 0.13 + 0.03 * (n % 2))
+					kit.tube(foot, foot + Vector3.UP * 0.058, 0.016, Color("2E3338"), 10)
+					kit.tube(foot + Vector3.UP * 0.04, foot + Vector3.UP * 0.0585, 0.0163, Color("C98A3A"), 10)
+					kit.tube(foot + Vector3.UP * 0.058, foot + Vector3.UP * 0.063, 0.006, TIN, 8)
 			"metal":  # Sheet and bar, leaned in front of the table.
 				var turn := Basis(Vector3.RIGHT, -0.28)
 				kit.box(Vector3(-0.55 + 0.09 * n, 0.34, 0.53 + 0.022 * n), Vector3(0.34 - 0.03 * (n % 3), 0.66 - 0.06 * (n % 2), 0.012), STEEL.darkened(0.08 * (n % 3)), turn * Basis(Vector3.BACK, 0.06 * (n % 3 - 1)), 0.0)

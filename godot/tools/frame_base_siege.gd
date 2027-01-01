@@ -53,6 +53,7 @@ func _ready() -> void:
 	print("COST GPU %s size %s" % [RenderingServer.get_video_adapter_name(), get_viewport().size])
 	bases.walls_tier = 3
 	bases.nights_held = 4
+	bases.stir = 460.0
 	for i in LAYOUT.size():
 		bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": 3}
 	for turn in TURNS:

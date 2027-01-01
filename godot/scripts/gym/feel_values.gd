@@ -22,6 +22,7 @@ const FILES := {
 	"mockup_human.gd": preload("res://scripts/mockup_human.gd"),
 	"stealth_stance.gd": preload("res://scripts/stealth/stealth_stance.gd"),
 	"gun_feel.gd": preload("res://scripts/gun_feel.gd"),
+	"rounds.gd": preload("res://scripts/ballistics/rounds.gd"),
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 	"melee.gd": preload("res://scripts/melee.gd"),
@@ -203,6 +204,9 @@ const ALL_GUNS := [
 	["Early clicks count", "gun_feel.gd", "CLICK_EARLY", 0.0, 0.3, 0.01, "s"],
 	["Weight of the gun", "gun_feel.gd", "WEIGHT", 0.0, 2.5, 0.02, "x"],
 	["Swing dies down", "gun_feel.gd", "SWING", 0.3, 1.5, 0.01, "x"],
+	["Bullet speed", "rounds.gd", "SPEED", 0.1, 2.0, 0.01, "x"],
+	["Bullet drop", "rounds.gd", "DROP", 0.0, 5.0, 0.05, "x"],
+	["Power lost on the way", "rounds.gd", "FADE", 0.0, 4.0, 0.05, "x"],
 ]
 ## For the gun in hand: a text key is in weapons.gd, and a number is a place in RECOIL of weapon_handling.gd.
 const ONE_GUN := [

@@ -21,10 +21,10 @@ const PLATE_AMBER := Color("FFA51F")
 
 ## How each class of gun draws its shot. Speed is in metres a second, for the eye only.
 const TRACERS := {
-	"light": {"color": Color("FFDF8A"), "length": 1.7, "width": 0.014, "speed": 240.0, "smoke": 0.75},
-	"rifle": {"color": Color("FF9414"), "length": 4.4, "width": 0.020, "speed": 330.0, "smoke": 1.0},
-	"shotgun": {"color": Color("FFBE4D"), "length": 1.1, "width": 0.012, "speed": 210.0, "smoke": 1.7},
-	"marksman": {"color": Color("FF5A1F"), "length": 8.0, "width": 0.032, "speed": 430.0, "smoke": 1.6},
+	"light": {"color": Color("FFDF8A"), "length": 1.7, "width": 0.014, "smoke": 0.75},
+	"rifle": {"color": Color("FF9414"), "length": 4.4, "width": 0.020, "smoke": 1.0},
+	"shotgun": {"color": Color("FFBE4D"), "length": 1.1, "width": 0.012, "smoke": 1.7},
+	"marksman": {"color": Color("FF5A1F"), "length": 8.0, "width": 0.032, "smoke": 1.6},
 }
 
 
@@ -152,12 +152,20 @@ static func tracer(host: Node, from: Vector3, to: Vector3, weapon: String, skip:
 		return
 	var kind := tracer_class(weapon)
 	var look: Dictionary = TRACERS[kind]
-	var seconds := clampf(span / float(look["speed"]), 0.055, 0.34)
+	var seconds := clampf(Rounds.time_to(Rounds.of(weapon), span), 0.055, Rounds.LONGEST)
 	# Never most of the way at once, so a close shot still travels.
 	pool.tracer(from, flight, look["color"], minf(look["length"], span * 0.55), look["width"], seconds, minf(skip, span * 0.5))
-	if kind == "marksman" and span > 4.0:
-		# The trail starts well clear of the gun, so it never lies across the sights.
-		pool.vapor(from, flight, Color(0.93, 0.97, 1.0, 0.34 if skip > 0.0 else 0.80), 0.045, seconds, 0.62, minf(6.0 if skip > 0.0 else 1.6, span * 0.5))
+	if kind == "marksman":
+		vapor(host, from, to, seconds, skip > 0.0)
+
+
+## The trail of a heavy round. It starts well clear of the gun, so it never lies across the sights.
+static func vapor(host: Node, from: Vector3, to: Vector3, seconds: float, sighted: bool) -> void:
+	var pool := Pool.of(host)
+	var flight := to - from
+	var span := flight.length()
+	if pool and span > 4.0:
+		pool.vapor(from, flight, Color(0.93, 0.97, 1.0, 0.34 if sighted else 0.80), 0.045, seconds, clampf(seconds + 0.3, 0.62, 1.2), minf(6.0 if sighted else 1.6, span * 0.5))
 
 
 ## Hot gas leaving the barrel. Aiming down the sights keeps only a wisp, under the barrel.

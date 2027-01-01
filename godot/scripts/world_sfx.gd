@@ -32,6 +32,7 @@ const FALL_REACH := 34.0
 const FAR_SHOT_FROM := 200.0
 const FAR_SHOT_REACH := 1100.0
 const FAR_SHOT_AT := 40.0
+const SOUND_LATE := 0.05  # Seconds. Less than this nobody notices.
 const IMPACT_GAP_MS := 35
 const SHELL_GAP_MS := 28
 const SURFACE_VOICES := 6
@@ -403,7 +404,24 @@ func play_melee_hit(kind: String, at: Vector3) -> void:
 	play_3d(clip, at, -6.2, 28.0, 6.0)
 
 
+## Sound takes its time. A hit far off is seen first and heard after.
+func sound_delay(at: Vector3) -> float:
+	var camera := get_viewport().get_camera_3d()
+	var late := camera.global_position.distance_to(at) / Rounds.SOUND if camera else 0.0
+	return late if late > SOUND_LATE else 0.0
+
+
 func play_impact(kind: String, at: Vector3) -> void:
+	if silent:
+		return
+	var late := sound_delay(at)
+	if late > 0.0:
+		get_tree().create_timer(late, false).timeout.connect(_impact_now.bind(kind, at))
+	else:
+		_impact_now(kind, at)
+
+
+func _impact_now(kind: String, at: Vector3) -> void:
 	var now := Time.get_ticks_msec()
 	if now - _last_impact_ms < IMPACT_GAP_MS:
 		return

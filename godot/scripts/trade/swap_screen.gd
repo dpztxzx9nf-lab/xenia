@@ -52,6 +52,11 @@ func _deal_piles() -> void:
 		_get.add_child(_note("Nothing yet. %s is still choosing." % table.name_of_them))
 
 
+## Nobody takes a gun from a stranger without a look at it.
+func _brief() -> Array:
+	return []
+
+
 static func _note(words: String) -> Label:
 	var made := Sheet.words(words, 14, Glass.SOFT, 500)
 	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

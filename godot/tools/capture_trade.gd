@@ -1,6 +1,7 @@
 extends Node
 ## Stills of the trade screen and of what people trade in, lying on the ground.
 ## godot --path godot --resolution 1600x900 res://tools/capture_trade.tscn -- --no-signin --out=<folder>
+## With --only=swap it is the table between two players, and nothing else.
 
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 
@@ -18,6 +19,14 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = false
 	Career.use_qa_account("capture_trade")
 	Standing.path = "user://capture_standing.json"
+	var swap := "--only=swap" in OS.get_cmdline_user_args()
+	if swap:
+		# No socket behind it, as in qa_matches_play.gd. The game only listens if it starts online.
+		Net.set_process(false)
+		Net.connected = true
+		Net.local_id = 1
+		Net.peers = {2: true}
+		Net.peer_names = {2: "Sam"}
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await _wait(12)
@@ -41,6 +50,11 @@ func _ready() -> void:
 	p.player.take_weapon("ak", 2)
 	p.player.take_weapon("m4", 1)
 	var market: Node3D = p.get_node(^"BlackMarket")
+	if swap:
+		await _swap()
+		await _ground()
+		get_tree().quit()
+		return
 	for title: String in ["Red Mesa Airfield", "Desert Rose Motel"]:
 		var stall: Node3D = market.stalls.filter(func(each: Node3D) -> bool: return each.title == title)[0]
 		p.player.global_position = stall.front() + Vector3.UP * 0.1
@@ -66,8 +80,13 @@ func _ready() -> void:
 			await _wait(3)
 			await _shoot("parts")
 		market.ui.close()
-	await _swap()
 	await _keepers(market)
+	await _ground()
+	get_tree().quit()
+
+
+## What people trade in, and what nobody takes any more.
+func _ground() -> void:
 	p.player.global_position += -(-p.player.global_basis.z) * 9.0 + Vector3.UP * 0.3
 	await _wait(60)
 	p.player.camera_rig.yaw += PI
@@ -78,19 +97,17 @@ func _ready() -> void:
 	p.player.camera_rig.pitch = -0.55
 	await _wait(90)
 	await _shoot("ground")
-	get_tree().quit()
 
 
 ## Two players at one table, and what the key says before.
 func _swap() -> void:
-	Net.set_process(false)
-	Net.connected = true
-	Net.local_id = 1
-	Net.peers = {2: true}
-	Net.peer_names = {2: "Sam"}
+	var stall: Node3D = p.get_node(^"BlackMarket").stalls.filter(func(each: Node3D) -> bool: return each.title == "Timber Lodge")[0]
+	p.player.global_position = stall.to_global(Vector3(0.5, 0.2, 9.0))
+	p.player.camera_rig.yaw = stall.global_rotation.y
+	await _wait(60)
 	p._become_keeper()
 	var at: Vector3 = p.player.global_position
-	var friend: Vector3 = at - p.player.global_basis.z * 2.2
+	var friend: Vector3 = at - stall.global_basis.z * 2.2
 	var pose := func() -> void: Net.message.emit(2, {"t": "state", "p": WorldNet.pack_vec3(friend + p._frame), "q": [0, 1, 0, 0], "s": 0.0, "w": "m4", "hp": 100.0, "dn": false, "fl": true})
 	for i in 40:
 		pose.call()
@@ -102,12 +119,14 @@ func _swap() -> void:
 	var swaps: Node = p.swaps
 	Net.message.emit(2, {"t": "ow_swap", "do": "ask", "to": 1})
 	swaps.ask(2)
-	await _wait(4)
+	for i in 20:
+		pose.call()
+		await _wait(1)
 	var n: int = swaps.rules.table_of(1)
 	swaps.table.put("good:coffee", 4)
 	swaps.table.put("hardware", 20)
 	swaps.table.put("gun:m4", 1)
-	Net.message.emit(2, {"t": "ow_swap", "do": "lay", "n": n, "rows": [["gun:mp5", 1, {"tier": 2, "dirt": 0.1, "mag": 30, "spare": 90, "parts": ["red_dot", "suppressor"]}], ["food:canned_food", 3], ["pack:medkit", 1], ["fish:0", 1, {"fish": "pike", "kg": 5.2}]]})
+	Net.message.emit(2, {"t": "ow_swap", "do": "lay", "n": n, "rows": [["gun:mp5", 1, {"tier": 2, "dirt": 0.1, "mag": 30, "spare": 90, "parts": ["red_dot", "suppressor"]}], ["pack:medkit", 1], ["fish:0", 1, {"fish": "pike", "kg": 5.2}]]})
 	pose.call()
 	for i in 30:
 		pose.call()
@@ -116,9 +135,6 @@ func _swap() -> void:
 	await _wait(4)
 	await _shoot("swap")
 	swaps.ui.close()
-	await _wait(3)
-	Net.connected = false
-	Net.peers = {}
 
 
 ## Whoever keeps a stall: seen by a customer, at gunpoint, and what a friend is shown.

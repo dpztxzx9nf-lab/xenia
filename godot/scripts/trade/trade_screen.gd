@@ -267,12 +267,17 @@ func _first() -> void:
 				return
 
 
+## The lists that say no more of a thing than its name.
+func _brief() -> Array:
+	return [_give, _get]
+
+
 ## One line that is a button. A press moves as much as people hand over at a time, and with Shift
 ## held, or the right button, all of it.
 func _row(into: Container, key: String, row: Dictionary, n: int, worth: String, tell: String, deed: Callable, all: int, why: String) -> void:
 	var button := Sheet.button("", Callable())
 	var detail := String(row.get("detail", ""))
-	var small := into in [_give, _get]
+	var small := into in _brief()
 	button.custom_minimum_size.y = 40.0 if small else (80.0 if detail.length() > 44 else 64.0) if detail != "" else 48.0
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.disabled = why != ""

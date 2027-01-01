@@ -34,6 +34,7 @@ WHO = {
     "The Marguerite": ("bm_george", 0.95, HAILER),
     "Ruth Calder": ("bf_emma", 0.9, RADIO),
     "Henry Okafor": ("am_michael", 0.86, TAPE),
+    "M. Brandt": ("bm_lewis", 0.9, TAPE),
 }
 LINES = {
     "relief_call": ("Dispatch", [
@@ -171,6 +172,48 @@ LINES = {
         "Her name was Lena Marsh, and she knew where every pipe in that city goes.",
         "I have waited a long time to say something good on this set.",
         "I will say this again.",
+    ]),
+    "horn_call": ("Ada Okafor", [
+        "This is Ada, on the Marguerite. We have not seen land since Thursday. It is all fog.",
+        "There are rocks on both sides of us, and the light is no use in this.",
+        "There used to be a horn on the headland. You could hear it for ten miles.",
+        "The keeper took something out of it, so that nobody could sound it. I do not know what, or why.",
+        "But he talked to his recorder at five every morning, and the machine still runs.",
+        "Would you be there at five, and listen?",
+    ]),
+    "horn_tape": ("M. Brandt", [
+        "Kelp Bay Light. Five in the morning. This is Brandt.",
+        "Wind from the west, and fog behind it.",
+        "If anybody asks about the horn, it does not work, and I made sure of that.",
+        "Every time I sounded it, they came out of the trees. All of them.",
+        "So I took out the reed, and I carried it to the far end of the breakwater, down at the port.",
+        "If I ever want it back, I will have that whole walk to think about it.",
+        "The light is on. That is all from the light.",
+    ]),
+    "horn_end": ("Ada Okafor", [
+        "We hear it. We can hear you!",
+        "There. We are past the rocks.",
+        "You will not believe this. There was a rowing boat, right under our bow.",
+        "An old man, with one oar left. He says that somebody is sounding his horn, and that they are doing it all wrong.",
+        "He has a blanket round him now, and he is telling our skipper how to steer.",
+        "He says that what is in the horn house is yours. And that you should put the reed back where you found it.",
+        "I do not think that he means it.",
+    ]),
+    "marble_call": ("Dispatch", [
+        "All stations.",
+        "Somebody pinned a note to the board in Main Town last night, under all those envelopes.",
+        "It is in pencil, and the letters are very big.",
+        "They tell me that it is about number forty-one.",
+        "I can not leave this desk. Would somebody go and read it?",
+    ]),
+    "marble_end": ("Dispatch", [
+        "This one is not for all stations. It is only for you.",
+        "There is a boy on my line. He has a little radio, and he has been listening to me this whole time.",
+        "He says that he is behind the big pipe, and that he can see you right now. Please do not look.",
+        "There is one line in that book that was never finished. Forty-one. A boy, would not say his name.",
+        "He has just told me. It is Theo.",
+        "Ruth Calder is on her way down there to fetch him.",
+        "He says that you can have his treasure. And he says that you still snore.",
     ]),
 }
 

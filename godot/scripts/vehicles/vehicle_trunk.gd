@@ -38,6 +38,8 @@ const ITEMS := {
 	"book_guns": {"label": "The Gunsmith's Handbook", "stack": 1},
 	"book_cars": {"label": "Roadside Repairs", "stack": 1},
 	"book_locks": {"label": "A Locksmith's Notebook", "stack": 1},
+	"horn_reed": {"label": "Horn Reed", "stack": 1},
+	"marble": {"label": "Envelope 41", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

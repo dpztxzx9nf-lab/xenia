@@ -200,6 +200,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 ## What a gun on the ground is good for, next to the same one in the player's hands.
 func _against_own(gun: Pickup) -> String:
+	if _too_heavy(gun):
+		return _player.carry.refusal(gun.weapon)
 	if gun.weapon not in _player.owned_weapons or Weapons.is_melee(gun.weapon):
 		return Rarity.highlights(gun.rarity)
 	var own: int = _player.loot_rarity_of(gun.weapon)
@@ -412,8 +414,14 @@ func take(pickup: Pickup, granted := false) -> bool:
 	var world := _world()
 	match pickup.kind:
 		Pickup.Kind.WEAPON:
+			if not granted and _too_heavy(pickup):
+				_refuse(pickup)
+				return false
 			var worse: bool = pickup.weapon in _player.owned_weapons and not Weapons.is_melee(pickup.weapon) and _player.loot_rarity_of(pickup.weapon) >= pickup.rarity
-			_player.take_weapon(pickup.weapon, pickup.rarity)
+			if pickup.rounds.x >= 0:
+				_take_used(pickup)
+			else:
+				_player.take_weapon(pickup.weapon, pickup.rarity)
 			said = "Kept your own %s, and loaded it" % Weapons.spec(pickup.weapon)["label"] if worse \
 					else "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
@@ -466,9 +474,28 @@ func take(pickup: Pickup, granted := false) -> bool:
 	return true
 
 
+func _too_heavy(pickup: Pickup) -> bool:
+	return pickup.kind == Pickup.Kind.WEAPON and _player.carry != null and not _player.carry.can_take(pickup.weapon)
+
+
+## One that somebody put down has the rounds it had then. Otherwise putting it down would fill it.
+func _take_used(pickup: Pickup) -> void:
+	var had: bool = pickup.weapon in _player.owned_weapons
+	var bag: Dictionary = _player._ammo.get(pickup.weapon, {})
+	var mag := int(bag.get("mag", 0)) if had else pickup.rounds.x
+	var spare := int(bag.get("reserve", 0))
+	var more := pickup.rounds.y + (pickup.rounds.x if had else 0)
+	_player.take_weapon(pickup.weapon, pickup.rarity)
+	_player._ammo[pickup.weapon]["mag"] = mini(mag, _player.mag_capacity(pickup.weapon))
+	_player._ammo[pickup.weapon]["reserve"] = maxi(spare, mini(spare + more, SkillTrees.most_reserve(pickup.weapon))) if had else pickup.rounds.y
+
+
 func _refuse(pickup: Pickup) -> void:
 	if not pickup.refused:
 		pickup.refused = true
+		if _too_heavy(pickup):
+			hud.toast(_player.carry.refusal(pickup.weapon), Color("9AA7B8"))
+			return
 		hud.toast({Pickup.Kind.AMMO: "Ammo already full", Pickup.Kind.ARMOR: "Armor already full", Pickup.Kind.MEDKIT: "Health already full", Pickup.Kind.SKIN: "You have every one of these skins", Pickup.Kind.FOOD: "You carry all the food you can", Pickup.Kind.SCRAP: "You carry all the scrap you can"}.get(pickup.kind, "No room for it"), Color("9AA7B8"))
 
 
@@ -510,6 +537,7 @@ func _add_loose(pickup: Pickup) -> Dictionary:
 
 func _of_use(pickup: Pickup) -> bool:
 	match pickup.kind:
+		Pickup.Kind.WEAPON: return not _too_heavy(pickup)
 		Pickup.Kind.AMMO:
 			var caliber := _own_kind(pickup)
 			if caliber != "":

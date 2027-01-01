@@ -55,6 +55,8 @@ var rarity := Rarity.Tier.COMMON
 var age := 0.0
 ## Told once already that there is no use for it.
 var refused := false
+## The rounds in a weapon that a player put down, and the spare ones with it. -1 is a fresh one.
+var rounds := Vector2i(-1, -1)
 ## How much of it there is: dollars, scrap, points of armor, rounds. 0 is the usual amount.
 var count := 0
 var which := ""  # Of food.

@@ -22,7 +22,7 @@ const RESPEC_CASH := 250
 const BASE_LEVEL_XP := 52
 const LEVEL_XP_STEP := 15
 const RANKS: Array[int] = [2, 5, 8]  # Perks in a path for what it brings to a base: I, II and III.
-const PACK_BASE := 16  # As vehicle_logistics.gd has it.
+const PACK_BASE := 24  # As vehicle_logistics.gd has it.
 const MOST_SCORE := 40  # More than this at once is a score the server gave back, not play.
 
 ## A kill used to pay both trees, and pays "kill" and "score" now. Everything else paid one.
@@ -76,10 +76,10 @@ const TREES: Array[Dictionary] = [
 			]},
 			{"title": "HUNTER", "perks": [
 				{"id": "tracker", "title": "Tracker", "tip": "See the tracks that animals leave."},
-				{"id": "trail_pack", "title": "Trail Pack", "tip": "+2 backpack slots."},
+				{"id": "trail_pack", "title": "Trail Pack", "tip": "+6 backpack slots, carry 20 lb more."},
 				{"id": "keen_harvest", "title": "Keen Harvest", "tip": "+25% hunting yield."},
 				{"id": "quiet_step", "title": "Quiet Step", "tip": "-25% footstep noise."},
-				{"id": "apex_hunter", "title": "Apex Hunter", "tip": "+2 backpack slots, +15% hunting yield."},
+				{"id": "apex_hunter", "title": "Apex Hunter", "tip": "+6 backpack slots, carry 30 lb more, +15% hunting yield."},
 			]},
 		],
 	},
@@ -126,11 +126,11 @@ const PERK_MODS := {
 	"snap_shot": {"reload_speed_mult": 1.10, "ads_sway_mult": 0.92},
 	"iron_grip": {"recoil_mult": 0.88},
 	"deadeye": {"reload_speed_mult": 1.08, "ads_sway_mult": 0.90},
-	"trail_pack": {"pack_slots_bonus": 2.0},
+	"trail_pack": {"pack_slots_bonus": 6.0, "carry_bonus": 20.0},
 	"keen_harvest": {"hunt_yield_mult": 1.25},
 	"quiet_camp": {"pack_slots_bonus": 1.0, "hunt_yield_mult": 1.10},
 	"field_dress": {"hunt_yield_mult": 1.20},
-	"apex_hunter": {"pack_slots_bonus": 2.0, "hunt_yield_mult": 1.15},
+	"apex_hunter": {"pack_slots_bonus": 6.0, "carry_bonus": 30.0, "hunt_yield_mult": 1.15},
 	"cheap_frames": {"base_cost_mult": 0.85},
 	"hot_rig": {"rig_payout_mult": 1.20},
 	"thick_plate": {"wall_hp_mult": 1.25},
@@ -187,6 +187,7 @@ const DEFAULTS := {
 	"blast_radius_mult": 1.0,
 	"blast_damage_mult": 1.0,
 	"pack_slots_bonus": 0.0,
+	"carry_bonus": 0.0,
 	"hunt_yield_mult": 1.0,
 	"base_cost_mult": 1.0,
 	"rig_payout_mult": 1.0,

@@ -202,8 +202,11 @@ func withdraw(index: int) -> bool:
 	if _player == null or index < 0 or index >= stash.size():
 		return false
 	var row: Dictionary = stash[index]
-	stash.remove_at(index)
 	var kind := String(row.get("weapon", "glock"))
+	if _player.get("carry") and not _player.carry.can_take(kind):
+		_say(_player.carry.refusal(kind))
+		return false
+	stash.remove_at(index)
 	var tier := int(row.get("rarity", 0))
 	_player.take_weapon(kind, tier)
 	if _player._ammo.has(kind):

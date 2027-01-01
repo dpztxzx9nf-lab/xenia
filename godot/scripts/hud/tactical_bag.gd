@@ -1,9 +1,11 @@
 extends RefCounted
-## The Fortnite-style hotbar and the 16-tile field pack behind Tab / I.
+## The Fortnite-style hotbar and the field pack behind Tab / I.
 ##
 ## Slots 1–6 are Primary, Secondary, Melee, Heal, Throwable and Kit. The pack is a fixed grid:
 ## click or drag swaps, matching stacks merge, a gun equips, and Drop leaves the item in the world.
-## The live pack in vehicle_logistics.gd stays the save; this only grows it to sixteen tiles.
+## The live pack in vehicle_logistics.gd stays the save; this only grows it to PACK tiles.
+## Weapons take no tile. A player carries as many as they can lift, see survival/carry.gd. Slots 1 to 3
+## hold one each, and turn() brings up the next.
 
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -11,8 +13,8 @@ const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const SLOTS := 6
-const PACK := 16  # The least there ever is. Pack perks add tiles up to MOST.
-const MOST := 24
+const PACK := 24  # The least there ever is. Pack perks add tiles up to MOST.
+const MOST := 40
 const ROLES: Array[String] = ["PRIMARY", "SECONDARY", "MELEE", "HEAL", "THROW", "KIT"]
 const PISTOLS: Array[String] = ["glock", "deagle", "revolver"]
 const KIT_IDS: Array[String] = ["fuel_can", "repair_kit", "barricade", "roadblock", "road_flare"]
@@ -32,9 +34,6 @@ var primary := ""
 var secondary := ""
 var melee := ""
 
-var _held_primary := ""
-var _held_secondary := ""
-var _held_melee := ""
 var _seen_weapon := ""
 
 
@@ -150,7 +149,11 @@ func drop(index: int) -> Dictionary:
 	if not _in_pack(index) or tiles[index].is_empty():
 		return {}
 	var item := tiles[index].duplicate(true)
-	tiles[index] = {}
+	if item["id"] in ["armor", "medkit"] and int(item["n"]) > 1:
+		item["n"] = 1  # They lie there one by one.
+		tiles[index]["n"] = int(tiles[index]["n"]) - 1
+	else:
+		tiles[index] = {}
 	_write_pack()
 	_leave_in_world(item)
 	dropped.append(item)
@@ -373,27 +376,14 @@ func _equip_gun(index: int) -> bool:
 	var kind := String(item.get("weapon", ""))
 	if kind == "" or player == null:
 		return false
-	var previous := String(player.get("weapon"))
 	if player.has_method("take_weapon"):
 		player.take_weapon(kind, int(item.get("rarity", 0)))
 	else:
 		_equip_kind(kind)
 	tiles[index] = {}
-	if previous != "" and previous != kind:
-		var back := {"id": "weapon", "n": 1, "weapon": previous, "rarity": rarity_of(previous), "mag": 0, "reserve": 0}
-		if not _stash(back):
-			tiles[index] = item
-			_equip_kind(previous)
-			_write_pack()
-			return false
 	_write_pack()
 	sync()
-	if Weapons.is_melee(kind):
-		active = 2
-	elif kind in PISTOLS:
-		active = 1
-	else:
-		active = 0
+	active = _slot_of(kind)
 	return true
 
 
@@ -447,14 +437,6 @@ func _take_ammo(index: int) -> bool:
 	return true
 
 
-func _stash(item: Dictionary) -> bool:
-	for i in room():
-		if tiles[i].is_empty():
-			tiles[i] = item
-			return true
-	return false
-
-
 func _read_pack() -> void:
 	if pack == null:
 		return
@@ -498,63 +480,125 @@ func _same_rows(a: Array, b: Array) -> bool:
 func _read_guns() -> void:
 	if player == null:
 		return
-	var owned: Array = player.get("owned_weapons") if player.get("owned_weapons") != null else []
-	var guns: Array[String] = []
-	if owned.is_empty():
-		for kind: String in Weapons.ORDER:
-			if kind != "":
-				guns.append(kind)
-	else:
-		for kind: Variant in owned:
-			guns.append(String(kind))
+	var guns := _carried()
+	if primary not in guns or primary == secondary:
+		primary = ""
+	if secondary not in guns:
+		secondary = ""
+	if melee not in guns:
+		melee = ""
 	var held := String(player.get("weapon"))
-	var next_primary := _held_primary
-	var next_secondary := _held_secondary
-	var next_melee := _held_melee
-	if next_primary != "" and next_primary not in guns:
-		next_primary = ""
-	if next_secondary != "" and next_secondary not in guns:
-		next_secondary = ""
-	if next_melee != "" and next_melee not in guns:
-		next_melee = ""
+	if held in guns:
+		if _slot_of(held) == 2:
+			melee = held
+		elif held != primary and held != secondary:
+			if held in PISTOLS:
+				secondary = held
+			else:
+				primary = held
+		if held != _seen_weapon and (active < 3 or _slot_of(held) == 2):
+			active = _slot_of(held)
+	_seen_weapon = held
 	for kind in guns:
 		if Weapons.is_melee(kind):
-			if next_melee == "":
-				next_melee = kind
+			if melee == "":
+				melee = kind
 		elif kind in PISTOLS:
-			if next_secondary == "":
-				next_secondary = kind
-		elif next_primary == "":
-			next_primary = kind
-		elif next_secondary == "":
-			next_secondary = kind
-	if held != _seen_weapon:
-		_seen_weapon = held
-		if held != "":
-			if Weapons.is_melee(held):
-				next_melee = held
-				active = 2
-			elif held in PISTOLS:
-				next_secondary = held
-				if active < 3:
-					active = 1
-			else:
-				next_primary = held
-				if active < 3:
-					active = 0
-	elif held != "":
-		if Weapons.is_melee(held):
-			next_melee = held
-		elif held in PISTOLS:
-			next_secondary = held
-		else:
-			next_primary = held
-	primary = next_primary
-	secondary = next_secondary
-	melee = next_melee
-	_held_primary = primary
-	_held_secondary = secondary
-	_held_melee = melee
+			if secondary == "":
+				secondary = kind
+		elif primary == "" and kind != secondary:
+			primary = kind
+	for kind in guns:
+		if secondary == "" and kind != primary and not Weapons.is_melee(kind):
+			secondary = kind
+
+
+func _carried() -> Array[String]:
+	var owned: Variant = player.get("owned_weapons") if player else null
+	var guns: Array[String] = []
+	guns.assign(Weapons.ORDER if owned == null or owned.is_empty() else owned)
+	guns.erase("")
+	return guns
+
+
+## The number key that brings this one to hand, from 0.
+func _slot_of(kind: String) -> int:
+	if Weapons.is_melee(kind):
+		return 2
+	if kind == primary or kind == secondary:
+		return 0 if kind == primary else 1
+	return 1 if kind in PISTOLS else 0
+
+
+## Every weapon on the player: long guns, then sidearms, then what one swings.
+func all_guns() -> Array[String]:
+	var guns := _carried()
+	var rank := func(kind: String) -> int:
+		return Weapons.ORDER.find(kind) + (200 if Weapons.is_melee(kind) else 100 if kind in PISTOLS else 0)
+	guns.sort_custom(func(a: String, b: String) -> bool: return rank.call(a) < rank.call(b))
+	return guns
+
+
+## Those that no number key holds just now.
+func spares() -> Array[String]:
+	return all_guns().filter(func(kind: String) -> bool: return kind not in [primary, secondary, melee])
+
+
+## Puts the next weapon of its kind in one of the first three slots, and in the hands.
+func turn(slot: int) -> void:
+	var guns := all_guns().filter(func(kind: String) -> bool:
+		match slot:
+			0: return not Weapons.is_melee(kind) and kind not in PISTOLS and kind != secondary
+			1: return kind in PISTOLS or kind == secondary
+		return Weapons.is_melee(kind))
+	if not guns.is_empty():
+		assign(slot, guns[(guns.find([primary, secondary, melee][slot]) + 1) % guns.size()])
+
+
+## This weapon in that slot from now on. What was there is still carried.
+func assign(slot: int, kind: String) -> bool:
+	if kind not in _carried() or (slot == 2) != Weapons.is_melee(kind) or slot == 0 and kind in PISTOLS:
+		return false
+	match slot:
+		0:
+			if kind == secondary:
+				secondary = primary
+			primary = kind
+		1:
+			if kind == primary:
+				primary = secondary if secondary not in PISTOLS else ""
+			secondary = kind
+		2:
+			melee = kind
+	active = slot
+	_equip_kind(kind)
+	_seen_weapon = String(player.get("weapon"))
+	return true
+
+
+func take_up(kind: String) -> bool:
+	return assign(_slot_of(kind), kind)
+
+
+## The sidearm that everybody starts with stays. It would be back with the next start anyway.
+func can_drop_gun(kind: String) -> bool:
+	return kind != "" and kind != DevMode.STARTER and kind in _carried() and player.get("in_match") != true and not DevMode.enabled()
+
+
+## Puts a carried weapon down, with the rounds that are in it.
+func drop_gun(kind: String) -> bool:
+	if not can_drop_gun(kind):
+		return false
+	var bag: Dictionary = player.get("_ammo").get(kind, {})
+	var item := {"id": "weapon", "n": 1, "weapon": kind, "rarity": rarity_of(kind), "mag": int(bag.get("mag", 0)),
+		"reserve": player.spare_with(kind) if player.has_method("spare_with") else int(bag.get("reserve", 0))}
+	if String(player.get("weapon")) == kind:
+		turn(_slot_of(kind))  # The next of its kind comes to hand, if there is one.
+	player.drop_weapon(kind)
+	_leave_in_world(item)
+	dropped.append(item)
+	sync()
+	return true
 
 
 func _gun_tile(kind: String, role: String) -> Dictionary:
@@ -636,6 +680,8 @@ func _leave_in_world(item: Dictionary) -> void:
 		var local: Vector3 = loot.to_local(at)
 		var hover := local + Vector3.UP * Pickup.HOVER
 		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)))
+		if id == "weapon" and item.has("mag"):
+			pickup.rounds = Vector2i(int(item["mag"]), int(item["reserve"]))
 		if loot.get("loose") is Array:
 			loot.loose.append(pickup)
 		return

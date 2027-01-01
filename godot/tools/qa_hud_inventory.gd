@@ -154,7 +154,7 @@ func _check_hotbar() -> void:
 		ok("hud bag is ready", false)
 		return
 	ok("six hotbar slots", Bag.SLOTS == 6 and bag.hotbar_view().size() == 6)
-	ok("pack grew to sixteen tiles", pack.capacity >= 16 and Bag.PACK == 16)
+	ok("pack grew to twenty-four tiles", pack.capacity >= 24 and Bag.PACK == 24)
 	ok("starts on primary", bag.active == 0 and bag.primary == "m4", [bag.active, bag.primary, bag.secondary, bag.melee])
 	ok("secondary is the pistol", bag.secondary == "glock", bag.secondary)
 	ok("melee is the knife", bag.melee == "combat_knife", bag.melee)

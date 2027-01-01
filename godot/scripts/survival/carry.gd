@@ -1,0 +1,88 @@
+class_name Carry
+extends RefCounted
+## How much a player has on them. Weapons and armor plates go by weight alone, so anybody may take
+## as many of them as they can lift. Everything else has a limit of its own.
+##
+## Playing raises the limit: every level adds to it, and so do the perks with "carry_bonus" in the
+## skill tree. Who is over the limit keeps everything and only cannot take more.
+
+const BASE := 80.0  # Pounds.
+const PER_LEVEL := 2.0
+const MOST_LEVELS := 30  # Levels that still add to it.
+const PLATE := 6.0
+const UNKNOWN := 8.0
+## Loaded, as the real ones weigh.
+const POUNDS: Dictionary[String, float] = {
+	"m4": 7.5, "ak": 9.5, "scar": 9.0, "aug": 8.5, "rattler": 6.0, "mpx": 6.0, "mp5": 6.5, "uzi": 8.5,
+	"glock": 2.0, "deagle": 4.5, "revolver": 3.0, "mossberg": 7.5, "mac1014": 8.5, "sawed_off": 5.5,
+	"svch": 10.0, "bolt": 13.0, "cal50": 30.0, "lmg_tan": 20.0, "crossbow": 7.5, "rpg": 18.0,
+	"m79": 6.5, "mgl": 13.0, "chainsaw": 14.0, "flamethrower": 18.0,
+	"combat_knife": 0.5, "camp_hatchet": 2.0, "crowbar": 4.0, "baseball_bat": 2.0, "iron_club": 2.0,
+	"machete": 1.5, "fire_axe": 6.0, "sledgehammer": 12.0, "katana": 2.5, "spear": 4.0, "shovel": 4.5,
+	"riot_shield": 14.0,
+}
+
+var player: Node
+var pack: RefCounted
+
+
+func _init(who: Node, box: RefCounted) -> void:
+	player = who
+	pack = box
+
+
+static func weight_of(kind: String) -> float:
+	return POUNDS.get(kind, UNKNOWN)
+
+
+static func limit_at(level: int) -> float:
+	return BASE + PER_LEVEL * clampi(level - 1, 0, MOST_LEVELS)
+
+
+static func limit() -> float:
+	var skills := SkillTrees.live()
+	return limit_at(skills.level if skills else 1) + SkillTrees.modifier("carry_bonus")
+
+
+## "7.5", but "80".
+static func said(pounds: float) -> String:
+	return String.num(pounds, 1).trim_suffix(".0")
+
+
+func pounds() -> float:
+	var sum := 0.0
+	for kind: String in player.owned_weapons:
+		sum += weight_of(kind)
+	for slot: Dictionary in pack.slots:
+		if slot["id"] == "armor":
+			sum += PLATE * int(slot["n"])
+		elif slot["id"] == "weapon":
+			sum += weight_of(slot["weapon"])
+	return sum
+
+
+## Dev Mode carries every weapon there is, and a match hands out its own.
+func _counts() -> bool:
+	return player.get("collect_weapons") == true and not DevMode.enabled()
+
+
+func left() -> float:
+	return limit() - pounds() if _counts() else INF
+
+
+## A second one of the same kind only replaces the first, so it adds nothing.
+func can_take(kind: String) -> bool:
+	return kind in player.owned_weapons or weight_of(kind) <= left() + 0.001
+
+
+func plates_fit() -> int:
+	return maxi(0, floori(minf(left(), 9999.0) / PLATE + 0.001))
+
+
+## Why it stays where it is.
+func refusal(kind: String) -> String:
+	return "Too heavy. It weighs %s lb, and you can lift %s more" % [said(weight_of(kind)), said(maxf(0.0, left()))]
+
+
+func words() -> String:
+	return "%s of %s lb" % [said(pounds()), said(limit())]

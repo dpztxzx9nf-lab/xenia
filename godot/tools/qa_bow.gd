@@ -76,6 +76,12 @@ func _check_draw() -> void:
 	await let_go(20)
 	ok("a weak draw is let down without a shot", me._mag() == 1 and me._bow_draw == 0.0 and arrows().is_empty(), [me._mag(), me._bow_draw])
 	await draw(60)
+	Boot.map_open = true
+	await let_go(3)
+	Boot.map_open = false
+	await ticks(3)
+	ok("let go under the map, it does not shoot when that closes", me._mag() == 1 and me._bow_draw == 0.0 and arrows().is_empty(), [me._mag(), me._bow_draw])
+	await draw(60)
 	ok("it stays at full draw while held", me._bow_draw == 1.0 and me._mag() == 1, me._bow_draw)
 	var hand: Vector3 = me.humanoid._rifle.lever_swing().origin
 	ok("the hand goes back with the string", hand.x < -0.40, hand)
@@ -93,6 +99,7 @@ func _check_deer() -> void:
 	ok("let go, the arrow hits the deer", buck.health < had or buck.dead, [had, buck.health])
 	ok("and it says where it went in", buck.shots == 1, buck.shots)
 	ok("the arrow stays in it", arrows().size() == 1 and arrows()[0]._on == buck, arrows())
+	ok("without the streak of its flight", arrows().is_empty() or not arrows()[0]._streak.visible)
 	w.process_mode = Node.PROCESS_MODE_INHERIT
 	await ticks(90)
 	ok("the next arrow goes on by itself", me._mag() == 1 and int(bag()["reserve"]) == most - 1, [me._mag(), bag()])

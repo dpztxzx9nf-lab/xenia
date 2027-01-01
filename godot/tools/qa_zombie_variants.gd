@@ -206,7 +206,7 @@ func _check_armor() -> void:
 		var zombie := _add(Variants.ARMORED, Vector3(0, 0.05, -20), false, outfit)
 		var all := true
 		for zone: int in [Zombie.Zone.HEAD, Zombie.Zone.HELMET, Zombie.Zone.BODY, Zombie.Zone.LEGS]:
-			all = all and is_equal_approx(_dealt(zombie, "glock", zone, 0.2), 0.2)
+			all = all and is_equal_approx(_dealt(zombie, "glock", zone, 0.2), 0.2 * (Zombie.FLESH_TAKES if zone == Zombie.Zone.BODY else 1.0))
 		ok(title + ": head and limbs take it all, even from a pistol", all)
 
 
@@ -233,6 +233,10 @@ func _check_leg_shots() -> void:
 		await ticks(60)
 		var low: float = zombie.humanoid.head_position().y
 		ok(title + " drops, and does not snap", stood > 0.9 and falling > low + 0.1 and low < 0.7 and zombie._hull.shape.height < 0.7, "head %.2f, %.2f, %.2f m" % [stood, falling, low])
+		for i in 180:
+			if not zombie.humanoid.felled and zombie._rising <= 0.0:
+				break  # It gets its arms under it first.
+			await ticks(1)
 		var from := zombie.global_position
 		var quickest := 0.0
 		for i in 120:

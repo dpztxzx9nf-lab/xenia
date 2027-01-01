@@ -487,7 +487,11 @@ func _draw_card() -> void:
 
 
 func _wrap(at: Vector2, text: String, room: float, size: int, tint: Color) -> void:
-	_card.draw_multiline_string(Glass.font(500), at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, 2, tint)
+	var face := Glass.font(500)
+	# Two lines, or three that are a little smaller. Nothing is cut off.
+	if face.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, room, size).y > face.get_height(size) * 2.5:
+		size = maxi(size - 2, 13)
+	_card.draw_multiline_string(face, at, text, HORIZONTAL_ALIGNMENT_LEFT, room, size, 3, tint)
 
 
 func _path_words(path: String) -> Dictionary:

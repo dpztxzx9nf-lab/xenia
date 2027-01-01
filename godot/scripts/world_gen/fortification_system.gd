@@ -426,7 +426,7 @@ func _tick_hud() -> void:
 		return
 	var title := "WOOD BARRICADE" if mode == Mode.WOOD else ("METAL ROADBLOCK" if mode == Mode.METAL else "CAMP")
 	var cap := "  ·  %d/%d" % [qa_count(_local_id(), mode == Mode.FIRE), MAX_FIRES if mode == Mode.FIRE else MAX_BARRICADES]
-	_pill.text = "%s%s    [Y / D-Down] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel" % [title, cap]
+	_pill.text = title + cap + "    " + Controller.either("[Y] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel", "[D-Down] Switch  [X] Rotate  [RT] Place  [LT] Cancel")
 
 
 func _tick_scrap(delta: float) -> void:

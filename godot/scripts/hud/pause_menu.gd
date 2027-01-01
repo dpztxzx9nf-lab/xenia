@@ -18,6 +18,7 @@ var _resume: Button
 var _settings: Button
 var _core: Button
 var _journal: Button
+var _skills: Button
 var _skip: Button
 
 
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_resume = _button(stack, "RESUME", resume)
 	_settings = _button(stack, "SETTINGS", func() -> void: Settings.open_menu(_settings))
 	_journal = _button(stack, "JOURNAL", _open_journal)
+	_skills = _button(stack, "SKILLS", _open_skills)
 	_core = _button(stack, "PLACE BASE CORE", _place_core)
 	_skip = _button(stack, "SKIP FIRST STEPS", _skip_steps)
 	_button(stack, "RETURN TO LOBBY", return_to_lobby)
@@ -74,6 +76,7 @@ func open() -> void:
 	_core.visible = is_instance_valid(bases) and not _world.player.dying
 	if _core.visible:
 		_core.text = bases.place_words()
+	_skills.visible = _world.get("skill_panel") != null and not _world.player.dying and not _world.player.in_match
 	_journal.visible = _world.get("stories") != null and not _world.player.dying
 	_skip.visible = _world.get("first_steps") != null
 	# Last in the world, so it hears input before the game does.
@@ -104,6 +107,12 @@ func _place_core() -> void:
 func _open_journal() -> void:
 	resume()
 	_world.stories.open_journal()
+
+
+## The button for it is one that many controllers do not have.
+func _open_skills() -> void:
+	resume()
+	_world.skill_panel.show_skills()
 
 
 func _skip_steps() -> void:

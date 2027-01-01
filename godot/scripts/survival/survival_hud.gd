@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 	_paint_badges()
 	_paint_wrap()
 	_paint_edge(delta)
-	var words: String = kit.hint_words()
+	var words: String = kit.hint_told()
 	if words != _hint.text:
 		_hint.text = words
 		_hint.visible = words != ""

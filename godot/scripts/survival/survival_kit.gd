@@ -404,6 +404,14 @@ func hint_words() -> String:
 	return ""
 
 
+## The same for whoever plays with a controller, where all of it is on the gadget wheel.
+func hint_told() -> String:
+	var words := hint_words()
+	if not Controller.in_hand():
+		return words
+	return words.replace("[F]", "[Hold Left]").trim_suffix("    hold for the next").trim_suffix("    hold to pick a meal")
+
+
 ## What brings up first aid. A controller has it on the gadget wheel.
 func _aid_key() -> String:
 	return "[Hold Left]" if Controller.in_hand() else "[H]"

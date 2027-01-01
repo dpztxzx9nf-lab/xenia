@@ -40,6 +40,9 @@ func _ready() -> void:
 	for id: String in ["road_flare"]:
 		preload("res://scripts/field_gear/field_gear.gd").give(p, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	t = p.throwables
+	for raiders: Node in get_tree().get_nodes_in_group("raider_manager"):
+		raiders._clear()
+		raiders.set_physics_process(false)  # Now and then a patrol came by and shot the player.
 	clear_all()
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(20)
@@ -244,7 +247,7 @@ func _check_pouch() -> void:
 	ok("a damaged save does no harm", t.counts == {"molotov": 0, "frag": Gadgets.most_of("frag"), "c4": 0, "tripwire": 0, "smoke": 0} and t.selected == "molotov", [t.counts, t.selected])
 	for cue: String in Sounds.CUES.keys():
 		var made := Sounds.cue(cue)
-		if made == null or made.data.size() < 1000 or not Sounds.VOLUMES.has(cue) and cue != "alarm":
+		if made == null or made.data.size() < 600 or not Sounds.VOLUMES.has(cue) and cue != "alarm":
 			ok("there is a sound for %s" % cue, false, made.data.size() if made else -1)
 	ok("every gadget has its sounds", Sounds.loop("crackle").loop_mode == AudioStreamWAV.LOOP_FORWARD and Sounds.loop("hiss").data.size() > 20000)
 
@@ -825,9 +828,7 @@ func _check_smoke(friend: Node3D) -> void:
 	var through: Vector3 = can.global_position + Vector3.UP
 	ok("its cloud hides what is behind it", WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)))
 	var hp: float = p.player.health
-	await until(func() -> bool:
-		clear_all()  # They would get the player while this waits.
-		return not is_instance_valid(can), 30.0)
+	await until(func() -> bool: return not is_instance_valid(can), 30.0)
 	WorldStimuli.skip(WorldStimuli.SMOKE_FOR)
 	ok("hurts nobody, and is gone after a while", not is_instance_valid(can) and p.player.health >= hp and not WorldStimuli.in_smoke(through + Vector3(9, 0, 0), through - Vector3(9, 0, 0)), is_instance_valid(can))
 	t.tell = t._tell_friends

@@ -92,6 +92,10 @@ func go_to(stall: Stall) -> void:
 	await ticks(6)
 	face(-stall.global_basis.z)
 	await ticks(6)
+	for i in 60:  # A place underground is still being put up when the game draws it too.
+		if m.offered() != "":
+			break
+		await ticks(2)
 
 
 ## A table at the stall that they stand at.

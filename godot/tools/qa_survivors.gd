@@ -70,6 +70,46 @@ func _rules() -> void:
 	ok("nonsense about who is trapped is thrown away", Rules.checked([[1, []], ["x", []], [64 * 5 + 60, []], [64 * 5 + 3, [1, 2]]]) == [[64 * 5 + 3, [1, 2]]])
 	ok("nonsense about who walks along too", WalkNet.clean([[PERSON, 1, 2, 3, 0, 1, 9, 4], [0, 1, 2, 3, 0, 1, 0, 0], [5, INF, 0, 0, 0, 0, 0, 0]]) == [[PERSON, 1.0, 2.0, 3.0, 0.0, 1.0, 3, 4]])
 	ok("and about who lives at a base", Base.clean_folk([[PERSON, 5], [PERSON, 6], ["x", 1], [-4, 1], [9, 2]]) == [[PERSON, 5, 100.0, 100.0], [9, 2, 100.0, 100.0]])
+	await _words()
+
+
+## A stove or a doorpost cuts nothing off their words, and nobody behind a wall is given away by them.
+func _words() -> void:
+	var eye := Camera3D.new()
+	p.add_child(eye)
+	eye.global_position = p.zone.to_global(here() + Vector3(0, 60.0, 0))
+	eye.make_current()
+	var body: Node3D = preload("res://scripts/survivors/folk_body.gd").new()
+	body.setup(PERSON)
+	p.add_child(body)
+	body.global_position = eye.global_position + Vector3(0, -1.6, -4.0)
+	body.says("Over here.")
+	body.hold(0.3, 0.0, false)
+	ok("with their face in view their words are whole", body.in_front and body._line.no_depth_test and body._name_tag.no_depth_test)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(4, 4, 0.2)
+	wall.add_child(shape)
+	p.add_child(wall)
+	wall.global_position = eye.global_position + Vector3(0, 0, -2.0)
+	await ticks(3)
+	body.hold(0.3, 0.0, false)
+	ok("behind a wall they stay hidden", not body.in_front and not body._line.no_depth_test and body._name_tag.render_priority == 0)
+	var somebody := CharacterBody3D.new()
+	somebody.add_child(shape.duplicate())
+	p.add_child(somebody)
+	somebody.global_position = eye.global_position + Vector3(0, 0, -1.0)
+	await ticks(3)
+	body.hold(0.3, 0.0, false)
+	ok("also with somebody else in front of the wall", not body.in_front)
+	wall.collision_layer = 0
+	await ticks(3)
+	body.hold(0.3, 0.0, false)
+	ok("and somebody in between hides no words", body.in_front)
+	for each: Node in [wall, somebody, body, eye]:
+		each.queue_free()
+	await ticks(2)
 
 
 const STEP := 0.5

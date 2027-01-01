@@ -3,6 +3,8 @@ class_name Weapons
 
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
+## What somebody who is down can still shoot, best first. See Last stand in player.gd and on the server.
+const SIDEARMS: Array[String] = ["deagle", "revolver", "m1911", "m18", "glock"]
 const ORDER: Array[String] = [
 	"", "m4", "ak", "scar", "aug", "tavor", "mini14", "ruger22", "rattler", "mpx", "mp5", "mp7", "uzi", "glock", "m18", "m1911", "deagle",
 	"revolver", "mossberg", "mac1014", "spas12", "sawed_off", "svch", "lever3030", "bolt", "cal50", "lmg_tan",

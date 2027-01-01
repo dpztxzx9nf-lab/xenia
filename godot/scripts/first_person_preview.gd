@@ -665,7 +665,7 @@ func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) 
 				own.set_shader_parameter("held", true)
 				mesh.material_override = own
 				_pieces.append(mesh)
-	_model.visible = not _kind.is_empty() and not bool(player.get("dying"))
+	_model.visible = not _kind.is_empty() and (not bool(player.get("dying")) or player.get("last_stand") == true)
 	_match_outfit()
 	for i in 2:
 		_arms[i].visible = _model.visible
@@ -715,7 +715,7 @@ func _present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) 
 	_clock += delta * (2.5 + movement * 8.0)
 	var bob := float(Settings.get_value("bob"))
 	var loose := 1.0 - _steady * 0.985
-	var move_amount := lerpf(0.0032, 0.016, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") if aiming else 1.0)
+	var move_amount := lerpf(0.0032, 0.016, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") * (0.25 if player.breath_held() else 1.0) if aiming else 1.0)
 	# Side to side with the stride, with a quick dip as each foot lands.
 	var sway := Vector3(sin(_clock) * move_amount, (0.35 - absf(cos(_clock))) * move_amount * 1.1, 0.0)
 	# A slow breath while standing still. Behind the sights it stays well under the reticle.

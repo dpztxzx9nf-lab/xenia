@@ -24,6 +24,7 @@ var speed := 68.0
 var power := 1.0  # Of its damage.
 var middle := MIDDLE
 var half := HALF
+var breath := false  # Loosed in one breath, see the skill tree.
 var _shooter: CharacterBody3D
 var _from: Vector3
 var _velocity: Vector3
@@ -96,7 +97,7 @@ func _advance(delta: float) -> void:
 	var dir := step / along
 	along = minf(along, _reach - _gone)
 	if is_instance_valid(_shooter):
-		var hit: Dictionary = _shooter.bolt_path(_from, dir, along, kind, power)
+		var hit: Dictionary = _shooter.bolt_path(_from, dir, along, kind, power, breath)
 		if not hit.is_empty():
 			_land(hit, dir)
 			return

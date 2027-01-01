@@ -20,9 +20,12 @@ const FINDS := {
 	&"gear_locker": [["ammo", 1.0, 1, 1], ["armor", 0.6, 25, 40], ["swap", 0.7, 40, 90, "army"], ["blueprint", 0.16, 1, 1], ["40mm", 0.12, 1, 2]],
 	&"armory_case": [["ammo", 1.0, 2, 2], ["armor", 0.5, 30, 50], ["gun", 0.4, 1, 1], ["blueprint", 0.22, 1, 1], ["40mm", 0.25, 2, 3]],
 	&"supply_crate": [["scrap", 1.0, 12, 22], ["barricade", 0.7, 1, 1], ["fuel_can", 0.5, 1, 1], ["swap", 0.65, 60, 130, "workshop"], ["medkit", 0.35, 1, 1], ["steel", 0.25, 1, 1]],
+	# What somebody had with them who meant to live. See packed_bag.gd.
+	&"survivor_pack": [["medkit", 1.0, 1, 2], ["ammo", 1.0, 2, 3], ["swap", 1.0, 90, 180, "army"], ["food", 1.0, 2, 4], ["gun", 0.7, 1, 1], ["antibiotics", 0.6, 1, 1], ["blueprint", 0.4, 1, 1], ["armor", 0.5, 40, 60]],
 }
 const EATS := {
 	&"med_cart": ["herbal_tea", "bottled_water"], &"pantry": ["canned_food", "canned_food", "spiced_jerky", "hearty_stew", "herbal_tea", "bottled_water", "potato"],
+	&"survivor_pack": ["bottled_water", "canned_food", "spiced_jerky"],
 	&"cooler": ["bottled_water", "bottled_water", "fresh_berries", "greenhouse_greens", "spiced_jerky", "tomato"],
 }
 

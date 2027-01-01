@@ -126,7 +126,7 @@ func shoot(spot: Vector2) -> void:
 
 
 func _check_start() -> void:
-	ok("two hordes are on the road from the start", hordes.bands.size() == 2 and hordes.bands.values().all(func(band: Dictionary) -> bool: return band["road"] >= 0), hordes.bands.keys().map(func(slot: int) -> int: return hordes.size_of(slot)))
+	ok("two hordes are on the road from the start", hordes.bands.values().filter(func(band: Dictionary) -> bool: return band["road"] >= 0).size() == 2, hordes.bands.keys().map(func(slot: int) -> int: return hordes.size_of(slot)))
 	ok("neither is near the camp", hordes.bands.keys().all(func(slot: int) -> bool: return at(slot).length() > 500.0), hordes.bands.keys().map(func(slot: int) -> int: return roundi(at(slot).length())))
 
 
@@ -294,7 +294,7 @@ func _check_crowds() -> void:
 	pass_time(3)
 	ok("a louder noise leads a crowd away", not hordes.is_crowd(slot) and hordes.bands[slot]["goal"].distance_to(lure) < 1.0)
 	pass_time(120)
-	ok("and it stays there instead", hordes.is_crowd(slot) and at(slot).distance_to(lure) < 20.0, at(slot).distance_to(lure))
+	ok("and it stays there instead, or goes into the building beside it", hordes.is_crowd(slot) and (at(slot).distance_to(lure) < 20.0 or hordes.bands[slot].has("house") and at(slot).distance_to(lure) < Hordes.SHELTER), at(slot).distance_to(lure))
 	_quiet()
 	for pack: Dictionary in p._packs:
 		if not pack.get("horde", false):

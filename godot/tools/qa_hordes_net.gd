@@ -5,6 +5,8 @@ extends "res://tools/qa_base_walls_net.gd"
 
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 
+const Houses := preload("res://scripts/world_gen/hordes/packed_houses.gd")
+
 var _told: Dictionary[int, Array] = {}
 
 
@@ -24,7 +26,7 @@ func _ready() -> void:
 			pack["rest"] = 1e9
 	await ticks(60)
 	var hordes: Hordes = _server.hordes
-	ok("hordes walk before anybody comes", hordes.bands.size() == 2, hordes.bands.keys())
+	ok("hordes walk before anybody comes", hordes.bands.size() == 4 and hordes._walking() == 2, hordes.bands.keys())
 	for slot: int in hordes.bands.keys():
 		hordes.end(slot)
 	for guest: Guest in [_owner, _friend, _stranger]:
@@ -65,6 +67,18 @@ func _ready() -> void:
 	hordes._stand(slot)
 	await settle(40)
 	ok("everybody is told of the same crowd", hordes.is_crowd(slot) and _told.values().all(func(rows: Array) -> bool: return rows.size() == 1 and int(rows[0][4]) == hordes.size_of(slot) and int(rows[0][10]) == Hordes.Why.CROWD and int(rows[0][6]) == 0), _told)
+	hordes.end(slot)
+	var house: Houses.House = Houses.all()[Houses.all().find_custom(func(one: Houses.House) -> bool: return one.pad == &"desert_rose_motel" and one.what == &"lodging")]
+	var key: int = _server.shared.stock.key_of(house.bag)
+	_server.shared.stock._put(key, 0.0)
+	slot = hordes.fill(house, 0.7)
+	ok("a building that fills up has a pack in it again", not _server.shared.stock.is_empty(key))
+	await settle(40)
+	ok("everybody is told which building is full", _told.values().all(func(rows: Array) -> bool: return rows.size() == 1 and Houses.at(Vector2(rows[0][1], rows[0][2])) == house), _told)
+	put(_owner, house.doors[0] + house.way_out(house.doors[0]) * 30.0)
+	await hunt(1500, func() -> bool: return up().size() >= Hordes.BODIES)
+	var inside := up().filter(func(each: Node3D) -> bool: return house.has(_server.zone.to_local(each.global_position), 0.5)).size()
+	ok("the server's infected stand in its rooms", up().size() >= Hordes.BODIES and inside >= Hordes.BODIES - 3, [up().size(), inside])
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)

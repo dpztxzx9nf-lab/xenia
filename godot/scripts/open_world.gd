@@ -54,6 +54,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const HordeView := preload("res://scripts/world_gen/hordes/horde_view.gd")
+const PackedView := preload("res://scripts/world_gen/hordes/packed_view.gd")
 const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
@@ -141,6 +142,7 @@ var _zombies: Dictionary = {}  # id -> zombie
 var _next_id := 1
 var _packs: Array[Dictionary] = []
 var hordes: Hordes
+var packed_view: PackedView
 var horde_view: HordeView
 var _pack_clock := 0.0
 var _send_clock := 0.0
@@ -613,9 +615,13 @@ func _furnish() -> void:
 	hordes.bases = player_bases.watch.attacks.open_bases
 	hordes.join_attack = player_bases.watch.attacks.join
 	hordes.homes = func() -> Array: return player_bases.watch.attacks.bases.call().values().map(func(base: Node3D) -> Vector3: return base.core_at())
+	hordes.moved_in = func(house: RefCounted) -> void: stock.rules.fill(stock.rules.key_of(house.bag))
 	horde_view = HordeView.new()
 	horde_view.setup(zone, func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told)
 	add_child(horde_view)
+	packed_view = PackedView.new()
+	packed_view.setup(self, zone, player, horde_view.rows)
+	add_child(packed_view)
 	arenas = preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading)
 	add_child(arenas)
 	Joining.beat(0.88)

@@ -14,6 +14,11 @@ extends RefCounted
 ## leads it away with a louder noise, and the land around it empties. One that is full sends half of
 ## it down the road. None stays near the camp or a base.
 ##
+## A crowd that stands near a building with room for all of it goes inside, and fills its rooms. In
+## there they stand about in the dark until somebody comes in, or a noise goes on for long enough to
+## bring them out. Who nails its doors shut has them where they are: nobody hears them, and nobody
+## joins them. See packed_houses.gd for which buildings, and packed_view.gd for what it looks like.
+##
 ## Whoever runs a world's zombies has one of these. Each horde is one of the last packs of `_packs`
 ## before the events', so the zombies of it are spawned, counted and put away like any others.
 ## Places are world metres, and level ones are Vector2(x, z).
@@ -22,6 +27,7 @@ const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Houses := preload("res://scripts/world_gen/hordes/packed_houses.gd")
 
 ## The order is sent to other players, so only ever add to the end.
 enum Why { ROAD, SHOTS, ENGINE, NOISE, LIGHTS, GENERATOR, BASE, SIEGE, FIRE, CROWD }
@@ -35,13 +41,26 @@ const PACE := 1.9
 # Crowds.
 const CROWDS := 3
 const CROWD_MOST := 40
-const FULL := 36  # From here on it calls nobody else, and half of it may leave.
+const FULL := 36  # Enough for one in the open.
 const MOANS := 42.0  # Metres that one of them would carry. A crowd carries this times the root of how many.
 const COMERS := 3  # Groups on their way to crowds at once.
 const COMES := 0.5  # The share of a pack that goes.
 const STRETCH := 60.0
 const CROWD_OFF_CAMP := 220.0
 const CROWD_OFF_BASE := 150.0
+# In a building.
+const SHELTER := 90.0  # Metres that a crowd goes to one,
+const TOWN_END := 160.0  # and a horde whose road ends there.
+const MUFFLED := 0.4  # The share of a noise's reach that gets through the walls.
+const DRAWN := 1.0 / 8.0  # How much of their peace a noise right outside takes in a second.
+const NEXT_DOOR := 12.0  # What is nearer than this to its walls, they go for by themselves.
+const ROAMS := 0.8
+const SHUFFLES := 6  # One in three of them does not stand still. Their numbers are even.
+const WAKE_IN := 90.0
+const SLEEP_IN := 130.0
+const LIES := 0.2  # The share of them that lie or crouch in there.
+const BESIDE := 5.0  # Nobody comes up nearer to a player than this, whatever is between them.
+const SPILLS := 60.0  # Metres to which those still inside come out after the others.
 const WAKE := 150.0
 const SLEEP := 200.0
 const BODIES := 12  # Up at once for one player. The rest walk behind, and come up as those fall.
@@ -101,6 +120,8 @@ var besieged := func(_whose: int) -> Dictionary: return {}
 var homes := func() -> Array: return []
 var generators: Node3D  # poi_generators.gd
 var built := func(_spot: Vector3) -> bool: return false  # Inside the walls of somebody's base.
+## A crowd has just filled this one. Whoever hid in there did not get out any more.
+var moved_in := func(_house: Houses.House) -> void: pass
 var told: Variant = []  # What the last one to run the zombies said.
 var fallen: Dictionary[int, bool] = {}  # Slots whose horde has been put down to the last one.
 
@@ -160,6 +181,20 @@ func _seed() -> void:
 	line = roads.lines[far.pick_random()]
 	out = randi_range(60, int(line["count"]) - 60)
 	start(roads.point(line["first"] + out), randi_range(12, 18), {"road": roads.lines.find(line), "i": line["first"] + out, "dir": [-1, 1].pick_random()})
+	# And two buildings have been full for as long: one of those near Main Town, and one further off.
+	var free := Houses.all().filter(func(house: Houses.House) -> bool: return may_stand(_flat(house.middle)))
+	free.sort_custom(func(a: Houses.House, b: Houses.House) -> bool: return a.middle.distance_squared_to(Places.camp()) < b.middle.distance_squared_to(Places.camp()))
+	for part: Array in [free.slice(0, free.size() / 3), free.slice(free.size() / 3)]:
+		if not part.is_empty():
+			fill(part.pick_random(), randf_range(0.6, 0.85))
+
+
+## A crowd is in there already, this large a share of all that it holds.
+func fill(house: Houses.House, share: float) -> int:
+	var slot := start(house.middle, maxi(ENOUGH, roundi(house.holds * share)), {"why": Why.CROWD, "goal": _flat(house.middle), "house": house})
+	if slot >= 0:
+		_move_in(slot)
+	return slot
 
 
 func start(at: Vector3, many: int, way: Dictionary) -> int:
@@ -167,7 +202,7 @@ func start(at: Vector3, many: int, way: Dictionary) -> int:
 		if bands.has(slot):
 			continue
 		var pack := row(slot)
-		pack.merge({"at": Vector3(at.x, Places.height_at(at.x, at.z), at.z), "count": mini(many, CROWD_MOST if way.get("why") == Why.CROWD else MOST), "left": 0, "due": 0, "rest": 0.0, "awake": false, "met": false}, true)
+		pack.merge({"at": Vector3(at.x, Places.height_at(at.x, at.z), at.z), "count": mini(many, CROWD_MOST if way.get("why") == Why.CROWD else MOST), "left": 0, "due": 0, "rest": 0.0, "awake": false, "met": false, "wake": WAKE, "sleep": SLEEP}, true)
 		bands[slot] = {"road": -1, "i": 0, "dir": 1, "goal": Vector2.INF, "why": Why.ROAD, "head": Vector2.ZERO, "best": INF, "walked": 0.0, "up": false}.merged(way, true)
 		_find_head(slot)
 		fallen.erase(slot)
@@ -300,7 +335,14 @@ func _comes(slot: int) -> bool:
 
 
 func _most(slot: int) -> int:
+	if bands.has(slot) and bands[slot].has("house"):
+		return bands[slot]["house"].holds
 	return CROWD_MOST if is_crowd(slot) else MOST
+
+
+## From here on it calls nobody else, and half of it may leave.
+func _full(slot: int) -> int:
+	return mini(FULL, floori(_most(slot) * 0.9))
 
 
 static func moan_reach(many: int) -> float:
@@ -310,14 +352,14 @@ static func moan_reach(many: int) -> float:
 func _moans() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for slot: int in bands:
-		if is_crowd(slot) and size_of(slot) >= ENOUGH and size_of(slot) < FULL:
+		if is_crowd(slot) and size_of(slot) >= ENOUGH and size_of(slot) < _full(slot) and not is_shut_in(slot):
 			found.append({"goal": bands[slot]["goal"], "why": Why.CROWD, "reach": moan_reach(size_of(slot)), "own": false})
 	return found
 
 
 func _crowd_at(goal: Vector2) -> int:
 	for slot: int in bands:
-		if is_crowd(slot) and bands[slot]["goal"].distance_to(goal) < MEETS:
+		if is_crowd(slot) and bands[slot]["goal"].distance_to(goal) < MEETS and not is_shut_in(slot):
 			return slot
 	return -1
 
@@ -352,7 +394,7 @@ func _join_crowds() -> void:
 		if to < 0 or PackLife.living(host._packs[index]) < PackLife.FEWEST:
 			continue
 		var on_their_way: int = bands.keys().filter(_comes).reduce(func(sum: int, slot: int) -> int: return sum + size_of(slot), 0)
-		var many := mini(ceili(floorf(PackLife.living(host._packs[index]) + 0.001) * COMES), CROWD_MOST - size_of(to) - on_their_way)
+		var many := mini(ceili(floorf(PackLife.living(host._packs[index]) + 0.001) * COMES), _most(to) - size_of(to) - on_their_way)
 		if many > 0 and start(host._packs[index]["at"], many, {"goal": bands[to]["goal"], "why": Why.CROWD, "comes": true}) >= 0:
 			PackLife.take(host._packs[index], many)
 
@@ -365,7 +407,7 @@ func _call_over() -> void:
 			_called.erase(id)
 			continue
 		var slot := _called[id]
-		if not is_crowd(slot) or size_of(slot) >= FULL:
+		if not is_crowd(slot) or size_of(slot) >= _full(slot):
 			zombie.wits.march_to = Vector3.INF
 			_called.erase(id)
 			continue
@@ -404,7 +446,7 @@ func _take_in(slot: int, zombie: CharacterBody3D) -> void:
 
 ## A full one that nobody is near. Half of it walks off down the road, if there is room for another horde.
 func _overflow(slot: int) -> void:
-	if size_of(slot) < FULL or row(slot)["awake"] or _walking() >= HORDES or SLOTS - bands.size() < 2:
+	if size_of(slot) < _full(slot) or is_shut_in(slot) or row(slot)["awake"] or _walking() >= HORDES or SLOTS - bands.size() < 2:
 		return
 	var many := size_of(slot) / 2
 	var at: Vector3 = row(slot)["at"]
@@ -413,6 +455,161 @@ func _overflow(slot: int) -> void:
 		row(slot)["count"] -= many
 		_back_to_road(gone)
 		bands[gone]["left_crowd"] = slot
+
+
+# In a building
+
+## The one that it fills, or null. On its way to one it is not in there yet.
+func house_of(slot: int) -> Houses.House:
+	return bands[slot].get("house") if bands.has(slot) and bands[slot].get("inside", false) else null
+
+
+func is_shut_in(slot: int) -> bool:
+	var house := house_of(slot)
+	return house != null and _nailed_up(house)
+
+
+## Somebody has boarded up every door of it. See plank_barricade.gd.
+func _nailed_up(house: Houses.House) -> bool:
+	var boards := host.get_tree().get_nodes_in_group(&"plank_barricades").map(func(wall: Node3D) -> Vector3: return zone.to_local(wall.global_position))
+	return not boards.is_empty() and house.doors.all(func(door: Vector3) -> bool: return boards.any(func(at: Vector3) -> bool: return at.distance_to(door) < 1.2))
+
+
+## The nearest that holds all of them and that nobody else has, or null.
+func _shelter(slot: int, within: float) -> Houses.House:
+	var here := _flat(row(slot)["at"])
+	var best: Houses.House = null
+	for house in Houses.all():
+		var gap := here.distance_to(_flat(house.middle))
+		if gap >= within or house.holds < size_of(slot) or bands.values().any(func(other: Dictionary) -> bool: return other.get("house") == house):
+			continue
+		if may_stand(_flat(house.middle)) and not _nailed_up(house):
+			within = gap
+			best = house
+	return best
+
+
+func _go_in(slot: int, house: Houses.House) -> void:
+	bands[slot].merge({"why": Why.CROWD, "house": house, "goal": _flat(house.middle), "road": -1, "best": INF, "walked": 0.0}, true)
+
+
+func _move_in(slot: int) -> void:
+	var band := bands[slot]
+	band.merge({"inside": true, "drawn": 0.0}, true)
+	row(slot).merge({"at": band["house"].middle, "wake": WAKE_IN, "sleep": SLEEP_IN}, true)
+	moved_in.call(band["house"])
+
+
+## Those who are still in there come out after the others.
+func _move_out(band: Dictionary, slot: int) -> void:
+	if band.get("inside", false):
+		band["from"] = band["house"]
+		row(slot).merge({"wake": WAKE, "sleep": SLEEP}, true)
+	for what: String in ["house", "inside", "drawn"]:
+		band.erase(what)
+
+
+## What is left of a noise for those behind walls. It has to go on before they all come out for it,
+## and what is right beside them is nothing to leave for.
+func _through_walls(band: Dictionary, noise: Dictionary, step: float) -> Dictionary:
+	var house: Houses.House = band["house"]
+	var share := 0.0
+	if not noise.is_empty() and not house.has(Vector3(noise["goal"].x, house.middle.y, noise["goal"].y), NEXT_DOOR) and not _nailed_up(house):
+		share = maxf(0.0, 1.0 - _flat(house.middle).distance_to(noise["goal"]) / (float(noise["reach"]) * MUFFLED))
+	band["drawn"] = maxf(0.0, float(band["drawn"]) + (share * DRAWN if share > 0.0 else -FORGETS) * step)
+	return noise if band["drawn"] >= 1.0 else {}
+
+
+## Nobody sees a body appear: it is far off, or there is a wall before it, glass not counted.
+func _hidden(spot: Vector3, people: Array) -> bool:
+	var space: PhysicsDirectSpaceState3D = host.get_world_3d().direct_space_state
+	for who: Vector3 in people:
+		var gap := who.distance_to(spot)
+		if gap > UNSEEN:
+			continue
+		if gap < BESIDE:
+			return false
+		for high: float in [0.4, 1.5]:
+			var ray := PhysicsRayQueryParameters3D.create(zone.to_global(who + Vector3.UP * 1.6), zone.to_global(spot + Vector3.UP * high), 1)
+			var skip: Array[RID] = []
+			var behind := false
+			for attempt in 6:
+				ray.exclude = skip
+				var hit := space.intersect_ray(ray)
+				if hit.is_empty():
+					break
+				if hit["collider"] is StaticBody3D and not (hit["collider"] as Node).is_in_group(&"glass_panes"):
+					behind = true
+					break
+				skip.append(hit["rid"])
+			if not behind:
+				return false
+	return true
+
+
+func _come_up_inside(index: int, house: Houses.House, people: Array) -> bool:
+	var all := _members(index)
+	for place in house.spots.size():
+		var spot := house.spots[place]
+		if all.any(func(other: Node3D) -> bool: return int(other.get_meta("place", -1)) == place or zone.to_local(other.global_position).distance_to(spot) < 0.8) or not _hidden(spot, people):
+			continue
+		var at := zone.to_global(spot)
+		if host.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 0.4, 1)).is_empty():
+			continue  # The building is not up yet.
+		var variant := Variants.LURKER if randf() < LIES else Variants.PLAIN
+		var zombie: CharacterBody3D = host.raise_held(spot + Vector3.UP * 0.05, Zombie.Kind.RUNNER if variant == Variants.PLAIN and randf() < 0.1 else Zombie.Kind.WALKER, index, Variants.first_state(variant))
+		zombie.set_meta("place", place)
+		zombie.set_meta("stands", spot)
+		zombie.rotation.y = place * 2.39996
+		host._packs[index]["left"] += 1
+		return true
+	return false
+
+
+## They stand where they are in there, and who was out after somebody comes back in. Once most of
+## them are far off, nobody is left to come back to.
+func _keep_in(slot: int, people: Array) -> void:
+	var house := house_of(slot)
+	var pack := row(slot)
+	var away := 0
+	var middle := Vector2.ZERO
+	var all := _members(first + slot)
+	for zombie: CharacterBody3D in all:
+		var here := zone.to_local(zombie.global_position)
+		var inside := house.has(here, 0.6)
+		var gap := _flat(here).distance_to(_flat(house.middle))
+		middle += _flat(here) / all.size()
+		away += int(gap > SPILLS)
+		zombie.home_range = ROAMS
+		if zombie.wits == null or zombie.wits.mood != Zombie.Wits.Mood.IDLE or zombie._lure_left > 0.0:
+			zombie.remove_meta("stands")
+			if zombie.wits:
+				zombie.wits.march_to = Vector3.INF
+			continue
+		if gap > LOST and not people.any(func(who: Vector3) -> bool: return who.distance_to(here) < UNSEEN):
+			_send_back(slot, zombie)
+			continue
+		if inside and not zombie.has_meta("stands"):
+			zombie.set_meta("stands", here)
+		var place: Vector3 = zombie.get_meta("stands", house.spots[int(zombie.get_meta("place", 0)) % house.spots.size()])
+		zombie.home = zone.to_global(place)
+		zombie.wits.march_to = Vector3.INF if inside else zombie.home
+		if inside and here.distance_to(place) < ROAMS and zombie.arena_id % SHUFFLES != 0:
+			zombie._wander_dir = Vector3.ZERO
+	if away * 2 > all.size() and int(pack["due"]) == 0:
+		_move_out(bands[slot], slot)
+		middle = _clear_of_camp(middle)
+		pack["at"] = Vector3(middle.x, Places.height_at(middle.x, middle.y), middle.y)
+		bands[slot]["goal"] = middle
+
+
+## It got stuck somewhere. It catches up where nobody sees it.
+func _send_back(slot: int, zombie: CharacterBody3D) -> void:
+	host._zombies.erase(zombie.arena_id)
+	zombie.remove_from_group("zombies")
+	zombie.queue_free()
+	row(slot)["left"] -= 1
+	row(slot)["due"] += 1
 
 
 # Out of a wildfire's way
@@ -568,12 +765,18 @@ func _walk(slot: int, step: float, people: Array) -> void:
 			_back_to_road(slot)  # Somebody has built next to it.
 		else:
 			_overflow(slot)
+			if not band.has("house") and not pack["awake"]:
+				var house := _shelter(slot, SHELTER)
+				if house:
+					_go_in(slot, house)
 	var noise := _loudest(here, _noises())
+	if band.get("inside", false):
+		noise = _through_walls(band, noise, step)
 	if band["why"] == Why.FIRE and Wildfire.due_at(here.x, here.y) < DEAF_FROM:
 		noise = {}
 	var steady := _steady()
 	if not noise.is_empty():
-		_turn_to(band, noise)
+		_turn_to(band, noise, slot)
 	elif band["why"] == Why.SIEGE:
 		pass
 	elif band["why"] == Why.FIRE:
@@ -592,7 +795,7 @@ func _walk(slot: int, step: float, people: Array) -> void:
 	elif band["why"] == Why.ROAD:
 		var bright := _loudest(here, steady)
 		if not bright.is_empty():
-			_turn_to(band, bright)
+			_turn_to(band, bright, slot)
 	if not bands.has(slot):
 		return  # Too few to go on, so they stay with whoever lives there.
 	var waits := _steer(slot, people) if pack["awake"] else false
@@ -602,9 +805,10 @@ func _walk(slot: int, step: float, people: Array) -> void:
 		_gather(slot)
 
 
-func _turn_to(band: Dictionary, what: Dictionary) -> void:
+func _turn_to(band: Dictionary, what: Dictionary, slot: int) -> void:
 	if band["goal"].is_finite() and band["goal"].distance_to(what["goal"]) < 1.0:
 		return
+	_move_out(band, slot)
 	band.erase("comes")
 	band.merge({"goal": what["goal"], "why": what["why"], "road": -1, "best": INF, "walked": 0.0}, true)
 
@@ -621,12 +825,22 @@ func _advance(slot: int, step: float) -> void:
 				break
 			_next_on_road(band)
 			goal = _road_point(band["i"])
+		if band.has("ended"):
+			band.erase("ended")
+			if _ends_here(slot):
+				return
+	elif band.has("house"):
+		if band.get("inside", false):
+			return
+		if here.distance_to(goal) < 0.5:
+			_move_in(slot)
+			return
 	elif here.distance_to(goal) < (AROUND if _stays(band) else THERE):
 		if _comes(slot):
 			var there := _crowd_at(goal)
 			if there < 0:
 				_back_to_road(slot)  # It has left.
-			elif not row(slot)["awake"] and size_of(slot) + size_of(there) > CROWD_MOST:
+			elif not row(slot)["awake"] and size_of(slot) + size_of(there) > _most(there):
 				_settle(slot)
 		elif not _stays(band) and not _others_coming(slot, goal) and not _stand(slot):
 			_back_to_road(slot)
@@ -645,6 +859,17 @@ func _advance(slot: int, step: float) -> void:
 	here = _clear_of_camp(here + way * minf(PACE * step, here.distance_to(goal)))
 	band["head"] = (band["head"] as Vector2).lerp(way, 0.12).normalized() if band["head"] != Vector2.ZERO else way
 	pack["at"] = Vector3(here.x, Places.height_at(here.x, here.y), here.y)
+
+
+## A road that ends in a town ends there for a horde as well, if there is a building for it and
+## another horde to walk the roads.
+func _ends_here(slot: int) -> bool:
+	if bands[slot].has("sent") or bands[slot].has("siege") or row(slot)["awake"] or size_of(slot) < ENOUGH or _walking() < 2 or bands.keys().filter(is_crowd).size() >= CROWDS:
+		return false
+	var house := _shelter(slot, TOWN_END)
+	if house:
+		_go_in(slot, house)
+	return house != null
 
 
 ## Water and cliffs turn it aside.
@@ -722,12 +947,15 @@ func _next_on_road(band: Dictionary) -> void:
 			best = straight
 			on = {"road": n, "i": from, "dir": dir}
 	band.merge(on, true)
+	if best == -INF:
+		band["ended"] = true
 
 
 ## Nothing draws it any more, so it goes on the way it was going, along the nearest road.
 func _back_to_road(slot: int) -> void:
 	var band := bands[slot]
 	band.erase("comes")
+	_move_out(band, slot)
 	if band.has("siege"):
 		var after: Dictionary = besieged.call(band["siege"])
 		if not after.is_empty():
@@ -825,6 +1053,8 @@ func _meet() -> void:
 func _may_meet(slot: int, other: int) -> bool:
 	if bands[slot].has("siege") or bands[other].has("siege") or bands[slot].has("sent") or bands[other].has("sent"):
 		return false
+	if is_shut_in(slot):
+		return false
 	if row(other)["awake"] and not (_comes(other) and is_crowd(slot) and row(slot)["awake"]):
 		return false
 	if is_crowd(slot) != is_crowd(other):
@@ -902,6 +1132,13 @@ func bring_in(index: int, people: Array) -> bool:
 	var pack: Dictionary = host._packs[index]
 	if int(pack["left"]) >= most_up(people.size()):
 		return false
+	var band: Dictionary = bands.get(index - first, {})
+	if band.get("inside", false):
+		return _come_up_inside(index, band["house"], people)
+	if band.has("from"):
+		if _flat(band["from"].middle).distance_to(_flat(pack["at"])) < SPILLS:
+			return _come_up_inside(index, band["from"], people)
+		band.erase("from")
 	var taken: Array = _members(index).map(func(zombie: Node3D) -> int: return int(zombie.get_meta("place", -1)))
 	var free := range(_most(index - first)).filter(func(place: int) -> bool: return not taken.has(place))
 	# The first place that is free, or another when that one is under a roof.
@@ -952,6 +1189,9 @@ func _members(index: int) -> Array:
 
 ## Those with nothing better to do walk on. True while the rest wait for the others.
 func _steer(slot: int, people: Array) -> bool:
+	if house_of(slot):
+		_keep_in(slot, people)
+		return true
 	var band := bands[slot]
 	var pack := row(slot)
 	var at := _flat(pack["at"])
@@ -974,12 +1214,7 @@ func _steer(slot: int, people: Array) -> bool:
 		if here.distance_to(at) < LAGS:
 			close += 1
 		elif here.distance_to(at) > LOST and not people.any(func(who: Vector3) -> bool: return _flat(who).distance_to(here) < UNSEEN):
-			# It got stuck somewhere. It catches up where nobody sees it.
-			host._zombies.erase(zombie.arena_id)
-			zombie.remove_from_group("zombies")
-			zombie.queue_free()
-			pack["left"] -= 1
-			pack["due"] += 1
+			_send_back(slot, zombie)
 			continue
 		if not stands or is_crowd(slot) and here.distance_to(at) > AROUND:
 			var place := int(zombie.get_meta("place", 0))
@@ -1051,6 +1286,10 @@ func adopt() -> void:
 		bands[slot] = {"road": -1, "i": clampi(int(each[8]), 0, roads.px.size() - 1), "dir": 1 if each[9] >= 0 else -1, "goal": Vector2(each[11], each[12]) if why != Why.ROAD else Vector2.INF, "why": why, "head": Vector2.from_angle(each[3]), "best": INF, "walked": 0.0, "up": pack["awake"]}
 		if why == Why.CROWD and int(each[6]) == 1:
 			bands[slot]["comes"] = true
+		var house := Houses.at(Vector2(each[1], each[2])) if is_crowd(slot) else null
+		if house:
+			bands[slot].merge({"house": house, "goal": _flat(house.middle), "inside": true, "drawn": 0.0}, true)
+			pack.merge({"at": house.middle, "wake": WAKE_IN, "sleep": SLEEP_IN}, true)
 		if why == Why.ROAD:
 			bands[slot]["road"] = roads.road_of[bands[slot]["i"]]
 	for zombie: CharacterBody3D in host._zombies.values():

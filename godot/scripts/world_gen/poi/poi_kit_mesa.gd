@@ -268,6 +268,18 @@ static func _atc_cab(b: PoiBuilder, y: float) -> void:
 			for corner in pane:
 				corners.append(corner - middle)
 			b.opening(&"pane", middle, Vector2(a.distance_to(c) * low, head - sill), P.TEAL.darkened(0.35), {"corners": corners})
+		else:
+			# The way in: a door that stands upright, in a front that leans out like the glass.
+			b.opening(&"door", Vector3(0, 0, c.z * low - 0.06), Vector2(1.2, 2.2), P.RUST, {"stout": 4.0})
+			var back := Vector3(0, 0, -0.14)
+			var jamb := c.z * low
+			for side: float in [-1.0, 1.0]:
+				var foot := Vector3(side * c.x * low, 0, jamb)
+				var peak := Vector3(side * c.x * high, head, c.z * high)
+				b.hull([foot, Vector3(side * 0.6, 0, jamb), Vector3(side * 0.6, 2.2, jamb), peak,
+					foot + back, Vector3(side * 0.6, 0, jamb) + back, Vector3(side * 0.6, 2.2, jamb) + back, peak + back], P.WHITE)
+			b.hull([Vector3(-0.6, 2.2, jamb), Vector3(0.6, 2.2, jamb), Vector3(c.x * high, head, c.z * high), Vector3(-c.x * high, head, c.z * high),
+				Vector3(-0.6, 2.2, jamb) + back, Vector3(0.6, 2.2, jamb) + back, Vector3(c.x * high, head, c.z * high) + back, Vector3(-c.x * high, head, c.z * high) + back], P.WHITE)
 		b.bar(a * low + up * (sill if k > 1 else 0.0), a * high + up * head, 0.2, 0.2, P.CHARCOAL, true)
 	b.push(0, head, 0, 22.5)
 	b.turned([Vector2(0, 0), Vector2(high + 0.9, 0), Vector2(high + 0.9, 0.42), Vector2(high + 0.3, 0.72), Vector2(0, 0.95)], 8, [P.CHARCOAL, P.WHITE, P.RUST, P.RUST])

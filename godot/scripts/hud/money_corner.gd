@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## What the player carries, top right: cash, and scrap beside it. Under that, at a bank or at home,
-## what is stored within reach. A gain or a loss shows for a moment next to it.
+## what is stored within reach. Scrap turns gold when no more of it fits. A gain or a loss shows for a moment next to it.
 
 const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
@@ -63,9 +63,10 @@ func _pack_open() -> bool:
 
 
 func _draw_face() -> void:
-	var x := -Glass.write(_face, Vector2(0, 20), Sheet.grouped(_shown.y), 20, Glass.SOFT, 1.0) - 22.0
+	var heavy: bool = _world.trading.scrap_full()
+	var x := -Glass.write(_face, Vector2(0, 20), Sheet.grouped(_shown.y), 20, Glass.GOLD if heavy else Glass.SOFT, 1.0) - 22.0
 	_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x + 1.0, 4.0, 19, 19), false, Color(0, 0, 0, 0.4))
-	_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, 3.0, 19, 19), false, Glass.SOFT)
+	_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, 3.0, 19, 19), false, Glass.GOLD if heavy else Glass.SOFT)
 	x -= 14.0
 	x -= Glass.write(_face, Vector2(x, 20), "$" + Sheet.grouped(_shown.x), 25, Glass.INK, 1.0, 700)
 	if _news_left > 0.0 and _news != 0:

@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## Leaning, plank barricades, steel reinforcements, breaching charges, rappelling and CCTV, in the
 ## real open world with real keys, shots and prompts.
-## godot --headless --path godot res://tools/qa_siege_tactics.tscn -- --no-signin
+## godot --headless --path godot res://tools/qa_siege_tactics.tscn -- --no-signin [--part=friends]
 
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
 const Rappel := preload("res://scripts/siege_tactics/rappel_controller.gd")
@@ -42,13 +42,15 @@ func _ready() -> void:
 	p.trading.scrap = 400
 	me.equip_weapon("m4")
 	rig.set_first_person(true)
-	await _check_lean()
-	await _check_planks()
-	await _check_steel()
-	await _check_breach()
-	await _check_rappel()
-	await _check_cctv()
-	await _check_shift()
+	if not "--part=friends" in OS.get_cmdline_user_args():
+		await _check_lean()
+		await _check_planks()
+		await _check_steel()
+		await _check_breach()
+		await _check_rappel()
+		await _check_cctv()
+		await _check_shift()
+	await _check_friends()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
@@ -578,3 +580,78 @@ func _check_shift() -> void:
 	await stand(Vector3(DOOR_X, FLOOR_Y, 2.3))
 	ok("pieces keep their place when the origin moves", house.to_local(wall.global_position).distance_to(before) < 0.02 and not sees(house.to_global(Vector3(DOOR_X, 1.2, 1.0)), house.to_global(Vector3(DOOR_X, 1.2, -0.6))))
 	siege.take_down(wall)
+
+
+# Friends
+
+## What is told of this player's own pieces is said again by a friend, in a house nothing was done to.
+func _check_friends() -> void:
+	const Desk := preload("res://scripts/coop/siege_desk.gd")
+	const What := Desk.What
+	house = p.get_node("PoiInteriors").buildings[1]
+	await stand(Vector3(DOOR_X, FLOOR_Y, 2.3))
+	var told: Array[Dictionary] = []
+	siege.tell = func(words: Dictionary) -> void: told.append(words)
+	var stand_at := func(local: Vector3) -> Transform3D: return Transform3D(house.global_basis.orthonormalized(), house.to_global(local))
+	var wall: Node3D = siege.put_planks(stand_at.call(Vector3(DOOR_X, FLOOR_Y, WALL_Z + 0.1)), Vector2(1.1, 2.1))
+	wall.planks[2].strike(wall.aim_center(), Vector3.FORWARD, 5.0, &"shot")
+	var soft: StaticBody3D = siege.Soft.find(siege, house.to_global(Vector3(WALL_X, 1.3, WALL_Z)))
+	ok("the wall of this house is still whole", soft != null)
+	if soft == null:
+		return
+	var steel: Node3D = siege.put_steel(stand_at.call(Vector3(-2.0, FLOOR_Y, WALL_Z + 0.1)), Vector2(1.5, 2.4))
+	var camera: Node3D = siege.put_camera(stand_at.call(Vector3(3.0, 2.2, 2.0)))
+	var charge: int = siege.put_charge(stand_at.call(Vector3(WALL_X, 1.3, WALL_Z + 0.06)), soft).get_meta(&"number")
+	var own: int = siege.cameras.size() - 1
+	ok("what is put up is told, and every board that breaks", told.map(func(words: Dictionary) -> int: return words["w"]) == [What.PUT, What.BOARD, What.PUT, What.PUT, What.PUT], told)
+	siege._tell_of(wall)
+	ok("a board that is broken already is told of too", told[-1]["b"] == 4, told[-1])
+	told.remove_at(0)
+	told.remove_at(0)
+	told.push_front(told.pop_back())
+	var before := told.size()
+	siege.take_down(wall)
+	siege.take_down(steel)
+	siege.take_down(camera)
+	siege.charges[0].queue_free()
+	await ticks(3)
+	ok("and that they were taken down", told.slice(before).map(func(words: Dictionary) -> Array: return [words["w"], words["i"]]) == [[What.GONE, 0], [What.GONE, 0], [What.GONE, 0]], told.slice(before))
+	var friend: Node3D = p._remote_for(77)
+	friend.set_process(false)
+	friend.set_physics_process(false)
+	var say := func(words: Dictionary, from := 77) -> void: Net.message.emit(from, words)
+	for i in 4:
+		say.call(told[i])
+	ok("a friend's pieces stand here", siege.theirs.size() == 4 and siege.barricades.is_empty() and siege.cameras.size() == own, siege.theirs.keys())
+	wall = siege.theirs.values()[0]
+	ok("in the same place, as broken as theirs", wall.broken_count() == 1 and wall.planks[2].broken and house.to_local(wall.global_position).distance_to(Vector3(DOOR_X, FLOOR_Y, WALL_Z + 0.1)) < 0.02 and absf(angle_difference(wall.global_rotation.y, house.global_rotation.y)) < 0.01, house.to_local(wall.global_position))
+	siege.follow(Desk.checked(told[0], 77))
+	ok("and only once", siege.theirs.size() == 4)
+	await look_at_spot(wall.planks[1].global_position)
+	await ticks(3)
+	ok("only they can take one down by hand", siege.offered() == "", siege.offered())
+	told.clear()
+	wall.planks[0].strike(wall.aim_center(), Vector3.FORWARD, 5.0, &"shot")
+	ok("but anybody can shoot it, and they hear", told.size() == 1 and told[0]["w"] == What.BOARD and told[0]["o"] == 77 and told[0]["i"] == 0, told)
+	var number: int = wall.get_meta(&"number")
+	WorldStimuli.reset()
+	say.call({"t": Desk.OP, "w": What.BOARD, "n": number, "o": 77, "i": 4, "v": [0, 0, 0]})
+	await ticks(3)
+	ok("with the third board the rest comes down, and is not told again", siege._walls().is_empty() and told.size() == 1, [siege._walls().size(), told])
+	var through := [house.to_global(Vector3(WALL_X, 1.3, 0.9)), house.to_global(Vector3(WALL_X, 1.3, -0.6))]
+	var on: Array = siege._pack(house.to_global(Vector3(WALL_X, 1.3, WALL_Z + 0.06)))
+	var ahead: Vector3 = -house.global_basis.z
+	ok("the wall is whole until their charge goes off", not sees(through[0], through[1]))
+	say.call({"t": Desk.OP, "w": What.BLAST, "n": charge, "p": on, "v": [ahead.x, ahead.y, ahead.z], "r": 1, "h": true})
+	await ticks(4)
+	ok("then it is open here too, and the charge is gone", sees(through[0], through[1]) and not siege.theirs.has("77 %d" % charge) and told.size() == 1, siege.theirs.keys())
+	say.call({"t": Desk.OP, "w": What.PUT, "n": 9, "k": 0, "p": "here", "y": 0, "s": [1, 1]})
+	say.call({"t": Desk.OP, "w": What.PUT, "n": 9, "k": 0, "p": on, "y": 0, "s": [1, 1]}, 5150)
+	say.call({"t": Desk.OP, "w": What.PUT, "n": 9, "k": 0, "p": on, "y": NAN, "s": [1, 1]})
+	ok("strangers and nonsense are ignored", siege.theirs.size() == 2, siege.theirs.keys())
+	siege._on_entered(false)
+	await ticks(3)
+	ok("without a connection theirs are gone", siege.theirs.is_empty() and get_tree().get_nodes_in_group(&"wall_reinforcements").is_empty())
+	p.remotes.erase(77)
+	friend.queue_free()
+	siege.tell = siege._tell_friends

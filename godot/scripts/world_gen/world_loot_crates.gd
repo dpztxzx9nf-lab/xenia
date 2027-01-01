@@ -404,7 +404,7 @@ func take(pickup: Pickup, granted := false) -> bool:
 			return false
 		_refuse(pickup)
 		return false
-	if pickup.kind == Pickup.Kind.FOOD and not granted and _packed_full():
+	if not granted and (pickup.kind == Pickup.Kind.FOOD and _packed_full() or pickup.kind == Pickup.Kind.SCRAP and _scrap_full()):
 		_refuse(pickup)
 		return false
 	var said := ""
@@ -469,7 +469,7 @@ func take(pickup: Pickup, granted := false) -> bool:
 func _refuse(pickup: Pickup) -> void:
 	if not pickup.refused:
 		pickup.refused = true
-		hud.toast({Pickup.Kind.AMMO: "Ammo already full", Pickup.Kind.ARMOR: "Armor already full", Pickup.Kind.MEDKIT: "Health already full", Pickup.Kind.SKIN: "You have every one of these skins", Pickup.Kind.FOOD: "You carry all the food you can"}.get(pickup.kind, "No room for it"), Color("9AA7B8"))
+		hud.toast({Pickup.Kind.AMMO: "Ammo already full", Pickup.Kind.ARMOR: "Armor already full", Pickup.Kind.MEDKIT: "Health already full", Pickup.Kind.SKIN: "You have every one of these skins", Pickup.Kind.FOOD: "You carry all the food you can", Pickup.Kind.SCRAP: "You carry all the scrap you can"}.get(pickup.kind, "No room for it"), Color("9AA7B8"))
 
 
 ## "40mm", "propane", or "" for rounds that any gun can have.
@@ -522,12 +522,18 @@ func _of_use(pickup: Pickup) -> bool:
 		Pickup.Kind.MEDKIT: return _player.health < _player.max_health
 		Pickup.Kind.SKIN: return not next_skin(_player.weapon).is_empty()
 		Pickup.Kind.FOOD: return not _packed_full()
+		Pickup.Kind.SCRAP: return not _scrap_full()
 	return true
 
 
 func _packed_full() -> bool:
 	var kit: Variant = _world().get("survival")
 	return is_instance_valid(kit) and kit.satchel.full()
+
+
+func _scrap_full() -> bool:
+	var purse: Variant = _world().get("trading")
+	return is_instance_valid(purse) and purse.scrap_full()
 
 
 ## The skin from a supply drop that the player does not have yet, for this gun if there is one: [gun, skin].

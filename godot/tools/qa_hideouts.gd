@@ -45,6 +45,10 @@ func _ready() -> void:
 		finished = false
 		site = 1
 		await _check_vault()
+	if only == "" or only == "tower":
+		finished = false
+		site = 2
+		await _check_tower()
 	ok("all of it was gone through", finished)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Save.path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(safe.stash_at % "fire_lookout"))
@@ -368,3 +372,93 @@ func _dial(to: Array[int]) -> void:
 		for k in int(roundf(gap)):
 			safe.panel.roll(way)
 		way = -way
+
+
+func _check_tower() -> void:
+	var room: Node3D = safe.rooms[2]
+	put(inside(Vector3(0, 0.1, 0.6)))
+	await ticks(200)
+	ok("the cab carries a player", p.player.is_on_floor() and safe.is_inside(2), here() - Sites.frame_of(2).origin)
+	var door: Door = room.door()
+	ok("its door hangs", door != null and door._leaves.size() == 1)
+	if door == null:
+		return
+	await shoot("t0_cab")
+	await at_it(Vector3(0.1, 0.1, -1.3) + Vector3(0.1, 0, 0.1), scene(room.NOTE))
+	ok("the note can be read", safe.offered().contains("Read Note"), safe.offered())
+	await use()
+	await shoot("t1_note")
+	await use()
+	await at_it(Vector3(1.4, 0.1, 0.5), scene(room.BOARD.get_center()))
+	ok("so can the board", safe.offered().contains("Flight Board"), safe.offered())
+	await use()
+	await shoot("t2_board")
+	await use()
+	ok("and it goes away again", not safe.panel.is_open())
+	var stayed: Array = room.flights.filter(func(row: Array) -> bool: return row[3] == "")
+	stayed.sort_custom(func(a: Array, c: Array) -> bool: return a[2] > c[2])
+	ok("the board gives one answer", room.flights.size() == 5 and stayed.size() == 2 and stayed[0][0] == room._answer and stayed[0][1] != stayed[1][1], room.flights)
+	ok("for everybody", range(300).all(func(k: int) -> bool: return _day_is_fair("guest%d" % k)))
+	await at_it(Vector3(0.0, 0.1, 1.8), room._on_leaf(room.LOCK))
+	ok("the door asks for its key", safe.offered().contains("key"), safe.offered())
+	await shoot("t3_no_key")
+	for row: Array in [stayed[1], stayed[0]]:
+		var spot: Vector3 = room.tin(int(row[1]) - 1)
+		await at_it(spot + Vector3(-1.25, -1.0, 0.0), scene(spot))
+		await ticks(120)
+		await turn_to(scene(spot))
+		await ticks(4)
+		ok("the tin of hangar %d is locked" % row[1], safe.offered().contains("Padlock"), safe.offered())
+		if row == stayed[0]:
+			await shoot("t4_tin")
+		await use()
+		room._on_tried(999)
+		ok("a wrong number does nothing", safe.panel.is_open())
+		room._on_tried(row[0])
+		await ticks(4)
+		ok("its flight opens it", not safe.panel.is_open() and room.has_key == (row == stayed[0]))
+	await at_it(Vector3(0.0, 0.1, 1.8), room._on_leaf(room.LOCK))
+	await ticks(150)
+	await turn_to(room._on_leaf(room.LOCK))
+	await ticks(4)
+	ok("now the door can be locked", safe.offered().contains("Lock the Door"), safe.offered())
+	await hold_key()
+	ok("and the tower is this player's", room.locked and safe.mine(2))
+	await shoot("t5_locked")
+	await at_it(Vector3(-0.9, 0.1, 0.8), scene(room.BED_AT + Vector3(0, 0.2, 0)))
+	ok("they can sleep there", safe.offered().contains("Sleep"), safe.offered())
+	await shoot("t6_bed")
+	await at_it(Vector3(0.9, 0.1, 0.9), scene(room.STASH_AT + Vector3(0, 0.6, 0)))
+	ok("the locker is the stash", safe.offered().contains("Stash"), safe.offered())
+	await shoot("t7_locker")
+	await at_it(Vector3(0.0, 0.1, 1.6), room._on_leaf(Vector3(0.4, 0.8, 0)))
+	ok("the way out is never shut", p.no_fake.offered().contains("Open Door"), p.no_fake.offered())
+	door.open(p.player.global_position)
+	await ticks(50)
+	ok("an opened door is unlocked", not room.locked and safe.mine(2))
+	Input.action_press("move_forward")
+	await turn_to(scene(Vector3(0, 1.5, 9)))
+	await ticks(70)
+	Input.action_release("move_forward")
+	ok("and leads out onto the deck", (Sites.frame_of(2).affine_inverse() * here()).z > 3.5, Sites.frame_of(2).affine_inverse() * here())
+	await at_it(Vector3(3.6, 0.1, 4.6), scene(Vector3(0, 1.4, 3.0)))
+	await shoot("t8_outside")
+	put(Sites.wake_of(2))
+	await ticks(40)
+	ok("there is room to wake up", p.player.is_on_floor() and safe.is_inside(2) and here().distance_to(Sites.wake_of(2)) < 0.4, here() - Sites.wake_of(2))
+	finished = true
+
+
+## Whether the board has the one answer for somebody else as well.
+func _day_is_fair(who: String) -> bool:
+	var was: String = safe.who
+	safe.who = who
+	var room: Node3D = safe.KINDS[&"tower"].new()
+	room.setup(safe, 2, {})
+	safe.who = was
+	var stayed: Array = room.flights.filter(func(row: Array) -> bool: return row[3] == "")
+	stayed.sort_custom(func(a: Array, c: Array) -> bool: return a[2] > c[2])
+	var fair: bool = stayed.size() == 2 and stayed[0][0] == room._answer and stayed[0][2] > stayed[1][2] and stayed[0][1] != stayed[1][1]
+	fair = fair and room.flights.all(func(row: Array) -> bool: return row[0] >= 100 and row[0] <= 999)
+	room.free()
+	return fair

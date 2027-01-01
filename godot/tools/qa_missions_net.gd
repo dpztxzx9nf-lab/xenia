@@ -4,6 +4,8 @@ extends "res://tools/qa_bounties_net.gd"
 ## godot --headless --path godot res://tools/qa_missions_net.tscn -- --insecure --port=7813
 
 const Story := preload("res://scripts/missions/story_plan.gd")
+const AIR := 2 * Story.STEPS
+const LOW := 3 * Story.STEPS
 const Shared := preload("res://scripts/missions/story_rules.gd")
 
 var _heard: Dictionary[int, Array] = {}  # Guest -> what the server last said of it all.
@@ -35,6 +37,8 @@ func _ready() -> void:
 	await _board()
 	await _guards()
 	await _bring()
+	await _bearings()
+	await _lamp()
 	await _gone()
 	for guest in all():
 		guest.close()
@@ -196,6 +200,74 @@ func _bring() -> void:
 	ok("it ends at the hospital, once", did(_one).count(5) == 1 and not did(_two).has(5), _steps)
 	ok("one lot of loot for all", _other.lying.values().filter(func(thing: Dictionary) -> bool: return thing["row"][0] == "gun").size() == 1, _other.lying.size())
 	ok("and whoever stood by has seen the end of it", did(_other) == [5], did(_other))
+
+
+## Dead Air: a line that one draws is drawn for both, and the one who has not begun gets nothing for it.
+func _bearings() -> void:
+	tell(_one, {"do": "legs", "held": [AIR + 1]})
+	tell(_two, {"do": "legs", "held": [AIR + 1]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, AIR + 1)
+	at_leg(_two, AIR + 1, Vector3(6, 0.1, 3))
+	at_leg(_other, AIR + 1, Vector3(1, 0.1, 1.4))
+	await ticks(8)
+	tell(_other, {"do": "leg", "leg": AIR + 1, "part": 0})
+	await ticks(12)
+	ok("who is not after the voice draws no line", not did(_other).has(AIR + 1) and not did(_one).has(AIR + 1), _steps)
+	tell(_one, {"do": "leg", "leg": AIR + 1, "part": 0})
+	await ticks(12)
+	ok("one bearing counts for both", did(_one).has(AIR + 1) and did(_two).has(AIR + 1), _steps)
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_other, AIR + 4)
+	for guest in all():
+		guest.lying.clear()
+	await ticks(8)
+	tell(_other, {"do": "leg", "leg": AIR + 4, "part": 0})
+	await ticks(12)
+	ok("the trailer pays nobody who is not at it", _other.lying.is_empty() and not did(_other).has(AIR + 4), did(_other))
+	tell(_other, {"do": "legs", "held": [AIR + 4]})
+	tell(_other, {"do": "leg", "leg": AIR + 4, "part": 0})
+	tell(_other, {"do": "leg", "leg": AIR + 4, "part": 0})
+	await ticks(30)
+	ok("and whoever is, once", did(_other).count(AIR + 4) == 1 and _other.lying.size() > 3, [did(_other), _other.lying.size()])
+
+
+## Low Water: one works the shutter, the other sees what was sent, and both hold the light.
+func _lamp() -> void:
+	tell(_one, {"do": "legs", "held": [LOW + 1]})
+	tell(_two, {"do": "legs", "held": [LOW + 1]})
+	tell(_other, {"do": "legs", "held": []})
+	at_leg(_one, LOW + 1)
+	at_leg(_two, LOW + 1, Vector3(1.2, 0.1, 1.6))
+	at_leg(_other, LOW + 1, Vector3(200, 0.1, 0))
+	await ticks(20)
+	var sent := func(guest: Guest) -> Array:
+		for row: Array in _heard[guest.id][0]:
+			if row[0] == LOW + 1:
+				return row
+		return []
+	for mark: int in [1, 0, 0]:
+		tell(_one, {"do": "leg", "leg": LOW + 1, "part": mark})
+		await ticks(14)
+	ok("the other sees three flashes, two of them the same", sent.call(_two)[1] == [1, 0, 0], sent.call(_two))
+	tell(_two, {"do": "leg", "leg": LOW + 1, "part": 7})
+	tell(_two, {"do": "leg", "leg": LOW + 1, "part": 1})
+	await ticks(14)
+	ok("nonsense is no flash, and the last one can be theirs", sent.call(_one)[2] > 30.0, sent.call(_one))
+	var rules: Shared = _server.shared.stories
+	rules.boards[LOW + 1]["left"] = 22.0
+	var most := 0
+	for i in 1800:
+		await ticks(1)
+		if i % 20 == 0:
+			at_leg(_one, LOW + 1)
+			at_leg(_two, LOW + 1, Vector3(1.2, 0.1, 1.6))
+		if not rules.boards.has(LOW + 1):
+			break
+		most = maxi(most, rules.boards[LOW + 1]["sent"].size())
+	await ticks(20)
+	ok("infected come for the light", most >= 1, most)
+	ok("and the boat answers both", did(_one).has(LOW + 1) and did(_two).has(LOW + 1) and not did(_other).has(LOW + 1), _steps)
 
 
 func _gone() -> void:

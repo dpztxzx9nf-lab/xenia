@@ -43,7 +43,7 @@ func _ready() -> void:
 		await _check_stores()
 		await _check_origin()
 	if _part("ladders"):
-		for id: StringName in marks.ladders:
+		for id in _on_land():
 			await _check_ladder(id, marks.ladders[id])
 		await _check_let_go()
 		await _check_ladder_down()
@@ -112,17 +112,19 @@ func _check_landmarks() -> void:
 		var gap := absf(root.position.y - p.zone.field.height_at(root.position.x, root.position.z))
 		ok("%s is set down on the ground" % id, gap < 0.01, "%.3f m" % gap)
 		_check_buried(id, root)
-		var around := FOOTPRINTS[id]
-		var plants := _plants(Rect2(Vector2(root.position.x, root.position.z) - around, around * 2.0))
-		ok("%s has no tree or rock growing through it" % id, plants.is_empty(), plants)
-		var road := INF
-		for i in 41:
-			for j in 5:
-				road = minf(road, p.zone.field.roads.gap_at(root.position.x + lerpf(-around.x, around.x, i / 40.0), root.position.z + lerpf(-around.y, around.y, j / 4.0)))
-		ok("%s stands clear of the roads" % id, road > 3.0, road)
+		if FOOTPRINTS.has(id):  # A road bridge belongs on its road.
+			var around := FOOTPRINTS[id]
+			var plants := _plants(Rect2(Vector2(root.position.x, root.position.z) - around, around * 2.0))
+			ok("%s has no tree or rock growing through it" % id, plants.is_empty(), plants)
+			var road := INF
+			for i in 41:
+				for j in 5:
+					road = minf(road, p.zone.field.roads.gap_at(root.position.x + lerpf(-around.x, around.x, i / 40.0), root.position.z + lerpf(-around.y, around.y, j / 4.0)))
+			ok("%s stands clear of the roads" % id, road > 3.0, road)
 		for piece: Node in root.find_children("*", "MeshInstance3D", true, false):
 			var coat: Material = piece.material_override if piece.material_override else piece.mesh.surface_get_material(0)
-			if not (coat is StandardMaterial3D) or coat.next_pass != null or coat.grow:
+			var matte: bool = coat is ShaderMaterial and coat.shader.resource_path.ends_with("poi_matte.gdshader")
+			if not matte and (not (coat is StandardMaterial3D) or coat.next_pass != null or coat.grow):
 				ok("%s is painted plainly" % id, false, piece.name)
 	print("collision shapes in all: ", shapes)
 	for id in FOUR:
@@ -232,6 +234,11 @@ func _check_origin() -> void:
 
 # Ladders
 
+## The ladders of the piers begin in the sea, for swimmers. scripts/water offers those.
+func _on_land() -> Array:
+	return marks.ladders.keys().filter(func(id: StringName) -> bool: return not String(id).begins_with("water_"))
+
+
 func _foot_of(ladder: Ladder) -> Vector3:
 	return ladder.transform * Vector3(0, 0, Ladder.STAND_OFF + 0.35)
 
@@ -278,7 +285,7 @@ func _check_ladder(id: StringName, ladder: Ladder) -> void:
 ## From the top all the way down again, and off at the bottom.
 func _check_ladder_down() -> void:
 	p.player.camera_rig.set_first_person(false)
-	for id: StringName in [&"radar_tower", &"beached_freighter", &"dark_hangar", marks.ladders.keys()[-1]]:
+	for id: StringName in [&"radar_tower", &"beached_freighter", &"dark_hangar", _on_land()[-1]]:
 		var ladder: Ladder = marks.ladders[id]
 		await stand(ladder.transform * ladder.landing)
 		await look_for("] Climb Ladder")

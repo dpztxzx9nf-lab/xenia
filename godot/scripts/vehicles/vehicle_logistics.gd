@@ -15,6 +15,7 @@ const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const TrunkUi := preload("res://scripts/vehicles/vehicle_trunk_ui.gd")
 const Save := preload("res://scripts/vehicles/logistics_save.gd")
+const FieldGear := preload("res://scripts/field_gear/field_gear.gd")
 const Sounds := preload("res://scripts/vehicles/logistics_sounds.gd")
 const Supplies := preload("res://scripts/world_gen/interactive_props/logistics_supplies.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
@@ -356,7 +357,8 @@ func collect(supply: Supplies.Supply) -> bool:
 		return false
 	supplies.collect(supply, got)
 	WorldSfx.play_pickup(_player.global_position)
-	hud.toast("+%d %s" % [got, Trunk.ITEMS[supply.item]["label"]], GOLD)
+	var how := FieldGear.how(supply.item, Controller.in_hand())
+	hud.toast("+%d %s%s" % [got, Trunk.ITEMS[supply.item]["label"], "   ·   " + how if how != "" else ""], GOLD)
 	hud.offer("", "")
 	_changed()
 	return true

@@ -244,6 +244,8 @@ func _check_stimuli() -> void:
 func _check_open_world() -> void:
 	var play: Node = load("res://scenes/play.tscn").instantiate()
 	add_child(play)
+	for id: String in ["handset"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(play, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	await ticks(50)
 	var live: Variant = play.get("radio")
 	ok("the open world carries a shortwave radio", live != null and live is Radio)

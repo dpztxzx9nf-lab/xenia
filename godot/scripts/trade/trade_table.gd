@@ -160,6 +160,16 @@ func hitch() -> String:
 	return bag.lacks_room(mine, theirs)
 
 
+## When it is handed over: the rest first, then the fish from the last one down, then the guns.
+static func _turn(id: String) -> float:
+	match Bag.kind_of(id):
+		"fish":
+			return 1.0 / (2.0 + int(Bag.what_of(id)))
+		"gun":
+			return 1.0
+	return 0.0
+
+
 func strike() -> bool:
 	if hitch() != "":
 		return false
@@ -176,10 +186,7 @@ func strike() -> bool:
 	var worth := asked()
 	# The last fish first, or the others move up. And the rounds before the gun they are for.
 	var ids: Array = gave.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		if Bag.kind_of(a) == "fish" and Bag.kind_of(b) == "fish":
-			return int(Bag.what_of(a)) > int(Bag.what_of(b))
-		return int(Bag.kind_of(a) != "gun") > int(Bag.kind_of(b) != "gun"))
+	ids.sort_custom(func(a: String, b: String) -> bool: return _turn(a) < _turn(b))
 	for id: String in ids:
 		bag.take(id, gave[id])
 	# What is for the gun in hand before any other gun comes to hand.

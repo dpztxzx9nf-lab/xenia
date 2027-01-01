@@ -331,12 +331,13 @@ func give(id: String, n: int) -> void:
 			world.logistics._changed()
 
 
-## The weapons and plates among these, in pounds. A better one of what is carried only replaces it.
-func _lift(of: Dictionary) -> float:
+## The weapons and plates among these, in pounds. A better one of what is carried only replaces it,
+## unless the one that is carried goes the other way.
+func _lift(of: Dictionary, leaving := {}) -> float:
 	var sum := 0.0
 	for id: String in of:
 		var what := what_of(id)
-		if kind_of(id) == "gun" or (kind_of(id) == "rare" and what not in player.owned_weapons):
+		if kind_of(id) == "gun" or (kind_of(id) == "rare" and (what not in player.owned_weapons or leaving.has("gun:" + what))):
 			sum += Carry.weight_of(what)
 		elif id == "pack:armor":
 			sum += Carry.PLATE * of[id]
@@ -353,7 +354,7 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 				box.spend(what_of(id))
 	var heavy := 0.0
 	var light := 0.0
-	var lift := _lift(got) - _lift(given)
+	var lift := _lift(got, given) - _lift(given)
 	if lift > 0.0 and player.get("carry") and lift > player.carry.left() + 0.001:
 		return "Too heavy. That is %s lb more, and you can lift %s" % [Carry.said(lift), Carry.said(maxf(0.0, player.carry.left()))]
 	for id: String in given:

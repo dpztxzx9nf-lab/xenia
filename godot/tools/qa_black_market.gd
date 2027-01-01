@@ -274,8 +274,14 @@ func _check_selling() -> void:
 	var loaded: String = hub.bag.lacks_room({}, {"gun:rpg": 1})
 	ok("what is too heavy stays on the table", "Too heavy" in loaded and "Too heavy" in hub.bag.lacks_room({}, {"pack:armor": 1}), [loaded, carry.words()])
 	ok("unless enough goes the other way", "Too heavy" not in hub.bag.lacks_room({"pack:armor": 3}, {"gun:rpg": 1}), hub.bag.lacks_room({"pack:armor": 3}, {"gun:rpg": 1}))
+	ok("a gun that is given away does not hide the weight of its better one", "Too heavy" in hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "pack:armor": 1}), hub.bag.lacks_room({"gun:m4": 1}, {"rare:m4": 1, "pack:armor": 1}))
 	for i in filler:
 		p.logistics.pack.slots.pop_back()
+	var both: Array = m.Stalls.shelf("Vault Hub", ["m79", "mgl"], {}).filter(func(each: Dictionary) -> bool: return String(each["id"]).begins_with("ammo:"))
+	ok("two launchers that share their rounds are offered them once", both.size() == 1, both)
+	var turns: Array = ["fish:0", "gun:ak", "hardware", "fish:2", "scrap", "fish:1"]
+	turns.sort_custom(func(a: String, b: String) -> bool: return hub._turn(a) < hub._turn(b))
+	ok("the last fish goes first, and a gun last of all", turns.slice(2) == ["fish:2", "fish:1", "fish:0", "gun:ak"], turns)
 	p.player.loot_rarity["m4"] = 4
 	var clean: float = hub.bag.about("gun:m4")["worth"]
 	p.player.wear.dirt["m4"] = 1.0

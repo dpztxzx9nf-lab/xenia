@@ -67,7 +67,14 @@ static func shelf(title: String, guns: Array, sold: Dictionary) -> Array[Diction
 	for id: String in all:
 		var ids: Array = [id]
 		if id == "ammo":
-			ids = guns.map(func(kind: String) -> String: return "ammo:" + kind)
+			# Guns that fire the same round share the spare ones, so those are offered once.
+			var calibers: Array[String] = []
+			ids = []
+			for kind: String in guns:
+				var caliber := String(Weapons.spec(kind).get("caliber", ""))
+				if caliber == "" or caliber not in calibers:
+					ids.append("ammo:" + kind)
+					calibers.append(caliber)
 		for each: String in ids:
 			var most: int = all[id]
 			if id == "ammo":

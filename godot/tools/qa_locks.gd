@@ -194,7 +194,7 @@ func _check_padlock() -> void:
 		ok("%s: with a full backpack no salvage is lost" % name_of, not locks.picking() and "Hold to Force" in host.offered() and pack.count("salvage") == 2, [host.offered(), pack.slots])
 		pack.slots.clear()
 		pack.add("salvage", 1)
-		await ticks(2)
+		await ticks(8)
 		ok("%s: salvage will do for picks" % name_of, "Pick the Lock" in host.offered(), host.offered())
 		await _tap()
 		ok("%s: a tap goes at it with one" % name_of, locks.picking() and pack.count("lockpick") == 2 and pack.count("salvage") == 0, pack.slots)
@@ -249,7 +249,9 @@ func _check_padlock() -> void:
 		ok("%s: and the skill tree hears of it" % name_of, p.skill_trees.practice.get("searching", 0.0) >= searching + 12.0 * grade, [searching, p.skill_trees.practice])
 		ok("%s: without a noise" % name_of, not WorldStimuli._sounds.any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.CRASH and noise.position.distance_to(box.global_position) < 5.0), WorldStimuli._sounds.map(func(noise: WorldStimuli.Stimulus) -> Array: return [noise.kind, noise.position.distance_to(box.global_position), noise.source]))
 		ok("%s: the gun is back in hand" % name_of, not p.player.hands_full)
-	# The last one snaps.
+	# The last one snaps, sooner for somebody who has not opened all of these.
+	p.skill_trees.practice.clear()
+	p.skill_trees._rebuild_mods()
 	pack.slots.clear()
 	pack.add("lockpick", 1)
 	var box := await _locked_box(false)

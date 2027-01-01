@@ -67,7 +67,6 @@ const SLEEP_RANGE := 175.0
 const CLEAR_TIME := 60.0
 const CLEAR_RANGE := 55.0
 const MAX_HIT := 40.0
-const LAST_GUNS: Array[String] = ["deagle", "revolver", "glock"]  # What somebody who is down can still shoot, as in player.gd.
 const REVIVE_HEALTH := 40.0
 const DEATH_SENDS := 6  # Snapshots can get lost, so each death goes out this many times.
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
@@ -473,7 +472,7 @@ func _can_rise(rec: Dictionary) -> bool:
 
 
 func _stands_last(rec: Dictionary) -> bool:
-	return rec.get("downed", false) and rec.get("pose", {}).get("ls", false) == true and _gun_of(rec) in LAST_GUNS
+	return rec.get("downed", false) and rec.get("pose", {}).get("ls", false) == true and _gun_of(rec) in Weapons.SIDEARMS
 
 
 func _rise_by_kill(rec: Dictionary) -> void:

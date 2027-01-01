@@ -11,7 +11,6 @@ const TAC_RECOVER_TIME := 3.5  # seconds from spent to fresh, while not in a tac
 const TAC_LEAST := 1.2  # seconds of it that must be ready before another can start
 const CROWD := 4  # As many infected within CROWD_NEAR metres make a crowd, for Crowd Fighter.
 const CROWD_NEAR := 10.0
-const LAST_GUNS: Array[String] = ["deagle", "revolver", "glock"]
 const BREATH_TIME := 1.0  # Seconds of aiming without a step until the breath is held, for One breath,
 const BREATH_HITS := 1.5  # and what that one shot is worth.
 const BREATH_KICKS := 0.35
@@ -573,9 +572,9 @@ func _last_gun() -> String:
 	if not downed_crawl or in_match or gun_post != null or SkillTrees.modifier("last_stand_bonus") <= 0.0:
 		return ""
 	var guns: Array[String] = [weapon]
-	guns.append_array(LAST_GUNS)
+	guns.append_array(Weapons.SIDEARMS)
 	for gun in guns:
-		if gun in LAST_GUNS and gun in owned_weapons and _ammo.has(gun) and int(_ammo[gun]["mag"]) + int(_ammo[gun]["reserve"]) > 0:
+		if gun in Weapons.SIDEARMS and gun in owned_weapons and _ammo.has(gun) and int(_ammo[gun]["mag"]) + int(_ammo[gun]["reserve"]) > 0:
 			return gun
 	return ""
 

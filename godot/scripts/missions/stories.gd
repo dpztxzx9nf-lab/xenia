@@ -20,11 +20,13 @@ const News := preload("res://scripts/world_gen/world_news.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const FX := preload("res://scripts/combat_fx.gd")
 const Do := Plan.Do
 
 const CALL_AFTER := 240.0  # Seconds in the world, above the ground and out of trouble, before the radio calls.
 const CALL_NEXT := 600.0  # From the end of one mission to the call of the next.
 const ASK_AGAIN := 0.5
+const SPIT_TIME := 0.85  # Seconds for each, as with what else is buried.
 const NEAR := 120.0  # Metres at which what stands at a place is made,
 const FAR := 170.0  # and at which it is let go.
 const DEEP := 60.0  # The same for what lies under the ground.
@@ -319,7 +321,7 @@ func _shown(leg: int) -> bool:
 		return false
 	if row.has("later"):
 		return step_at(leg / Plan.STEPS) >= leg % Plan.STEPS
-	return row["do"] in [Do.FIND, Do.BOARD, Do.BEARING, Do.SIGNAL, Do.BEACON] or is_started(leg / Plan.STEPS)
+	return row["do"] in [Do.FIND, Do.BOARD, Do.BEARING, Do.SIGNAL, Do.BEACON, Do.DIG, Do.VALVES, Do.USE] or is_started(leg / Plan.STEPS)
 
 
 ## One at a time is made, so that nobody sees a slow frame.
@@ -347,6 +349,9 @@ func _mind_props() -> void:
 				_show_board(leg, false)
 				if step_at(mission) > step:
 					piece.open_door()
+			if props.has(leg) and Plan.step_of(leg)["prop"] == &"deposits":
+				# There is only one of it: in the ground, or with whoever took it.
+				props[leg].visible = _use_of(leg) != "" and not _carries("envelopes")
 
 
 ## The named ones wear their name, for everybody.
@@ -392,6 +397,12 @@ func _show_board(leg: int, heard: bool, tripped := false) -> void:
 			props[leg].burn_out()
 		props[leg].set_running(boards.has(leg) and boards[leg][1] > 0.0)
 		return
+	if Plan.step_of(leg)["do"] == Do.DIG:
+		var spits: int = (boards[leg][0] as Array).size() if boards.has(leg) else Plan.step_of(leg)["spits"] if step_at(leg / Plan.STEPS) > leg % Plan.STEPS else 0
+		if props[leg].show_dug(spits) and heard:
+			FX.dust(self, props[leg].global_position + Vector3.UP * 0.15, 0.5)
+			WorldSfx.play_impact("dirt", props[leg].global_position)
+		return
 	if props[leg].panel == null:
 		return
 	var piece := props[leg]
@@ -408,7 +419,7 @@ func _show_board(leg: int, heard: bool, tripped := false) -> void:
 	var starts := goes and not piece.running
 	if piece.panel.show_state(row[0] if not row.is_empty() else [], goes) and heard:
 		WorldSfx.play_made(Props.Box.take("lever"), at, -3.0, 50.0, 8.0)
-		if starts:
+		if starts and piece._blades:
 			WorldSfx.play_made(Props.Box.take("engine_start"), piece.to_global(Vector3(1.7, 0.8, 0)), 0.0, 90.0, 10.0)
 	piece.set_running(goes)
 
@@ -468,9 +479,17 @@ func tick_key(free: bool, key: String, pressed: bool) -> void:
 		return
 	if props[leg].panel:
 		words = "%s: %s" % [words, Plan.step_of(leg)["levers"][found[1]]]
-	prompt.offer(key, words, TINT, _sent(leg))
-	if pressed and _ask_wait <= 0.0:
+	prompt.offer(key, words, TINT, _needle(leg, found[1]) if Plan.step_of(leg)["do"] == Do.VALVES else _sent(leg))
+	var digs: bool = Plan.step_of(leg)["do"] == Do.DIG
+	if digs:
+		prompt.progress(float((boards[leg][0] as Array).size() if boards.has(leg) else 0) / float(Plan.step_of(leg)["spits"]))
+	if (pressed or digs and Input.is_action_pressed("interact")) and _ask_wait <= 0.0:
 		_use(leg, found[1])
+
+
+## What the gauge over a wheel shows, for whoever can not tell it from there.
+func _needle(leg: int, part: int) -> String:
+	return Props.Valves.says(props[leg].panel.down, Plan.step_of(leg)["sets"], part)
 
 
 ## What the lamp has sent so far.
@@ -481,7 +500,7 @@ func _sent(leg: int) -> String:
 
 
 func _is_down(leg: int, part: int) -> bool:
-	return boards.has(leg) and part in boards[leg][0]
+	return Plan.step_of(leg)["do"] == Do.BOARD and boards.has(leg) and part in boards[leg][0]
 
 
 ## What the key would do at that place now. "" is nothing, and "full" is not with this pack.
@@ -492,7 +511,7 @@ func _use_of(leg: int) -> String:
 	match row["do"]:
 		Do.FIND:
 			return row["prompt"]
-		Do.BEARING:
+		Do.BEARING, Do.DIG, Do.USE:
 			return row["prompt"] if mine == step else ""
 		Do.LOCK:
 			if is_done(leg / Plan.STEPS) or mine < step or _carries(row["item"]):
@@ -500,7 +519,7 @@ func _use_of(leg: int) -> String:
 			if world.logistics.pack.room_for({"id": row["item"], "n": 1}) < 1:
 				return "full"
 			return row["prompt"] if mine == step else row["again"]
-		Do.BOARD, Do.SIGNAL, Do.BEACON:
+		Do.BOARD, Do.SIGNAL, Do.BEACON, Do.VALVES:
 			return row["prompt"] if mine <= step and (not boards.has(leg) or boards[leg][1] <= 0.0) else ""
 		Do.FETCH:
 			if is_done(leg / Plan.STEPS) or mine < step or mine > step and _carries(row["item"]):
@@ -516,6 +535,8 @@ func _use(leg: int, part: int) -> void:
 	var again := step_at(leg / Plan.STEPS) > leg % Plan.STEPS
 	_ask_wait = ASK_AGAIN if props[leg].panel == null else 0.35
 	prompt.offer("", "")
+	if row["do"] == Do.DIG:
+		_ask_wait = SPIT_TIME
 	match row["do"]:
 		Do.BEARING, Do.SIGNAL:
 			hands.begin(leg)
@@ -548,7 +569,7 @@ func _use(leg: int, part: int) -> void:
 				WorldSfx.play_pickup(props[leg].global_position)
 				_mark(leg / Plan.STEPS, true)
 			return
-		Do.DELIVER, Do.BEACON:
+		Do.DELIVER, Do.BEACON, Do.DIG, Do.USE:
 			player.act("loot")
 	if not again:
 		_report(leg, part)
@@ -706,7 +727,7 @@ func _hear_done(rows: Array) -> void:
 		if props.has(leg):
 			if step["do"] == Do.FETCH:
 				props[leg].play_tape(Voice.seconds_of(step.get("voice", "")))
-			elif step["do"] == Do.DELIVER:
+			elif step["do"] in [Do.DELIVER, Do.USE]:
 				props[leg].open_door()
 				WorldSfx.play_made(Props.Box.take("open_light"), props[leg].global_position, -4.0, 30.0, 6.0)
 		if _me not in row[1] or step_at(mission) > leg % Plan.STEPS:

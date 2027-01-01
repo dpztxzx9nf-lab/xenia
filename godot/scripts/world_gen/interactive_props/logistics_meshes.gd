@@ -53,6 +53,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_medicine(kit)
 		elif item == "keepsake":
 			_draw_keepsake(kit)
+		elif item == "envelopes":
+			preload("res://scripts/missions/town_props.gd").draw_box(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()

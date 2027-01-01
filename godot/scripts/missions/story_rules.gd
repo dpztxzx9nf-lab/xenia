@@ -11,6 +11,7 @@ const Held := preload("res://scripts/coop/held_infected.gd")
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
+const Valves := preload("res://scripts/missions/valve_board.gd")
 const Do := Plan.Do
 
 const REYES := People.DOCTOR * Plan.Spots.MOST + Plan.Spots.CHURCH
@@ -137,12 +138,16 @@ func report(who: int, leg: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	match step["do"]:
 		Do.FIND when not step.has("pays"):  # Those that pay are for whoever is at them.
 			_finish(leg, who)
-		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING, Do.STAY, Do.LOCK:
+		Do.FIND, Do.FETCH, Do.DELIVER, Do.BEARING, Do.STAY, Do.LOCK, Do.USE:
 			if not holders.get(leg, {}).has(who) or step["do"] == Do.LOCK and part != step["code"]:
 				return false
 			_finish(leg, who)
 		Do.BOARD, Do.SIGNAL, Do.BEACON:
 			return _throw(leg, part)
+		Do.VALVES:
+			return _turn(leg, part)
+		Do.DIG:
+			return holders.get(leg, {}).has(who) and _dig(leg, who)
 		_:
 			return false
 	return true
@@ -216,6 +221,34 @@ func _throw(leg: int, part: int) -> bool:
 		row["left"] = float(step["runs"])
 		row["wave"] = 6.0
 		bang.call(at, 90.0)  # The noise of the engine, or a light that is seen from all over the point.
+	return true
+
+
+## One of the wheels goes a quarter further. Once all of them stand as they should, the water runs.
+func _turn(leg: int, part: int) -> bool:
+	var step := Plan.step_of(leg)
+	var goal: Array = step["sets"]
+	var row: Dictionary = boards.get_or_add(leg, _idle())
+	if part < 0 or part >= goal.size() or row["left"] > 0.0:
+		return false
+	if row["down"].size() != goal.size():
+		row["down"] = goal.map(func(_each: int) -> int: return 0)
+	row["down"][part] = (int(row["down"][part]) + 1) % Valves.TURNS
+	bang.call(Plan.at_of(leg).origin, 18.0)
+	if row["down"] == goal:
+		row["left"] = float(step["runs"])
+		row["wave"] = 6.0
+		bang.call(Plan.at_of(leg).origin, 90.0)
+	return true
+
+
+## One spit of earth, which is heard. Whoever helps digs at the same hole.
+func _dig(leg: int, who: int) -> bool:
+	var row: Dictionary = boards.get_or_add(leg, _idle())
+	row["down"].append(0)
+	bang.call(Plan.at_of(leg).origin, 24.0)
+	if row["down"].size() >= int(Plan.step_of(leg)["spits"]):
+		_finish(leg, who)
 	return true
 
 

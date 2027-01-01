@@ -1,12 +1,13 @@
 extends "res://tools/qa_open_world.gd"
 ## The missions with a story, in a world of the player's own: the call, every step of Relief Two
 ## with real keys, what is lost and fetched again, and what is still there after a new start.
-## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..6]
+## godot --headless --path godot --fixed-fps 60 res://tools/qa_missions.tscn -- --no-signin [--part=1..8]
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
 const Stories := preload("res://scripts/missions/stories.gd")
 const Plan := Stories.Plan
+const Valves := preload("res://scripts/missions/valve_board.gd")
 const Rules := Stories.Rules
 const Lies := preload("res://tools/loot_on_ground.gd")
 const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
@@ -15,6 +16,8 @@ const AIR := 2 * Plan.STEPS  # The first legs of Dead Air and of Low Water.
 const LOW := 3 * Plan.STEPS
 const TAPE := 4 * Plan.STEPS
 const NIGHT := 5 * Plan.STEPS
+const NAMES := 6 * Plan.STEPS
+const CLEAN := 7 * Plan.STEPS
 const FILES: Array[String] = ["user://qa_story.json", "user://qa_story_cash.json", "user://qa_story_pack.json", "user://xenia_career_qa_stories.json"]
 
 var s: Stories
@@ -43,7 +46,7 @@ func _ready() -> void:
 		s.steps.clear()
 		await _check_dead_air()
 		_forget()
-	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night]]:
+	for each: Array in [["4", _check_low_water], ["5", _check_tape], ["6", _check_night], ["7", _check_names], ["8", _check_clean]]:
 		if part in ["all", each[0]]:
 			if is_instance_valid(p.first_steps):
 				p.first_steps.queue_free()
@@ -664,3 +667,98 @@ func _check_night() -> void:
 	var from: Vector3 = s.boat.position
 	await ticks(400)
 	ok("and the boat leaves", s.boat.position.distance_to(from) > 8.0, s.boat.position.distance_to(from))
+
+
+# Forty-One Names
+
+func _check_names() -> void:
+	ok("the radio asks about the bank", Plan.MISSIONS[6]["id"] == &"forty_one_names" and Stories.Voice.Lines.CLIPS.has("names_call"))
+	s.call_out(6)
+	await note_at(NAMES, Vector3(0, -1.0, 0.95), "Read the book")
+	ok("the telegraph office is on the map", s.step_at(6) == 1 and Stories.News.knows(Stories._news_id(6)), s.steps)
+	await guarded(NAMES + 1, Vector3(0, -1.0, 4.0), 3)
+	await note_at(NAMES + 1, Vector3(0, -1.0, 0.95), "Read the letter")
+	ok("no pin says which grave", s.step_at(6) == 2 and not Stories.News.knows(Stories._news_id(6)), s.steps)
+	await guarded(NAMES + 2, Vector3(-4.0, 0.1, 3.0), 3)
+	var words: String = await stand_at(NAMES + 2, Vector3(0.0, 0, 1.75))
+	ok("it can be dug up", "Dig" in words, [words, here(), Plan.at_of(NAMES + 2).origin])
+	ok("and the box is not seen yet", not s.props.has(NAMES + 3))
+	await press()
+	ok("one spit", s.boards.has(NAMES + 2) and s.boards[NAMES + 2][0].size() == 1 and s.props[NAMES + 2]._dug == 1, s.boards)
+	Input.action_press("interact")
+	for i in 400:
+		p.player.health = 100.0
+		await ticks(1)
+		if s.step_at(6) == 3:
+			break
+	Input.action_release("interact")
+	ok("the key can be held for the rest", s.step_at(6) == 3, s.boards)
+	clear_all()
+	await ticks(60)
+	ok("there is the box", s.props.has(NAMES + 3) and s.props[NAMES + 3].visible and s.props[NAMES + 2]._dug == 5, s.props.keys())
+	words = await stand_at(NAMES + 3, Vector3(0.0, 0, 1.6))
+	ok("it can be lifted out", "Lift the box out" in words, words)
+	await press()
+	await ticks(60)
+	var pack: RefCounted = p.logistics.pack
+	ok("it is in the pack, and no longer in the ground", s.step_at(6) == 4 and pack.count("envelopes") == 1 and not s.props[NAMES + 3].visible, [s.steps, pack.count("envelopes")])
+	pack.take(pack.find("envelopes"))
+	await ticks(60)
+	ok("lost, it can be had again", s.props[NAMES + 3].visible and s._aim_step(6) == 3 and "Lift" in s.offered(), s.offered())
+	await press()
+	ok("once", pack.count("envelopes") == 1 and s._aim_step(6) == 4)
+	words = await stand_at(NAMES + 4, Vector3(0.2, 0, 1.5))
+	ok("the board waits for it", "Put the box on the shelf" in words, [words, here(), Plan.at_of(NAMES + 4).origin])
+	ok("with an empty shelf", not s.props[NAMES + 4]._brought.visible)
+	await press()
+	await ticks(90)
+	ok("which ends it", s.is_done(6) and pack.count("envelopes") == 0 and s.voice.spoken.back() == "names_end" and s.props[NAMES + 4]._brought.visible, [s.steps, s.voice.spoken])
+	await _paid()
+
+
+func _paid() -> void:
+	ok("it pays", Lies.amount(p, "cash") >= 600, Lies.amount(p, "cash"))
+	var bad: Variant = Lies.badly_placed(p)
+	ok("where it can be reached", bad.is_empty(), bad)
+
+
+# Clean Water
+
+func _check_clean() -> void:
+	ok("it comes after Night Watch", Plan.MISSIONS[7]["id"] == &"clean_water" and Plan.MISSIONS[7]["after"] == 5)
+	var goal: Array = Plan.step_of(CLEAN + 1)["sets"]
+	var right := 0
+	for i in 64:
+		var wheels := [i % 4, i / 4 % 4, i / 16]
+		if range(3).all(func(k: int) -> bool: return Valves.pressure(wheels, k) == Valves.pressure(goal, k)):
+			right += 1
+	ok("there is one way to have all three on their green", right == 1, right)
+	ok("and every needle stays on its gauge", range(64).all(func(i: int) -> bool: return range(3).all(func(k: int) -> bool: return Valves.pressure([i % 4, i / 4 % 4, i / 16], k) >= Valves.LOW and Valves.pressure([i % 4, i / 4 % 4, i / 16], k) <= Valves.HIGH_MOST)))
+	s.call_out(7)
+	await note_at(CLEAN, Vector3(0, 0, 1.0), "Read the plan")
+	var at := CLEAN + 1
+	# In front of the middle one, and a look at each of the others from there.
+	var words: String = await stand_at(at, Vector3(0.0, 0, 1.35))
+	ok("the wheels can be turned", "Turn the wheel" in words, [words, here(), Plan.at_of(at).origin])
+	await press()
+	ok("a quarter at a time", s.boards.has(at) and s.boards[at][0].reduce(func(a: int, b: int) -> int: return a + b, 0) == 1, s.boards)
+	ok("the needle goes with it", s.props[at].panel.down == s.boards[at][0])
+	ok("and the prompt says how it stands", "the green" in s.prompt.offered_detail(), s.prompt.offered_detail())
+	for i in 3:
+		s._ask_wait = 0.0
+		await press()
+		await ticks(24)
+	ok("and after the last it is shut again", s.boards[at][0] == [0, 0, 0], s.boards)
+	for i in 3:
+		for k: int in goal[i]:
+			s._report(at, i)
+			await ticks(2)
+	ok("then it runs", s.boards[at][1] > 60.0 and s.props[at].running, s.boards)
+	await hold_on(at, 5600)
+	ok("until the mains are clean", s.step_at(7) == 2, s.steps)
+	words = await stand_at(at + 1, Vector3(0.5, 0, 1.2))
+	ok("the hydrant can be opened", "Open the hydrant" in words, [words, here(), Plan.at_of(at + 1).origin])
+	await press()
+	await ticks(90)
+	ok("which ends it", s.is_done(7) and s.voice.spoken.back() == "clean_end" and s.props[at + 1]._water.visible, [s.steps, s.voice.spoken])
+	await _paid()

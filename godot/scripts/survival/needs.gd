@@ -6,6 +6,8 @@ extends RefCounted
 const FULL := 100.0
 ## Below this it shows, and begins to be felt.
 const LOW := 30.0
+## With less than this missing there is nothing to eat or drink for.
+const SATED := 5.0
 ## Minutes of play from full to empty.
 const FOOD_LASTS := 60.0
 const WATER_LASTS := 40.0
@@ -39,6 +41,14 @@ func tick(delta: float, running: bool, hunger := 1.0, thirst := 1.0) -> void:
 func add(more_food: float, more_water: float) -> void:
 	food = clampf(food + more_food, 0.0, FULL)
 	water = clampf(water + more_water, 0.0, FULL)
+
+
+func hungry() -> bool:
+	return FULL - food >= SATED
+
+
+func thirsty() -> bool:
+	return FULL - water >= SATED
 
 
 ## 1 while neither is low, down to 0 when one of them is empty.

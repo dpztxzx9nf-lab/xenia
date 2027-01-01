@@ -260,7 +260,7 @@ func _one_key() -> void:
 	kit.needs.food = 100.0
 	kit.satchel.add("potato", 1)
 	await _tap(KEY_F, 0.6)
-	ok("held, it only picks", light.on != was and kit.satchel.picked and kit.hint_words().begins_with("[F]"), kit.hint_words())
+	ok("held, it only picks", light.on != was and kit.satchel.picked and kit.hint_words().contains("You're full"), kit.hint_words())
 	kit.satchel.clear()
 	kit._hint_left = 0.0
 	await _tap(KEY_F)
@@ -268,12 +268,66 @@ func _one_key() -> void:
 	var wheel: CanvasLayer = p.hud.wheel
 	kit.satchel.add("potato", 1)
 	wheel._read_states()
+	ok("the gadget wheel says that the player is full", not wheel._states["food"][1] and wheel._states["food"][0] == "You're full", wheel._states["food"])
+	kit.needs.food = 60.0
+	wheel._read_states()
 	ok("the gadget wheel feeds whoever plays with a controller", wheel.ORDER.has("food") and wheel._states["food"][1], wheel._states["food"])
 	kit.satchel.clear()
 
 
+## Food and water are not used up for nothing.
+func _no_waste() -> void:
+	kit.satchel.clear()
+	kit.needs.add(100.0, 100.0)
+	kit.body.heat = 0.0
+	kit.chill = 0.0
+	p.player.health = p.player.max_health
+	kit.satchel.add("canned_food", 2)
+	kit.satchel.add("bottled_water", 2)
+	kit._hint_left = 6.0
+	ok("with nothing needed no meal is offered", kit.hint_words() == "", kit.hint_words())
+	for id: String in ["canned_food", "bottled_water"]:
+		ok("%s is kept" % id, not kit.eat(id) and not kit.use_field() and kit.satchel.count(id) == 2, kit.hint_words())
+	kit._news_left = 0.0
+	kit.needs.water = 50.0
+	ok("full but thirsty, water is offered", kit.next_meal() == "bottled_water" and kit.helps("bottled_water") and not kit.helps("canned_food"), kit.next_meal())
+	ok("a tomato or a stew is a drink too", kit.helps("tomato") and kit.helps("hearty_stew", false))
+	kit.satchel.clear()
+	kit.satchel.add("canned_food", 2)
+	kit.needs.water = 10.0
+	kit._hint_left = 6.0
+	ok("beans are kept when only thirsty", kit.hint_words() == "" and not kit.use_field() and kit.satchel.count("canned_food") == 2, kit.hint_words())
+	kit.needs.add(100.0, 100.0)
+	kit.satchel.add("hearty_stew", 2)
+	ok("a stew with a full stomach has to be asked for", not kit.helps("hearty_stew", false) and kit.helps("hearty_stew"))
+	kit.buffs["hearty_stew"] = 0.0
+	ok("then it still warms and strengthens", kit.eat("hearty_stew") and kit.buffs["hearty_stew"] > 0.0)
+	ok("but not twice", not kit.eat("hearty_stew") and kit.satchel.count("hearty_stew") == 1)
+	kit._clear_stew()
+	kit.buffs["hearty_stew"] = 0.0
+	p.player.health = p.player.max_health - 20.0
+	ok("berries are for the hurt as well", kit.helps("fresh_berries"))
+	p.player.health = p.player.max_health
+	kit.body.heat = 0.5
+	ok("and water for the overheated", kit.helps("bottled_water"))
+	kit.satchel.clear()
+	kit.satchel.add("canned_food", 1)
+	kit.satchel.add("bottled_water", 1)
+	kit.satchel.chosen = "canned_food"
+	ok("the wheel finds that water, [F] does not", kit.wheel_state()[0].contains("drink Bottled Water") and kit.next_meal() == "canned_food" and not kit.use_field() and kit.use_field(true) and kit.satchel.count("bottled_water") == 0, kit.wheel_state())
+	kit.body.heat = 0.0
+	kit.satchel.clear()
+	kit.needs.water = 98.0
+	ok("a barrel fills only the canteen of who is not thirsty", kit.drinks_wanted() == kit.Catalog.most("canteen"), kit.drinks_wanted())
+	kit.satchel.add("canteen", 5)
+	ok("and nobody drinks with nothing to fill", not kit.could_drink() and not kit.drink_here())
+	kit.satchel.clear()
+	kit._news_left = 0.0
+
+
 func _eating() -> void:
 	await _one_key()
+	_no_waste()
 	kit.satchel.clear()
 	ok("a new player is neither hungry nor thirsty", kit.needs.food > 95.0 and kit.need_rows().is_empty())
 	kit.needs.food = 20.0

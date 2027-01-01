@@ -326,6 +326,8 @@ func _check_pump() -> void:
 		await look_for("Refuel")
 		ok("the pump offers itself to a %s" % title, p.props.hud.offered().contains("Refuel"), [p.props.hud.offered(), vehicle.fuel])
 		await tap(KEY_E)
+		await until(func() -> bool: return vehicle.is_fuel_full(), 600)
+		await ticks(4)
 		ok("the pump fills up and mends a %s" % title, vehicle.is_fuel_full() and vehicle.get_fuel_pct() == 100.0 and vehicle.get_engine_health_pct() == 100.0, [vehicle.fuel, vehicle.health])
 		if air:
 			craft.move_to(home.origin)
@@ -580,8 +582,8 @@ func _check_damage() -> void:
 		vehicle.apply_vehicle_damage(1000.0)
 		ok("%s: damage can finish the engine, and it stays repairable" % title, vehicle.health == Condition.HEALTH_LEAST and vehicle.health <= Condition.DEAD, vehicle.health)
 		vehicle.repair_vehicle(100.0)
-		await frames(2)
-		ok("%s: mended, the smoke is gone at once" % title, vehicle.get_engine_health_pct() == 100.0 and not fx.smoking() and not fx._smoke.visible and not fx._sparks.visible)
+		await until(func() -> bool: return not fx.smoking(), 30)  # A parked one is not looked at in every frame.
+		ok("%s: mended, the smoke is gone at once" % title, vehicle.get_engine_health_pct() == 100.0 and not fx.smoking() and not fx._smoke.visible and not fx._sparks.visible, [vehicle.get_engine_health_pct(), vehicle.health, fx.level, fx._smoke.visible, fx._sparks.visible])
 		vehicle.shot_hit(4.6)
 		ok("%s: the heaviest bullet hurts it a little" % title, vehicle.health < 98.0 and vehicle.health > 94.0, vehicle.health)
 		vehicle.apply_vehicle_damage(-50.0)

@@ -46,6 +46,11 @@ class GuestDog extends Node3D:
 	var bits := 0
 	var barks := -1
 	var owner_id := 0
+	var person: Node3D
+	var rides := false  # By the word of its own game. `goal` is a place in the pod then.
+	var pod: Node3D  # The one that it is in here.
+	var _aboard := Vector3.ZERO
+	var _yaw_aboard := 0.0
 	var _mouth: MeshInstance3D
 	var _bears := 0
 	var _legs_left := randf() * 0.011
@@ -68,6 +73,7 @@ class GuestDog extends Node3D:
 		pace = clampf(row[5], 0.0, 20.0)
 		pose = clampi(int(row[6]), 0, Poses.Pose.size() - 1)
 		bits = int(row[7])
+		rides = bits & DogNet.CAB_BIT != 0
 		var said := int(row[8])
 		if barks >= 0 and said != barks:
 			rig.lunge = maxf(rig.lunge, 0.16)
@@ -101,13 +107,46 @@ class GuestDog extends Node3D:
 		if _mouth:
 			add_child(_mouth)
 
+	## Into the pod of its person, and out again. The two games are never quite as far along with a
+	## ride, so it stays where it is until this one has the pod there as well.
+	func _mind_the_pod(rails: Variant) -> void:
+		if pod != null and not is_instance_valid(pod):
+			_leave_pod()
+		if rides and pod == null and is_instance_valid(person) and is_instance_valid(person.get("pod")):
+			pod = person.pod
+			physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			_aboard = pod.global_transform.orthonormalized().affine_inverse() * global_position
+			_yaw_aboard = (pod.global_basis.orthonormalized().inverse() * global_basis.orthonormalized()).get_euler().y
+			if not visible or _aboard.distance_to(goal) > 2.0:
+				_aboard = goal
+				_yaw_aboard = yaw
+			show()
+		elif not rides and pod and (rails == null or rails.open_end(pod) != 0.0):
+			_leave_pod()
+
+	func _leave_pod() -> void:
+		pod = null
+		show()
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+		rotation = Vector3(0, rotation.y, 0)
+		reset_physics_interpolation()
+
+	func _step_aboard(delta: float) -> void:
+		if rides:
+			_aboard = _aboard.lerp(goal, 1.0 - exp(-9.0 * delta))
+			_yaw_aboard = lerp_angle(_yaw_aboard, yaw, 1.0 - exp(-10.0 * delta))
+		global_transform = pod.get_global_transform_interpolated().orthonormalized() * Transform3D(Basis(Vector3.UP, _yaw_aboard), _aboard)
+
 	func step(delta: float, out: Vector3, view: Vector3) -> void:
-		# On past where it was last seen, at the pace it had.
-		goal += Basis(Vector3.UP, yaw) * Vector3.FORWARD * pace * delta
-		if position.distance_to(goal) > 9.0:
-			position = goal
-		position = position.lerp(goal, 1.0 - exp(-9.0 * delta))
-		rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-10.0 * delta))
+		if pod:
+			_step_aboard(delta)
+		elif not rides:
+			# On past where it was last seen, at the pace it had.
+			goal += Basis(Vector3.UP, yaw) * Vector3.FORWARD * pace * delta
+			if position.distance_to(goal) > 9.0:
+				position = goal
+			position = position.lerp(goal, 1.0 - exp(-9.0 * delta))
+			rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-10.0 * delta))
 		Poses.hold(rig, pose as Poses.Pose)
 		rig.pace = pace
 		rig.pant = 1.0 if bits & 1 else 0.0
@@ -139,6 +178,7 @@ func tick(delta: float) -> void:
 			_forget(peer)
 			continue
 		for dog: GuestDog in shown[peer]:
+			dog._mind_the_pod(life.world.get("tunnel_transit"))
 			dog.step(delta, dog.position - life.here, life.player_view())
 	_reach_down()
 	for peer: int in _sticks.keys():
@@ -251,7 +291,15 @@ func rows_of_mine() -> Array:
 		var bits := (1 if dog.rig.pant > 0.3 else 0) | (2 if dog.rig.limp > 0.5 else 0) | (4 if dog.rig.shiver > 0.5 else 0) | (8 if dog.rig.shake > 0.6 else 0) | (DogNet.STICK_BIT if dog.has_stick() else 0)
 		if is_instance_valid(dog.cargo):
 			bits |= (int(dog.cargo.kind) + 1) << DogNet.LOAD_SHIFT
+		if dog.ride and life.crew.cabin.get("moving", false):
+			var spot: Vector3 = dog.ride.at
+			return ["%s:%s" % [dog.coat, dog.fur], snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(wrapf(dog.ride.yaw, -PI, PI), 0.01), snappedf(dog.speed, 0.1), int(dog.pose), bits | DogNet.CAB_BIT, dog.barks % 1000]
 		return ["%s:%s" % [dog.coat, dog.fur], snappedf(dog.position.x, 0.01), snappedf(dog.position.y, 0.01), snappedf(dog.position.z, 0.01), snappedf(dog.rotation.y, 0.01), snappedf(dog.speed, 0.1), int(dog.pose), bits, dog.barks % 1000])
+
+
+static func _is_near(row: Array, by: Vector3) -> bool:
+	var at := Vector3(row[1], row[2], row[3])
+	return absf(at.x) < 1.3 and absf(at.y) < 1.0 and absf(at.z) < 3.2 if int(row[7]) & DogNet.CAB_BIT else at.distance_to(by) < REACH
 
 
 func accept(from: int, data: Dictionary) -> void:
@@ -259,7 +307,7 @@ func accept(from: int, data: Dictionary) -> void:
 		return
 	var owner: Node3D = life.world.remotes[from]
 	var by: Vector3 = life.to_local(owner.global_position)
-	var rows := DogNet.clean(data.get("d")).filter(func(row: Array) -> bool: return Vector3(row[1], row[2], row[3]).distance_to(by) < REACH)
+	var rows := DogNet.clean(data.get("d")).filter(func(row: Array) -> bool: return _is_near(row, by))
 	var asked := DogNet.numbers(data.get("ask"), 7)
 	if not asked.is_empty():
 		_answer(from, asked, by)
@@ -288,9 +336,11 @@ func accept(from: int, data: Dictionary) -> void:
 			if count() - dogs.size() + kept.size() >= MOST:
 				continue
 			mine = GuestDog.new(row[0])
-			mine.position = at
+			mine.position = by if int(row[7]) & DogNet.CAB_BIT else at
 			mine.rotation.y = row[4]
+			mine.visible = not int(row[7]) & DogNet.CAB_BIT
 			mine.owner_id = from
+			mine.person = owner
 			add_child(mine)
 		mine.follow(row)
 		kept.append(mine)

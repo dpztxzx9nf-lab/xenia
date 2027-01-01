@@ -53,6 +53,7 @@ const PRAISE := 9.0  # Seconds after a job in which a hand on it is praise for t
 const STICKS: Array[StringName] = [&"find_stick", &"bring_stick", &"chew", &"tease"]
 const PLACES := {&"get": "Attack", &"fetch": "Fetch", &"go": "Scout"}
 const SCARE_NEAR := 20.0
+const Ride := preload("res://scripts/wildlife/dog_ride.gd")
 const BIG := 4.0  # Kilos of a fish that is worth a bark in the water,
 const HUGE := 9.0  # and of one that has to be laid on the ground, which is an event.
 const LETS_GO := 2.2  # Seconds left of crew.lost when it turns to its person.
@@ -106,6 +107,8 @@ var pose := Pose.STAND
 var carries: Node3D
 ## Places where it was hurt: [place, how much that still counts].
 var scares: Array[Array] = []
+
+var ride: Ride  # While it is in a pod.
 
 var _worth := 0.0
 var _doing_for := 0.0
@@ -343,6 +346,11 @@ func looked_at() -> void:
 ## With four of them at one's side every frame counts. A mind that works forty times a second is quick
 ## enough, and legs are posed in every other frame when frames are short.
 func tick(delta: float) -> void:
+	if ride == null:
+		_board()
+	if ride:
+		_ride(delta)
+		return
 	if _skipped > 0.0 or position.distance_squared_to(life.here) > 3600.0 or delta > 1.0 / 45.0:
 		_mind_left = 0.0
 		super(delta)
@@ -366,6 +374,70 @@ static func pose_every(gap: float, out: Vector3, view: Vector3) -> float:
 	if gap > 7.0 and out.dot(view) < 0.0:
 		return 0.05
 	return 1.0 / 90.0 if gap < 25.0 else 1.0 / 45.0
+
+
+# In a pod
+
+# It goes in behind its person. With the doors shut it is in there with them, wherever it was.
+func _board() -> void:
+	var cabin: Dictionary = crew.cabin
+	if cabin.is_empty() or order != Order.FOLLOW or downed or position.distance_to(life.here) > (200.0 if cabin["moving"] else LOST) or crew.hands.dog == self:
+		return
+	if not cabin["moving"] and (is_instance_valid(foe) or not Ride.can_walk(cabin, cabin["pod"].global_transform.affine_inverse() * global_position)):
+		return
+	foe = null
+	_errand_off()
+	_drop_it()
+	_trail.clear()
+	_petted = 0.0
+	_stroked = 0.0
+	ride = Ride.new(self, cabin)
+
+
+func _ride(delta: float) -> void:
+	var pods: Node3D = life.world.tunnel_transit
+	var end: float = pods.open_end(ride.pod) if is_instance_valid(ride.pod) else 0.0
+	var with_them: bool = crew.cabin.get("pod") == ride.pod
+	if not is_instance_valid(ride.pod) or end == 0.0 and not with_them:
+		# The pod went without them.
+		rejoin()
+		return
+	var moving: bool = end == 0.0
+	_petted = maxf(0.0, _petted - delta)
+	_mind_body(delta)
+	away = position.distance_to(life.here)
+	if downed:
+		# It lies where it fell until somebody helps it up.
+		speed = 0.0
+		ride.put()
+	elif not ride.tick(delta, crew.cabin, moving, crew.cabin["end"] if moving else end):
+		_get_out()
+		return
+	_hold(Pose.HURT if downed else Pose.HAPPY if _petted > 0.0 and speed < 0.3 else ride.pose_of(moving) as Pose)
+	watch(life.here)
+	rig.pace = speed
+	_legs_left += delta
+	if _legs_left >= pose_every(away, position - life.here, life.player_view()):
+		rig.pose(_legs_left)
+		_legs_left = 0.0
+
+
+func _get_out() -> void:
+	ride.end_it()
+	ride = null
+	home = position
+	wanted_speed = 0.0
+	_resting = false
+	_trail.clear()
+	_slot = Vector3.INF
+	_stuck = 0.0
+	_stuck_at = position
+	_settle(true)
+
+
+## The land over a tunnel says nothing about it, and nobody walks where the pods drive.
+func _dry(at: Vector3) -> bool:
+	return super(at) and not life.on_rails(at)
 
 
 func think(delta: float) -> void:
@@ -688,6 +760,9 @@ func rejoin() -> void:
 
 
 func _stand_at(at: Vector3) -> void:
+	if ride:
+		ride.end_it()
+		ride = null
 	position = at
 	away = position.distance_to(life.here)
 	foe = null

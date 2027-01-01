@@ -6,6 +6,7 @@ extends Node3D
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")  # For its puffs.
 const Sounds := preload("res://scripts/vehicles/logistics_sounds.gd")
+const Pool := preload("res://scripts/combat_vfx_pool.gd")
 
 const FAR := 110.0
 const LOOKS := {
@@ -16,6 +17,7 @@ const STEAM := {"tint": Color(0.86, 0.88, 0.90, 0.42), "size": Vector2(0.32, 0.6
 const PUFFS := 26
 const SPARKS := 7
 const SPARK := Color("FFB648")
+const FUEL := Color("6B4A1E")
 
 var level := Condition.Smoke.CLEAR
 var steaming := false
@@ -26,6 +28,7 @@ var _smoke: CPUParticles3D
 var _sparks: CPUParticles3D
 var _voice: AudioStreamPlayer3D
 var _next_spark := 0.6
+var _next_drop := 0.0
 var _seen := 0.0
 
 static var _speck: BoxMesh
@@ -61,6 +64,17 @@ func follow(health: float, up: Vector3, delta: float) -> void:
 		_sparks.gravity = up * -9.0
 		if _smoke.emitting:
 			_sparks.restart()
+
+
+## Fuel runs out of a cracked tank, drop by drop, onto the road.
+func leak(delta: float) -> void:
+	_next_drop -= delta
+	if _next_drop > 0.0 or not is_inside_tree():
+		return
+	_next_drop = 0.22
+	var pool := Pool.of(self)
+	if pool:
+		pool.piece(Pool.Kind.DROP, global_position - global_basis.y.normalized() * 0.35, Vector3.ZERO, FUEL, 0.016, 0.6, 9.8, 0.4, 0.6)
 
 
 ## The engine missed a beat.

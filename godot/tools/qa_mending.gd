@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _blood()
 	await _bite()
 	await _friend()
+	await _quick()
 	await _down()
 	friend = null
 	p.queue_free()
@@ -290,6 +291,54 @@ func _friend() -> void:
 	kit.cancel_wrap()
 	kit.bleeding = false
 	entry["health"] = 100.0
+	await ticks(60)
+
+
+## The gut poncho and the pills, as the server and a friend have them.
+func _quick() -> void:
+	const Wounds := preload("res://scripts/survival/wounds.gd")
+	var quick: RefCounted = p.survival.quick
+	var pack: RefCounted = p.logistics.pack
+	var spot := _surface()
+	place(spot + Vector3.UP * 0.1)
+	friend.at = spot + Vector3(0, 0, -3.0)
+	friend.shows = {"wd": Wounds.MASKED}
+	await ticks(90)
+	ok("a friend's poncho is seen", p.remotes[friend.id].humanoid.has_meta(&"gut_poncho") and p.remotes[friend.id].get_meta(&"masked", false))
+	friend.shows = {}
+	await ticks(30)
+	ok("and gone when it is off", not p.remotes[friend.id].humanoid.has_meta(&"gut_poncho"))
+	pack.add("poncho")
+	var slot := func(id: String) -> int:
+		for i in pack.slots.size():
+			if String(pack.slots[i].get("id", "")) == id:
+				return i
+		return -1
+	ok("without a body near it stays clean", not p.logistics.use_item(pack, slot.call("poncho")) and not quick.masked())
+	spot = _server.zone.to_local(entry["body"].global_position)
+	var foe: Node3D = _server.raise_held(spot + Vector3(1.2, 0.2, 0), 0, 0)
+	await ticks(40)
+	_server.wound(foe, 9999.0)
+	ok("its body can be reached", await wait_for(func() -> bool: return quick.body_near() != null, 6.0))
+	ok("so the poncho is smeared", p.logistics.use_item(pack, slot.call("poncho")) and await wait_for(func() -> bool: return quick.masked(), 9.0), p.survival.aid)
+	await ticks(30)
+	ok("and the infected of the server take them for one of their own", entry["body"].get_meta(&"masked", false) == true)
+	# A wall pushes the camera close while it is put on: then it is hidden with the rest of the body.
+	var rig: Node3D = p.player.camera_rig
+	var body: Node3D = p.player.humanoid
+	const Poncho := preload("res://scripts/survival/gut_poncho.gd")
+	Poncho.wear(body, false)
+	rig._camera_reach = 0.0
+	rig._refresh_avatar_framing()
+	Poncho.wear(body, true)
+	rig._refresh_avatar_framing()
+	var coat: MeshInstance3D = body.get_meta(&"gut_poncho")
+	ok("a close camera does not look into it", rig._avatar_occluded and coat.layers == 1 << (rig.LOCAL_AVATAR_OCCLUDED_LAYER - 1), coat.layers)
+	quick.take_off("")
+	await ticks(30)
+	ok("until it is off", entry["body"].get_meta(&"masked", false) == false)
+	entry["health"] = 100.0
+	entry["downed"] = false
 	await ticks(60)
 
 

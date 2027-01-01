@@ -1,21 +1,22 @@
 extends RefCounted
-## The four gadgets a player can carry: what they are called, how many fit, and what they cost.
+## The five gadgets a player can carry: what they are called, how many fit, and what they cost.
 
-const ORDER: Array[String] = ["molotov", "frag", "c4", "tripwire"]
+const ORDER: Array[String] = ["molotov", "frag", "c4", "tripwire", "smoke"]
 const SPECS := {
 	"molotov": {"label": "Molotov Cocktail", "verb": "Throw", "most": 4, "tint": Color("FF8A2E")},
 	"frag": {"label": "Frag Grenade", "verb": "Throw", "most": 4, "tint": Color("A9C46A")},
 	"c4": {"label": "C4 Charge", "verb": "Stick", "most": 6, "tint": Color("FF4A3D")},
 	"tripwire": {"label": "Tripwire Flare", "verb": "Place", "most": 3, "tint": Color("FFC23D")},
+	"smoke": {"label": "Smoke Grenade", "verb": "Throw", "most": 3, "tint": Color("C3CBD2")},
 }
 
 ## How often a container has one of these besides its usual find, and then which, by weight.
 const FINDS := {
-	"locker": [0.34, {"frag": 3, "tripwire": 3, "c4": 1}],
+	"locker": [0.34, {"frag": 3, "tripwire": 3, "c4": 1, "smoke": 2}],
 	"toolbox": [0.42, {"tripwire": 4, "c4": 3, "molotov": 1}],
 	"dumpster": [0.42, {"molotov": 6, "tripwire": 1}],
-	"supply": [0.35, {"frag": 3, "c4": 3, "tripwire": 2}],
-	"ammo": [0.40, {"frag": 5, "c4": 2, "molotov": 2}],
+	"supply": [0.35, {"frag": 3, "c4": 3, "tripwire": 2, "smoke": 3}],
+	"ammo": [0.40, {"frag": 5, "c4": 2, "molotov": 2, "smoke": 3}],
 }
 
 

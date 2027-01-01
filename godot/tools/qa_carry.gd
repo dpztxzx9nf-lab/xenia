@@ -85,6 +85,7 @@ func _check_limit() -> void:
 	for kind: String in ["m4", "ak", "scar", "mossberg", "bolt", "deagle"]:
 		ok("%s is taken" % kind, p.loot.take(_lay(kind)) and kind in me.owned_weapons)
 	ok("all of it weighs 53 lb", _near(me.carry.pounds(), 53.0), me.carry.words())
+	ok("that is two thirds full", _near(me.carry.filled(), 53.0 / 80.0), me.carry.filled())
 	ok("four plates fit on top", pack.add("armor", 9) == 4 and pack.count("armor") == 4 and pack.used() == 1, [pack.slots, me.carry.words()])
 	var heavy := _lay("lmg_tan")
 	ok("an LMG is too heavy and stays", not p.loot.take(heavy) and "lmg_tan" not in me.owned_weapons and is_instance_valid(heavy) and heavy in p.loot.loose)

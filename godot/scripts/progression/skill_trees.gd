@@ -188,6 +188,7 @@ const DEFAULTS := {
 	"blast_damage_mult": 1.0,
 	"pack_slots_bonus": 0.0,
 	"carry_bonus": 0.0,
+	"carry_mult": 1.0,
 	"hunt_yield_mult": 1.0,
 	"base_cost_mult": 1.0,
 	"rig_payout_mult": 1.0,

@@ -20,6 +20,10 @@ const POUNDS: Dictionary[String, float] = {
 	"combat_knife": 0.5, "camp_hatchet": 2.0, "crowbar": 4.0, "baseball_bat": 2.0, "iron_club": 2.0,
 	"machete": 1.5, "fire_axe": 6.0, "sledgehammer": 12.0, "katana": 2.5, "spear": 4.0, "shovel": 4.5,
 	"riot_shield": 14.0,
+	# On their way into the game.
+	"tavor": 8.5, "mp7": 5.0, "m18": 2.0, "spas12": 10.0, "ruger22": 5.5, "lever3030": 7.0, "mini14": 7.5,
+	"m1911": 3.0, "bow": 4.0, "honeybadger": 6.5, "staccato": 2.5, "mp9": 4.0, "galil": 8.5,
+	"mcx_spear": 9.5, "vss": 7.0, "ksg": 8.5,
 }
 
 var player: Node
@@ -41,7 +45,7 @@ static func limit_at(level: int) -> float:
 
 static func limit() -> float:
 	var skills := SkillTrees.live()
-	return limit_at(skills.level if skills else 1) + SkillTrees.modifier("carry_bonus")
+	return roundf((limit_at(skills.level if skills else 1) + SkillTrees.modifier("carry_bonus")) * SkillTrees.modifier("carry_mult"))
 
 
 ## "7.5", but "80".
@@ -64,6 +68,11 @@ func pounds() -> float:
 ## Dev Mode carries every weapon there is, and a match hands out its own.
 func _counts() -> bool:
 	return player.get("collect_weapons") == true and not DevMode.enabled()
+
+
+## How loaded the player is: 0 with nothing, 1 at the limit. More than 1 if they carry too much.
+func filled() -> float:
+	return pounds() / limit() if _counts() else 0.0
 
 
 func left() -> float:

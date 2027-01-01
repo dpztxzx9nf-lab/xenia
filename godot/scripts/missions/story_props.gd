@@ -10,11 +10,14 @@ const Switches := preload("res://scripts/missions/switch_board.gd")
 const Signals := preload("res://scripts/missions/signal_props.gd")
 const Camps := preload("res://scripts/missions/camp_props.gd")
 const Towns := preload("res://scripts/missions/town_props.gd")
+const Coast := preload("res://scripts/missions/coast_props.gd")
+const Dens := preload("res://scripts/missions/den_props.gd")
 const Valves := preload("res://scripts/missions/valve_board.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
 const FAN := Vector3(-1.75, 1.02, 0.0)
 const DUCT := 0.42
+const BLAST_EVERY := 10.5
 const LIES := 5.0  # Seconds that a body takes to come to rest. After that it costs nothing.
 const SPINS := 13.0
 const PAPER := Color("CBBB97")
@@ -37,6 +40,8 @@ var _kind := &""
 var _body: Node3D
 var _rests := LIES
 var _blades: Node3D
+var _horn := Vector3.INF  # Where a horn is that sounds while it runs,
+var _blast := 0.0  # and the seconds to the next time.
 var _turning := 0.0
 var _voices: Array[AudioStreamPlayer3D] = []
 var _door: Node3D
@@ -94,6 +99,14 @@ func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
 		&"table": Towns.set_table(self)
 		&"valves": _raise_valves(step)
 		&"hydrant": _water = Towns.stand_hydrant(self)
+		&"mooring": Coast.leave_mooring(self)
+		&"reed": Coast.lay_reed(self)
+		&"horn_case": _brought = Coast.hang_case(self)
+		&"horn": _raise_horn(step)
+		&"scrawl": Dens.pin_scrawl(self)
+		&"envelope": Dens.stand_envelope(self)
+		&"slip": Dens.drop_slip(self)
+		&"den": _brought = Dens.make_den(self)
 
 
 static func clear() -> void:
@@ -108,6 +121,11 @@ func _process(delta: float) -> void:
 	if _blades:
 		_turning = move_toward(_turning, SPINS if running else 0.0, delta * 4.0)
 		_blades.rotate_z(_turning * delta)
+	if running and _horn.is_finite():
+		_blast -= delta
+		if _blast <= 0.0:
+			_blast = BLAST_EVERY
+			WorldSfx.play_made(Box.take("fog_horn"), to_global(_horn), 7.0, 900.0, 40.0)
 	if _plays > 0.0:
 		_plays -= delta
 		for reel in _reels:
@@ -306,6 +324,19 @@ func _speak(loop: String, at: Vector3, loud: float, far: float) -> void:
 	voice.unit_size = 7.0
 	add_child(voice)
 	_voices.append(voice)
+
+
+## The levers, and beside them the engine that fills the tank. The horn is on the gable.
+func _raise_horn(step: Dictionary) -> void:
+	panel = Switches.new()
+	add_child(panel)
+	panel.setup(step["levers"])
+	for i: int in (step["levers"] as Array).size():
+		targets.append([i, panel, panel.reach_of(i)])
+	Coast.set_engine(self)
+	_horn = Coast.MOUTH
+	_blast = 0.6
+	_speak("engine_loop", Coast.ENGINE, -5.0, 90.0)
 
 
 ## Three pipes with a wheel and a gauge each. While the mains are flushed, all of it roars.

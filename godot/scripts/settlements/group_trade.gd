@@ -15,7 +15,7 @@ const ENOUGH := 0.6
 const FRIENDS := "For Friends"
 const WHEN := {Level.KNOWN: "When they know you", Level.TRUSTED: "When they trust you", Level.FAMILY: "When you are family"}
 ## How they put a thing on their table in settlement_plan.gd -> what the trade calls it.
-const CALLED := {"bandage": "med:bandage", "antibiotics": "med:antibiotics", "scrap": "scrap", "cooked_meat": "meat:cooked", "raw_meat": "meat:raw", "fish": "fish"}  # Fish with a name, out of the creel.
+const CALLED := {"bandage": "med:bandage", "antibiotics": "med:antibiotics", "scrap": "scrap", "cooked_meat": "meat:cooked", "raw_meat": "meat:raw", "batteries": "good:batteries", "soap": "good:soap", "fish": "fish"}  # Fish with a name, out of the creel.
 const PER_TRADE := 150.0  # So much worth is a point of trust, as at a stall,
 const NEEDED := 1.0 / 12.0  # and what fills a store counts on top. A gift counts three times that.
 const MOST := 5.0

@@ -35,6 +35,7 @@ var _zone: Node3D
 var _lure_id := 0
 var _blink := 0.0
 var _voice: AudioStreamPlayer3D
+var _lot := 0  # Counts up with every lot of guards that comes or goes.
 var _next_guard := 8700
 
 
@@ -197,6 +198,7 @@ func clear() -> void:
 	barrels.clear()
 	flares.clear()
 	guards.clear()
+	_lot += 1
 
 
 ## Where the truck stands with a wheel this far out to each corner, tilted as the ground is.
@@ -249,7 +251,13 @@ func _raise_barrels() -> void:
 
 
 func _raise_guards() -> void:
+	_lot += 1
+	var lot := _lot
 	for i in GUARDS:
+		if i > 0:
+			await get_tree().physics_frame  # One at a time. All at once would cost a slow frame.
+			if lot != _lot:
+				return
 		var angle := float(i) * TAU / float(GUARDS)
 		var local := Vector3(cos(angle) * 6.5, 0.08, sin(angle) * 6.5)
 		var zombie := CharacterBody3D.new()

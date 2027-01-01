@@ -73,9 +73,52 @@ func _ready() -> void:
 	ok("enough of the shots meet a body", hits > ROUNDS * all.size() * SHOTS / 4, hits)
 	ok("they meet it where the whole body does", wrong == 0, "%d wrong, at most %.4f m" % [wrong, furthest])
 	ok("no part of it is outside what is looked at", outside == 0, outside)
+	await _check_outline()
 	ok("and it is much quicker", ms < whole_ms / 8.0, "%.2f ms a shot against %.2f" % [ms / ROUNDS / all.size() / SHOTS, whole_ms / ROUNDS / all.size() / SHOTS])
 	print("ZOMBIE SKIN: %d passed, %d failed, %d checks" % [passed, failed, passed + failed])
 	get_tree().quit(1 if failed > 0 or passed == 0 else 0)
+
+
+## Every kind of body, standing, striking and crawling: all its skin is near the lines through its limbs.
+func _check_outline() -> void:
+	var bodies: Array[Node3D] = []
+	for look in Zombie.Humanoid.Look.size():
+		var body := Node3D.new()
+		body.set_script(Zombie.Humanoid)
+		body.position = Vector3(look * 3.0, 0, 20)
+		add_child(body)
+		body.setup(look, look * 31 + 5, true)
+		bodies.append(body)
+	var most := 0.0
+	for pose in 3:
+		for body in bodies:
+			if pose == 1:
+				body.attack()
+			elif pose == 2:
+				body.crawling = true
+				body._crawl = 1.0
+		for i in 15:
+			await get_tree().process_frame
+		for body in bodies:
+			var skin: RefCounted = body._shot_surface
+			var at := body.global_position
+			skin.intersect(at + Vector3(0, 0.6, 3), at + Vector3(0, 0.6, -3))
+			skin._near_limbs(at, at)
+			skin._follow_pose()
+			for group: Dictionary in skin._groups:
+				for patch: Dictionary in group["patches"]:
+					# One point in six is enough, a patch is small.
+					var posed: PackedVector3Array = skin._pose(patch)
+					for i in range(0, posed.size(), 6):
+						var near := INF
+						for k in range(0, skin._lines.size(), 2):
+							near = minf(near, posed[i].distance_squared_to(Geometry3D.get_closest_point_to_segment(posed[i], skin._lines[k], skin._lines[k + 1])))
+						most = maxf(most, sqrt(near))
+	ok("all of every body is near its limbs", most > 0.1 and most < skin_limit() - 0.03, "at most %.3f m of %.2f" % [most, skin_limit()])
+
+
+func skin_limit() -> float:
+	return preload("res://scripts/zombie_shot_surface.gd").AROUND
 
 
 ## Every triangle of the body as it stands now, and how many corners are outside the ball of their patch.

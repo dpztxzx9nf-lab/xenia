@@ -120,8 +120,11 @@ func tick(delta: float, downs: Array, foes: Array, hostile: bool, wary: bool) ->
 
 func _choose(k: int, each: Person, on_guard: bool) -> void:
 	var want := _wish(k, on_guard)
-	if want == each.spot:
-		return
+	if want != each.spot:
+		_send_to(k, each, want)
+
+
+func _send_to(k: int, each: Person, want: String) -> void:
 	var goal := frame * stand_of(index, k, want)
 	var fresh := each.spot == ""
 	var from := each.folk.position
@@ -135,7 +138,11 @@ func _choose(k: int, each: Person, on_guard: bool) -> void:
 		return
 	if from.distance_to(goal) > 1.6:
 		if was == "bed":
-			each.way.append_array([frame * stand_of(index, k, was)] + _round(k, was))
+			each.way.append(frame * stand_of(index, k, was))
+		if group["spots"].has(was) or was == "bed":
+			var back := _round(k, was)
+			back.reverse()
+			each.way.append_array(back)
 		each.way.append(frame * (group["hub"] as Vector3))
 		each.way.append_array(_round(k, want))
 	each.way.append(goal)
@@ -145,9 +152,19 @@ static func stand_of(i: int, k: int, spot: String) -> Vector3:
 	return (Town.GROUPS[i]["beds"][k] as Vector3) + Vector3(0.15, 0, 1.4) if spot == "bed" else Town.GROUPS[i]["spots"][spot][0]
 
 
-## Some beds are round a corner.
+## Some beds are round a corner, and some places through a door.
 func _round(k: int, spot: String) -> Array[Vector3]:
-	return [frame * (group["round"] as Vector3)] as Array[Vector3] if spot == "bed" and k in group["rounds"] else [] as Array[Vector3]
+	var made: Array[Vector3] = []
+	for turn: Vector3 in turns(index, k, spot):
+		made.append(frame * turn)
+	return made
+
+
+## From the hub to that spot, in between.
+static func turns(i: int, k: int, spot: String) -> Array:
+	if spot == "bed":
+		return [Town.GROUPS[i]["round"]] if k in Town.GROUPS[i]["rounds"] else []
+	return (Town.GROUPS[i].get("by", {}) as Dictionary).get(spot, [])
 
 
 ## The first of them keeps the table and the second the watch. Each has work of their own.

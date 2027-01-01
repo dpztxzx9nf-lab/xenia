@@ -314,7 +314,7 @@ func _find(kind: String) -> Node:
 
 ## At once, whatever is still up.
 func _say_news(title: String, line: String) -> void:
-	_find("WorldNews")._put_out({"title": title, "line": line, "voice": "", "tint": Color("FFB45E"), "urgent": false})
+	_find("WorldNews")._put_out({"title": title, "line": line, "voice": "", "tint": Color("FFB45E"), "urgent": false, "waits": false, "since": 0.0})
 
 
 ## Everything the world can say at the top of the screen, at the same time.

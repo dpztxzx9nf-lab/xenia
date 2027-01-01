@@ -68,6 +68,7 @@ func awake(one: Node3D) -> Node3D:
 func shoot(one: Node3D, from: Vector3, at: Vector3, amount: float) -> int:
 	var zone: int = one.zone_on_ray(w.to_global(from), (w.to_global(at) - w.to_global(from)).normalized(), 0.2)
 	if zone >= 0:
+		one.shot_there()
 		w.strike(one, amount, zone)
 	return zone
 
@@ -133,6 +134,7 @@ func _check_shots() -> void:
 	buck = w.add_deer(meadow, true)
 	buck.zone_on_ray(w.to_global(on_body(buck, 0.7) + Vector3(50, 0, 0)), Vector3.LEFT, 0.2)
 	buck.where = Hunt.Where.LEGS
+	buck.shot_there()
 	w.strike(buck, 0.5, Zombie.Zone.LEGS)
 	ok("one hit in the leg goes lame", is_equal_approx(buck._lame, 0.42), buck._lame)
 	await begin()
@@ -143,6 +145,23 @@ func _check_shots() -> void:
 	bear.zone_on_ray(w.to_global(on_body(bear, -0.72, 0.15) + Vector3(50, 0, 0)), Vector3.LEFT, 0.2)
 	bear.take_hit(0.5)
 	ok("a dog's bite is no shot where somebody only aimed", bear.where == Hunt.Where.VITALS and not bear.is_bleeding() and bear.shots == 0, [bear.where, bear.bleed])
+	# The player's own gun, from the trigger on.
+	await begin()
+	await stand_at(meadow + Vector3(9, 0, 0), meadow)
+	buck = w.add_deer(meadow, true)
+	await both(2)
+	w.process_mode = Node.PROCESS_MODE_DISABLED
+	await turn_to(w.to_global(on_body(buck, -0.72, 0.15)))
+	p.player._fire_hitscan({"range": 60.0, "damage": 0.4, "aim": 0.2, "flash": 0.1, "spread": 0.0}, 0.0)
+	w.process_mode = Node.PROCESS_MODE_INHERIT
+	ok("a bullet that the player fires says where it went in", buck.shots == 1 and buck.bleed >= buck.full_health * Hunt.DROWNS * 0.9 and not buck.dead, [buck.shots, buck.bleed, buck.health])
+	await begin()
+	buck = w.add_deer(w.here + Vector3(1.2, 0, 0), true)
+	await both(3)
+	p.player.cam_forward = (buck.global_position - p.player.global_position).normalized()
+	buck.where = Hunt.Where.VITALS
+	var cut: bool = p.player._cut_combat_targets({"range": 4.0, "damage": 0.3})
+	ok("a chainsaw is no shot either", cut and not buck.is_bleeding() and buck.shots == 0 and is_equal_approx(buck.health, buck.full_health - 0.3), [cut, buck.health, buck.bleed])
 
 
 func _check_blood() -> void:

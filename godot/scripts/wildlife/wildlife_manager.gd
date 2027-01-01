@@ -641,13 +641,9 @@ func strike(animal: Node, amount: float, how: int) -> bool:
 		return false
 	if how != Zombie.Zone.BLAST:
 		animal.hit_from = player.global_position
-	else:
-		animal.where = Hunt.Where.NONE
-	if how == Zombie.Zone.MELEE:
-		animal.where = Hunt.Where.NONE
-	var where: int = animal.where
-	animal.where = Hunt.Where.NONE
-	animal.went_in = where
+	if how in [Zombie.Zone.BLAST, Zombie.Zone.MELEE]:
+		animal.went_in = Hunt.Where.NONE
+	var where: int = animal.went_in
 	if animal.take_hit(amount * Hunt.harder(animal, where), how):
 		if not animal.mine:  # Then it has been said.
 			player.confirm_kill.call_deferred()

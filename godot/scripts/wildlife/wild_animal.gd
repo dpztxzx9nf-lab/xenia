@@ -59,7 +59,7 @@ var snaps := 0
 ## How much of it something has eaten, 0 to 1.
 var eaten := 0.0
 
-## See Hunt.Where. Whoever fires asks for it right before.
+## See Hunt.Where. Whoever fires says shot_there() right before the hit.
 var where := Hunt.Where.NONE  # What the line last tried would go through. Aiming tries many.
 var went_in := Hunt.Where.NONE  # Where the hit that take_hit() is about to take goes in.
 var bleed := 0.0  # Health a second.
@@ -312,6 +312,11 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var zone := _zone_met(from, dir, radius)
 	where = Hunt.place_hit(self, from, dir, zone) if zone >= 0 else Hunt.Where.NONE
 	return zone
+
+
+## The next hit is a bullet along that line. Fire, blades, blasts and teeth never say this.
+func shot_there() -> void:
+	went_in = where
 
 
 func _zone_met(from: Vector3, dir: Vector3, radius: float) -> int:

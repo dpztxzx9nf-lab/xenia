@@ -423,6 +423,9 @@ func bulletin_text() -> String:
 
 
 func hint_label() -> String:
+	if Controller.in_hand():
+		var key := "[D-Down]" if _car() != null else "[Hold Left]"
+		return "%s %s%s" % [key, "Power" if not powered else "Off" if tuner.is_on() else "Cycle", "   Hold for stations" if _car() != null else ""]
 	if not powered:
 		return "[N] Power   Hold [N] Stations"
 	if tuner.is_on():

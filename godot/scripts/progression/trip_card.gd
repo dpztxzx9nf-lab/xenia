@@ -70,7 +70,7 @@ func welcome(told: Dictionary) -> void:
 	var find: Array = told["find"]
 	_say(_find, "" if find.is_empty() else "Best find: %s %s" % [Rarity.tier_name(find[1]).capitalize(), Weapons.spec(find[0])["label"]])
 	if not find.is_empty():
-		_find.add_theme_color_override("font_color", Rarity.color_of(find[1]))
+		_find.add_theme_color_override("font_color", Rarity.word_of(find[1]))
 	var more := PackedStringArray()
 	if told["kills"] > 0:
 		more.append("%d infected put down" % told["kills"])

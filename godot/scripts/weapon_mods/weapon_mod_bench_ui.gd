@@ -6,6 +6,7 @@ extends CanvasLayer
 ## Back to the ordinary attachments.
 signal parts_wanted
 
+const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Icons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
@@ -36,6 +37,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_build()
+	PadFocus.new().attach(_panel, close)
 	Settings.changed.connect(_refresh)
 
 

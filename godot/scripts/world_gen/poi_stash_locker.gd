@@ -62,6 +62,7 @@ var generators = null
 var _zone: Node3D
 var _player: CharacterBody3D
 var _open_i := -1
+var _closes: Label
 var _ui: CanvasLayer
 var _panel: PanelContainer
 var _heading: Label
@@ -536,8 +537,8 @@ func _build_ui() -> void:
 	_button(row, "Bank Supplies", bank_supplies)
 	_button(row, "Take Supplies", withdraw_supplies)
 	_button(row, "Close", close_ui)
-	var hint := Label.new()
-	hint.text = "E or Esc closes the locker"
+	_closes = Label.new()
+	var hint := _closes
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", UiKit.MUTED)
 	col.add_child(hint)
@@ -567,6 +568,7 @@ func _show_ui() -> void:
 	if _player:
 		_player.overlay_locked = true
 	_ui.visible = true
+	_closes.text = Controller.either("E or Esc closes the locker", "B closes the locker")
 	_refresh_ui()
 	_panel.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 
@@ -578,7 +580,7 @@ func _refresh_ui() -> void:
 		var kind: String = _player.weapon
 		var tier: int = _player.loot_rarity_of(kind)
 		_held.text = "In hand: %s [%s]" % [Weapons.spec(kind).get("label", kind), Rarity.tier_name(tier)]
-		_held.add_theme_color_override("font_color", Rarity.color_of(tier))
+		_held.add_theme_color_override("font_color", Rarity.word_of(tier))
 	else:
 		_held.text = "In hand: empty"
 		_held.add_theme_color_override("font_color", INK)
@@ -597,7 +599,7 @@ func _refresh_ui() -> void:
 			var words := Label.new()
 			var tier := int(row["rarity"])
 			words.text = "%s [%s]" % [Weapons.spec(String(row["weapon"])).get("label", row["weapon"]), Rarity.tier_name(tier)]
-			words.add_theme_color_override("font_color", Rarity.color_of(tier))
+			words.add_theme_color_override("font_color", Rarity.word_of(tier))
 			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.add_child(words)
 			var take := Button.new()

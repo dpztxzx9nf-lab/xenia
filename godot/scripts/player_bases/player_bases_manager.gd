@@ -1947,7 +1947,7 @@ func _tune(bay: int) -> void:
 	var gun := String(_player.weapon)
 	var tier: int = _player.loot_rarity_of(gun)
 	Sounds.play("hammer", _player.global_position)
-	prompt.toast("Your %s is %s now   %s" % [Weapons.spec(gun)["label"], Tuning.Rarity.tier_name(tier).capitalize(), Tuning.Rarity.highlights(tier)], Tuning.Rarity.color_of(tier))
+	prompt.toast("Your %s is %s now   %s" % [Weapons.spec(gun)["label"], Tuning.Rarity.tier_name(tier).capitalize(), Tuning.Rarity.highlights(tier)], Tuning.Rarity.word_of(tier))
 
 
 ## Scrap that was asked for out of a clan mate's vault and is not here yet.

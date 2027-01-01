@@ -87,7 +87,7 @@ func offer(here: Vector3, key: String) -> Dictionary:
 			return {"text": "Drill live  %.0fs" % ceilf(left), "act": ""}
 		if mode == Mode.FREE:
 			return {"text": "Start 30s Accuracy Drill", "act": "drill"}
-		return {"text": "Start 30s Drill  ·  [E] again for Free-Fire", "act": "console"}
+		return {"text": "Start 30s Drill  ·  [%s] again for Free-Fire" % key, "act": "console"}
 	return {}
 
 

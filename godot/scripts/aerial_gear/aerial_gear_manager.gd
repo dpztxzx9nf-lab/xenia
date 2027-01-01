@@ -322,7 +322,7 @@ func _wreck() -> void:
 	Sounds.play("wreck", drone.global_position, -3.0, 80.0)
 	for i in 3:
 		FX.burst(world, drone.global_position, Vector3.UP.rotated(Vector3.RIGHT, i - 1.0), "metal")
-	hud.say("DRONE DESTROYED  -  [X] Rebuild for %d Scrap" % rebuild_cost() if broken else "DRONE DESTROYED")
+	hud.say("DRONE DESTROYED  -  %s Rebuild for %d Scrap" % [Controller.either("[X]", "[Hold Left]"), rebuild_cost()] if broken else "DRONE DESTROYED")
 	_clear_drone()
 
 
@@ -611,11 +611,12 @@ func _pill_text() -> String:
 		return ""
 	if not has_drone() and not broken:
 		return ""
+	var key := Controller.either("[X]", "[Hold Left]")  # On a controller it is on the gadget wheel.
 	if is_instance_valid(drone):
-		return "[X] Drone returning"
+		return "%s Drone returning" % key
 	if broken:
-		return "[X] Rebuild Drone  %d Scrap" % rebuild_cost()
-	return "[X] Drone %d%%   Hold: Gadgets" % roundi(battery * 100.0)
+		return "%s Rebuild Drone  %d Scrap" % [key, rebuild_cost()]
+	return "%s Drone %d%%%s" % [key, roundi(battery * 100.0), Controller.either("   Hold: Gadgets", "")]
 
 
 func _hold_handset() -> void:

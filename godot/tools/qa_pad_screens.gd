@@ -3,6 +3,7 @@ extends "res://tools/qa_core_loop.gd"
 ## D-pad gets to everything that can be pressed, and B shuts it without doing anything else.
 ## godot --headless --path godot res://tools/qa_pad_screens.tscn -- --no-signin
 ##
+## With --only=trade,garage it is those screens and no others.
 ## Everything it saves goes into files of its own, which it removes again.
 
 const SIDES: Array[Side] = [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]
@@ -17,6 +18,7 @@ func _ready() -> void:
 	for id: String in SAVES:
 		SAVES[id].path = _file(id)
 	SkillTrees.save_override = SKILLS
+	RenderingServer.render_loop_enabled = _word("--shots=") == ""
 	await _start()
 	await pad(JOY_BUTTON_DPAD_DOWN)
 	ok("the controller is the one in hand", Controller.in_hand())
@@ -68,6 +70,9 @@ func _check_all() -> void:
 	await ticks(5)
 	p.fittings.put_up("heavy_plates")
 	await _walk("garage", bases.garage, func() -> void: bases.garage.open(truck), func() -> bool: return bases.garage.is_open())
+	# At the base itself, and one in the world is the same screen.
+	await _walk("Gunsmith", bases.overlay, func() -> void: bases.overlay.open_for(p.player), func() -> bool: return bases.overlay.is_open())
+	await _walk("blueprint mods", bases.mod_bench, func() -> void: bases.mod_bench.open_for(p.player), func() -> bool: return bases.mod_bench.is_open())
 	await _walk("trunk", null, func() -> void: p.logistics.open_trunk(truck), func() -> bool: return p.logistics.ui_open())
 	await _walk("fish log", p.fishing.log_view, func() -> void: p.fishing.log_view.open(), func() -> bool: return p.fishing.log_view._open)
 	await _walk("journal", p.stories.ui, func() -> void: p.stories.ui.open_journal(), func() -> bool: return p.stories.ui.showing != "")
@@ -85,12 +90,15 @@ func _check_all() -> void:
 
 
 func _walk(what: String, screen: Node, opens: Callable, is_up: Callable) -> void:
+	if _word("--only=") != "" and what not in _word("--only=").split(","):
+		return
 	await pad(JOY_BUTTON_DPAD_DOWN)
 	await opens.call()
 	await ticks(12)
 	if not is_up.call():
 		ok("%s opens" % what, false)
 		return
+	await _shoot(what)
 	var first := get_viewport().gui_get_focus_owner()
 	if what == "backpack":
 		first = null  # It marks its own slots, which are no buttons.
@@ -141,6 +149,27 @@ func _walk(what: String, screen: Node, opens: Callable, is_up: Callable) -> void
 	if p.hud.pause.is_open:
 		p.hud.pause.resume()
 	await ticks(5)
+
+
+## A picture of each, with --shots=<folder>, a window and --fixed-fps 60. Nothing else is drawn
+## meanwhile, which takes most of the time without a graphics card.
+func _shoot(what: String) -> void:
+	var to := _word("--shots=")
+	if to == "":
+		return
+	await ticks(20)
+	RenderingServer.render_loop_enabled = true
+	for i in 6:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [to, what.replace(" ", "-")])
+	RenderingServer.render_loop_enabled = false
+
+
+func _word(named: String) -> String:
+	for word in OS.get_cmdline_user_args():
+		if word.begins_with(named):
+			return word.trim_prefix(named)
+	return ""
 
 
 ## What the D-pad does in the game: the light, the wheel, what is thrown, and decoys.

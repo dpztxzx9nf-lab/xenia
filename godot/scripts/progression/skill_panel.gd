@@ -128,6 +128,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if open and (event is InputEventJoypadButton or event is InputEventJoypadMotion and absf(event.axis_value) > 0.5) != _with_pad and (not event is InputEventJoypadMotion or absf(event.axis_value) > 0.5):
 		_with_pad = not _with_pad
+		_lines.queue_redraw()
 		_card.queue_redraw()
 
 
@@ -141,6 +142,7 @@ func toggle() -> void:
 func show_skills() -> void:
 	open = true
 	_age = 0.0
+	_with_pad = Controller.in_hand()
 	_drawer.visible = true
 	_lay_out()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -392,8 +394,9 @@ func _draw_lines() -> void:
 	Glass.write(_lines, Vector2(36, 58), "Skills", 30, Glass.INK, 0.0, 700, false)
 	Glass.write(_lines, Vector2(144, 57), "You get good at what you do", 15, Glass.SOFT, 0.0, 500, false)
 	var right := STAGE.x - 36.0
-	var wide := Glass.key_wide("O", 15)
-	Glass.key(_lines, Vector2(right - wide, 50), "O", 15)
+	var shuts := "B" if _with_pad else "O"
+	var wide := Glass.key_wide(shuts, 15)
+	Glass.key(_lines, Vector2(right - wide, 50), shuts, 15)
 	Glass.write(_lines, Vector2(right - wide - 10.0, 55), "Close", 15, Glass.SOFT, 1.0, 500, false)
 	for path: Dictionary in Trees.PATHS:
 		var tint: Color = TINTS[AT_ROOT + path["id"]]
@@ -646,7 +649,7 @@ func _on_fork(branch: String) -> void:
 		if each.size() > 1:
 			step = each
 	_told.append({"icon": trees.perk_of(step[0])["icon"], "tint": TINTS[_path_of[branch]], "title": "%s: pick a skill" % Branches.branch(branch)["title"],
-			"detail": "%s or %s. Press O." % [trees.perk_of(step[0])["title"], _small(trees.perk_of(step[1])["title"])]})
+			"detail": "%s or %s. %s" % [trees.perk_of(step[0])["title"], _small(trees.perk_of(step[1])["title"]), Controller.either("Press O.", "Skills are in the pause menu.")]})
 
 
 func _on_lesson(id: String) -> void:
@@ -670,9 +673,9 @@ func _on_homework(id: String) -> void:
 
 
 func _tick_toast(delta: float) -> void:
-	# Over the map, the Gunsmith or the backpack it would hide what one looks at. It goes on after that.
+	# Over the map, the backpack or any other screen it would hide what one looks at. It goes on after that.
 	var kit := world.get_node_or_null(^"TacticalHud") if is_instance_valid(world) else null
-	var busy: bool = Boot.map_open or kit != null and kit.is_open()
+	var busy: bool = Boot.map_open or kit != null and kit.is_open() or player != null and player.get("overlay_locked") == true
 	if _toast_left > 0.0:
 		_toast.visible = not busy
 		if busy and not open:

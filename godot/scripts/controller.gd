@@ -40,6 +40,11 @@ func in_hand() -> bool:
 	return _pad if _used else not Input.get_connected_joypads().is_empty()
 
 
+## What a hint calls a key, for whichever of the two is in hand.
+func either(key: String, pad: String) -> String:
+	return pad if in_hand() else key
+
+
 ## Before any screen can take it.
 func _note(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed or event is InputEventJoypadMotion and absf(event.axis_value) > STICK:

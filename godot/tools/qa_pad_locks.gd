@@ -55,6 +55,32 @@ func _check_all() -> void:
 	ok("note: A puts it away", not view.is_open() and p.player.is_on_floor())
 
 	await _check_hold()
+	await _check_hints()
+
+
+# What is said names the buttons of a controller, and the skills can be reached without a Share button.
+func _check_hints() -> void:
+	p.survival.satchel.add("canned_food", 2)
+	p.survival.satchel.picked = true
+	p.survival.needs.food = 0.0
+	p.survival._hint_left = 5.0
+	await ticks(30)
+	var said: String = p.survival.hint_told()
+	ok("food: the hint names the gadget wheel", said.begins_with("[Hold Left]") and not "[F]" in said and not "hold for" in said, [said, p.survival.hint_words()])
+	p.hud.pause.open()
+	await ticks(6)
+	for i in 8:
+		if get_viewport().gui_get_focus_owner() == p.hud.pause._skills:
+			break
+		await _tap(JOY_BUTTON_DPAD_DOWN)
+	ok("pause menu: the D-pad gets to the skills", get_viewport().gui_get_focus_owner() == p.hud.pause._skills)
+	await _tap(JOY_BUTTON_A)
+	await ticks(10)
+	ok("A opens them, and the menu is gone", p.skill_panel.open and not p.hud.pause.is_open)
+	ok("nothing is picked by that", p.skill_trees.picked.is_empty() if "picked" in p.skill_trees else true)
+	await _tap(JOY_BUTTON_B)
+	await ticks(10)
+	ok("B shuts them", not p.skill_panel.open and not p.player.overlay_locked and not p.hud.pause.is_open)
 
 
 func _check_hold() -> void:

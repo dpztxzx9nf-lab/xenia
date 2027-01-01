@@ -16,7 +16,7 @@ const SLOTS := 6
 const PACK := 24  # The least there ever is. Pack perks add tiles up to MOST.
 const MOST := 40
 const ROLES: Array[String] = ["PRIMARY", "SECONDARY", "MELEE", "HEAL", "THROW", "KIT"]
-const PISTOLS: Array[String] = ["glock", "m18", "deagle", "revolver"]
+const PISTOLS: Array[String] = ["glock", "m18", "m1911", "deagle", "revolver"]
 const KIT_IDS: Array[String] = ["fuel_can", "repair_kit", "barricade", "roadblock", "road_flare"]
 const HEAL_IDS: Array[String] = ["medkit", "armor"]
 

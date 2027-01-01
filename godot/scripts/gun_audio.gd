@@ -34,6 +34,7 @@ const CUES := {
 ## heavy an echo it has. Faster guns sit lower, so that stacked shots stay under the limiter.
 const CLASSES := {
 	"pistol": {"shot": -5.0, "tail": -18.0, "echo": "light", "quiet": -12.0},
+	"rimfire": {"shot": -12.5, "tail": -27.0, "echo": "light", "quiet": -18.5},
 	"magnum": {"shot": -3.2, "tail": -15.0, "echo": "middle", "quiet": -10.5},
 	"revolver": {"shot": -3.2, "tail": -15.0, "echo": "middle"},  # Nothing quiets a gap at the cylinder.
 	"smg": {"shot": -6.6, "tail": -21.0, "echo": "light", "quiet": -13.5},
@@ -47,14 +48,14 @@ const CLASSES := {
 
 ## Roster id -> its class, and how high the shot sits within it.
 const GUNS := {
-	"glock": ["pistol", 1.03], "m18": ["pistol", 0.97], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
+	"glock": ["pistol", 1.03], "m18": ["pistol", 0.97], "m1911": ["magnum", 0.88], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
 	"mpx": ["smg", 1.04], "mp5": ["smg", 0.98], "mp7": ["smg", 1.12], "uzi": ["smg", 0.91],
 	"m4": ["rifle", 1.0], "aug": ["rifle", 1.05], "tavor": ["rifle", 1.03], "rattler": ["rifle", 0.90],
 	"scar": ["battle", 0.97], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
 	"lmg_tan": ["lmg", 1.0],
 	"truck_gun": ["lmg", 0.80],  # On a pickup, see vehicles/gun_mount.gd.
 	"mossberg": ["shotgun", 1.0], "mac1014": ["shotgun", 1.07], "spas12": ["shotgun", 0.96], "sawed_off": ["shotgun", 0.90],
-	"svch": ["marksman", 1.0], "bolt": ["sniper", 1.07], "cal50": ["sniper", 0.86],
+	"svch": ["marksman", 1.0], "mini14": ["rifle", 0.94], "ruger22": ["rimfire", 1.0], "lever3030": ["marksman", 0.90], "bolt": ["sniper", 1.07], "cal50": ["sniper", 0.86],
 }
 
 ## Set before adding to the scene for another player's weapon, so it is heard from where they are.

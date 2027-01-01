@@ -34,7 +34,7 @@ const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 const GUNS: Array[String] = [
 	"m4", "ak", "scar", "rattler", "mpx", "mp5", "uzi", "glock", "deagle", "revolver", "mossberg",
 	"mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan", "crossbow", "rpg", "aug", "m79",
-	"tavor", "mp7", "m18", "spas12",
+	"tavor", "mp7", "m18", "spas12", "ruger22", "mini14", "m1911", "lever3030",
 ]
 
 var unseen := UNSEEN
@@ -607,6 +607,7 @@ static func ammo_name(kind: String) -> String:
 		"rpg": return "Rockets"
 		"crossbow": return "Crossbow Bolts"
 		"chainsaw": return "Chainsaw Fuel"
+		"ruger22": return ".22 Ammo"
 		"lmg_tan": return "LMG Ammo"
 		"bolt", "cal50": return "Sniper Ammo"
 	match String(Weapons.spec(kind).get("sound", "")):

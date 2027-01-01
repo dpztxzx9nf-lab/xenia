@@ -151,6 +151,7 @@ var _hit_clock := 0.0
 var _hit_window: Dictionary = {}
 var _names: Dictionary = {}
 var _bleed_left := 0.0
+var _rise_ok := 0
 var _revive_left := REVIVE_TIME
 var _revive_wait := 0.0
 var _refill_wait := 0.0
@@ -616,6 +617,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	locks = preload("res://scripts/locks/lock_work.gd").boot(self, player)
 	add_child(locks)
+	locks.picked.connect(func(grade: int, at: Vector3) -> void: SkillTrees.practise("lock", grade, at))
 	fishing = preload("res://scripts/fishing/fishing.gd").boot(self, zone, player)
 	add_child(fishing)
 	wildlife = preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player)
@@ -1027,10 +1029,10 @@ func _tick_skills() -> void:
 			elif int(rows[i].get("phase", 0)) != 3:
 				_skill_vaults.erase(i)
 	if raids and int(raids.get("completed")) > _skill_raids:
-		skill_trees.award_xp(SkillTrees.XP["raid"] * (int(raids.get("completed")) - _skill_raids), "raid")
+		skill_trees.award("raid", int(raids.get("completed")) - _skill_raids)
 		_skill_raids = int(raids.get("completed"))
 	if extract_beacons and int(extract_beacons.completed) > _skill_extracts:
-		skill_trees.award_xp(SkillTrees.XP["raid"] * (int(extract_beacons.completed) - _skill_extracts), "raid")
+		skill_trees.award("raid", int(extract_beacons.completed) - _skill_extracts)
 		_skill_extracts = int(extract_beacons.completed)
 	if public_events and public_events.phase == PublicWorldEvents.Phase.DONE:
 		if not _skill_public:
@@ -1043,7 +1045,7 @@ func _tick_skills() -> void:
 		if forts.get("_placed") is Dictionary:
 			placed = (forts.get("_placed") as Dictionary).size()
 		if placed > _skill_forts:
-			skill_trees.award_xp(SkillTrees.XP["craft"] * (placed - _skill_forts), "craft")
+			skill_trees.award("fort", placed - _skill_forts)
 			_skill_forts = placed
 
 
@@ -1389,7 +1391,7 @@ func _send_snapshot() -> void:
 # Hits
 
 func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
-	if player.dying or not is_instance_valid(node):
+	if player.dying and not player.last_stand or not is_instance_valid(node):
 		return false
 	if props and props.owns(node):
 		props.strike(node, amount, zone_hit)
@@ -1452,7 +1454,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0, limb :=
 	_packs[zombie.get_meta("pack")]["left"] -= 1
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
 	if by == Net.local_id:
-		_count_kill(zone_hit, int(zombie.variant))
+		_count_kill(zone_hit, int(zombie.variant), zombie)
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 	if not Net.peers.is_empty():
@@ -1461,7 +1463,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0, limb :=
 	return true
 
 
-func _count_kill(zone_hit: int = -1, variant: int = 0) -> void:
+func _count_kill(zone_hit: int = -1, variant: int = 0, zombie: Node3D = null) -> void:
 	if not Net.using_dedicated:
 		player.kills += PublicWorldEvents.score_for(1)  # That server keeps the count itself.
 		_zombie_kills += 1
@@ -1470,17 +1472,29 @@ func _count_kill(zone_hit: int = -1, variant: int = 0) -> void:
 	var head: bool = zone_hit == Zombie.Zone.HEAD if zone_hit >= 0 else player._picked_zone == Zombie.Zone.HEAD
 	Career.note_kill(player.weapon, head)
 	if skill_trees:
-		skill_trees.award("kill")
+		if zone_hit >= 0:
+			skill_trees.practice_watch.killed(zombie, zone_hit)
 		player.catch_breath(SkillTrees.modifier("kill_stamina_bonus"))
 	if trading:
 		var night: bool = zone != null and zone.get("atmosphere") != null and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night()
 		trading.note_kill(variant, night)
 	player.confirm_kill.call_deferred()
+	if player.last_stand and Net.using_dedicated:
+		Net.send({"op": "rise"})
+	elif player.last_stand and _can_rise() and not _help_near():
+		_rise_ok = Time.get_ticks_msec() + int(WorldNet.LAST_STAND_REST * 1000.0)
+		player.revive.call_deferred(REVIVE_HEALTH)  # The shot is not over yet.
+		_run_view.announce("BACK ON YOUR FEET", "Last stand", SupplyView.HOME, "revive")
+
+
+## Last stand, with nobody near to help: a kill gets them up, but not over and over.
+func _can_rise() -> bool:
+	return Time.get_ticks_msec() >= _rise_ok
 
 
 func _accept_hits(from: int, data: Dictionary) -> void:
 	var rows: Variant = data.get("h")
-	if typeof(rows) != TYPE_ARRAY or not remotes.has(from) or remotes[from].is_down():
+	if typeof(rows) != TYPE_ARRAY or not remotes.has(from) or remotes[from].is_down() and not remotes[from].stands_last():
 		return
 	var now := Time.get_ticks_msec()
 	var window: Array = _hit_window.get(from, [now, 0])
@@ -1770,7 +1784,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool, lost := 0) -> void
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:
-		_count_kill(zone_hit, int(zombie.variant))
+		_count_kill(zone_hit, int(zombie.variant), zombie)
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 
@@ -2209,10 +2223,11 @@ func _tick_own_life(delta: float) -> void:
 			Net.send({"op": "giveup"})
 	elif not _help_near():
 		# With nobody close enough to help, there is only where to wake up to settle.
-		_bleed_left = minf(_bleed_left, TunnelVaults.CHOOSE_TIME if vaults.has_choice() else 2.0)
+		var alone := TunnelVaults.CHOOSE_TIME if vaults.has_choice() else 2.0
+		_bleed_left = minf(_bleed_left, WorldNet.LAST_STAND_TIME if player.last_stand and _can_rise() else alone)
 	if _helper() == 0:
 		_bleed_left -= delta * (WorldNet.LIFTED_BLEEDS if lift.bearer() else 1.0)
-	_died_label.text = "YOU ARE DOWN\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "YOU DIED"
+	_died_label.text = "YOU ARE DOWN\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 or player.last_stand else "YOU DIED"
 	if not Net.using_dedicated and (_bleed_left <= 0.0 or give_up):
 		_go_home()
 
@@ -2441,6 +2456,8 @@ func _add_to_state(st: Dictionary) -> void:
 		st["mg"] = player.gun_post.told()
 	if player_emotes and player_emotes.current != "":
 		st["em"] = player_emotes.current
+	if stealth and stealth.senses.hidden < 0.995:
+		st["un"] = snappedf(stealth.senses.hidden, 0.01)
 	if survival and survival.told() != 0:
 		st["wd"] = survival.told()
 	if locks and locks.picking():
@@ -2795,6 +2812,7 @@ func _note_down(id: int, down: bool) -> void:
 		_was_down.erase(id)
 		if helped:
 			if by == Net.local_id:
+				SkillTrees.practise("revive")
 				_run_view.announce("%s IS BACK UP" % _survivor_name(id).to_upper(), "You revived them", SupplyView.HOME, "revive")
 			else:
 				_run_view.announce("%s IS BACK UP" % _survivor_name(id).to_upper(), "Revived by %s" % _survivor_name(by), SupplyView.HOME, "revive")
@@ -2995,7 +3013,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			if int(data.get("id", 0)) == Net.local_id and player:
 				if not stale:
 					player.revive(float(data.get("health", REVIVE_HEALTH)))
-				_run_view.announce("BACK ON YOUR FEET", "%s revived you" % _survivor_name(int(data.get("by", 0))), SupplyView.HOME, "revive")
+				var by := int(data.get("by", 0))
+				_run_view.announce("BACK ON YOUR FEET", "Last stand" if by == Net.local_id else "%s revived you" % _survivor_name(by), SupplyView.HOME, "revive")
 		"respawn":
 			if player:
 				player.spawn_point = _open_shared(data.get("p"))

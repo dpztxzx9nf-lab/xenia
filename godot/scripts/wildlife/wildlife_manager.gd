@@ -39,6 +39,7 @@ const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Save := preload("res://scripts/wildlife/wildlife_save.gd")
 const Hunt := preload("res://scripts/wildlife/hunt.gd")
+const SkillTrees := preload("res://scripts/progression/skill_trees.gd")
 const Cue := preload("res://scripts/wildlife/wildlife_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -1357,6 +1358,8 @@ func dress(animal: Node3D) -> Dictionary:
 	# Hides are worth Scrap, like everything else that is any use.
 	say("+1 %s" % gives["hide"] if not ruined else "The hide is shot to pieces", MEAT_TINT)
 	hunt.enter(animal)
+	if animal is Bear:
+		SkillTrees.went_through("bear")
 	if world.get("trading") and not ruined:
 		world.trading.pay_scrap(int(gives["scrap"]), String(gives["hide"]))
 	WorldSfx.play_pickup(player.global_position)

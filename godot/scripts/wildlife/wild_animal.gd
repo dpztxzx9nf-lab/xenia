@@ -357,15 +357,19 @@ func snap_at() -> void:
 
 ## In the weapons' own damage, about 1 for a rifle round. True if it died of this.
 func take_hit(amount: float, zone: int = 0) -> bool:
-	var entry := went_in
-	went_in = Hunt.Where.NONE
+	var died := _take_hit(amount, zone)
+	went_in = Hunt.Where.NONE  # Whatever comes next says so itself.
+	return died
+
+
+func _take_hit(amount: float, zone: int) -> bool:
 	if dead or not is_finite(amount) or amount <= 0.0:
 		return false
 	health -= amount
-	life.hunt.wound(self, amount, entry, zone == Zombie.Zone.BLAST)
+	life.hunt.wound(self, amount, went_in, zone == Zombie.Zone.BLAST)
 	WorldSfx.play_impact("flesh", aim_center())
 	if led_by != 0:
-		life.share.pass_hit(self, amount, Hunt.BLASTED if zone == Zombie.Zone.BLAST else int(entry))
+		life.share.pass_hit(self, amount, Hunt.BLASTED if zone == Zombie.Zone.BLAST else int(went_in))
 	if health <= 0.0:
 		die()
 		return true

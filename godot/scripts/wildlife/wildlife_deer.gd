@@ -299,7 +299,7 @@ func run_from_fire(from: Vector3) -> void:
 
 
 func hurt_by(from: Vector3) -> void:
-	_lame = minf(0.62, _lame + (0.42 if where == Hunt.Where.LEGS else 0.18))
+	_lame = minf(0.62, _lame + (0.42 if went_in == Hunt.Where.LEGS else 0.18))
 	life.startle_herd(self, life.to_local(from))
 
 

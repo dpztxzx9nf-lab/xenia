@@ -130,6 +130,12 @@ func _check_shots() -> void:
 	died = live(30.0, func() -> bool: return buck.dead)
 	ok("but it does not get far", died > 1.0 and died < 12.0 and buck.position.distance_to(start) < 130.0, [died, buck.position.distance_to(start)])
 	await begin()
+	buck = w.add_deer(meadow, true)
+	buck.zone_on_ray(w.to_global(on_body(buck, 0.7) + Vector3(50, 0, 0)), Vector3.LEFT, 0.2)
+	buck.where = Hunt.Where.LEGS
+	w.strike(buck, 0.5, Zombie.Zone.LEGS)
+	ok("one hit in the leg goes lame", is_equal_approx(buck._lame, 0.42), buck._lame)
+	await begin()
 	var bear: Node3D = w.add_bear(meadow)
 	w.strike(bear, 1.0, Zombie.Zone.BODY)
 	ok("what is no bullet counts as it always did", bear.health == bear.full_health - 1.0 and not bear.is_bleeding(), bear.health)

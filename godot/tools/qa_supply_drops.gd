@@ -201,7 +201,7 @@ func _check_shared_loot() -> void:
 	ok("and it is theirs once the world says so", p.player.weapon == "ak" and not events._things.has(id), p.player.weapon)
 	var was: int = p.trading.hardware
 	var bundle: int = events._things.keys()[0]
-	var lay := p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one)).size()
+	var lay: int = p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one)).size()
 	events._hear_loot({"do": "gone", "ids": [bundle], "by": Net.local_id + 7})
 	await ticks(20)
 	ok("what somebody else picks up is gone, and pays nobody here", p.trading.hardware == was and p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.is_queued_for_deletion()).size() == lay - 1, [was, p.trading.hardware])

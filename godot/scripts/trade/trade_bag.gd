@@ -16,10 +16,14 @@ const Parts := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Prices := preload("res://scripts/black_market/market_catalog.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 
-const PACK := {"fuel_can": 34, "repair_kit": 44, "medkit": 36, "armor": 40, "barricade": 34, "roadblock": 76, "road_flare": 9,
+const PACK := {"fuel_can": 34, "repair_kit": 44, "medkit": 36, "armor": 40, "barricade": 34, "roadblock": 76, "road_flare": 15,
+	"fishing_rod": 66, "handset": 88, "siege_kit": 190, "parachute": 220, "grapple": 480, "drone": 660, "drone_wreck": 60, "noisemaker": 12,
 	"salvage": 8, "steel": 14, "ingot": 40, "bundle": 24, "marine_part": 20}
 const WHAT_FOR := {"fuel_can": "Fills the tank of any vehicle", "repair_kit": "Mends a damaged engine", "barricade": "Blocks a door or a path",
-	"roadblock": "A steel barrier for a gate", "medkit": "Gives back health", "armor": "Adds armor", "road_flare": "Light that draws the infected",
+	"roadblock": "A steel barrier for a gate", "medkit": "Gives back health", "armor": "Adds armor", "road_flare": "Light to see by, and the infected go to it",
+	"fishing_rod": "For anywhere there is water", "handset": "Music, weather, distress calls and your squad", "siege_kit": "For planks, steel, charges and cameras",
+	"parachute": "Opens when you fall a long way", "grapple": "A hook on a cable that pulls you up", "drone": "Flies ahead and marks what it sees",
+	"drone_wreck": "It could be mended", "noisemaker": "Draws the infected to where it lies",
 	"bundle": "A magazine and a bandage"}
 const GADGETS := {"molotov": 22, "frag": 34, "c4": 48, "tripwire": 14}
 ## What food fills is worth so much of it. Fresh from a kitchen it is worth more than raw.

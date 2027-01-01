@@ -1,7 +1,7 @@
 extends Node
 ## Takes the pictures of weapons and items that the HUD and the backpack show, from the real models.
 ## Needs a screen: godot --path godot res://tools/bake_item_icons.tscn
-## They land in assets/icons/items. Run it again when a model changes or a weapon is added.
+## With -- --only=drone,grapple it takes these alone. They land in assets/icons/items. Run it again when a model changes or a weapon is added.
 
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
@@ -64,8 +64,8 @@ func _ready() -> void:
 		shown.mesh = Pick.mesh_of(pair[0])
 		shown.material_override = Pick.paint_of(pair[0])
 		await _snap(shown, pair[1], TILT, THING)
-	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine"]:
-		await _snap(Goods.make(id), id, TILT, THING)
+	for id: String in ["fuel_can", "repair_kit", "salvage", "bundle", "parcel", "medicine"] + Goods.Gadgets.IDS.filter(func(id: String) -> bool: return id != "road_flare"):
+		await _snap(Goods.make(id), id, Vector3(12, 12, 42) if id == "fishing_rod" else TILT, THING)
 	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
 		await _snap(_sketch(id), id, TILT, THING)
 	# What lies on the ground, and is traded.

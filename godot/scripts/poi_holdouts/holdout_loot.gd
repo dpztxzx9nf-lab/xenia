@@ -52,6 +52,7 @@ static func store_rows(dice: RandomNumberGenerator, many: int, army := false) ->
 	rows.append(["blueprint", 1, Registry.ORDER[dice.randi() % Registry.ORDER.size()]])
 	if army:
 		rows.append(["armor", 50])
+		rows.append(["drone" if dice.randf() < 0.5 else "siege_kit", 1])
 	return rows
 
 

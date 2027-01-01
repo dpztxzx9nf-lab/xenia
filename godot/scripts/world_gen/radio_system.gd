@@ -1,6 +1,7 @@
 class_name RadioSystem
 extends Node3D
-## Handheld shortwave radio for the open world.
+## Handheld shortwave radio for the open world, for whoever carries one: it is an item, see
+## field_gear/field_gear.gd.
 ##
 ## [N] tap powers the set and cycles Off → 121.5 → 162.4 → 146.5 → Off.
 ## Hold [N] for the dial: the music stations, the three channels, and Speaker (loud, zombies hear it)
@@ -9,6 +10,7 @@ extends Node3D
 ## Hostiles spotted and All clear.
 
 const Hud := preload("res://scripts/world_gen/radio_hud.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
 const PublicEvents := preload("res://scripts/world_gen/public_world_events.gd")
@@ -128,9 +130,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _is_bound(event):
 			return
 		if event.pressed:
-			_held = true
-			_hold = 0.0
-			_hold_fired = false
+			if not has_set() and _car() == null:
+				_say_none()
+			else:
+				_held = true
+				_hold = 0.0
+				_hold_fired = false
 		else:
 			if _held and not _hold_fired:
 				_tap()
@@ -160,6 +165,8 @@ func _is_bound(event: InputEvent) -> bool:
 
 
 func _process(delta: float) -> void:
+	if powered and not has_set():
+		power_off()
 	if _held:
 		_hold += delta
 		if not _hold_fired and _hold >= HOLD:
@@ -187,11 +194,22 @@ func _can_listen() -> bool:
 	return true
 
 
+func has_set() -> bool:
+	return Gear.has(world, Gear.RADIO)
+
+
+func _say_none() -> void:
+	var keeper: Variant = world.get("logistics") if is_instance_valid(world) else null
+	if is_instance_valid(keeper):
+		keeper.hud.toast(Gear.where(Gear.RADIO), PLAIN)
+
+
 ## The key in a vehicle is for the vehicle's radio: on, then one station further each time.
 func _tap() -> void:
 	var car := _car()
 	if car == null:
-		tap_power()
+		if has_set():
+			tap_power()
 	else:
 		car.use_dash("tune%d" % (posmod(car.station + 1, Stations.LIST.size()) if car.radio_on else car.station), player)
 

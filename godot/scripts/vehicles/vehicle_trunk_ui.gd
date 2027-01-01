@@ -160,7 +160,7 @@ func refresh() -> void:
 	for i in pack.slots.size():
 		_row(_mine, pack.slots[i], "mine%d" % i, [["Use", keeper.use_item.bind(pack, i)] if _usable(pack.slots[i]) else [], ["Stow", keeper.stow.bind(trunk, i)]])
 	for i in trunk.slots.size():
-		_row(_theirs, trunk.slots[i], "theirs%d" % i, [["Use", keeper.use_item.bind(trunk, i)] if _usable(trunk.slots[i]) else [], ["Take", keeper.withdraw.bind(trunk, i)]])
+		_row(_theirs, trunk.slots[i], "theirs%d" % i, [["Use", keeper.use_item.bind(trunk, i)] if _usable(trunk.slots[i]) else [], ["Carry" if Trunk.size_of(trunk.slots[i]) > 1 else "Take", keeper.withdraw.bind(trunk, i)]])
 	if trunk.used() < trunk.capacity:
 		_label(_theirs, 14, DULL).text = "%d free" % (trunk.capacity - trunk.used())
 	show_gauges()
@@ -188,7 +188,7 @@ func _usable(slot: Dictionary) -> bool:
 	match slot["id"]:
 		"weapon", "ammo":
 			return false
-	return true
+	return Trunk.size_of(slot) == 1
 
 
 func _row(into: VBoxContainer, slot: Dictionary, spot: String, acts: Array) -> void:

@@ -6,10 +6,11 @@ extends RefCounted
 ## out whatever does not make sense.
 
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 
 ## The name on the screen, and how many go in one slot. Ammo goes by the gun; see stack_of().
 const GRENADES := 12  # 40 mm rounds in one slot.
-const ITEMS := {
+const GOODS := {
 	"fuel_can": {"label": "Fuel Can", "stack": 1},
 	"repair_kit": {"label": "Repair Kit", "stack": 1},
 	"medkit": {"label": "Medkit", "stack": 2},
@@ -39,19 +40,69 @@ const ITEMS := {
 	"book_guns": {"label": "The Gunsmith's Handbook", "stack": 1},
 	"book_cars": {"label": "Roadside Repairs", "stack": 1},
 	"book_locks": {"label": "A Locksmith's Notebook", "stack": 1},
+	# What goes on a gun, see gun_parts.gd. There is one row for every part of the Gunsmith.
+	"part_reflex": {"label": "Reflex", "stack": 3},
+	"part_red_dot": {"label": "Red Dot", "stack": 3},
+	"part_holo": {"label": "Holographic", "stack": 3},
+	"part_holo2": {"label": "2X Tactical Holo", "stack": 3},
+	"part_magnifier": {"label": "Holo + Magnifier", "stack": 3},
+	"part_scope": {"label": "Tactical Scope", "stack": 3},
+	"part_marksman": {"label": "Marksman Scope", "stack": 3},
+	"part_micro": {"label": "Micro Dot", "stack": 3},
+	"part_green_dot": {"label": "Green Dot", "stack": 3},
+	"part_prism": {"label": "2.5X Prism", "stack": 3},
+	"part_lpvo": {"label": "3X Low Power Scope", "stack": 3},
+	"part_long_range": {"label": "8X Long Range Scope", "stack": 3},
+	"part_suppressor": {"label": "Suppressor", "stack": 3},
+	"part_compensator": {"label": "Compensator", "stack": 3},
+	"part_short_can": {"label": "Short Suppressor", "stack": 3},
+	"part_heavy_can": {"label": "Heavy Suppressor", "stack": 3},
+	"part_brake": {"label": "Muzzle Brake", "stack": 3},
+	"part_flash_cone": {"label": "Flash Cone", "stack": 3},
+	"part_linear": {"label": "Blast Can", "stack": 3},
+	"part_choke": {"label": "Choke Tube", "stack": 3},
+	"part_breacher": {"label": "Breacher", "stack": 3},
+	"part_angled": {"label": "Angled Grip", "stack": 3},
+	"part_vertical": {"label": "Vertical Grip", "stack": 3},
+	"part_bipod": {"label": "Folding Bipod", "stack": 3},
+	"part_stubby": {"label": "Stubby Grip", "stack": 3},
+	"part_handstop": {"label": "Hand Stop", "stack": 3},
+	"part_skeleton_grip": {"label": "Skeleton Grip", "stack": 3},
+	"part_grip_pod": {"label": "Grip Pod", "stack": 3},
+	"part_laser": {"label": "Laser Module", "stack": 3},
+	"part_light": {"label": "Flashlight", "stack": 3},
+	"part_red_laser": {"label": "Red Laser", "stack": 3},
+	"part_mini_light": {"label": "Mini Light", "stack": 3},
+	"part_search_light": {"label": "Searchlight", "stack": 3},
+	"part_window": {"label": "Window Mag", "stack": 3},
+	"part_extended": {"label": "Extended Mag", "stack": 3},
+	"part_quick": {"label": "Quick Pull Mag", "stack": 3},
+	"part_short_mag": {"label": "Short Mag", "stack": 3},
+	"part_coupled": {"label": "Coupled Mags", "stack": 3},
+	"part_drum": {"label": "Drum Mag", "stack": 3},
+	"part_tactical": {"label": "Tactical", "stack": 3},
+	"part_light_stock": {"label": "Light Stock", "stack": 3},
+	"part_marksman_stock": {"label": "Marksman Stock", "stack": 3},
+	"part_wire_stock": {"label": "Wire Stock", "stack": 3},
+	"part_end_cap": {"label": "No Stock", "stack": 3},
 	"painkillers": {"label": "Painkillers", "stack": 3},
 	"adrenaline": {"label": "Adrenaline Shot", "stack": 2},
 	"duct_tape": {"label": "Duct Tape", "stack": 3},
 	"poncho": {"label": "Rain Poncho", "stack": 1},
 	"horn_reed": {"label": "Horn Reed", "stack": 1},
 	"marble": {"label": "Envelope 41", "stack": 1},
+	"dog_tags": {"label": "Tom's Tags", "stack": 1},
+	"vet_kit": {"label": "Vet's Bag", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }
 const AMMO_MAGS := 6  # Magazines of one gun's ammo in a slot.
+## The same, and every part for a vehicle. Those are big: each takes "size" slots, and no pack holds one.
+static var ITEMS: Dictionary = _all_items()
 
 var capacity := 6
 var slots: Array[Dictionary] = []
+var on_a_back := false  # A pack, which has no room for anything big.
 ## How many more plates whoever wears this can lift. A trunk on wheels has none.
 var plates_fit: Callable
 
@@ -60,8 +111,19 @@ func _init(room := 6) -> void:
 	capacity = room
 
 
+static func _all_items() -> Dictionary:
+	var all := GOODS.duplicate()
+	for id: String in CarParts.PARTS:
+		all[CarParts.ITEM + id] = {"label": CarParts.label_of(id), "stack": 1, "size": CarParts.PARTS[id]["size"]}
+	return all
+
+
+static func size_of(slot: Dictionary) -> int:
+	return int(ITEMS[slot["id"]].get("size", 1))
+
+
 func used() -> int:
-	return slots.size()
+	return slots.reduce(func(sum: int, slot: Dictionary) -> int: return sum + size_of(slot), 0)
 
 
 func count(id: String) -> int:
@@ -94,8 +156,12 @@ static func _alike(a: Dictionary, b: Dictionary) -> bool:
 
 ## How many of these would still fit.
 func room_for(item: Dictionary) -> int:
+	var size := size_of(item)
+	if on_a_back and size > 1:
+		return 0
 	var stack := stack_of(item)
-	var room := maxi(0, capacity - slots.size()) * stack
+	@warning_ignore("integer_division")
+	var room := maxi(0, capacity - used()) / size * stack
 	for slot in slots:
 		if _alike(slot, item):
 			room += maxi(0, stack - int(slot["n"]))
@@ -164,7 +230,7 @@ func load_rows(rows: Variant) -> void:
 		return
 	for row: Variant in rows:
 		var clean := checked(row)
-		if not clean.is_empty() and slots.size() < capacity:
+		if not clean.is_empty() and used() + size_of(clean) <= capacity and not (on_a_back and size_of(clean) > 1):
 			slots.append(clean)
 
 
@@ -182,6 +248,7 @@ static func checked(row: Variant) -> Dictionary:
 		clean["weapon"] = kind
 	if clean["id"] == "weapon":
 		clean["rarity"] = Rarity.clamp_tier(int(row["rarity"]) if _is_number(row.get("rarity")) else 0)
+		clean["parts"] = GunParts.in_row(clean["weapon"], row)
 		for part: String in ["mag", "reserve"]:
 			clean[part] = clampi(int(row[part]) if _is_number(row.get(part)) else 0, 0, 9999)
 		if _is_number(row.get("dirt")):

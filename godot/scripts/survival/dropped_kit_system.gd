@@ -538,6 +538,7 @@ func snapshot_kit() -> Dictionary:
 			"rarity": player.loot_rarity_of(kind),
 			"mag": int(bag.get("mag", 0)),
 			"reserve": int(bag.get("reserve", 0)),
+			"parts": GunParts.on(kind).duplicate(),
 			"dirt": Carry.dirt_on(player, kind),
 		})
 	if world and world.get("logistics") and world.logistics:
@@ -617,6 +618,9 @@ func _strip_kit(kit: Dictionary) -> void:
 func _grant_kit(kit: Variant) -> void:
 	if player == null or kit is not Dictionary:
 		return
+	# Parts of guns that are carried already. They wait until the pack has its own things back, and
+	# what has no room then lies at the player's feet.
+	var loose := {}
 	var guns: Variant = kit.get("weapons", [])
 	if guns is Array:
 		for item: Variant in guns:
@@ -625,12 +629,20 @@ func _grant_kit(kit: Variant) -> void:
 			var kind := String(item.get("kind", ""))
 			if kind == "" or kind == STARTER:
 				continue
+			var carried: bool = kind in player.owned_weapons
 			DevMode.give_weapon(player, kind)
+			if carried:
+				loose[kind] = GunParts.in_row(kind, item)
+			else:
+				WeaponBuild.set_field(kind, GunParts.in_row(kind, item))
+				DevMode.save()
 			player.set_loot_rarity(kind, int(item.get("rarity", 0)))
 			player._ensure_ammo(kind)
+			var loaded := clampi(int(item.get("mag", 0)), 0, 9999)
+			var fits: int = mini(loaded, player.mag_capacity(kind))
 			player._ammo[kind] = {
-				"mag": clampi(int(item.get("mag", 0)), 0, player.mag_capacity(kind)),
-				"reserve": clampi(int(item.get("reserve", 0)), 0, 9999),
+				"mag": fits,
+				"reserve": clampi(int(item.get("reserve", 0)) + loaded - fits, 0, 9999),
 			}
 			Carry.put_dirt(player, kind, clampf(float(item.get("dirt", 0.0)), 0.0, 1.0))
 	if world and world.get("logistics") and world.logistics and kit.get("pack") is Array:
@@ -643,6 +655,8 @@ func _grant_kit(kit: Variant) -> void:
 				world.logistics.pack.put(clean)
 		world.logistics.pack.plates_fit = lifts
 		world.logistics.save()
+	for kind: String in loose:
+		GunParts.stripped(kind, loose[kind])
 	if world and world.get("survival") and world.survival:
 		var food: Variant = kit.get("food", {})
 		if food is Dictionary:

@@ -182,4 +182,28 @@ const CLIPS := {
 		[22.13, "Ruth Calder is on her way down there to fetch him."],
 		[24.87, "He says that you can have his treasure. And he says that you still snore."],
 	]],
+	"gate_call": [446.180, 13.004, "Dispatch", [
+		[0.00, "All stations."],
+		[1.25, "There are people living on the farm north of Main Town, and one of them is asking about Relief Two."],
+		[7.10, "Her name is Adair."],
+		[8.47, "There was an Adair on that convoy."],
+		[10.32, "If you are the one who found it, she should hear it from you."],
+	]],
+	"gate_wren": [459.534, 18.506, "Wren Adair", [
+		[0.00, "You found Relief Two."],
+		[1.56, "Then you found Tom."],
+		[3.01, "At the checkpoint. With his leg. And they left him."],
+		[6.04, "No. No, I know they had to."],
+		[7.99, "He is my brother. He kept a picture in his helmet, from when we were small."],
+		[12.39, "If it is still there, look on the back. He wrote everything on the back of things."],
+		[17.05, "And would you bring me his tags?"],
+	]],
+	"gate_end": [478.390, 18.549, "Wren Adair", [
+		[0.00, "That is Dad's bag."],
+		[1.51, "He was the vet out there for thirty years. I thought it went with the house."],
+		[5.61, "I told Tom I would never be one. Not now. Not with everything."],
+		[10.25, "And he went and buried it for me anyway."],
+		[12.69, "All right, Tom. All right."],
+		[14.53, "Take what we can spare. And if you are ever hurt, you come here. You hear me?"],
+	]],
 }

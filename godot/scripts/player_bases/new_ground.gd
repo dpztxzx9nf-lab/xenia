@@ -14,7 +14,7 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 
-const NOW := 9
+const NOW := 10
 
 ## What came since bases can be saved, and as which number: how far each place is built up from its
 ## middle, and the roads.
@@ -23,7 +23,7 @@ const ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_aven
 const SINCE: Dictionary[StringName, int] = {&"kelp_bay_city": 1, &"city_road": 1, &"city_coast_road": 1, &"maple_heights": 2, &"maple_avenue": 2, &"maple_road": 2, &"millbrook": 3, &"millbrook_road": 3, &"cinder_ridge": 4, &"cinder_road": 4, &"silver_gulch": 5, &"gulch_road": 5, &"gull_cove": 6, &"cove_road": 6, &"cove_link": 6}
 
 const WAYS_SINCE := 7  # The lids, cellar doors, mine mouths and outlets of the undergrounds.
-const STORY_SINCE: Array[int] = [8, 9]  # What stands in the open for a mission, as in STORY_GROUND.
+const STORY_SINCE: Array[int] = [8, 9, 10]  # What stands in the open for a mission, as in STORY_GROUND.
 const CORNER := 20.0  # From a core to the corners of its walls.
 const ROAD_CLEAR := 1.5
 const VERGE := 15.0  # Beside a new road stand poles, field fences and signs, so a base keeps off that too.

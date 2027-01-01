@@ -22,6 +22,7 @@ const Vehicles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const GunMount := preload("res://scripts/vehicles/gun_mount.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
@@ -1389,7 +1390,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 # The noise comes from where the server knows the player to be, not from where they say.
 func _hear_shot(rec: Dictionary, quiet: bool) -> void:
 	if not rec.get("downed", false) and not zone.in_camp(rec["body"].global_position):
-		Variants.hear_shot(_zombies.values(), rec["body"], quiet)
+		Variants.hear_shot(_zombies.values(), rec["body"], quiet or Weapons.is_strung(_gun_of(rec)))
 		WorldStimuli.gunshot(_gun_of(rec), rec["body"].global_position, quiet, rec["body"])
 
 
@@ -1737,6 +1738,8 @@ func _accept_vehicle(rec: Dictionary, data: Dictionary) -> void:
 		kept[1] = 0
 	clean["o"] = kept
 	clean["c"] = int(row["state"]["c"])  # The class belongs to the server too.
+	if clean.has("m"):
+		clean["m"] = CarParts.checked(clean["m"], Highway.class_of(id))
 	row["claim"] = maxi(int(row["claim"]), claim)
 	row["driver_n"] = count
 	row["n"] = int(row["n"]) + 1
@@ -1809,6 +1812,11 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 				return
 			state["b"] = flags | 4
 			state["s"] = station
+		_ when wish.begins_with("parts"):
+			# What somebody bolted on beside it. A driver's own game tells it with every state.
+			if not Sync.can_refit(wish, int(seats[0])) or here.distance_to(there) > Sync.CARE_REACH:
+				return
+			state["m"] = CarParts.checked(Sync.build_in(wish), Highway.class_of(id))
 		"fuel", "mend", "wrench", "tape":
 			# A driver's own game knows better. This is for one that nobody drives.
 			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
@@ -1875,6 +1883,9 @@ func _accept_roadkill(rec: Dictionary, data: Dictionary) -> void:
 	if zombie.global_position.distance_to(rec["body"].global_position) > Highway.ROAD_RANGE and zombie.global_position.distance_to(buggy_at) > Highway.ROAD_RANGE:
 		return
 	var blow := Highway.roadkill(pace, zombie.kind, Highway.class_of(vehicle))
+	var ram := CarParts.scale(int(_buggies[vehicle]["state"].get("m", 0)), "ram")
+	blow["damage"] = float(blow["damage"]) * ram
+	blow["knock"] = float(blow["knock"]) * ram
 	if float(blow["damage"]) <= 0.0:
 		return
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS
@@ -1981,6 +1992,8 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 		packed["w"] = clean["w"]
 	if clean.has("s"):
 		packed["s"] = clean["s"]  # The radio station.
+	if clean.has("m"):
+		packed["m"] = clean["m"]  # What is bolted on.
 	return packed
 
 

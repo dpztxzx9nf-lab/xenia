@@ -42,27 +42,27 @@ func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 	}
 	if WeaponHandling.DEFS.has(kind):
 		match kind:
-			"glock", "m18", "m1911":
+			"glock", "m18", "m1911", "staccato":
 				_glock(dry)
 			"deagle":
 				_deagle(dry)
 			"revolver":
 				_revolver()
-			"m4", "scar", "rattler":
+			"m4", "scar", "rattler", "honeybadger", "mcx_spear":
 				_catch_rifle(dry)
 			"mp5" when dry:
 				_slap()
-			"mpx", "uzi", "mp5", "aug", "tavor", "mp7":
+			"mpx", "uzi", "mp5", "aug", "tavor", "mp7", "mp9":
 				_handle_gun(dry)
 			"m79":
 				_break_open()
 			"mgl":
 				_drum(rounds)
-			"ak", "svch", "cal50", "mini14", "ruger22":
+			"ak", "svch", "cal50", "mini14", "ruger22", "galil", "vss":
 				_rocked_rifle(dry)
 			"lmg_tan":
 				_machine_gun(dry)
-			"mossberg", "mac1014", "spas12", "sawed_off", "lever3030":
+			"mossberg", "ksg", "mac1014", "spas12", "sawed_off", "lever3030":
 				_shotgun(dry, rounds)
 			"bolt":
 				_bolt_rifle(rounds)
@@ -168,6 +168,7 @@ func _glock(dry: bool) -> void:
 		"glock": [Vector3(0.281, 0.960, 0.0), Vector3(-0.012, -0.044, 0.0), Vector3(-0.006, 0.0, 0.0)],
 		"m18": [Vector3(0.236, 0.972, 0.0), Vector3(-0.028, -0.044, 0.0), Vector3(-0.020, 0.0, 0.0)],
 		"m1911": [Vector3(0.256, 0.967, 0.0), Vector3(-0.040, -0.044, 0.0), Vector3(-0.028, 0.0, 0.0)],
+		"staccato": [Vector3(0.220, 0.975, 0.0), Vector3(-0.050, -0.064, 0.0), Vector3(-0.040, 0.0, 0.0)],
 	}[_kind]
 	var up: Vector3 = ways[0]
 	var deep := up * -0.046
@@ -431,6 +432,8 @@ func _pat(t: float) -> void:
 func _catch_rifle(dry: bool) -> void:
 	var gun: Dictionary = {
 		"m4": {"clear": Vector3(-0.004, -0.050, 0.0), "middle": Vector3(0.150, 0.030, 0.0), "at": Vector3(0.0, 0.0, 0.0), "metal": "poly", "charge": "light"},
+		"honeybadger": {"clear": Vector3(-0.004, -0.050, 0.0), "middle": Vector3(0.150, 0.030, 0.0), "at": Vector3(0.0, 0.0, 0.0), "metal": "poly", "charge": "light"},
+		"mcx_spear": {"clear": Vector3(-0.004, -0.060, 0.0), "middle": Vector3(0.148, 0.045, 0.0), "at": Vector3(0.0, 0.0, 0.0), "metal": "poly", "charge": "heavy"},
 		"scar": {"clear": Vector3(0.0, -0.062, 0.0), "middle": Vector3(0.152, 0.042, 0.0), "at": Vector3(0.0, -0.005, 0.0), "metal": "steel", "charge": "heavy"},
 		"rattler": {"clear": Vector3(-0.006, -0.075, 0.0), "middle": Vector3(0.165, -0.030, 0.0), "at": Vector3(0.0, 0.020, 0.0), "metal": "poly", "charge": "light"},
 	}[_kind]
@@ -487,6 +490,7 @@ func _handle_gun(dry: bool) -> void:
 		"aug": {"clear": Vector3(-0.012, -0.135, 0.0), "middle": Vector3(-0.108, 0.045, 0.0), "at": Vector3(0.0, 0.055, -0.115), "metal": "poly", "charge": "light", "pull": 0.050, "lean": Vector3(-0.30, 0.34, 0.06)},
 		"tavor": {"clear": Vector3(0.020, -0.135, 0.0), "middle": Vector3(-0.116, 0.000, 0.0), "at": Vector3(0.0, 0.055, -0.115), "metal": "poly", "charge": "light", "pull": 0.048, "lean": Vector3(-0.30, 0.34, 0.06)},
 		"mp7": {"clear": Vector3(-0.014, -0.090, 0.0), "middle": Vector3(0.006, -0.060, 0.0), "at": Vector3(-0.025, 0.030, 0.0), "metal": "poly", "charge": "light", "pull": 0.055, "lean": Vector3(-0.40, 0.40, 0.08)},
+		"mp9": {"clear": Vector3(0.0, -0.130, 0.0), "middle": Vector3(-0.018, -0.090, 0.0), "at": Vector3(-0.025, 0.040, 0.0), "metal": "poly", "charge": "light", "pull": 0.050, "lean": Vector3(-0.20, 0.44, 0.06)},
 		"uzi": {"clear": Vector3(0.0, -0.075, 0.0), "middle": Vector3(0.004, -0.066, 0.0), "at": Vector3(-0.030, 0.030, 0.0), "metal": "steel", "charge": "heavy", "pull": 0.0765, "lean": Vector3(-0.42, 0.42, 0.12)},
 	}[_kind]
 	var clear: Vector3 = gun["clear"]
@@ -610,6 +614,10 @@ func _rocked_rifle(dry: bool) -> void:
 			true: [0.105, 0.155, 0.195, 0.232, 0.290, 0.310, 0.415, 0.480, 0.540], false: [0.105, 0.155, 0.210, 0.0, 0.330, 0.355, 0.500, 0.580, 0.655]},
 		"mini14": {"toe": Vector3(0.140, 0.030, 0.0), "middle": Vector3(0.115, -0.045, 0.0), "at": Vector3(0.0, 0.025, 0.0), "metal": "steel", "size": 0.9, "hook": 0.42,
 			true: [0.100, 0.150, 0.190, 0.226, 0.285, 0.305, 0.410, 0.478, 0.536], false: [0.105, 0.155, 0.210, 0.0, 0.330, 0.355, 0.500, 0.580, 0.652]},
+		"galil": {"toe": Vector3(0.145, 0.030, 0.0), "middle": Vector3(0.125, -0.050, 0.0), "at": Vector3(0.0, 0.025, 0.0), "metal": "poly", "size": 1.0, "hook": 0.46,
+			true: [0.100, 0.150, 0.190, 0.226, 0.285, 0.305, 0.410, 0.478, 0.536], false: [0.105, 0.155, 0.210, 0.0, 0.330, 0.355, 0.500, 0.580, 0.655]},
+		"vss": {"toe": Vector3(0.126, 0.030, 0.0), "middle": Vector3(0.100, -0.015, 0.0), "at": Vector3(0.0, 0.025, 0.0), "metal": "steel", "size": 0.8, "hook": 0.38,
+			true: [0.100, 0.145, 0.185, 0.220, 0.280, 0.300, 0.410, 0.480, 0.536], false: [0.105, 0.150, 0.205, 0.0, 0.330, 0.355, 0.500, 0.585, 0.652]},
 		"ruger22": {"toe": Vector3(0.141, 0.010, 0.0), "middle": Vector3(0.120, 0.002, 0.0), "at": Vector3(0.0, 0.030, 0.0), "metal": "poly", "size": 0.75, "hook": 0.16,
 			true: [0.100, 0.140, 0.180, 0.215, 0.275, 0.295, 0.410, 0.485, 0.535], false: [0.105, 0.150, 0.205, 0.0, 0.330, 0.355, 0.505, 0.590, 0.650]},
 		"svch": {"toe": Vector3(0.160, 0.058, 0.0), "middle": Vector3(0.128, 0.029, 0.0), "at": Vector3(0.0, 0.020, 0.0), "metal": "steel", "size": 0.75, "hook": 0.42,
@@ -675,7 +683,7 @@ func _rocked_rifle(dry: bool) -> void:
 			_on(t[8] + 0.090, "mag", {"open": 0.8, "clear": Vector3(-0.010, -0.012, -0.040)})
 			_rest(0.900)
 			_view(0.760, at + Vector3(0.095, -0.150, -0.395), Vector3(0.24, 0.22, 0.16))
-	elif _kind in ["ak", "mini14", "ruger22"]:
+	elif _kind in ["ak", "mini14", "ruger22", "vss"]:
 		_on(0.590, "mag", {"open": 0.9, "clear": Vector3(-0.010, -0.040, -0.045)})
 		_on(0.665, "bolt", {"part": "action", "open": 0.7, "clear": Vector3(0.016, -0.028, 0.020)})
 		_on(0.700, "bolt", {"part": "action", "stop": true})
@@ -688,6 +696,21 @@ func _rocked_rifle(dry: bool) -> void:
 		_view(0.690, at + Vector3(0.080, -0.155, -0.400), Vector3(-0.50, 0.14, 0.16))
 		_view(0.775, at + Vector3(0.086, -0.148, -0.372), Vector3(-0.58, 0.12, 0.26))
 		_view(0.812, at + Vector3(0.092, -0.156, -0.412), Vector3(-0.44, 0.12, 0.08))
+	elif _kind == "galil":
+		# Its handle is on the left, where the hand already is.
+		_on(0.585, "mag", {"open": 0.9, "clear": Vector3(-0.020, -0.010, -0.045)})
+		_on(0.668, "handle", {"part": "handle", "open": 0.7, "clear": Vector3(0.014, 0.008, -0.026)})
+		_on(0.696, "handle", {"part": "handle", "stop": true})
+		_on(0.782, "handle", {"part": "handle", "stop": true})
+		_on(0.822, "handle", {"open": 0.7, "clear": Vector3(-0.105, 0.006, -0.028)})
+		_rest(0.945)
+		_made["handle"] = [[0.699, 0.0], [0.770, 1.0], [0.782, 1.0], [0.795, 0.0]]
+		_made["action"] = [[0.699, 0.0], [0.770, 1.0], [0.782, 1.0], [0.795, 0.0]]
+		_cue(0.701, "charge_back_heavy")
+		_cue(0.783, "charge_forward_heavy")
+		_view(0.685, at + Vector3(0.082, -0.158, -0.398), Vector3(-0.28, 0.36, 0.10))
+		_view(0.770, at + Vector3(0.088, -0.150, -0.370), Vector3(-0.34, 0.38, 0.20))
+		_view(0.808, at + Vector3(0.092, -0.158, -0.410), Vector3(-0.24, 0.32, 0.04))
 	elif _kind == "svch":
 		_on(0.585, "mag", {"open": 0.9, "clear": Vector3(-0.030, -0.010, -0.040)})
 		_on(0.690, "catch", {"open": 0.5, "clear": Vector3(-0.012, 0.010, -0.070)})
@@ -760,6 +783,8 @@ func _machine_gun(dry: bool) -> void:
 ## the second rolled up from the palm. In seconds: up from the belt, each shell, and back down.
 const SHELLS := {
 	"mossberg": {"each": 1, "up": 0.31, "push": 0.19, "down": 0.18, "port": Vector3(0.1012, 0.0106, 0.0), "at": Vector3(0.0, 0.030, 0.060)},
+	# Loaded from below, behind the grip, into one tube and then the other.
+	"ksg": {"each": 2, "up": 0.40, "push": 0.27, "down": 0.22, "port": Vector3(-0.1700, 0.0180, 0.0), "at": Vector3(-0.010, 0.060, -0.075), "lean": Vector3(0.50, 0.66, 0.34)},
 	"mac1014": {"each": 2, "up": 0.38, "push": 0.24, "down": 0.22, "port": Vector3(0.1892, 0.0810, 0.0), "at": Vector3(0.0, -0.020, 0.040)},
 	"spas12": {"each": 1, "up": 0.33, "push": 0.20, "down": 0.17, "port": Vector3(0.1830, 0.0640, 0.0), "at": Vector3(0.0, 0.000, 0.045)},
 	# Its gate is on the right, so the hand comes over the top of the rifle, which is leaned to show it.

@@ -10,7 +10,7 @@ extends Node3D
 
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Gear := preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd")
-const Garage := preload("res://scripts/vehicle_gear/vehicle_fittings_mesh.gd")
+const Parts := preload("res://scripts/vehicle_gear/car_parts.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const DIRT := Color("A08257")
@@ -62,7 +62,6 @@ func _ready() -> void:
 	bike = _vehicle("dirt_bike", Vector3.ZERO)
 	gear = Gear.new()
 	gear.listen_keys = false
-	gear.scrap_override = 80
 	gear.setup(self, null, rider)
 	add_child(gear)
 	await _ticks(40)
@@ -195,19 +194,18 @@ func _check_gear() -> void:
 	gear.cycle_lights(bike)
 	ok("its third light setting is the high beam", bike.lights_on and bike.high_beam and not lamp.spots_on())
 	gear.cycle_lights(bike)
-	gear.install_ram(bike)
-	Garage.fit_kit(bike, true, true)
+	bike.wear(Parts.build_of(["crash_bars", "steel_plates", "roof_rack", "jerry_rack", "intake", "muffler"]))
 	var widest := 0.0
 	var highest := 0.0
 	var ahead := 0.0
-	for title: String in ["RamBar", "GarageKit"]:
+	for title: String in ["CarParts"]:
 		for piece: MeshInstance3D in bike.model.hub.get_node(title).find_children("*", "MeshInstance3D", true, false):
 			var box: AABB = bike.model.hub.global_transform.affine_inverse() * piece.global_transform * piece.get_aabb()
 			widest = maxf(widest, maxf(box.end.x, -box.position.x))
 			highest = maxf(highest, box.end.y)
 			ahead = minf(ahead, box.position.z)
-	ok("bars and cases stay against the bike", widest < 0.45 and highest < 1.05 and ahead > -0.6, [widest, highest, ahead])
-	Garage.fit_kit(bike, false, false)
+	ok("bars and cases stay against the bike", widest < 0.45 and highest < 1.15 and ahead > -0.6, [widest, highest, ahead])
+	bike.wear(0)
 	bike.set_class("pickup_truck")
 	await _ticks(30)
 	ok("a truck still gets its light bar and winch", lamp.has_bar() and bike.model.hub.get_node_or_null(^"WinchDrum") != null)
@@ -569,8 +567,7 @@ func _show_gear() -> void:
 			lens.look_at(_world(Vector3(0, 0.9, -20)), craft.up_way())
 			lens.make_current()
 			await _snap(stills.path_join("%s_%s_1.jpg" % [kind, look]))
-			gear.install_ram(craft)
-			Garage.fit_kit(craft, true, true)
+			craft.wear(Parts.checked(Parts.build_of(["ram_plow", "heavy_plates", "roof_rack", "jerry_rack", "supercharger"]), kind))
 			await _ticks(4)
 			await _snap(stills.path_join("%s_%s_2.jpg" % [kind, look]))
 			craft.queue_free()

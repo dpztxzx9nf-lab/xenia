@@ -145,3 +145,12 @@ func _check_online() -> void:
 	await draw(60)
 	await let_go(3)
 	ok("friends are told where it flies", sent.size() == 1 and sent[0][1].size() == 1, sent)
+	for row: Array in [["bow", 12.0, false], ["bow", 4.0, true], ["crossbow", 12.0, false], ["m4", 12.0, true]]:
+		clear_all()
+		p.player.give_weapon(row[0])
+		var sleeper: Node3D = p._make_zombie(9100, p.player.global_position + Vector3(row[1], 0, 0), false, 0, false, 0)
+		sleeper.notice_range = 0.0
+		sleeper.asleep = true
+		p.is_keeper = true
+		p.player.net_shot.emit(p.player.global_position, [])
+		ok("a shot from the %s %s someone asleep %d m off" % [row[0], "wakes" if row[2] else "does not wake", row[1]], sleeper.asleep != row[2], sleeper.asleep)

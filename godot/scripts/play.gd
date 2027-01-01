@@ -293,7 +293,8 @@ func _process(_delta: float) -> void:
 			_world_chat.dismiss()
 		_chat_hint.visible = _world_chat.active and not Boot.map_open and not _world_chat.visible
 	if _crosshair:
-		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked
+		# A screen with a view of its own has nothing to aim at.
+		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked and not (player.overlay_locked and not player.camera_rig.visible)
 		# First-person sights replace the hip reticle; the separate hit HUD remains active.
 		_crosshair.modulate.a = 0.0 if _crosshair.ads_hidden() else 1.0
 	if _beat.due(_delta) > 0.0:

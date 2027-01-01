@@ -7,8 +7,8 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 
 ## How strong the outline is and how solid the light behind it, by tier.
-const EDGE: Array[float] = [0.22, 0.75, 0.95, 1.1, 1.25, 1.25]
-const LIGHT: Array[float] = [0.20, 0.52, 0.62, 0.70, 0.78, 0.78]
+const EDGE: Array[float] = [0.55, 0.60, 0.95, 1.1, 1.25, 1.25]
+const LIGHT: Array[float] = [0.46, 0.46, 0.62, 0.70, 0.78, 0.78]
 const LOOK := "
 shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled, cull_disabled;

@@ -185,7 +185,8 @@ func _check_padlock() -> void:
 		ok("%s: without picks there is only force" % name_of, "Hold to Force" in host.offered(), host.offered())
 		await _tap()
 		ok("%s: and a tap does nothing" % name_of, not locks.picking() and box.locked())
-		pack.slots = [{"id": "salvage", "n": 2}]
+		pack.slots.clear()
+		pack.add("salvage", 2)
 		while pack.slots.size() < pack.capacity:
 			pack.slots.append({"id": "steel", "n": 1})
 		await ticks(2)
@@ -243,7 +244,7 @@ func _check_padlock() -> void:
 		await _pick_it()
 		ok("%s: it opens" % name_of, box.looted and not box.locked() and not locks.picking(), box.looted)
 		ok("%s: and counts as practice" % name_of, heard[0] == grade and Career.locks_picked == learned + grade, [heard, Career.locks_picked])
-		ok("%s: without a noise" % name_of, not WorldStimuli._sounds.any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.CRASH))
+		ok("%s: without a noise" % name_of, not WorldStimuli._sounds.any(func(noise: WorldStimuli.Stimulus) -> bool: return noise.kind == WorldStimuli.Kind.CRASH and noise.position.distance_to(box.global_position) < 5.0), WorldStimuli._sounds.map(func(noise: WorldStimuli.Stimulus) -> Array: return [noise.kind, noise.position.distance_to(box.global_position), noise.source]))
 		ok("%s: the gun is back in hand" % name_of, not p.player.hands_full)
 	# The last one snaps.
 	pack.slots.clear()

@@ -154,7 +154,7 @@ func tick(delta: float, shut := false) -> void:
 	var health := clampf(float(player.get("health")) / most, 0.0, 1.0)
 	var armor := clampf(float(player.get("armor")) / 100.0, 0.0, 1.0)
 	var gun := String(player.get("weapon"))
-	var hands := "%s %s %d" % [gun, (player.ammo_text() + str(player.get("slugs")) + player.loaded_round()) if player.has_method("ammo_text") else "", bag.active]
+	var hands := "%s %s %d" % [gun, (player.ammo_text() + str(player.get("slugs")) + (player.loaded_round() if player.has_method("loaded_round") else "")) if player.has_method("ammo_text") else "", bag.active]
 	if hands != _seen or absf(health - _health) > 0.004 or absf(armor - _armor) > 0.004:
 		if _seen != "":
 			wake()

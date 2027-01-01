@@ -178,6 +178,17 @@ func _check_tape() -> void:
 	ok("with the tires up it goes on the tank", car.tires_mask() == 0 and car.health == 20.0, [car.tires_mask(), car.health])
 	_use("duct_tape", 1)
 	ok("which stops the leak", car.health >= Condition.BURNS and car.health <= Condition.TAPE_MOST, car.health)
+	# Online the answer comes later, and until then only a tire that is up again counts.
+	logistics.pack.slots.clear()
+	logistics.pack.add("duct_tape")
+	car.hurt_tire(0, 99.0)
+	kit.quick._taping = {"craft": car, "health": car.health, "tires": car.tires_mask(), "source": logistics.pack, "left": 2.0}
+	car.hurt_tire(3, 99.0)
+	_run_for(0.2)
+	ok("one more flat is no repair", logistics.pack.count("duct_tape") == 1 and not kit.quick._taping.is_empty())
+	car.tape_up()
+	_run_for(0.2)
+	ok("one that holds again is", logistics.pack.count("duct_tape") == 0 and kit.quick._taping.is_empty())
 	logistics.crafts = {}
 	car.queue_free()
 

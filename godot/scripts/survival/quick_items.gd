@@ -217,6 +217,13 @@ func _taped(what: String) -> void:
 	_toast({"tire": "Tire taped. It won't take much", "leak": "Leak taped up"}.get(what, "Taped up"))
 
 
+## What was mended on it since tape was asked for. One more flat tire is no answer.
+func _holds(craft: Node3D) -> String:
+	if int(_taping["tires"]) & ~int(craft.tires_mask()) != 0:
+		return "tire"
+	return "leak" if craft.health > float(_taping["health"]) + 0.5 else ""
+
+
 func _tick_taping(delta: float) -> void:
 	if _taping.is_empty():
 		return
@@ -224,9 +231,9 @@ func _tick_taping(delta: float) -> void:
 	_taping["left"] = float(_taping["left"]) - delta
 	if not is_instance_valid(craft):
 		_taping = {}
-	elif craft.tires_mask() != int(_taping["tires"]) or craft.health > float(_taping["health"]) + 0.5:
+	elif _holds(craft) != "":
 		_taping["source"].spend("duct_tape")
-		_taped("tire" if craft.tires_mask() != int(_taping["tires"]) else "leak")
+		_taped(_holds(craft))
 		_taping = {}
 		_changed()
 	elif float(_taping["left"]) <= 0.0:

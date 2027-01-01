@@ -37,7 +37,7 @@ const NAMED := {
 	900010: {"woman": true, "trade": Trade.GUARD, "title": "Trader", "name": "Marla", "skin": "imani", "past": "ran a pawn shop", "lively": 0.5},
 	900011: {"woman": false, "trade": Trade.GUARD, "title": "Trader", "name": "Sully", "skin": "bone", "past": "sold guns at fairs", "lively": 0.3},
 	900012: {"woman": true, "trade": Trade.MEDIC, "title": "Nurse", "name": "Opal", "skin": "rhea", "past": "was a nurse", "lively": 0.4},
-	900013: {"woman": false, "trade": Trade.GUARD, "title": "Trapper", "name": "Amos", "skin": "rowan", "past": "trapped these woods", "lively": 0.2},
+	900013: {"woman": false, "trade": Trade.GUARD, "title": "Trapper", "name": "Everett", "skin": "rowan", "past": "trapped these woods", "lively": 0.2},
 	900014: {"woman": true, "trade": Trade.MECHANIC, "title": "Harbor master", "name": "Noor", "skin": "mina", "past": "ran the ferry", "lively": 0.5},
 	900015: {"woman": false, "trade": Trade.MECHANIC, "title": "Crew chief", "name": "Dutch", "skin": "niko", "past": "kept planes flying", "lively": 0.5},
 }

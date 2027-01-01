@@ -234,6 +234,7 @@ var salvage_eye: SalvageEye
 var player_bases: Node3D
 var wildlife: Node3D
 var fishing: Node3D
+var locks: Node3D
 var holdouts: Node3D
 var supply_drops: Node3D
 var stock: StockKeeper  # What is left in all that can be opened.
@@ -609,6 +610,8 @@ func _furnish() -> void:
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
+	locks = preload("res://scripts/locks/lock_work.gd").boot(self, player)
+	add_child(locks)
 	fishing = preload("res://scripts/fishing/fishing.gd").boot(self, zone, player)
 	add_child(fishing)
 	wildlife = preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player)
@@ -2423,6 +2426,8 @@ func _add_to_state(st: Dictionary) -> void:
 		st["em"] = player_emotes.current
 	if survival and survival.told() != 0:
 		st["wd"] = survival.told()
+	if locks and locks.picking():
+		st["lp"] = locks.told(_frame)
 	if fishing:
 		var rod: Array = fishing.told()
 		if not rod.is_empty():

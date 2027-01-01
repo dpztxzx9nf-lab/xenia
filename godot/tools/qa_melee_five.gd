@@ -163,15 +163,29 @@ func _check_spear() -> void:
 	part.queue_free()
 
 
+## How far the worse hand of the body is from the handle it should be closed on. A closed fist holds
+## what is 0.098 m from its wrist.
+func _hands_off_shield() -> float:
+	var body: Node3D = p.player.humanoid
+	var far := 0.0
+	for hand: Array in [["hand_r", Vector3.ZERO], ["hand_l", Melee.of("riot_shield")["beside"]]]:
+		far = maxf(far, absf(body._bone_pos(hand[0]).distance_to(body.gun_point(hand[1])) - Melee.FIST.length()))
+	return far
+
+
 func _check_shield() -> void:
 	await field()
 	p.player.equip_weapon("riot_shield")
 	await ready_again()
 	var one := dummy(1.5)
 	ok("it is down until it is asked for", not p.player.is_blocking())
+	p.player.camera_rig.set_first_person(false)  # Otherwise nothing poses the body.
+	await ticks(50)
+	ok("both hands hold it", _hands_off_shield() < 0.02, _hands_off_shield())
 	Input.action_press("weapon_aim")
 	await ticks(14)
 	ok("aim holds it up", p.player.is_blocking() and p.player.net_state()["bl"] and p.player.humanoid._raised > 0.8 and not p.player.is_aiming())
+	ok("both hands still hold it", _hands_off_shield() < 0.02, _hands_off_shield())
 	var had: float = p.player.health
 	var fit: float = brawl.stamina
 	Shield.striker = one

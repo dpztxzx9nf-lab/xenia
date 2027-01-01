@@ -25,6 +25,7 @@ extends RefCounted
 ## locks     breaks a padlock off with one blow
 ## pokes     reaches through a fence, and between the panels of a base wall
 ## ahead     where the left fist waits for the shaft to slide through it, instead of `left`
+## beside    where the left fist holds a handle of its own, for the riot shield
 ## block     where it is held up to stop what comes, for the riot shield
 ## pry       extra against boards, doors, fences and glass
 
@@ -200,13 +201,14 @@ const DEFS := {
 		"arc": 85.0, "targets": 2, "knock": 5.0, "stagger": 0.50, "head": 1.2, "stick": 0.038, "air": "melee_swing_heavy", "hit": "melee_hit_metal_crowbar",
 	},
 	"riot_shield": {
-		"hold": [Vector3(0.250, -0.500, -0.330), Vector3(-0.10, 0.98, -0.16), Vector3(-0.28, -0.16, -0.95)],
-		"block": [Vector3(0.115, -0.340, -0.400), Vector3(0.0, 1.0, 0.03), Vector3(-0.02, 0.03, -1.0)],
+		"hold": [Vector3(0.118, -0.445, -0.510), Vector3(-0.03, 0.98, 0.10), Vector3(-0.06, 0.10, -0.99)],
+		"block": [Vector3(0.108, -0.340, -0.400), Vector3(0.0, 1.0, 0.03), Vector3(-0.02, 0.03, -1.0)],
 		"swings": [
-			[[0.26, Vector3(0.160, -0.340, -0.250), Vector3(0.04, 0.98, 0.18), Vector3(-0.10, 0.18, -0.98)],
-				[0.40, Vector3(0.090, -0.250, -0.600), Vector3(-0.04, 0.98, -0.20), Vector3(-0.02, -0.20, -0.98)],
-				[0.52, Vector3(0.090, -0.260, -0.590), Vector3(-0.04, 0.98, -0.20), Vector3(-0.02, -0.20, -0.98)]],
+			[[0.26, Vector3(0.120, -0.360, -0.270), Vector3(0.02, 0.98, 0.18), Vector3(-0.04, 0.18, -0.98)],
+				[0.40, Vector3(0.105, -0.250, -0.600), Vector3(0.0, 0.98, -0.20), Vector3(0.0, -0.20, -0.98)],
+				[0.52, Vector3(0.105, -0.260, -0.590), Vector3(0.0, 0.98, -0.20), Vector3(0.0, -0.20, -0.98)]],
 		],
+		"beside": Vector3(0.0, 0.0, -0.210),
 		"contact": 0.39, "wind": 0.45, "pry": 1.2, "floor_smash": true, "shoves": true,
 		"arc": 100.0, "targets": 4, "knock": 8.5, "stagger": 0.90, "head": 1.0, "stick": 0.040, "air": "melee_swing_heavy", "hit": "melee_hit_wood_bat",
 	},
@@ -350,14 +352,16 @@ static func fist(tool: Transform3D, at: Vector3, left: bool = false) -> Transfor
 
 ## Whether the left hand is on it as well.
 static func two_handed(gun: Dictionary) -> bool:
-	return gun.has("left") or gun.has("ahead")
+	return gun.has("left") or gun.has("ahead") or gun.has("beside")
 
 
-## How far along the handle the left fist is, from the right one's place on it.
-static func left_at(gun: Dictionary, tool: Transform3D) -> float:
+## Where the left fist is, from the right one's place on it.
+static func left_place(gun: Dictionary, tool: Transform3D) -> Vector3:
+	if gun.has("beside"):
+		return gun["beside"]
 	if gun.has("ahead"):
-		return clampf(((gun["ahead"] as Vector3) - tool.origin).dot(tool.basis.x), 0.17, 0.60)
-	return float(gun["left"])
+		return Vector3(clampf(((gun["ahead"] as Vector3) - tool.origin).dot(tool.basis.x), 0.17, 0.60), 0.0, 0.0)
+	return Vector3(float(gun["left"]), 0.0, 0.0)
 
 
 ## Held up to stop what comes.

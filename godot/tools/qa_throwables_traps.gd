@@ -37,6 +37,8 @@ func _ready() -> void:
 	Save.path = SAVE
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
+	for id: String in ["road_flare"]:
+		preload("res://scripts/field_gear/field_gear.gd").give(p, id, 6 if id == "road_flare" else 1)  # Nobody starts with one.
 	t = p.throwables
 	clear_all()
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
@@ -335,6 +337,7 @@ func _check_hold() -> void:
 	Input.action_release("weapon_aim")
 	await ticks(60)
 	p.field_kit.flare_wait = 0.0
+	preload("res://scripts/field_gear/field_gear.gd").give(p, "road_flare")  # In case a death has emptied the pack.
 	p.field_kit.start_flare()
 	ok("a flare waits for the arm too", t.hold.busy() and not t.hold.is_held() and p.field_kit.flare_wait == 0.0)
 	p.player.overlay_locked = true

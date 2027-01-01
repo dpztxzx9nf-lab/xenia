@@ -28,6 +28,7 @@ const STEP := 0.25  # Seconds between two looks at what catches.
 const BITE := 0.5
 
 const BURN := 15.0  # Seconds that a full square of dry brush burns.
+const FED := 1.5  # Seconds more that a burning square gets before friends are told again.
 const CATCH_RATE := 0.085  # Warmth a second to each side in still air. About 1 sets a square alight.
 const DOWNWIND := 5.0  # How much more a gale adds downwind...
 const UPWIND := 1.7  # ...and takes away upwind.
@@ -459,6 +460,8 @@ func _kindle(key: Vector2i, spot: Vector3, seconds: float, keen: float, strong: 
 	if cell and cell.is_burning():
 		if not forced:
 			return false
+		if seconds > cell.fuel + FED or strong > cell.intensity + 0.1:
+			kindled.emit([key.x, key.y, spot.y, maxf(seconds, cell.fuel), maxf(strong, cell.intensity)])
 		cell.fuel = maxf(cell.fuel, seconds)
 		cell.fuel_full = maxf(cell.fuel_full, cell.fuel)
 		cell.vigor = maxf(cell.vigor, keen)

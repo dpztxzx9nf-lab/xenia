@@ -883,6 +883,14 @@ func _check_friends() -> void:
 		var mine: Node3D = p.get_node(^"FireGrid").fires
 		mine.ignite_at(mine.to_global(mine.place_of(Vector2i(grass.x, grass.z), float(grass.y))), 0.0)
 		ok("once it burns in their own fire too, that one alone counts", mine.burns_at(Vector2i(grass.x, grass.z)) and theirs.active_count() == 0, [mine.active_count(), theirs.active_count()])
+		var news: Array = []
+		var heard := func(row: Array) -> void: news.append(row)
+		mine.kindled.connect(heard)
+		mine._cells[Vector2i(grass.x, grass.z)].fuel = 2.0
+		for again in 2:
+			mine.ignite_at(mine.to_global(mine.place_of(Vector2i(grass.x, grass.z), float(grass.y))), 0.0)
+		mine.kindled.disconnect(heard)
+		ok("friends hear once that it was fed, and for how long", news.size() == 1 and news[0][3] > 3.5, news)
 		mine.clear()
 		theirs.clear()
 	p.remotes.erase(77)

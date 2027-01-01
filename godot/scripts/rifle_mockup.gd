@@ -38,6 +38,10 @@ const POINTS := {
 	"mp7": [Vector3(0.260, 0.0764, 0.0), Vector3(0.140, 0.020, 0.03), LONG_GRIP],
 	"spas12": [Vector3(0.808, 0.128, 0.0), Vector3(0.400, 0.056, 0.03), LONG_GRIP],
 	"m18": [Vector3(0.296, 0.179, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"ruger22": [Vector3(0.601, 0.052, 0.0), Vector3(0.300, 0.000, 0.03), LONG_GRIP],
+	"mini14": [Vector3(0.636, 0.052, 0.0), Vector3(0.300, 0.000, 0.03), LONG_GRIP],
+	"lever3030": [Vector3(0.658, 0.056, 0.0), Vector3(0.285, 0.010, 0.03), LONG_GRIP],
+	"m1911": [Vector3(0.296, 0.178, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"m79": [Vector3(0.455, 0.0516, 0.0), Vector3(0.31, 0.0, 0.03), LONG_GRIP],
 	"mgl": [Vector3(0.500, 0.152, 0.0), Vector3(0.405, 0.085, 0.03), LONG_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
@@ -73,6 +77,8 @@ const PARTS := {
 	"chainsaw": ["chain"], "mp5": ["mag", "action", "handle"], "aug": ["mag", "action", "handle"],
 	"tavor": ["mag", "action", "handle"], "mp7": ["mag", "action", "handle"], "m18": ["mag", "action"],
 	"spas12": ["round", "action"],
+	"ruger22": ["mag", "action"], "mini14": ["mag", "action"], "m1911": ["mag", "action"],
+	"lever3030": ["round", "action", "lever", "hammer"],
 	"m79": ["barrel", "round"], "mgl": ["front", "cylinder", "round"],
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"], "riot_shield": ["pane"],
@@ -100,6 +106,10 @@ const PULL := -0.24
 # How far the drawn string bends each limb, and where the string crosses the rail at rest.
 const LIMB_BEND := 0.30
 const CORD_REST := 0.355
+
+# How far the .30-30's lever is thrown down and forward, and how far its hammer falls.
+const THROW := 0.95
+const FALL := -0.50
 
 # The M79's barrel tips about its hinge. The six-shot launcher's front half swings out to the left
 # about the bar on top, and its cylinder turns about its own middle: how far, and where.
@@ -414,6 +424,11 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		(_parts["handle"] as Node3D).position = Vector3(-float(gun.get("pull", 0.07)) * handle, 0.0, 0.0)
 	if _parts.has("pump"):
 		(_parts["pump"] as Node3D).position = Vector3(-float(gun["slide"]) * pump, 0.0, 0.0)
+	if _parts.has("lever"):
+		_put("lever", _turned(gun["lever"], Basis(Vector3.BACK, THROW * pump)))
+		# Down from the shot until the bolt, on its way back, rides over it.
+		var down := _since_shot >= 0.0 and _since_shot < WeaponHandling.eject_delay(_kind) and phase < 0.0
+		_put("hammer", _turned(gun["hammer"], Basis(Vector3.BACK, FALL if down else 0.0)))
 	if _parts.has("cover"):
 		var hinge: Vector3 = gun["cover"]
 		var turn := Basis(Vector3.BACK, -1.15 * cover)
@@ -551,7 +566,7 @@ func _size() -> float:
 func part_places() -> Dictionary:
 	var places := {}
 	var size := _size()
-	for part: String in ["action", "handle", "pump", "cover", "crane", "barrel", "front"]:
+	for part: String in ["action", "handle", "pump", "cover", "crane", "barrel", "front", "lever"]:
 		if _parts.has(part):
 			var at := (_parts[part] as Node3D).transform
 			at.origin *= size
@@ -559,6 +574,15 @@ func part_places() -> Dictionary:
 	if _parts.has("cord_r"):
 		places["cord"] = Transform3D(Basis.IDENTITY, Vector3((1.0 - _drawn(_phase)) * (CORD_REST - Guns.NOCK), 0.0, 0.0) * size)
 	return places
+
+
+## Where the lever is, for the hand that has its fingers through it.
+func lever_swing() -> Transform3D:
+	if not _parts.has("lever"):
+		return Transform3D.IDENTITY
+	var at := (_parts["lever"] as Node3D).transform
+	at.origin *= _size()
+	return at
 
 
 ## How far the fore-end has moved, for the hand holding it.

@@ -4,7 +4,7 @@ extends RefCounted
 
 const Kit := preload("res://scripts/map_kit.gd")
 
-const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker"]
+const IDS: Array[String] = ["grapple", "drone", "drone_wreck", "handset", "fishing_rod", "parachute", "siege_kit", "road_flare", "noisemaker", "painkillers", "adrenaline", "duct_tape", "poncho"]
 
 const INK := Color("23262D")
 const IRON := Color("4A525C")
@@ -30,6 +30,10 @@ static func draw(kit: Kit, id: String) -> void:
 		"siege_kit": _siege(kit)
 		"road_flare": _flares(kit)
 		"noisemaker": _noisemaker(kit)
+		"painkillers": _pills(kit)
+		"adrenaline": _injector(kit)
+		"duct_tape": _tape(kit)
+		"poncho": _poncho(kit)
 
 
 ## Winds a line round an axis that lies along x or stands up.
@@ -174,3 +178,49 @@ static func _noisemaker(kit: Kit) -> void:
 	for side: float in [-1.0, 1.0]:
 		kit.tube(Vector3(side * 0.032, 0.167, 0), Vector3(side * 0.032, 0.2, 0), 0.028, YELLOW, 14, 0.012)
 	kit.box(Vector3(0, 0.1, 0.012), Vector3(0.136, 0.022, 0.136), IRON, Basis.IDENTITY, 0.03)
+
+
+## A pharmacy bottle of orange plastic with a white cap and label.
+static func _pills(kit: Kit) -> void:
+	var amber := Color("C9661C")
+	kit.tube(Vector3(0, 0, 0), Vector3(0, 0.15, 0), 0.062, amber, 18)
+	kit.tube(Vector3(0, 0.15, 0), Vector3(0, 0.165, 0), 0.062, amber, 18, 0.05)
+	kit.tube(Vector3(0, 0.03, 0), Vector3(0, 0.122, 0), 0.0635, Color("ECE7DB"), 18)
+	kit.tube(Vector3(0, 0.103, 0), Vector3(0, 0.117, 0), 0.0642, Color("3F6FA0"), 18)
+	kit.tube(Vector3(0, 0.165, 0), Vector3(0, 0.21, 0), 0.066, Color("F1EFE8"), 22)
+	for i in 3:
+		kit.box(Vector3(0, 0.050 + i * 0.016, 0.0636), Vector3(0.055 - i * 0.012, 0.004, 0.003), INK, Basis.IDENTITY, 0.0)
+
+
+## An auto-injector: a yellow barrel lying down, its cap blue, the needle end orange.
+static func _injector(kit: Kit) -> void:
+	var low := 0.036
+	kit.tube(Vector3(-0.13, low, 0), Vector3(0.11, low, 0), 0.034, Color("E0B32C"), 16)
+	kit.tube(Vector3(-0.07, low, 0), Vector3(0.05, low, 0), 0.0348, Color("EFEADC"), 16)
+	kit.box(Vector3(-0.01, low, 0.0345), Vector3(0.085, 0.016, 0.003), RED, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(-0.19, low, 0), Vector3(-0.13, low, 0), 0.028, Color("2E5FA3"), 14)
+	kit.tube(Vector3(0.11, low, 0), Vector3(0.165, low, 0), 0.029, ORANGE, 14, 0.016)
+
+
+## A roll that leans on nothing: flat on its side, with the end of the tape lifted.
+static func _tape(kit: Kit) -> void:
+	var silver := Color("8C949A")
+	for i in 24:
+		var a := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 24.0)
+		var b := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + 1) / 24.0)
+		kit.quad(a * 0.115, b * 0.115, b * 0.115 + Vector3.UP * 0.085, a * 0.115 + Vector3.UP * 0.085, (a + b).normalized(), silver)
+		kit.quad(a * 0.066, b * 0.066, b * 0.066 + Vector3.UP * 0.085, a * 0.066 + Vector3.UP * 0.085, -(a + b).normalized(), CORK)
+		for ring: Array in [[0.066, 0.074, CORK], [0.074, 0.115, silver.darkened(0.22)]]:
+			kit.quad(a * ring[0] + Vector3.UP * 0.085, b * ring[0] + Vector3.UP * 0.085, b * ring[1] + Vector3.UP * 0.085, a * ring[1] + Vector3.UP * 0.085, Vector3.UP, ring[2])
+	kit.box(Vector3(0.05, 0.043, 0.122), Vector3(0.10, 0.083, 0.003), silver.lightened(0.08), Basis(Vector3.UP, 0.12), 0.0)
+
+
+## Folded to a packet and tied with its own cord, the hood on top.
+static func _poncho(kit: Kit) -> void:
+	kit.pillow(Vector3(0, 0.045, 0), Vector3(0.36, 0.09, 0.27), OLIVE.darkened(0.12))
+	kit.pillow(Vector3(0.005, 0.10, 0.004), Vector3(0.34, 0.075, 0.25), OLIVE)
+	kit.pillow(Vector3(-0.01, 0.145, -0.01), Vector3(0.22, 0.06, 0.18), OLIVE.lightened(0.07))
+	for x: float in [-0.085, 0.085]:
+		kit.tube(Vector3(x, 0.02, 0.135), Vector3(x, 0.155, 0.085), 0.006, ROPE, 6)
+		kit.tube(Vector3(x, 0.155, 0.085), Vector3(x, 0.165, -0.085), 0.006, ROPE, 6)
+		kit.tube(Vector3(x, 0.165, -0.085), Vector3(x, 0.02, -0.135), 0.006, ROPE, 6)

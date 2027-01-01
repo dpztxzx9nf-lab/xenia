@@ -1662,7 +1662,7 @@ func _foretell_frost() -> void:
 		_frost_told = false
 	elif not _frost_told:
 		_frost_told = true
-		News.over(&"frost", "Frost on your garden" if soon <= 0.0 else "Frost is coming to your garden", "Cover the beds or pick what is ripe" if soon <= 0.0 else "In about %d minutes. Cover the beds or pick what is ripe" % ceili(soon / 60.0))
+		News.over(&"frost", "Frost on your garden" if soon <= 0.0 else "Frost is coming to your garden", "Cover the beds or pick what is ripe" if soon <= 0.0 else "In about %d minutes. Cover the beds or pick what is ripe" % ceili(soon / 60.0), "", true)
 
 
 # What everybody's skill path brings

@@ -636,12 +636,18 @@ func _on_homework(id: String) -> void:
 
 
 func _tick_toast(delta: float) -> void:
+	# Over the map, the Gunsmith or the backpack it would hide what one looks at. It goes on after that.
+	var kit := world.get_node_or_null(^"TacticalHud") if is_instance_valid(world) else null
+	var busy: bool = Boot.map_open or kit != null and kit.is_open()
 	if _toast_left > 0.0:
+		_toast.visible = not busy
+		if busy and not open:
+			return
 		_toast_left -= delta
 		if _toast_left <= 0.0:
 			_toast.visible = false
 		_toast.queue_redraw()
-	elif not _told.is_empty() and not open and not Boot.map_open:  # Over the map or the Gunsmith it would hide what one looks at.
+	elif not _told.is_empty() and not open and not busy:
 		_saying = _told.pop_front()
 		_toast_left = HINT_LIFE if _saying.has("small") else TOAST_LIFE
 		_toast.visible = true

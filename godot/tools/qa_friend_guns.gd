@@ -188,6 +188,11 @@ func _check_lights() -> void:
 	ok("it goes out with theirs", not lamp.visible)
 	WeaponBuild.set_field("m4", ["light"])
 	await _hold(0.8)
+	friend.set_process(false)  # As a vehicle does with whoever takes a seat.
+	await _hold(0.1)
+	ok("it does not stay behind when they get into a car", not lamp.visible)
+	friend.set_process(true)
+	await _hold(0.3)
 	ok("a light on their gun is one light", lamp.visible and friend.find_children("*", "SpotLight3D", true, false).filter(func(one: Node3D) -> bool: return one.is_visible_in_tree()) == [lamp.spot])
 	await _check_hook()
 	player.go_down()
@@ -236,6 +241,11 @@ func _check_blows() -> void:
 			await get_tree().create_timer(0.05).timeout
 	await say.call({"w": "chainsaw", "sw": 2})
 	ok("the chainsaw of a friend runs and is heard", friend.humanoid._saw_running and friend._audio.saw_state() == "rev")
+	await say.call({"w": "chainsaw", "sw": 1})
+	friend.set_process(false)
+	await get_tree().create_timer(0.1).timeout
+	ok("nobody saws on from a seat", friend._audio.saw_state() == "" and not friend.humanoid._saw_running)
+	friend.set_process(true)
 	await say.call({"w": "chainsaw", "sw": 1})
 	ok("then ticks over", not friend.humanoid._saw_running and friend._audio.saw_state() == "idle")
 	await say.call({"w": "chainsaw"})

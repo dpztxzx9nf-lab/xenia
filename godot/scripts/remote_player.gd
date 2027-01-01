@@ -412,6 +412,21 @@ func _tick_tank() -> void:
 		humanoid.burden = CarryPose.hold.bind(_tank, PropaneMeshes.GRIPS if part == "" else CarPartMeshes.grips_of(part))
 
 
+## Whoever takes a seat is moved by the vehicle and no longer by _process(). What they had going
+## would stay behind where they got in.
+func _physics_process(_delta: float) -> void:
+	if is_processing():
+		return
+	if _lamp and _lamp.visible:
+		_lamp.put_out()
+	if _hook and _hook.visible:
+		_hook.put_away()
+	if _roped:
+		_tick_rope(false)
+	if _audio.saw_state() != "" or _wound_up:
+		_tick_held_back(0.0, {})
+
+
 ## A heavy blow held back, and the chainsaw.
 func _tick_held_back(delta: float, pose: Dictionary) -> void:
 	_smash_left = maxf(0.0, _smash_left - delta)

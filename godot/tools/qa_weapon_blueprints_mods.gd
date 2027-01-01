@@ -363,7 +363,7 @@ func _check_melee() -> void:
 	var sent: Array = p._pending_hits.keys()
 	p.is_keeper = true
 	p._pending_hits.clear()
-	ok("online, the shock and the fire are passed on", [who, Zombie.Zone.MELEE, Melee.How.SLAM, 0] in sent and [who, Zombie.Zone.BODY, Melee.How.SWING, 0] in sent, sent)
+	ok("online, the shock and the fire are passed on", [[who, Zombie.Zone.MELEE, Melee.How.SLAM, 0], [who, Zombie.Zone.BODY, Melee.How.SWING, 0]].all(func(blow: Array) -> bool: return sent.any(func(key: Array) -> bool: return key.slice(0, 4) == blow)), sent)
 
 
 ## Out of the world, so that it does not get in the way.

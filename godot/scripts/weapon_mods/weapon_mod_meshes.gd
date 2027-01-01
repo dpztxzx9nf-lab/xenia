@@ -70,8 +70,8 @@ static var _coats: Dictionary[String, ShaderMaterial] = {}
 
 
 ## Bolt what is fitted onto a hand weapon.
-static func fit_melee(model: Node3D, kind: String) -> void:
-	for id: String in Registry.on(kind):
+static func fit_melee(model: Node3D, kind: String, mods: Array) -> void:
+	for id: String in mods:
 		if MOUNTS.has(kind):
 			_fit_head(model, kind, id)
 

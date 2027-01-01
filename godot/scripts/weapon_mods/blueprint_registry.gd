@@ -163,7 +163,10 @@ static func sight_for(kind: String) -> String:
 
 ## A Gunsmith build with the fitted mods in place of the parts they cover. "mods" lists them.
 static func over(kind: String, build: Dictionary) -> Dictionary:
-	var mods := on(kind)
+	return with(kind, build, on(kind))
+
+
+static func with(kind: String, build: Dictionary, mods: Array) -> Dictionary:
 	if mods.is_empty() or build.is_empty():
 		return build
 	var made := build.duplicate()

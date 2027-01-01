@@ -3409,6 +3409,7 @@ func net_state() -> Dictionary:
 		"rd": _reload_rounds * 2 + int(_reload_dry) if _reloading else 0,  # Which reload that is a share of.
 		"pitch": snappedf(net_pitch, 0.01),
 		"w": weapon,
+		"gb": WeaponBuild.told(weapon, gun_look()) if weapon != "" else "",  # What is on it.
 		"dn": dying,
 		"bl": is_blocking(),
 		"fs": _flamer.on,

@@ -74,7 +74,7 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts}
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "lift": _lift, "last": _last_stand, "guns": _guns, "holdout": _holdout, "drops": _drops, "boxes": _boxes, "raid": _raid, "lure": _lure, "air": _air, "sea": _sea, "props": _props, "solids": _solids, "roadside": _roadside, "grid": _grid, "fences": _fences, "siege": _siege, "parts": _parts, "builds": _builds}
 	for part in parts:
 		if _only == "" or _only == part:
 			await parts[part].call()
@@ -1419,3 +1419,15 @@ func _roadside() -> void:
 	await ticks(150)
 	var heaps: Array = made.up.keys().filter(func(key: Array) -> bool: return key[0] == &"crates")
 	ok("crates stand there as well", heaps.any(func(key: Array) -> bool: return made.up[key][0].position.distance_to(crates.origin) < 0.1), heaps.size())
+
+
+## What is on somebody's gun goes round with their pose, and nothing longer than it can be.
+func _builds() -> void:
+	_owner.state = {"w": "m4", "gb": "EBAAGAABA"}
+	_friend.state = {"w": "m4", "gb": "A".repeat(200)}
+	await ticks(20)
+	var row := func(who: Guest) -> Dictionary: return _stranger.others.filter(func(one: Dictionary) -> bool: return int(one["id"]) == who.id)[0]
+	ok("what is on a gun reaches the others", row.call(_owner).get("gb") == "EBAAGAABA", row.call(_owner))
+	ok("but nothing that is too long", not row.call(_friend).has("gb"))
+	_owner.state = {}
+	_friend.state = {}

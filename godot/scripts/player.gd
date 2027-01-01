@@ -3413,7 +3413,7 @@ func net_state() -> Dictionary:
 		"tac": net_tactical,
 		"cr": net_crouching,
 		"pr": net_prone,
-		"fl": traversal.footed() if traversal else is_on_floor(),
+		"fl": traversal.footed() if traversal else is_on_floor() or on_fast_rope(),
 		"raise": net_raising,
 		"rl": snappedf(rl, 0.001),
 		"rd": _reload_rounds * 2 + int(_reload_dry) if _reloading else 0,  # Which reload that is a share of.
@@ -3426,6 +3426,11 @@ func net_state() -> Dictionary:
 		"lz": humanoid != null and humanoid.laser_on(),
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
 	}.merged(_held_back_net()).merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
+
+
+## On the way down from a helicopter, see vehicles/heli_fast_rope.gd.
+func on_fast_rope() -> bool:
+	return is_instance_valid(ride_vehicle) and ride_vehicle.get("rope") != null and ride_vehicle.rope.riding(self)
 
 
 ## What only some are doing at the moment: the cable of a grapple, a blow held back and the chainsaw.
@@ -3447,6 +3452,8 @@ func _held_back_net() -> Dictionary:
 ## The tactical move being shown (slide, dive, prone, vault, mantle, or holding a ladder, rope or zipline) and how far into it,
 ## so other players see the same pose. Left out while standing, as older builds sent it.
 func _move_tech_net() -> Dictionary:
+	if on_fast_rope():
+		return {"mt": "fastrope", "mw": 1.0}
 	if traversal and not dying and traversal.has_method("net_pose"):
 		return traversal.net_pose()
 	var kind := ""

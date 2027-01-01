@@ -190,6 +190,11 @@ func haul() -> bool:
 	return true
 
 
+## Who was at the wheel in the last state from elsewhere, or 0.
+func driver() -> int:
+	return _driver
+
+
 func is_hauling() -> bool:
 	return _hauling
 

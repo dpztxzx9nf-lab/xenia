@@ -20,27 +20,39 @@ func can_drop() -> bool:
 	return craft != null and not craft.grounded and float(craft.altitude) > 3.0
 
 
-func drop(force_supply := false) -> Node3D:
+## What lies in the cargo bay, and nothing else.
+func drop() -> Node3D:
 	if craft == null:
 		return null
-	if not can_drop() and not force_supply:
+	if not can_drop():
 		if craft.hud:
 			craft.hud.note("CLIMB A LITTLE TO DROP CARGO")
 		return null
-	var pack: Array[Dictionary] = _take_load(force_supply)
+	var pack: Array[Dictionary] = _take_load()
 	if pack.is_empty():
 		if craft.hud:
-			craft.hud.note("NOTHING TO DROP")
+			craft.hud.note("THE CARGO BAY IS EMPTY")
 		return null
-	var crate := _make_crate(pack)
-	var host := craft.get_parent()
-	if host == null:
-		host = craft
-	host.add_child(crate)
-	crate.global_position = craft.global_position + Vector3.DOWN * 0.85
-	drops.append(crate)
+	var crate := _let_go(pack, craft.global_position + Vector3.DOWN * 0.85)
+	if craft.sync.shared:
+		craft.sync.crate_dropped(crate)
 	if craft.hud:
 		craft.hud.note("CARGO AWAY")
+	return crate
+
+
+## One that fell out in another game.
+func show_drop(at: Vector3) -> Node3D:
+	var crate := _let_go([] as Array[Dictionary], at)
+	crate.own = false
+	return crate
+
+
+func _let_go(pack: Array[Dictionary], at: Vector3) -> Node3D:
+	var crate := _make_crate(pack)
+	craft.get_parent().add_child(crate)
+	crate.global_position = at
+	drops.append(crate)
 	return crate
 
 
@@ -48,7 +60,7 @@ func last_drop() -> Node3D:
 	return drops.back() if drops.size() > 0 else null
 
 
-func _take_load(force_supply: bool) -> Array[Dictionary]:
+func _take_load() -> Array[Dictionary]:
 	var pack: Array[Dictionary] = []
 	if craft.trunk != null and craft.trunk.used() > 0:
 		while craft.trunk.used() > 0:
@@ -56,10 +68,6 @@ func _take_load(force_supply: bool) -> Array[Dictionary]:
 			if row.is_empty():
 				break
 			pack.append(row)
-	if pack.is_empty() and force_supply:
-		pack.append({"id": "medkit", "n": 1})
-		pack.append({"id": "armor", "n": 1})
-		pack.append({"id": "ammo", "n": 30, "weapon": "m4"})
 	return pack
 
 

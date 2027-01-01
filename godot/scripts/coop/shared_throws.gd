@@ -9,7 +9,7 @@ extends RefCounted
 
 const OP := "ow_throw"
 const FIRES := "ow_fires"
-enum What { FRAG, BOTTLE, CHARGE, WIRE, BURST, BROKE, STUCK, BLAST, TRIPPED, ROCK, CAN, NOISEMAKER, SMOKE, SMOKED, BOLT }
+enum What { FRAG, BOTTLE, CHARGE, WIRE, BURST, BROKE, STUCK, BLAST, TRIPPED, ROCK, CAN, NOISEMAKER, SMOKE, SMOKED, BOLT, KINDLED }
 ## Those that leave a hand. The rest happens where the thing has got to.
 const FROM_HAND: Array[int] = [What.FRAG, What.BOTTLE, What.CHARGE, What.WIRE, What.ROCK, What.CAN, What.NOISEMAKER, What.SMOKE]
 ## What is thrown to draw the infected away, by the names of stealth_decoy_body.gd. That they hear it comes as a noise.

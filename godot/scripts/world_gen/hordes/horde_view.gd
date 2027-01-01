@@ -5,6 +5,7 @@ extends Node3D
 
 const Beat := preload("res://scripts/beat.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
+const Houses := preload("res://scripts/world_gen/hordes/packed_houses.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hud := preload("res://scripts/world_gen/poi_generator_hud.gd")
 
@@ -13,6 +14,9 @@ const BEYOND := 100.0
 const NEAREST := 95.0  # Nearer than this only the real ones are shown.
 const HEARD := 420.0
 const TELLS := 330.0
+const INDOORS := 130.0  # From how far off one hears those who fill a building.
+const WALLS := -5.0  # Decibels that its walls take,
+const DULL := 700.0  # and what is above this pitch.
 const FORGETS := 700.0
 const FEELS := 1.0 / 60.0
 const EASES := 3.0
@@ -26,6 +30,7 @@ var _beat := Beat.new(1.0 / 60.0)
 var zone: Node3D
 var hud: Hud
 var _rows: Callable
+var _housed: Dictionary[int, Array] = {}  # [where it is told to be, the building that it fills]
 var _crowds: Array[MultiMeshInstance3D] = []
 var _voices: Array[AudioStreamPlayer3D] = []
 var _at: Dictionary[int, Vector2] = {}
@@ -38,11 +43,11 @@ var _feels := false
 var _known: Dictionary[int, bool] = {}
 
 
-## `rows` returns what Hordes.pack_rows() says, of whoever runs the zombies.
-func setup(ground: Node3D, rows: Callable) -> void:
+## `told` returns what Hordes.pack_rows() says, of whoever runs the zombies.
+func setup(ground: Node3D, told: Callable) -> void:
 	name = "Hordes"
 	zone = ground
-	_rows = rows
+	_rows = told
 	hud = Hud.new()
 	add_child(hud)
 	var look := ShaderMaterial.new()
@@ -116,7 +121,8 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 	_at[slot] = at
 	_heading[slot] = lerp_angle(_heading.get(slot, each[3]), each[3], ease_in)
 	var gap := here.distance_to(at)
-	_tell(slot, each, here, gap)
+	var house := _house_of(slot, each)
+	_tell(slot, each, here, gap, house)
 	if gap > SEEN + BEYOND:
 		# Neither to be seen nor heard from here, so the land under it is not asked for.
 		_crowds[slot].visible = false
@@ -131,14 +137,16 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 	if slot < _voices.size():
 		var voice := _voices[slot]
 		voice.global_position = middle + Vector3.UP * 1.5
-		voice.volume_db = linear_to_db(clampf(float(each[4]) / Hordes.MOST, 0.05, 1.0)) - 2.0
+		voice.volume_db = linear_to_db(clampf(float(each[4]) / Hordes.MOST, 0.05, 1.0)) - 2.0 + (WALLS if house else 0.0)
+		voice.unit_size = 14.0 if house else 34.0
+		voice.attenuation_filter_cutoff_hz = DULL if house else 20500.0
 		if gap < HEARD and not voice.playing:
 			voice.play(randf() * 12.0)
 		elif gap > HEARD * 1.1 and voice.playing:
 			voice.stop()
 	var crowd := _crowds[slot]
 	var unseen := clampi(int(each[5]), 0, Hordes.CROWD_MOST)
-	crowd.visible = gap < SEEN and unseen > 0
+	crowd.visible = gap < SEEN and unseen > 0 and house == null
 	if not crowd.visible:
 		return
 	crowd.global_transform = Transform3D(Basis.IDENTITY, middle)
@@ -163,6 +171,16 @@ func _place(slot: int, at: Vector2, head: Vector2, i: int) -> Vector2:
 	return Hordes.place_of(at, head, i).lerp(Hordes.stands_at(at, i), stood)
 
 
+func _house_of(slot: int, each: Array) -> Houses.House:
+	if not is_crowd(each):
+		_housed.erase(slot)
+		return null
+	var told := Vector2(each[1], each[2])
+	if not _housed.has(slot) or _housed[slot][0] != told:
+		_housed[slot] = [told, Houses.at(told)]
+	return _housed[slot][1]
+
+
 static func is_crowd(each: Array) -> bool:
 	return int(each[10]) == Hordes.Why.CROWD and int(each[6]) == 0
 
@@ -184,13 +202,16 @@ func _feel(slot: int, at: Vector2, head: Vector2, anew: bool) -> PackedFloat32Ar
 
 
 ## Said once for each time that one comes near.
-func _tell(slot: int, each: Array, here: Vector2, gap: float) -> void:
+func _tell(slot: int, each: Array, here: Vector2, gap: float, house: Houses.House) -> void:
 	if gap > FORGETS:
 		_known.erase(slot)
-	if gap > TELLS or _known.has(slot) or int(each[4]) < Hordes.ENOUGH:
+	if gap > (INDOORS if house else TELLS) or _known.has(slot) or int(each[4]) < Hordes.ENOUGH:
 		return
 	_known[slot] = true
 	var off := Vector2(each[1], each[2]) - here
+	if house:
+		hud.announce("MOANING TO THE " + wind_of(off), "It comes from inside " + house.title, "horde")
+		return
 	var why: String = LURED[clampi(int(each[10]), 0, LURED.size() - 1)]
 	hud.announce(("CROWD TO THE " if is_crowd(each) else "HORDE TO THE ") + wind_of(off), why % wind_of(Vector2.from_angle(each[3])).to_lower() if why.contains("%s") else why, "horde")
 

@@ -54,6 +54,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const HordeView := preload("res://scripts/world_gen/hordes/horde_view.gd")
+const PackedView := preload("res://scripts/world_gen/hordes/packed_view.gd")
 const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
@@ -141,6 +142,7 @@ var _zombies: Dictionary = {}  # id -> zombie
 var _next_id := 1
 var _packs: Array[Dictionary] = []
 var hordes: Hordes
+var packed_view: PackedView
 var horde_view: HordeView
 var _pack_clock := 0.0
 var _send_clock := 0.0
@@ -613,9 +615,14 @@ func _furnish() -> void:
 	hordes.bases = player_bases.watch.attacks.open_bases
 	hordes.join_attack = player_bases.watch.attacks.join
 	hordes.homes = func() -> Array: return player_bases.watch.attacks.bases.call().values().map(func(base: Node3D) -> Vector3: return base.core_at())
+	hordes.moved_in = func(house: RefCounted) -> void: stock.rules.fill(stock.rules.key_of(house.bag))
 	horde_view = HordeView.new()
-	horde_view.setup(zone, func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told)
+	var told := func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told
+	horde_view.setup(zone, told)
 	add_child(horde_view)
+	packed_view = PackedView.new()
+	packed_view.setup(self, zone, player, told)
+	add_child(packed_view)
 	arenas = preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading)
 	add_child(arenas)
 	Joining.beat(0.88)
@@ -3132,6 +3139,7 @@ func _spawn_buggies() -> void:
 		buggy.is_dark = func() -> bool: return _lamps_lit
 		buggy.hunt = _prey
 		buggy.bumped.connect(_on_buggy_bumped.bind(id))
+		buggy.brushed.connect(_on_buggy_brushed.bind(id))
 		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0
 		buggy.sync.go_online(id, _body_of)
 		buggies[id] = buggy
@@ -3188,6 +3196,17 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 		_accept_roadkill(Net.local_id, {"id": zombie_id, "vehicle": vehicle, "s": speed})
 	elif _keeper != 0:
 		Net.send_to(_keeper, {"t": "ow_road", "id": zombie_id, "vehicle": vehicle, "s": snappedf(speed, 0.01)})
+
+
+## A friend's vehicle runs into an infected. Their game and the server reckon what that does. Here it is
+## heard, felt by whoever rides along, and throws the body the way the vehicle went.
+func _on_buggy_brushed(body: Node3D, speed: float, vehicle: String) -> void:
+	if not is_instance_valid(body) or body.get("arena_id") == null or float(Highway.roadkill(speed, int(body.kind), Highway.class_of(vehicle))["damage"]) <= 0.0:
+		return
+	body.hit_from = buggies[vehicle].global_position
+	body.rammed(buggies[vehicle].velocity)
+	buggies[vehicle].feel_body(speed)
+	WorldSfx.play_impact("flesh", body.global_position)
 
 
 func _accept_roadkill(from: int, data: Dictionary) -> void:

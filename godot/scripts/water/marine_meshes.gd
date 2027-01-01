@@ -156,10 +156,11 @@ static func skiff(tint: Color) -> Mesh:
 			k.disc(Vector3(x, 1.025, 0.06), Vector3(0, 1, 0.25).normalized(), 0.055, CREAM, 14)
 		k.box(Vector3(0, 1.17, -0.17), Vector3(0.68, 0.34, 0.03), GLASS, Basis(Vector3.RIGHT, 0.30), 0.01)
 		k.pipe([Vector3(-0.37, 0.95, -0.12), Vector3(-0.37, 1.36, -0.24), Vector3(0.37, 1.36, -0.24), Vector3(0.37, 0.95, -0.12)] as Array[Vector3], 0.018, STEEL)
+		k.pipe([Vector3(0, 0.96, 0.12), Vector3(0, 1.18, 0.50)] as Array[Vector3], 0.025, STEEL)  # To the wheel.
 		# The helm seat, and the portable tank behind it.
-		k.box(Vector3(0, 0.38, 0.92), Vector3(0.50, 0.34, 0.40), CREAM, Basis.IDENTITY, 0.03)
-		k.box(Vector3(0, 0.60, 0.92), Vector3(0.56, 0.10, 0.46), tint, Basis.IDENTITY, 0.04)
-		k.box(Vector3(0, 0.86, 1.16), Vector3(0.54, 0.42, 0.08), tint, Basis(Vector3.RIGHT, -0.12), 0.03)
+		k.box(Vector3(0, 0.38, 0.74), Vector3(0.50, 0.34, 0.40), CREAM, Basis.IDENTITY, 0.03)
+		k.box(Vector3(0, 0.60, 0.74), Vector3(0.56, 0.10, 0.46), tint, Basis.IDENTITY, 0.04)
+		k.box(Vector3(0, 0.86, 0.98), Vector3(0.54, 0.42, 0.08), tint, Basis(Vector3.RIGHT, -0.12), 0.03)
 		k.box(Vector3(-0.42, 0.36, 1.88), Vector3(0.46, 0.24, 0.32), RED, Basis.IDENTITY, 0.05)
 		k.tube(Vector3(-0.42, 0.47, 1.88), Vector3(-0.42, 0.53, 1.88), 0.05, DARK, 10)
 		k.pipe([Vector3(-0.30, 0.48, 1.94), Vector3(-0.1, 0.42, 2.2), Vector3(0, 0.66, 2.46)] as Array[Vector3], 0.016, DARK)

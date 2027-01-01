@@ -40,6 +40,9 @@ func _ready() -> void:
 	Engine.physics_ticks_per_second = 60 * HURRY
 	Engine.max_fps = 60 * HURRY
 	seed(7)
+	# Every kill in here is meant to be one. What it takes is in qa_zombie_balance.
+	Zombie.FLESH_TAKES = 1.0
+	Zombie.NOT_DONE = 0.0
 	var ground := StaticBody3D.new()
 	var hull := CollisionShape3D.new()
 	var box := BoxShape3D.new()

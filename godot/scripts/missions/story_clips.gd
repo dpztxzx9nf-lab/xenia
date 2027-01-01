@@ -37,4 +37,33 @@ const CLIPS := {
 		[11.57, "I have water for one more day."],
 		[13.77, "If you can hear this, please come."],
 	]],
+	"air_call": [64.905, 14.982, "Dispatch", [
+		[0.00, "All stations."],
+		[1.25, "There is a voice on the old county band, and it says the same thing every time."],
+		[5.97, "Nobody knows where it comes from."],
+		[7.77, "A county radio man was looking for it, out of the ranger post north of Main Town."],
+		[13.06, "If you pass there, see how far he got."],
+	]],
+	"air_ada": [80.237, 12.901, "Ada Okafor", [
+		[0.00, "This is Ada, at county emergency radio."],
+		[3.12, "Do not drink the water in Kelp Bay unless you have boiled it."],
+		[6.91, "Keep off the highway after dark."],
+		[9.09, "If you are alone, you are not the only one."],
+		[11.69, "I will say this again."],
+	]],
+	"water_call": [93.489, 15.086, "Dispatch", [
+		[0.00, "All stations."],
+		[1.25, "A trader on the coast road saw a light far out at sea, two nights running."],
+		[5.79, "It blinks, and it waits, and then it blinks again."],
+		[8.49, "The keeper at the lighthouse used to talk to the boats. His signal lamp should still be there."],
+		[13.81, "Somebody ought to answer them."],
+	]],
+	"water_boat": [108.925, 21.571, "The Marguerite", [
+		[0.00, "That is close enough. You stay on the pier, and we stay on the boat."],
+		[4.34, "Every night we have asked that light, and you are the first to answer."],
+		[8.48, "There are fourteen of us. We do not need anything."],
+		[11.99, "We only wanted to know that somebody was still there."],
+		[15.70, "The crate is yours. It is what we can spare."],
+		[18.93, "Look after the lamp. We will ask again."],
+	]],
 }

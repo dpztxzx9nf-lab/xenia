@@ -134,6 +134,9 @@ var _field: WorldField
 var _taken: Dictionary[Vector2i, PackedVector3Array] = {}  # x, z, radius
 var _yards: Array[Dictionary] = []
 
+## Open ground that something of a mission stands on: x, z, radius. See missions/story_plan.gd.
+const STORY_GROUND: Array[Vector3] = [Vector3(2375.0, -700.0, 11.0)]
+
 static var _plan: RefCounted
 static var _lock := Mutex.new()
 
@@ -191,6 +194,8 @@ func _lay_out(field: WorldField) -> void:
 		stops.append(_stop(row))
 	for spot in Rally.lane(field):
 		_claim(spot.x, spot.y, Rally.LANE_CLEAR)
+	for spot in STORY_GROUND:
+		_claim(spot.x, spot.y, spot.z)
 	_yards.append_array(Substations.yards(field))
 	# The lids of the storm drains and the open cuts that lead down.
 	for way in Undergrounds.ways():

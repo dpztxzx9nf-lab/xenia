@@ -7,6 +7,7 @@ const Kit := preload("res://scripts/map_kit.gd")
 const Human := preload("res://scripts/mockup_human.gd")
 const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
 const Switches := preload("res://scripts/missions/switch_board.gd")
+const Signals := preload("res://scripts/missions/signal_props.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 
 const FAN := Vector3(-1.75, 1.02, 0.0)
@@ -39,6 +40,15 @@ var _door: Node3D
 var _opens := 0.0
 var _reels: Array[Node3D] = []
 var _plays := 0.0
+var _loop: Node3D
+var _loop_yaw := NAN
+var _lamps: Array[StandardMaterial3D] = []
+var _seconds := 0.0
+var _glass: StandardMaterial3D
+var _beam: SpotLight3D
+var _shows: Array[int] = []  # Flashes of somebody else that are still to be seen here.
+var _shows_for := 0.0
+var _lid: Node3D
 
 
 func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
@@ -53,6 +63,16 @@ func setup(kind: StringName, step: Dictionary, at: Transform3D) -> void:
 		&"fan": _raise_fan(step)
 		&"cases": _stack_cases()
 		&"cabinet": _hang_cabinet()
+		&"book": Signals.lay_book(self)
+		&"loop": _loop = Signals.raise_loop(self)
+		&"officer": _body = Signals.lay_officer(self)
+		&"trailer": _lamps = Signals.park_trailer(self)
+		&"card": Signals.lay_card(self)
+		&"lamp":
+			var made := Signals.stand_lamp(self)
+			_glass = made[0]
+			_beam = made[1]
+		&"crate": _lid = Signals.leave_crate(self)
 
 
 static func clear() -> void:
@@ -73,6 +93,17 @@ func _process(delta: float) -> void:
 			reel.rotate_y(delta * 3.4)
 	if _door and _opens > 0.0:
 		_door.rotation.y = lerpf(_door.rotation.y, -1.9, 1.0 - exp(-4.0 * delta))
+	if _lid and _opens > 0.0:
+		_lid.rotation.x = lerpf(_lid.rotation.x, -1.95, 1.0 - exp(-5.0 * delta))
+	if _loop and not is_nan(_loop_yaw):
+		_loop.global_rotation.y = lerp_angle(_loop.global_rotation.y, _loop_yaw, 1.0 - exp(-14.0 * delta))
+	if not _lamps.is_empty():
+		_seconds += delta
+		_lamps[0].emission_energy_multiplier = 6.0 if fmod(_seconds, 1.6) < 0.5 else 0.0
+		_lamps[1].emission_energy_multiplier = 2.0
+		_lamps[2].emission_energy_multiplier = 1.0 + 1.6 * absf(sin(_seconds * 5.3) * sin(_seconds * 2.1))
+	if _shows_for > 0.0 or not _shows.is_empty():
+		_show_flashes(delta)
 
 
 ## The fan and the diesel run, or stand still.
@@ -85,6 +116,34 @@ func set_running(on: bool) -> void:
 			voice.play()
 		else:
 			voice.stop()
+	flash(on)
+
+
+## The loop is turned this way.
+func turn_loop(yaw: float) -> void:
+	_loop_yaw = yaw
+
+
+## The shutter of the signal lamp. While it is held for the boat it stays open.
+func flash(open: bool) -> void:
+	if _glass:
+		_glass.emission_enabled = open or running
+		_beam.visible = open or running
+
+
+## What somebody else does with the shutter: 0 is short, 1 is long.
+func show_flash(long: int) -> void:
+	_shows.append(long)
+
+
+func _show_flashes(delta: float) -> void:
+	_shows_for -= delta
+	if _shows_for <= 0.0 and not _shows.is_empty():
+		_shows_for = 0.95 if _shows.pop_front() else 0.4
+		flash(true)
+		WorldSfx.play_made(Box.take("latch"), global_position, -6.0, 30.0, 6.0)
+	elif _shows_for <= 0.2:
+		flash(false)
 
 
 func play_tape(seconds: float) -> void:

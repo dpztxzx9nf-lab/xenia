@@ -91,10 +91,6 @@ static func stand(row: Dictionary, clock: int, sky: Dictionary) -> Dictionary:
 		var running := wanted and (station or desert and _day(hour) or fuel > 0.05 or wood >= WOOD_BURN)
 		if running:
 			var need := burns(gen) * minutes
-			if desert and _day(hour):
-				need = maxf(need - SOLAR * minutes, 0.0)
-			if station:
-				need = maxf(need - PUMPS * minutes, 0.0)
 			if fuel >= need:
 				fuel -= need
 			elif wood >= need * WOOD_BURN:

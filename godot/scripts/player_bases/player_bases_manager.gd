@@ -710,8 +710,13 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 			# How it stands until now, by what was there, so the new parts begin to work from here on.
 			_farm[key] = Farm.stand(_farm.get(key, {}), had if had.get("kind") == kind else fresh, Farm.now(), farm_sky())
 		_bays[key] = fresh
-		if kind == "generator" and float(prod.get("fuel", 0.0)) <= 0.0:
-			prod = Prod.fresh()
+		if kind == "generator":
+			if prod is not Dictionary or prod.is_empty():
+				prod = {"at": Prod.now(), "fuel": 0.0, "wood": 0.0, "parts": 0.0, "scrap": 0.0}
+			if float(prod.get("fuel", 0.0)) <= 0.0:
+				prod["fuel"] = Prod.STARTER
+				prod["at"] = Prod.now()
+			prod = stood_prod()
 	# New plates and new parts, whatever the old ones looked like.
 	for part: String in wear.keys():
 		if part.begins_with("w") if kind == "walls" else part == "b%d" % bay:
@@ -3280,6 +3285,9 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 					var tanks: Variant = _world.get("propane") if _world else null
 					if is_instance_valid(tanks):
 						tanks.empty_held()
+				var kept := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
+				if asked["scrap"] > kept:
+					_refund(0, asked["scrap"] - kept)
 			elif asked.get("spent") == "fuel_can":
 				Gear.give(_world, "fuel_can", 1)
 			elif asked.get("spent") == "propane":

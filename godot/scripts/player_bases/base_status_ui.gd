@@ -9,6 +9,7 @@ const Prod := preload("res://scripts/player_bases/base_production.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 
 const SIZE := Vector2(720.0, 520.0)
 const REACH := 8.0
@@ -56,6 +57,10 @@ func open(at: Node3D) -> void:
 	host._player.overlay_locked = true
 	_seen = ""
 	refresh()
+	if Controller.in_hand():
+		var pad := _panel.get_node_or_null("PadFocus")
+		if pad:
+			pad.first()
 
 
 func close() -> void:
@@ -215,6 +220,7 @@ func _build() -> void:
 	_hint = Sheet.words("", 14, Glass.SOFT, 500)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_hint)
+	PadFocus.new().attach(_panel, close)
 	var row := HBoxContainer.new()
 	row.name = "Acts"
 	row.add_theme_constant_override("separation", 8)

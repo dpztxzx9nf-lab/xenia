@@ -32,6 +32,7 @@ const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 const StatusUi := preload("res://scripts/player_bases/base_status_ui.gd")
 const Gear := preload("res://scripts/field_gear/field_gear.gd")
+const Hints := preload("res://scripts/player_bases/base_hints.gd")
 
 const CORE_COST_HARDWARE := 0
 const CORE_COST_SCRAP := 0
@@ -117,6 +118,8 @@ var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
+var hints_step := Hints.CORE
+var _hints_told := -1
 var _frost_told := false
 var _stall_told := false
 var _was_warm := false  # Whether the power was on when somebody last looked.
@@ -238,6 +241,7 @@ func _process(delta: float) -> void:
 	watch.tick(delta)
 	if _planted:
 		household.tick(delta)
+		_mind_hints(delta)
 	_mind_lab()
 
 
@@ -468,13 +472,15 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	_planted = true
 	rank = Tiers.CAMP
 	raid_held = false
+	hints_step = Hints.CORE
+	_hints_told = -1
 	owner_id = _who
 	prod = Prod.fresh()
 	_raise()
 	save_state()
 	_award_build()
 	if prompt:
-		prompt.toast("Base Core planted", UiKit.GOOD)
+		prompt.toast("Base Core planted. %s" % Hints.words(hints_step), UiKit.GOOD)
 	return true
 
 
@@ -813,6 +819,25 @@ func note_raid_held() -> void:
 		save_state()
 
 
+func _mind_hints(_delta: float) -> void:
+	if hints_step >= Hints.DONE or _player == null or prompt == null:
+		return
+	if _player.dying or builder.ui_open() or status_ui.is_open():
+		return
+	var near := _zone != null and _zone.to_local(_player.global_position).distance_to(_at) < 18.0
+	var going: bool = watch != null and watch.night != null and watch.night.expects()
+	var next := Hints.advance(hints_step, near, tier_of("generator") > 0, going, raid_held, rank)
+	if next != hints_step:
+		hints_step = next
+		save_state()
+	if hints_step >= Hints.DONE or not near:
+		return
+	if _hints_told != hints_step:
+		_hints_told = hints_step
+		prompt.toast(Hints.words(hints_step), AMBER)
+
+
+
 func _set_station(kind: String, bay: int, tier: int) -> void:
 	if kind == "walls":
 		walls_tier = tier
@@ -974,30 +999,48 @@ func _tell_broken(part: String, by := "") -> void:
 
 
 func cycle_trim() -> void:
-	trim_i = (trim_i + 1) % Catalog.TRIM.size()
+	var open := maxi(Tiers.trim_count(rank), trim_i + 1)
+	trim_i = (trim_i + 1) % mini(open, Catalog.TRIM.size())
 	_raise()
 	save_state()
 
 
 func cycle_accent() -> void:
-	accent_i = (accent_i + 1) % Catalog.ACCENT.size()
+	var open := maxi(Tiers.accent_count(rank), accent_i + 1)
+	accent_i = (accent_i + 1) % mini(open, Catalog.ACCENT.size())
 	_raise()
 	save_state()
 
 
 func toggle_banner() -> void:
+	if not Tiers.lets_banner(rank) and not banner:
+		last_error = "A clan banner opens at Stronghold"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
 	banner = not banner
 	_raise()
 	save_state()
 
 
 func cycle_paint() -> void:
-	paint_i = (paint_i + 1) % Yard.PAINT.size()
+	if Tiers.paint_count(rank) <= 0 and paint_i == 0:
+		last_error = "Yard paint opens at Outpost"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
+	var open := maxi(Tiers.paint_count(rank), paint_i + 1)
+	paint_i = (paint_i + 1) % mini(open, Yard.PAINT.size())
 	_raise()
 	save_state()
 
 
 func toggle_yard_flag() -> void:
+	if not Tiers.lets_flag(rank) and not yard_flag:
+		last_error = "A yard flag opens at Outpost"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
 	yard_flag = not yard_flag
 	_raise()
 	save_state()
@@ -1010,6 +1053,11 @@ func set_sign(text: String) -> void:
 
 
 func cycle_sign() -> void:
+	if not Tiers.lets_sign(rank) and sign_text == "":
+		last_error = "A yard sign opens at Outpost"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
 	var words: Array[String] = ["", "HOME", "KEEP OUT", "CLAN"]
 	var i := words.find(sign_text)
 	set_sign(words[(i + 1) % words.size()])
@@ -1029,14 +1077,30 @@ func cycle_wall_shape() -> void:
 	if walls_tier <= 0:
 		last_error = "Build walls first"
 		return
+	if not Tiers.lets_shape(rank) and wall_shape == 0:
+		last_error = "Wall shapes open at Compound"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
 	wall_shape = (wall_shape + 1) % Yard.SHAPES.size()
 	_raise()
 	save_state()
 
 
 func start_yard(kind: String) -> void:
+	var on: Node = builder.keeper if builder and builder.keeper else self
+	if kind == "flag" and not Tiers.lets_flag(int(on.rank)):
+		last_error = "A yard flag opens at Outpost"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
+	if kind == "sign" and not Tiers.lets_sign(int(on.rank)):
+		last_error = "A yard sign opens at Outpost"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
 	placing_yard = kind if Yard.known(kind) else ""
-	placing_yard_on = builder.keeper if builder and builder.keeper else self
+	placing_yard_on = on
 
 
 func stop_yard() -> void:
@@ -1051,6 +1115,12 @@ func place_yard(kind: String, slot: int, text := "", paid := false) -> bool:
 		return false
 	if not can_build():
 		last_error = "No build permission"
+		return false
+	if kind == "flag" and not Tiers.lets_flag(rank):
+		last_error = "A yard flag opens at Outpost"
+		return false
+	if kind == "sign" and not Tiers.lets_sign(rank):
+		last_error = "A yard sign opens at Outpost"
 		return false
 	if not Yard.fits(kind, slot):
 		last_error = "That does not snap there"
@@ -1273,6 +1343,7 @@ func save_state() -> void:
 		"walls": walls_tier,
 		"rank": rank,
 		"raid_held": raid_held,
+		"hints": hints_step,
 		"held": nights_held,
 		"works": fitted,
 		"flood": flood,
@@ -1387,6 +1458,7 @@ func load_state() -> void:
 					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
 	rank = Tiers.from_save(data.get("rank"), Tiers.inferred(_bays, walls_tier)) if data.has("rank") else Tiers.inferred(_bays, walls_tier)
+	hints_step = Hints.from_save(data.get("hints"), _planted, rank, tier_of("generator") > 0)
 	prod = Prod.clean(data.get("prod"), _bays)
 	if data.get("prod") == null and tier_of("generator") > 0:
 		prod = Prod.fresh()
@@ -1412,6 +1484,8 @@ func wipe() -> void:
 	walls_tier = 0
 	rank = Tiers.CAMP
 	raid_held = false
+	hints_step = Hints.CORE
+	_hints_told = -1
 	nights_held = 0
 	fitted = {}
 	yard = []
@@ -3354,14 +3428,30 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 			reply["why"] = last_error
 		"look":
 			if data.has("paint"):
-				paint_i = clampi(int(data["paint"]), 0, Yard.PAINT.size() - 1)
+				if Tiers.paint_count(rank) <= 0:
+					reply["why"] = "Yard paint opens at Outpost"
+					return reply
+				var asked := clampi(int(data["paint"]), 0, Yard.PAINT.size() - 1)
+				if asked >= Tiers.paint_count(rank) and asked != paint_i:
+					reply["why"] = "That paint opens at a later rank"
+					return reply
+				paint_i = asked
 			if data.has("yard_flag"):
+				if not Tiers.lets_flag(rank) and data["yard_flag"] == true:
+					reply["why"] = "A yard flag opens at Outpost"
+					return reply
 				yard_flag = data["yard_flag"] == true
 			if data.has("sign"):
+				if not Tiers.lets_sign(rank) and Yard.clean_sign(data.get("sign", "")) != "":
+					reply["why"] = "A yard sign opens at Outpost"
+					return reply
 				sign_text = Yard.clean_sign(data.get("sign", ""))
 			if data.has("gate_side"):
 				gate_side = clampi(int(data["gate_side"]), 0, 3)
 			if data.has("wall_shape"):
+				if not Tiers.lets_shape(rank) and int(data["wall_shape"]) != 0:
+					reply["why"] = "Wall shapes open at Compound"
+					return reply
 				wall_shape = clampi(int(data["wall_shape"]), 0, 2)
 			_raise()
 			save_state()

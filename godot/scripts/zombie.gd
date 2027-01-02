@@ -2456,7 +2456,7 @@ func _reach_up(ahead: Vector3) -> void:
 	ahead = ahead.slide(_movement_up()).normalized()
 	var up := _movement_up()
 	var most := LEDGE if kind >= Kind.BRUTE else VAULT
-	for far: float in [0.5, 0.8, 1.05]:
+	for far: float in [0.28, 0.36, 0.44, 0.5, 0.8, 1.05]:
 		var over := global_position + ahead * far
 		var ray := PhysicsRayQueryParameters3D.create(over + up * (most + 0.05), over + up * 0.05, 1, [get_rid()])
 		var top := get_world_3d().direct_space_state.intersect_ray(ray)

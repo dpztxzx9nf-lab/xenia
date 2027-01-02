@@ -22,6 +22,9 @@ const Prod := preload("res://scripts/player_bases/base_production.gd")
 const PerkLook := preload("res://scripts/player_bases/base_perk_look.gd")
 const Blaze := preload("res://scripts/player_bases/base_blaze.gd")
 const WallGun := preload("res://scripts/player_bases/wall_gun.gd")
+const Yard := preload("res://scripts/player_bases/base_yard.gd")
+const YardLook := preload("res://scripts/player_bases/base_yard_look.gd")
+const Trophy := preload("res://scripts/player_bases/base_trophy.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -65,6 +68,13 @@ var nights_held := 0  # Nights that this base came through.
 var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
 var flood := -1  # The side that the floodlight shines on, or -1.
 var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKING.
+var gate_side := 0  # Which side the gate stands on. 0 is the old front.
+var wall_shape := 0  # 0 square, 1 chamfered corners, 2 gatehouse.
+var yard: Array = []  # Player-placed defenses, lights, signs and furniture.
+var paint_i := 0
+var yard_flag := false
+var sign_text := ""
+var trophies: Array = []
 var stash_hardware := 0
 var stash_scrap := 0
 ## The food in the pantry and in the fridge, see base_larder.gd.
@@ -221,6 +231,13 @@ func read_row(told: Dictionary) -> void:
 	fitted = told["works"]
 	flood = told["flood"]
 	ditch = told["ditch"]
+	gate_side = int(told.get("gate_side", 0))
+	wall_shape = int(told.get("wall_shape", 0))
+	yard = told.get("yard", [])
+	paint_i = int(told.get("paint", 0))
+	yard_flag = told.get("yard_flag") == true
+	sign_text = String(told.get("sign", ""))
+	trophies = told.get("trophies", [])
 	stash_hardware = told["stash_hardware"]
 	stash_scrap = told["stash_scrap"]
 	larder = told["larder"]
@@ -261,14 +278,24 @@ func wall_top(section: int) -> float:
 
 ## How high the planks of the walkway are behind a section, in world metres. INF if there are none.
 func deck_top(section: int) -> float:
-	if tier_of("walk") <= 0 or walls_tier <= 0 or not Works.has_deck(section) or stage_of("w%d" % section) == 2:
+	if tier_of("walk") <= 0 or walls_tier <= 0 or not Works.has_deck(section, gate_side) or stage_of("w%d" % section) == 2:
 		return INF
 	_survey()
 	return _at.y + Works.deck_at(_ground, walls_tier, section / 7, Catalog.section_offset(section % 7).x)
 
 
+## Which section of the wall is the gate.
+func gate_at() -> int:
+	return clampi(gate_side, 0, 3) * 7 + Catalog.GATE
+
+
 ## The side that draws infected with its light, or -1.
 func lit_side() -> int:
+	if lamps_on():
+		for row: Dictionary in yard:
+			if String(row.get("kind", "")) == "flood" and row.get("on") != false and int(row.get("worn", 0)) < 100:
+				var slot := int(row["slot"])
+				return slot / 6 if slot < Yard.PERIMETER else 0
 	return flood if tier_of("floods") > 0 and lamps_on() else -1
 
 
@@ -393,8 +420,28 @@ func _raise() -> void:
 	_hang_ladders()
 	_hang_guns()
 	_raise_walls()
+	if walls_tier > 0 and wall_shape > 0:
+		_root.add_child(YardLook.raise_shape(_ground, wall_shape, gate_side, trim, self))
+	if not yard.is_empty():
+		_root.add_child(YardLook.raise_all(_ground, yard, trim, accent, Yard.PAINT[clampi(paint_i, 0, Yard.PAINT.size() - 1)], self, lamps_on()))
+	if yard_flag and not solids_only:
+		var cloth := YardLook.raise_one("flag", trim, accent, Yard.PAINT[clampi(paint_i, 0, Yard.PAINT.size() - 1)], self, "", 0, true, "")
+		cloth.position = Vector3(3.2, _ground.height(3.2, -3.2), -3.2)
+		_root.add_child(cloth)
+	if sign_text != "" and not solids_only:
+		var board := YardLook.raise_one("sign", trim, accent, Yard.PAINT[clampi(paint_i, 0, Yard.PAINT.size() - 1)], self, "", 0, true, sign_text)
+		board.position = Vector3(0.0, _ground.height(0.0, 4.2), 4.2)
+		_root.add_child(board)
+	var wall := Trophy.raise(trim, accent, trophies)
+	var home := Catalog.home_of(_bays)
+	if home >= 0:
+		wall.position = Catalog.bay_offset(home) + Vector3(0.0, _tops[home], -1.85).rotated(Vector3.UP, Catalog.bay_turn(home))
+		wall.rotation.y = Catalog.bay_turn(home)
+	else:
+		wall.position = Vector3(-2.6, _ground.height(-2.6, 2.4), 2.4)
+	_root.add_child(wall)
 	if tier_of("wire") > 0:
-		_root.add_child(Look.raise_wire(_ground, tier_of("wire")))
+		_root.add_child(Look.raise_wire(_ground, tier_of("wire"), gate_side))
 	if tier_of("siren") > 0:
 		var mast := Look.raise_siren(trim)
 		mast.position = Catalog.MAST + Vector3.UP * _ground.height(Catalog.MAST.x, Catalog.MAST.z)
@@ -402,7 +449,7 @@ func _raise() -> void:
 	if tier_of("floods") > 0:
 		_root.add_child(Works.raise_floods(_ground, trim))
 	if tier_of("trench") > 0:
-		_root.add_child(Works.raise_ditch(_ground, trim))
+		_root.add_child(Works.raise_ditch(_ground, trim, gate_side))
 	_mark_bays()
 	if banner and not solids_only:
 		var flag := Look.raise_banner(trim, accent, clan_tag)
@@ -893,6 +940,12 @@ func _glow() -> void:
 	for vis in _lit:
 		if is_instance_valid(vis):
 			vis.visible = on
+	var kit := _root.get_node_or_null(^"YardKit") if is_instance_valid(_root) else null
+	if kit:
+		for piece: Node in kit.get_children():
+			var lamp := piece.get_node_or_null(^"Lamp") as Light3D
+			if lamp and not lamp.has_meta(&"capped"):
+				lamp.visible = on
 
 
 ## Somebody broke something here, so for a while the guns of this base look at them, and the alarm
@@ -1009,10 +1062,10 @@ func _raise_walls() -> void:
 		return
 	var worn := _worn_walls()
 	var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
-	var walls := Look.raise_walls(_ground, walls_tier, Catalog.TRIM[trim_i], Catalog.ACCENT[accent_i], gate_locked, was, worn, self)
+	var walls := Look.raise_walls(_ground, walls_tier, Catalog.TRIM[trim_i], Catalog.ACCENT[accent_i], gate_locked, was, worn, self, gate_side)
 	_root.add_child(walls)
 	if tier_of("walk") > 0:
-		walls.add_child(Works.raise_deck(_ground, walls_tier, Catalog.TRIM[trim_i], worn))
+		walls.add_child(Works.raise_deck(_ground, walls_tier, Catalog.TRIM[trim_i], worn, gate_side))
 	if not solids_only:
 		_slide(walls.get_node(^"Gate"))
 	_gate_stood = [_at, gate_locked]
@@ -1047,6 +1100,9 @@ func works(kind: String) -> bool:
 func part_hp(part: String) -> float:
 	if part.begins_with("w"):
 		return Catalog.tier_stat("walls", "hp", walls_tier) * wall_scale()
+	if Yard.is_part(part):
+		var i := int(part.substr(1))
+		return Yard.hp_of(String(yard[i]["kind"])) if i >= 0 and i < yard.size() else 0.0
 	var held := bay_of(int(part))
 	return 0.0 if held.is_empty() else Catalog.STATION_HP[clampi(int(held["tier"]), 1, Catalog.STATION_HP.size()) - 1]
 
@@ -1062,6 +1118,14 @@ func worth() -> int:
 ## In world metres.
 func part_spot(part: String) -> Vector3:
 	var i := int(part)
+	if Yard.is_part(part):
+		var n := int(part.substr(1))
+		if n < 0 or n >= yard.size():
+			return _at
+		var slot: Array = Yard.slot_at(int(yard[n]["slot"]))
+		var at := _at + (slot[0] as Vector3).rotated(Vector3.UP, _yaw)
+		at.y = Places.height_at(at.x, at.z)
+		return at
 	if part.begins_with("b"):
 		return bay_spot(i)
 	var spot := _at + Catalog.section_offset(i).rotated(Vector3.UP, _yaw)
@@ -1074,7 +1138,7 @@ func gaps() -> Array[Array]:
 	var found: Array[Array] = []
 	if walls_tier > 0:
 		for i in Catalog.SECTIONS:
-			if stage_of("w%d" % i) == 2 or i == Catalog.GATE and not gate_locked:
+			if stage_of("w%d" % i) == 2 or i == gate_at() and not gate_locked:
 				found.append([part_spot("w%d" % i), Catalog.section_out(i).rotated(Vector3.UP, _yaw)])
 	return found
 
@@ -1093,9 +1157,29 @@ func is_absent() -> bool:
 	return false
 
 
-## What a player here did to it. Nobody breaks what is their own.
-func struck(_part: String, _amount: float, _blow: StringName) -> void:
+## What a player here did to it. Nobody breaks what is their own, but a yard light or a propane tank
+## still answers a shot.
+func struck(part: String, amount: float, _blow: StringName) -> void:
+	if Yard.is_part(part):
+		suffer([[part, amount]])
+
+
+## What infected, or a shot at a yard piece, did to this base. The owner's manager fills this in.
+func suffer(_rows: Array, _by := "") -> void:
 	pass
+
+
+## Standing wall panels and corner braces in the yard, as world spots and which way they face.
+func yard_bars() -> Array[Array]:
+	var found: Array[Array] = []
+	for i in yard.size():
+		var row: Dictionary = yard[i]
+		var kind := String(row.get("kind", ""))
+		if kind not in ["wall", "corner"] or stage_of("y%d" % i) == 2:
+			continue
+		var slot: Array = Yard.slot_at(int(row["slot"]))
+		found.append([part_spot("y%d" % i), (slot[1] as float) + _yaw, "y%d" % i])
+	return found
 
 
 func take_bite(part: String, amount: float) -> void:
@@ -1106,6 +1190,13 @@ func take_bite(part: String, amount: float) -> void:
 func mend_price(part := "") -> Vector2i:
 	var sum := Vector2.ZERO
 	for each: String in wear if part == "" else [part]:
+		if Yard.is_part(each):
+			var n := int(each.substr(1))
+			if n < 0 or n >= yard.size():
+				continue
+			var price := Yard.cost(String(yard[n]["kind"]))
+			sum += Vector2(price) * (float(wear.get(each, 0.0)) / 100.0 * Catalog.MEND)
+			continue
 		var held := {"kind": "walls", "tier": walls_tier} if each.begins_with("w") else bay_of(int(each))
 		if held.is_empty() or int(held["tier"]) <= 0:
 			continue
@@ -1137,12 +1228,15 @@ func _braced(part: String) -> void:
 func _gate_trouble() -> String:
 	if walls_tier <= 0:
 		return "Build walls first"
-	return "Repair the gate first" if stage_of("w%d" % Catalog.GATE) == 2 else ""
+	return "Repair the gate first" if stage_of("w%d" % gate_at()) == 2 else ""
 
 
 func part_title(part: String) -> String:
-	if part == "w%d" % Catalog.GATE:
+	if part == "w%d" % gate_at():
 		return "Gate"
+	if Yard.is_part(part):
+		var i := int(part.substr(1))
+		return String(Yard.spec(String(yard[i]["kind"])).get("short", "Yard piece")) if i >= 0 and i < yard.size() else "Yard piece"
 	return "Wall" if part.begins_with("w") else String(Catalog.spec(bay_of(int(part)).get("kind", "")).get("short", "Station"))
 
 
@@ -1172,6 +1266,15 @@ func _show_wear(was := {}) -> void:
 		return part
 	var before: Dictionary = walls.call(_shown_wear)
 	_shown_wear = now
+	var yard_changed := false
+	for i in yard.size():
+		var worn := int(wear.get("y%d" % i, 0.0))
+		if int(yard[i].get("worn", 0)) != worn:
+			yard[i]["worn"] = worn
+			yard_changed = true
+	if yard_changed:
+		_raise()
+		return
 	if before != walls.call(now):
 		_raise_walls()
 		if tier_of("walk") > 0:
@@ -1520,16 +1623,24 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		if tier_of("trench") > 0:
 			for side in Works.SIDES:
 				look.area(["ditch", side, self], _root.global_transform * Transform3D(Works.turned(side), Works.lever_spot(_ground, side)), AABB(Vector3(-0.28, 0.0, -0.28), Vector3(0.56, 1.5, 0.56)))
+		for i in yard.size():
+			var row: Dictionary = yard[i]
+			var slot: Array = Yard.slot_at(int(row["slot"]))
+			var frame := _root.global_transform * Transform3D(Basis(Vector3.UP, slot[1]), slot[0] + Vector3.UP * _ground.height(slot[0].x, slot[0].z))
+			look.area(["yard", i, self], frame, AABB(Vector3(-0.9, 0.0, -0.9), Vector3(1.8, 2.4, 1.8)))
+	var trophy := _root.get_node_or_null(^"TrophyWall") as Node3D
+	if trophy:
+		look.area(["trophy", 0, self], trophy.global_transform, AABB(Vector3(-1.0, 0.0, -0.3), Vector3(2.0, 2.3, 0.6)))
 	if not lets_in or walls_tier <= 0:
 		return
 	var tall := Look.wall_height(walls_tier)
 	for part: String in wear:
-		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2 or embattled and gate_locked):
+		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != gate_at() or stage_of(part) == 2 or embattled and gate_locked):
 			look.area(["repair", part, self], _zone.global_transform * Transform3D(Basis(Vector3.UP, _yaw + int(part) / 7 * PI * 0.5), part_spot(part)), AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.3), Vector3(Look.PANEL, tall if stage_of(part) < 2 else 0.9, 0.6)))
 	var gate := _root.get_node_or_null(^"Perimeter/Gate") as Node3D
-	if embattled and gate_locked and float(wear.get("w%d" % Catalog.GATE, 0.0)) >= 5.0:
+	if embattled and gate_locked and float(wear.get("w%d" % gate_at(), 0.0)) >= 5.0:
 		return  # Nobody wants it open now, and it can be shored up.
-	if gate == null or stage_of("w%d" % Catalog.GATE) == 2:
+	if gate == null or stage_of("w%d" % gate_at()) == 2:
 		return
 	if gate_locked:
 		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.25), Vector3(Look.PANEL, tall, 0.5)))

@@ -1351,6 +1351,8 @@ func dress(animal: Node3D) -> Dictionary:
 	var pelt: String = gives["pelt"]
 	if not ruined:
 		pelts[pelt] = mini(int(pelts.get(pelt, 0)) + 1, Goods.MOST_PELTS)
+		if world.get("player_bases"):
+			world.player_bases.note_pelt(pelt)
 	if fits > 0:
 		say("+%d Raw %s%s" % [fits, gives.get("meat", "Venison"), "" if fits == int(gives["venison"]) else ", all you can carry"], MEAT_TINT)
 	elif int(gives["venison"]) > 0:

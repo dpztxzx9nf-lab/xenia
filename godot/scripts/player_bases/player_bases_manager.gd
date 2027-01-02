@@ -100,6 +100,8 @@ var _held := -1.0  # How long the key has been down on what it is held for, or -
 ## menu start it, Escape (hud/world_hud.gd) or a shot ends it. With a base already standing it is a
 ## new place for that one, which stays as it is until the new place is confirmed.
 var placing := false
+var placing_yard := ""  # Kind being put down on a snap, or empty.
+var placing_yard_on: Node3D  # Whose compound it goes on.
 var _who := "local"
 var _qa_clan := ""
 var _me := 0  # Who we were in the world that heard of this base.
@@ -213,6 +215,8 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if placing and _gives_up():
 		stop_placing()
+	if placing_yard != "" and _gives_up():
+		stop_yard()
 	_turret_wait -= delta
 	if _planted:
 		_run_prod(delta)
@@ -220,6 +224,7 @@ func _process(delta: float) -> void:
 	if _planted and _turret_wait <= 0.0:
 		_turret_wait = TURRET_SCAN
 		_tick_turrets()
+		_tick_yard()
 	_cull()
 	_aim(delta, _world.get("_zombies") if _world else null)
 	_smoke(delta)
@@ -593,6 +598,10 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 		return false
 	_set_station(kind, bay, next)
 	_award_build()
+	if kind == "walls":
+		note_tier("Walls tier %d" % walls_tier)
+	elif next >= 3:
+		note_tier("%s tier 3" % String(Catalog.spec(kind).get("short", kind)))
 	return true
 
 
@@ -803,7 +812,7 @@ func suffer(rows: Array, by := "") -> void:
 		if row is not Array or (row as Array).size() != 2 or not Catalog.is_part(row[0]) or not ClanPass.number(row[1]):
 			continue
 		var part: String = row[0]
-		var whole := wall_hp() if part.begins_with("w") else _station_hp(int(part))
+		var whole := part_hp(part)
 		if whole > 0.0 and stage_of(part) == 2 and by == "":
 			household.bitten(part, clampf(float(row[1]), 0.0, 400.0))
 		if whole <= 0.0 or stage_of(part) == 2:
@@ -811,6 +820,8 @@ func suffer(rows: Array, by := "") -> void:
 		wear[part] = clampf(float(wear.get(part, 0.0)) + clampf(float(row[1]), 0.0, 400.0) * Catalog.BITE / whole * 100.0, 0.0, 100.0)
 		if stage_of(part) == 2:
 			_tell_broken(part, by)
+			if Yard.is_part(part):
+				_yard_broke(int(part.substr(1)))
 			if part.begins_with("b") and bay_of(int(part)).get("kind") == "vault":
 				loose = Vector2i(floori(stash_hardware * Rules.SPILLS), floori(stash_scrap * Rules.SPILLS))
 				save_state()
@@ -832,7 +843,7 @@ func _tell_broken(part: String, by := "") -> void:
 	if by != "":
 		prompt.toast("%s broke your %s" % [by, part_title(part).to_lower()], BAD)
 		return
-	var kind := "gate" if part == "w%d" % Catalog.GATE else "wall" if part.begins_with("w") else String(bay_of(int(part))["kind"])
+	var kind := "gate" if part == "w%d" % gate_at() else "yard" if part.begins_with("y") else "wall" if part.begins_with("w") else String(bay_of(int(part))["kind"])
 	prompt.toast({
 		"gate": "They broke down your gate", "wall": "They broke through your wall",
 		"generator": "Your generator is broken. The turret and the rig have stopped" if tier_of("turret") > 0 else "Your generator is broken. The rig has stopped",
@@ -853,6 +864,176 @@ func cycle_accent() -> void:
 
 func toggle_banner() -> void:
 	banner = not banner
+	_raise()
+	save_state()
+
+
+func cycle_paint() -> void:
+	paint_i = (paint_i + 1) % Yard.PAINT.size()
+	_raise()
+	save_state()
+
+
+func toggle_yard_flag() -> void:
+	yard_flag = not yard_flag
+	_raise()
+	save_state()
+
+
+func set_sign(text: String) -> void:
+	sign_text = Yard.clean_sign(text)
+	_raise()
+	save_state()
+
+
+func cycle_sign() -> void:
+	var words: Array[String] = ["", "HOME", "KEEP OUT", "CLAN"]
+	var i := words.find(sign_text)
+	set_sign(words[(i + 1) % words.size()])
+
+
+func cycle_gate_side() -> void:
+	if walls_tier <= 0:
+		last_error = "Build walls first"
+		return
+	gate_side = (gate_side + 1) % 4
+	_raise()
+	save_state()
+	note_tier("Gate moved")
+
+
+func cycle_wall_shape() -> void:
+	if walls_tier <= 0:
+		last_error = "Build walls first"
+		return
+	wall_shape = (wall_shape + 1) % Yard.SHAPES.size()
+	_raise()
+	save_state()
+
+
+func start_yard(kind: String) -> void:
+	placing_yard = kind if Yard.known(kind) else ""
+	placing_yard_on = builder.keeper if builder and builder.keeper else self
+
+
+func stop_yard() -> void:
+	placing_yard = ""
+	placing_yard_on = null
+
+
+func place_yard(kind: String, slot: int, text := "", paid := false) -> bool:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return false
+	if not can_build():
+		last_error = "No build permission"
+		return false
+	if not Yard.fits(kind, slot):
+		last_error = "That does not snap there"
+		return false
+	if Yard.taken_slots(yard).has(slot):
+		last_error = "Something already stands there"
+		return false
+	if yard.size() >= Yard.MOST or Yard.count_of(yard, kind) >= int(Yard.spec(kind).get("most", 1)):
+		last_error = "No room for another %s" % String(Yard.spec(kind).get("short", kind)).to_lower()
+		return false
+	var price := Yard.cost(kind)
+	if not paid and not _pay(price.x, price.y):
+		return false
+	var row := {"kind": kind, "slot": slot, "on": true, "worn": 0}
+	if kind == "sign":
+		row["text"] = Yard.clean_sign(text if text != "" else sign_text)
+	yard.append(row)
+	_raise()
+	save_state()
+	_award_build()
+	return true
+
+
+func lift_yard(i: int) -> bool:
+	last_error = ""
+	if i < 0 or i >= yard.size() or not can_build():
+		last_error = "Nothing to take up"
+		return false
+	yard.remove_at(i)
+	var kept := {}
+	for part: String in wear:
+		if Yard.is_part(part):
+			var n := int(part.substr(1))
+			if n == i:
+				continue
+			kept["y%d" % (n - 1 if n > i else n)] = wear[part]
+		else:
+			kept[part] = wear[part]
+	wear = kept
+	_raise()
+	save_state()
+	return true
+
+
+func toggle_yard_piece(i: int) -> void:
+	if i < 0 or i >= yard.size():
+		return
+	var kind := String(yard[i]["kind"])
+	if kind in Yard.LIGHTS:
+		if int(yard[i].get("worn", 0)) >= 100:
+			last_error = "It is shot out"
+			return
+		yard[i]["on"] = yard[i].get("on") == false
+		_raise()
+		save_state()
+	elif kind == "sign":
+		yard[i]["text"] = Yard.clean_sign(sign_text)
+		_raise()
+		save_state()
+
+
+func note_kill(zombie: Node) -> void:
+	if not _planted or zombie is not Node3D or _zone == null:
+		return
+	if _zone.to_local((zombie as Node3D).global_position).distance_to(_at) > 48.0:
+		return
+	var title := Trophy.named_kill(zombie)
+	if title == "":
+		return
+	var next := Trophy.add(trophies, "kill", title)
+	if next.size() != trophies.size() or next != trophies:
+		trophies = next
+		_raise()
+		save_state()
+
+
+func note_pelt(pelt: String) -> void:
+	if not _planted or pelt not in Trophy.BEARS:
+		return
+	var names := {"bear_pelt": "Black Bear Pelt", "grizzly_pelt": "Grizzly Pelt", "blighted_bear_pelt": "Blighted Bear Pelt", "cougar_pelt": "Cougar Pelt"}
+	var title := String(names.get(pelt, pelt))
+	trophies = Trophy.add(trophies, "pelt", title)
+	_raise()
+	save_state()
+
+
+func note_find(title: String) -> void:
+	if not _planted:
+		return
+	trophies = Trophy.add(trophies, "find", title)
+	_raise()
+	save_state()
+
+
+func note_tier(title: String) -> void:
+	if not _planted:
+		return
+	trophies = Trophy.add(trophies, "tier", title)
+	_raise()
+	save_state()
+
+
+func note_night() -> void:
+	if not _planted:
+		return
+	trophies = Trophy.add(trophies, "night", "Night %d held" % nights_held)
 	_raise()
 	save_state()
 
@@ -971,6 +1152,13 @@ func save_state() -> void:
 		"held": nights_held,
 		"works": fitted,
 		"flood": flood,
+		"gate_side": gate_side,
+		"wall_shape": wall_shape,
+		"yard": yard,
+		"paint": paint_i,
+		"yard_flag": yard_flag,
+		"sign": sign_text,
+		"trophies": trophies,
 		"planted": _planted,
 		"at": Save.pack_vec(_at),
 		"yaw": _yaw,
@@ -1014,6 +1202,13 @@ func load_state() -> void:
 	walls_tier = clampi(int(data.get("walls", 0)), 0, Catalog.max_tier("walls"))
 	nights_held = maxi(0, int(data.get("held", 0)))
 	fitted = Rules.clean_works(data.get("works"))
+	gate_side = clampi(int(data.get("gate_side", 0)), 0, 3)
+	wall_shape = clampi(int(data.get("wall_shape", 0)), 0, 2)
+	yard = Yard.clean(data.get("yard"))
+	paint_i = clampi(int(data.get("paint", 0)), 0, Yard.PAINT.size() - 1)
+	yard_flag = data.get("yard_flag") == true
+	sign_text = Yard.clean_sign(data.get("sign", ""))
+	trophies = Trophy.clean(data.get("trophies"))
 	_planted = bool(data.get("planted", false))
 	_at = Save.unpack_vec(data.get("at", []))
 	_yaw = float(data.get("yaw", 0.0))
@@ -1047,7 +1242,7 @@ func load_state() -> void:
 	wear = {}
 	if data.get("wear") is Dictionary:
 		for part: Variant in data["wear"]:
-			if Catalog.is_part(part) and ClanPass.number(data["wear"][part]):
+			if (Catalog.is_part(part) or Yard.is_part(part)) and ClanPass.number(data["wear"][part]):
 				wear[part] = clampf(float(data["wear"][part]), 1.0, 100.0)
 	crew = {}
 	if data.get("crew") is Dictionary:
@@ -1091,6 +1286,14 @@ func wipe() -> void:
 	walls_tier = 0
 	nights_held = 0
 	fitted = {}
+	yard = []
+	gate_side = 0
+	wall_shape = 0
+	paint_i = 0
+	yard_flag = false
+	sign_text = ""
+	trophies = []
+	placing_yard = ""
 	stash_hardware = 0
 	stash_goods = {}
 	stash_scrap = 0
@@ -1148,6 +1351,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if placing and _planted:
 		# Before all else, so that a base can also move by a few steps from inside its own walls.
 		_tick_placing(here, key, pressed)
+		return
+	if placing_yard != "":
+		_tick_yard_place(here, key, pressed)
 		return
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
@@ -1246,6 +1452,10 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			_offer_gun(base, which, key, pressed)
 		"talent":
 			_offer_talent(base, which, key, pressed)
+		"yard":
+			_offer_yard(base, int(which), key, pressed)
+		"trophy":
+			_offer_trophy(base, key, pressed)
 
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
@@ -2346,6 +2556,126 @@ func aid(who: int) -> bool:
 	return household.help_up(who)
 
 
+func _yard_broke(i: int) -> void:
+	if i < 0 or i >= yard.size():
+		return
+	yard[i]["worn"] = 100
+	yard[i]["on"] = false
+	if String(yard[i]["kind"]) == "propane" and _world:
+		var at := part_spot("y%d" % i)
+		var zombies: Variant = _world.get("_zombies")
+		if zombies is Dictionary:
+			for zombie: Variant in zombies.values():
+				if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(_zone.to_global(at)) < 5.5:
+					shoot_for_base(zombie, 6.0, false)
+	_raise()
+	save_state()
+
+
+func _tick_yard() -> void:
+	if _world == null or yard.is_empty() or not powered():
+		return
+	var zombies: Variant = _world.get("_zombies")
+	if zombies is not Dictionary:
+		return
+	var live := 0
+	for i in yard.size():
+		var row: Dictionary = yard[i]
+		if String(row.get("kind", "")) != "turret" or int(row.get("worn", 0)) >= 100:
+			continue
+		if live >= maxi(1, tier_of("generator")):
+			break
+		live += 1
+		var wait := float(row.get("shot", 0.0)) - TURRET_SCAN
+		if wait > 0.0:
+			yard[i]["shot"] = wait
+			continue
+		var best := _nearest(zombies, part_spot("y%d" % i), float(Yard.spec("turret")["range"]))
+		if best != null and best.has_method("take_hit"):
+			shoot_for_base(best, float(Yard.spec("turret")["damage"]) * turret_scale())
+			yard[i]["shot"] = float(Yard.spec("turret")["period"])
+		else:
+			yard[i]["shot"] = 0.0
+
+
+func _tick_yard_place(here: Vector3, key: String, pressed: bool) -> void:
+	var base: Node3D = placing_yard_on if is_instance_valid(placing_yard_on) else self
+	var off: Vector3 = (here - base._at).rotated(Vector3.UP, -base._yaw)
+	var slot := Yard.nearest(off, placing_yard, Yard.taken_slots(base.yard))
+	var cancel := "%s  Cancel" % ("Esc" if not Controller.in_hand() else Settings.pad_binding_label("pad_back", Settings.values))
+	if slot < 0:
+		prompt.say("No free snap for this", Color("FF8A7A"), cancel)
+		if pressed:
+			stop_yard()
+		return
+	var price := Yard.cost(placing_yard)
+	prompt.offer(key, "Place %s" % String(Yard.spec(placing_yard).get("short", placing_yard)), LootHud.GOLD, "%d hardware and %d scrap    %s" % [price.x, price.y, cancel])
+	if pressed:
+		var ok := false
+		if base == self:
+			ok = place_yard(placing_yard, slot)
+		else:
+			if _pay(price.x, price.y):
+				ask(base.peer, "yard", {"kind": placing_yard, "slot": slot, "text": sign_text}, price.x, price.y)
+				ok = true
+		if ok:
+			prompt.toast("Placed %s" % String(Yard.spec(placing_yard).get("short", placing_yard)), GOOD)
+			stop_yard()
+		else:
+			prompt.toast(last_error, BAD)
+
+
+func _offer_yard(base: Node3D, i: int, key: String, pressed: bool) -> void:
+	if i < 0 or i >= base.yard.size():
+		return
+	var row: Dictionary = base.yard[i]
+	var kind := String(row["kind"])
+	var title := String(Yard.spec(kind).get("short", kind))
+	if kind in Yard.LIGHTS:
+		var on: bool = row.get("on") != false and int(row.get("worn", 0)) < 100
+		prompt.offer(key, "Switch %s %s" % [title, "off" if on else "on"], LootHud.GOLD, "Hold to take it up" if base.can_build() else "")
+		var done := _hold(pressed)
+		if done == &"tap":
+			if base == self:
+				toggle_yard_piece(i)
+			else:
+				base.host.ask(base.peer, "yard", {"bay": i, "on": not on})
+		elif done == &"held" and base.can_build():
+			if base == self:
+				lift_yard(i)
+			else:
+				base.host.ask(base.peer, "yard", {"bay": i, "lift": true})
+		return
+	if base.can_build():
+		prompt.offer(key, title, LootHud.GOLD, "Hold to take it up")
+		if _hold(pressed) == &"held":
+			if base == self:
+				lift_yard(i)
+			else:
+				base.host.ask(base.peer, "yard", {"bay": i, "lift": true})
+	else:
+		prompt.offer(key, title)
+
+
+func _offer_trophy(base: Node3D, key: String, _pressed: bool) -> void:
+	var names: PackedStringArray = []
+	for row: Dictionary in base.trophies:
+		names.append(String(row["title"]))
+	prompt.say("Trophy wall", LootHud.GOLD, ", ".join(names) if not names.is_empty() else "Nothing hung here yet")
+
+
+func _do_yard_ask(data: Dictionary) -> bool:
+	var i := int(data["bay"]) if ClanPass.number(data.get("bay")) else -1
+	if data.get("lift") == true:
+		return lift_yard(i)
+	if data.has("kind") and ClanPass.number(data.get("slot")):
+		return place_yard(String(data["kind"]), int(data["slot"]), String(data.get("text", "")), true)
+	if i >= 0:
+		toggle_yard_piece(i)
+		return true
+	return false
+
+
 func _fire_turret(bay: int, zombies: Dictionary) -> void:
 	var tier := int(bay_of(bay)["tier"])
 	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult") * turret_scale()
@@ -2430,7 +2760,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "gate_side": gate_side, "wall_shape": wall_shape, "yard": yard, "paint": paint_i, "yard_flag": yard_flag, "sign": sign_text, "trophies": trophies, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
 		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
@@ -2874,6 +3204,23 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		"flood":
 			turn_flood(Rules._side(data.get("bay"), -1))
 			reply["ok"] = true
+		"yard":
+			reply["ok"] = _do_yard_ask(data)
+			reply["why"] = last_error
+		"look":
+			if data.has("paint"):
+				paint_i = clampi(int(data["paint"]), 0, Yard.PAINT.size() - 1)
+			if data.has("yard_flag"):
+				yard_flag = data["yard_flag"] == true
+			if data.has("sign"):
+				sign_text = Yard.clean_sign(data.get("sign", ""))
+			if data.has("gate_side"):
+				gate_side = clampi(int(data["gate_side"]), 0, 3)
+			if data.has("wall_shape"):
+				wall_shape = clampi(int(data["wall_shape"]), 0, 2)
+			_raise()
+			save_state()
+			reply["ok"] = true
 		"ditch":
 			var side := Rules._side(data.get("bay"), -1)
 			if side >= 0 and tier_of("trench") > 0 and ditch == Works.READY:
@@ -2957,7 +3304,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 				_open_bundle()
 		"put":
 			_refund(asked["hardware"] - mini(hardware, asked["hardware"]), asked["scrap"] - mini(scrap, asked["scrap"]))
-		"mend", "brace", "ditch":
+		"mend", "brace", "ditch", "yard":
 			if not ok:
 				_refund(asked["hardware"], asked["scrap"])
 		"build":

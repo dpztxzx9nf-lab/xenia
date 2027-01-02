@@ -241,10 +241,21 @@ func _drive(levers: bool) -> void:
 	if not buggy.enter_seat(p.player, 0):
 		print("COST could not sit in the car")
 		return
+	buggy.work("ignition", 0)
+	var waited := 0.0
+	while buggy.engine != buggy.Engine_.ON and waited < 3.0:
+		await get_tree().physics_frame
+		waited += get_physics_process_delta_time()
+	if buggy.engine != buggy.Engine_.ON:
+		print("COST engine would not start")
+		buggy.exit_vehicle(p.player)
+		return
+	var from: Vector3 = buggy.global_position
 	_drives = true
 	await _measure("driving", levers)
 	_drives = false
 	Input.action_release(&"move_forward")
+	print("COST drove %.1f m" % from.distance_to(buggy.global_position))
 	buggy.exit_vehicle(p.player)
 
 

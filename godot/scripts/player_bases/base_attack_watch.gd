@@ -39,6 +39,7 @@ var _fought := false
 var _tell_wait := 0.0
 var _teller := 0
 var _hush := 0.0
+var _attack_spots: Array = []
 
 
 func setup(manager: Node3D) -> void:
@@ -90,8 +91,10 @@ func tick(delta: float) -> void:
 		return
 	_mind_teller(delta)
 	if _runs():
-		var spots: Array = _host._world._bodies().map(func(body: Node3D) -> Vector3: return _host._zone.to_local(body.global_position))
-		if attacks.tick(delta, spots):
+		# Between two looks at the bases nobody's place is needed, so it is not gathered.
+		if attacks.due(delta):
+			_attack_spots = _host._world._bodies().map(func(body: Node3D) -> Vector3: return _host._zone.to_local(body.global_position))
+		if attacks.tick(delta, _attack_spots):
 			_spread()
 	night.tick(delta)
 	_tell_wait -= delta

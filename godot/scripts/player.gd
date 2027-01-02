@@ -2905,7 +2905,7 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 	elif pressed and not double_tap:
 		_sprint_latched = not _sprint_latched
 	# Out of breath, the second press keeps the ordinary sprint going.
-	if double_tap and _tac_left >= TAC_LEAST * SkillTrees.modifier("sprint_stamina_mult"):
+	if double_tap and _tac_left >= TAC_LEAST * SkillTrees.modifier("sprint_stamina_mult") and _body_can_run():
 		tactical = true
 	if pressed:
 		_shift_tap_age = 0.0
@@ -2913,11 +2913,16 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 	if double_tap and toggle:
 		_sprint_latched = true
 		requested = true
+	if not _body_can_run():
+		tactical = false
+		requested = false
 	if tactical:
 		var drain := 1.0
 		if survival and survival.has_method("sprint_drain"):
 			drain = float(survival.sprint_drain())
 		_tac_left -= delta * drain
+		if _body_limited() and not _sprint_blocked():
+			brawl.spend_run(delta, true, drain)
 		if _tac_left <= 0.0 or not eligible or not requested or \
 				(not weapon.is_empty() and Input.is_action_pressed("attack")):
 			tactical = false
@@ -2926,7 +2931,31 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		if survival and survival.has_method("tac_recover"):
 			recover = float(survival.tac_recover())
 		_tac_left = minf(_tac_left + delta * _tac_pool() / (TAC_RECOVER_TIME / SkillTrees.modifier("sprint_regen_mult")) * recover, _tac_pool())
+		if requested and eligible and _body_limited() and not _sprint_blocked():
+			var drain := 1.0
+			if survival and survival.has_method("sprint_drain"):
+				drain = float(survival.sprint_drain())
+			brawl.spend_run(delta, false, drain)
+			if not _body_can_run():
+				requested = false
 	return eligible and requested
+
+
+## The same reasons a sprint is cancelled after it is asked for. Holding the key then must not spend stamina.
+func _sprint_blocked() -> bool:
+	return hands_full \
+			or (movement_tech != null and movement_tech.blocks_sprint()) \
+			or (stealth != null and stealth.blocks_sprint()) \
+			or (survival != null and survival.has_method("blocks_sprint") and survival.blocks_sprint())
+
+
+## Open-world running spends the same stamina as a swing. Matches, practice and the gym do not.
+func _body_limited() -> bool:
+	return survival != null and not in_match and brawl != null
+
+
+func _body_can_run() -> bool:
+	return not _body_limited() or brawl.can_run()
 
 
 ## Both hands on a ladder or a zipline: the weapon is put away until they let go.
@@ -3212,6 +3241,8 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED
 	if survival and survival.has_method("move_scale"):
 		speed *= float(survival.move_scale(sprinting or tactical))
+	if carry:
+		speed *= Carry.pace(carry.filled())
 	_arm_spent = _arm_spent and brawl.stamina < Shield.RAISE_FROM
 	if humanoid:
 		humanoid.blocking = is_blocking()

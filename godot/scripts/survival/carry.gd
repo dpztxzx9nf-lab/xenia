@@ -75,6 +75,11 @@ func filled() -> float:
 	return pounds() / limit() if _counts() else 0.0
 
 
+## A full pack is a little slower. Empty hands keep the usual pace. Never more than a tenth.
+static func pace(filled: float) -> float:
+	return lerpf(1.0, 0.92, clampf(filled, 0.0, 1.25) / 1.25)
+
+
 func left() -> float:
 	return limit() - pounds() if _counts() else INF
 

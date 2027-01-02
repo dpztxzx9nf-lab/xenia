@@ -75,7 +75,9 @@ func _ready() -> void:
 	ok("rank-up without a held raid is refused", not bases.raise_rank() and bases.last_error.contains("raid"), bases.last_error)
 	ok("a rank raid can be called", bases.call_rank_raid(), bases.last_error)
 	ok("the horde is on its way", await until(func() -> bool: return bases.watch.night.siege.rows.has(0) and int(bases.watch.night.siege.rows[0]["slot"]) != -2, 800), bases.watch.night.siege.rows)
+	ok("the proving raid is marked and sized for Camp", bases.watch.night.siege.rows[0].get("rank") == true and int(bases.watch.night.siege.rows[0]["size"]) >= Tiers.raid_size(Tiers.CAMP) and int(bases.watch.night.siege.rows[0]["rest"]) > 0, bases.watch.night.siege.rows[0])
 	ok("the radio warns of the raid", await until(func() -> bool: return bases.watch.night.rows.size() > 0, 200), [bases.watch.night.rows, News.rows()])
+	ok("the warning is a proving raid", bases.watch.night.rows.size() > 0 and Siege.proving(bases.watch.night.rows[0]), bases.watch.night.rows)
 	bases.stash_hardware = 200
 	bases.stash_scrap = 80
 	bases.watch.night.siege._end(0, Siege.Phase.LOST)
@@ -90,6 +92,7 @@ func _ready() -> void:
 	bases.watch.night.siege._end(0, Siege.Phase.HELD)
 	ok("holding it marks the rank", await until(func() -> bool: return bases.raid_held, 120), bases.raid_held)
 	ok("then Outpost can be raised", bases.raise_rank() and bases.rank == Tiers.OUTPOST, [bases.rank, bases.last_error])
+	ok("the rank-up is announced", bases.watch.hud.last_banner == "OUTPOST STANDS", bases.watch.hud.last_banner)
 	ok("Outpost puts up scrap walls", bases.walls_tier >= 1 and bases._root.get_node_or_null(^"Perimeter") != null, bases.walls_tier)
 	ok("Outpost opens the ring", bases.slot_open(4) and not bases.slot_open(8))
 	ok("the vault can snap in now", bases.place_or_upgrade("vault", 4), bases.last_error)
@@ -101,6 +104,8 @@ func _ready() -> void:
 	bases.raid_held = true
 	ok("Stronghold raises", bases.raise_rank() and bases.rank == Tiers.STRONGHOLD, bases.last_error)
 	ok("Stronghold has a radio tower", bases._root.get_node_or_null(^"RankLook/RadioTower") != null)
+	ok("Stronghold has watch posts", bases._root.get_node_or_null(^"RankLook/WatchPosts") != null)
+	ok("the Stronghold raise is announced", bases.watch.hud.last_banner == "STRONGHOLD STANDS", bases.watch.hud.last_banner)
 	bases.raid_held = true
 	ok("Fortress raises", bases.raise_rank() and bases.rank == Tiers.FORTRESS, bases.last_error)
 	ok("Fortress has reinforced walls and a vault hatch", bases.walls_tier >= 3 and bases._root.get_node_or_null(^"RankLook/VaultHatch") != null, bases.walls_tier)

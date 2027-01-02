@@ -398,6 +398,13 @@ static func raise_rank(rank: int, trim: Color, accent: Color) -> Node3D:
 		_stand(radio, "radio|%s|%s" % [trim.to_html(), accent.to_html()], func(kit: Kit) -> void: _draw_radio(kit, trim, accent))
 		var mast := _body(radio)
 		_solid(mast, Vector3(0.7, 10.2, 0.7), Vector3(0, 5.1, 0))
+		var posts := Node3D.new()
+		posts.name = "WatchPosts"
+		root.add_child(posts)
+		_stand(posts, "watch|%s|%s" % [trim.to_html(), accent.to_html()], func(kit: Kit) -> void: _draw_watch_posts(kit, trim, accent))
+		var cover := _body(posts)
+		for corner: Vector3 in [Vector3(15.4, 0.0, 15.4), Vector3(-15.4, 0.0, 15.4), Vector3(15.4, 0.0, -15.4), Vector3(-15.4, 0.0, -15.4)]:
+			_solid(cover, Vector3(0.7, 2.4, 0.7), corner + Vector3(0, 1.2, 0))
 	if rank >= 5:
 		var hatch := Node3D.new()
 		hatch.name = "VaultHatch"
@@ -453,6 +460,18 @@ static func _draw_radio(kit: Kit, trim: Color, accent: Color) -> void:
 	kit.batch = "lit"
 	kit.box(Vector3(0, 9.9, 0), Vector3.ONE * 0.16, accent, Basis.IDENTITY, 0.0)
 	kit.batch = "main"
+
+
+static func _draw_watch_posts(kit: Kit, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	for corner: Vector3 in [Vector3(15.4, 0.0, 15.4), Vector3(-15.4, 0.0, 15.4), Vector3(15.4, 0.0, -15.4), Vector3(-15.4, 0.0, -15.4)]:
+		kit.tube(corner + Vector3(0, 0.05, 0), corner + Vector3(0, 2.35, 0), 0.12, steel, 6)
+		kit.box(corner + Vector3(0, 2.42, 0), Vector3(0.85, 0.1, 0.85), trim, Basis.IDENTITY, 0.02)
+		kit.box(corner + Vector3(0, 1.15, 0), Vector3(0.55, 0.08, 0.55), dark, Basis.IDENTITY, 0.0)
+		kit.batch = "lit"
+		kit.box(corner + Vector3(0, 2.52, 0), Vector3.ONE * 0.12, accent, Basis.IDENTITY, 0.0)
+		kit.batch = "main"
 
 
 static func _draw_hatch(kit: Kit, trim: Color) -> void:

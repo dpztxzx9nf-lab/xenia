@@ -13,6 +13,7 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const News := preload("res://scripts/world_gen/world_news.gd")
 const Show := preload("res://scripts/player_bases/base_crew_show.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 
 const COST := 0.25  # Of what is stored, once they have broken in.
 const RIG_COST := 0.5  # And of what lies in the rig, if there is no vault.
@@ -205,17 +206,24 @@ func _follow(row: Array) -> void:
 			var last: bool = row[5] <= LAST_CALL and not _called.get(whose, false)
 			if last:
 				_called[whose] = true
+			var proving := Siege.proving(row)
+			var next := Tiers.next_rank(int(base.rank))
 			News.tell(_id(whose), {
-				"title": "Horde heading for %s" % place, "line": "%s out, from the %s, %s" % [span(row[5]), WINDS[Siege.side_of(row)], _why(base)],
+				"title": ("Proving raid heading for %s" if proving else "Horde heading for %s") % place,
+				"line": ("%s out, from the %s. Hold it to raise %s" % [span(row[5]), WINDS[Siege.side_of(row)], Tiers.name_of(next)] if proving and next > 0 else "%s out, from the %s, %s" % [span(row[5]), WINDS[Siege.side_of(row)], _why(base)]),
 				"at": base.core_at(), "ends": float(row[5]), "voice": "raid_minute" if last else "raid_horde", "tint": UiKit.BAD if home else UiKit.AMBER,
 				"urgent": home, "say": was < 0 or last and home,
 			})
+			if was < 0 and proving and home and _near(base):
+				_watch.hud.announce("PROVING RAID", "Hold %s to raise %s" % [Tiers.name_of(int(base.rank)), Tiers.name_of(next) if next > 0 else "the next rank"], "wave")
+				_watch._play("alarm", base)
 			if was < 0 and base.tier_of("siren") > 0:
 				_wail = WAILS
 				base.show_alarm(true)
 		Siege.Phase.HERE:
+			var proving_here := Siege.proving(row)
 			News.tell(_id(whose), {
-				"title": "Horde at %s" % place, "line": "%d infected left" % row[4], "at": base.core_at(), "ends": 0.0,
+				"title": ("Proving raid at %s" if proving_here else "Horde at %s") % place, "line": "%d infected left" % row[4], "at": base.core_at(), "ends": 0.0,
 				"tint": UiKit.BAD if home else UiKit.AMBER, "urgent": home, "voice": "", "say": was != phase and home,
 			})
 			if was != phase:
@@ -223,7 +231,8 @@ func _follow(row: Array) -> void:
 				base.show_alarm(true)
 			var push := Siege.push_of(row)
 			if push > int(_pushes.get(whose, push if was < 0 else 0)) and _near(base):
-				_watch.hud.announce("MORE FROM THE %s" % winds(row), "Mend and reload while they walk", "wave")
+				var last_push: bool = proving_here and Tiers.raid_boss(int(base.rank)) and int(row[4]) <= Tiers.raid_open(int(base.rank))
+				_watch.hud.announce("MORE FROM THE %s" % winds(row), "A heavy one is with them" if last_push else "Mend and reload while they walk", "wave")
 				_watch._play("alarm", base)
 			_pushes[whose] = push
 		Siege.Phase.HELD:
@@ -236,7 +245,10 @@ func _follow(row: Array) -> void:
 				Career.note_dawn(NIGHT_XP)
 				_host.note_night()
 				_host.save_state()
-			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
+			var held_line := _held_words(base) if mine else "%d infected came" % row[6]
+			if mine and Siege.proving(row):
+				held_line = "The %s held. Raise it when the materials are ready" % Tiers.name_of(int(_host.rank))
+			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), held_line, "raid_held")
 			if home and _near(base):
 				_learn()
 		Siege.Phase.LOST:

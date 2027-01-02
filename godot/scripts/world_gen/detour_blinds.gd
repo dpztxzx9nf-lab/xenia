@@ -22,12 +22,14 @@ const SITES: Array[Array] = [
 var blinds: Array[Node3D] = []
 var _zone: Node3D
 var _no_fake: Node3D
+var _solids_only := false
 
 
-func setup(zone: Node3D, no_fake: Node3D) -> void:
+func setup(zone: Node3D, no_fake: Node3D, solids_only := false) -> void:
 	name = "DetourBlinds"
 	_zone = zone
 	_no_fake = no_fake
+	_solids_only = solids_only
 
 
 func _ready() -> void:
@@ -36,8 +38,15 @@ func _ready() -> void:
 		_raise(i)
 
 
-func shift_world(_by: Vector3) -> void:
-	pass
+## The floating origin moved. The solid parts have to be there in this very step.
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	force_update_transform()
+	for root in blinds:
+		root.force_update_transform()
+		for child in root.get_children():
+			if child is Node3D:
+				(child as Node3D).force_update_transform()
 
 
 func _raise(i: int) -> void:
@@ -58,17 +67,19 @@ func _raise(i: int) -> void:
 		b.block(Vector3(x, 0.95, 1.15), Vector3(0.14, 1.9, 0.14), P.TIMBER)
 	b.block(Vector3(0, 2.15, 0.05), Vector3(3.4, 0.12, 2.6), P.TIMBER, Basis(Vector3.RIGHT, -0.18))
 	b.block(Vector3(0, 1.05, -1.15), Vector3(3.2, 1.7, 0.1), P.TIMBER_DARK)
-	var shell := PoiStreamer._make_tier(b, PoiBuilder.DRAW_SHELL)
-	for piece in shell.get_children():
-		if piece is MeshInstance3D:
-			(piece as MeshInstance3D).visibility_range_end = 160.0
-	root.add_child(shell)
+	if not _solids_only:
+		var shell := PoiStreamer._make_tier(b, PoiBuilder.DRAW_SHELL)
+		for piece in shell.get_children():
+			if piece is MeshInstance3D:
+				(piece as MeshInstance3D).visibility_range_end = 160.0
+		root.add_child(shell)
 	root.add_child(PoiStreamer._make_solids(b))
-	var fire := Camp.campfire()
-	fire.position = Vector3(0.0, 0.0, 2.4)
-	fire.visibility_range_end = 120.0
-	root.add_child(fire)
-	WorldTag.over(root, "HUNTER BLIND", Vector3(0, 2.6, 0))
+	if not _solids_only:
+		var fire := Camp.campfire()
+		fire.position = Vector3(0.0, 0.0, 2.4)
+		fire.visibility_range_end = 120.0
+		root.add_child(fire)
+		WorldTag.over(root, "HUNTER BLIND", Vector3(0, 2.6, 0))
 	if _no_fake:
 		var crate_at := at + root.transform.basis * Vector3(1.7, 0.0, 0.4)
 		crate_at.y = Places.height_at(crate_at.x, crate_at.z)

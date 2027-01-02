@@ -15,7 +15,7 @@ const INK := Glass.INK
 const MUTED := Glass.SOFT
 const BAD := Glass.RED
 ## What fits on a bay.
-const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo", "garden": "Garden", "greenhouse": "Glass", "water": "Water", "bunkhouse": "Bunks"}
+const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Store", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo", "garden": "Garden", "greenhouse": "Glass", "water": "Water", "bunkhouse": "Bunks"}
 const PLAN := 430.0  # How wide the plan is.
 const GIVES := {
 	Pull.Cause.GENERATOR: "Generator", Pull.Cause.LIGHTS: "Lights", Pull.Cause.COOKING: "Cooking", Pull.Cause.PEOPLE: "Voices",
@@ -445,6 +445,7 @@ func _build_list() -> Control:
 	_go.custom_minimum_size.y = 48
 	Sheet.main(_go)
 	part.add_child(_go)
+	part.add_child(_action("Upgrade and move this bay", _open_upgrade))
 	_stir = _label("", 15, INK)
 	part.add_child(_stir)
 	_causes = _label("", 14, MUTED)
@@ -542,7 +543,7 @@ func _kind_button(kind: String) -> Button:
 	if most > 1:
 		inside.add_child(_label("%d of %d" % [keeper.count_of(kind), most], 13, MUTED))
 	if tier > 0:
-		inside.add_child(_label("Built" if Catalog.max_tier(kind) == 1 and Catalog.WORKS.has(kind) else "Tier %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", best"], 13, MUTED))
+		inside.add_child(_label("Built" if Catalog.max_tier(kind) == 1 and Catalog.WORKS.has(kind) else "Level %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", best"], 13, MUTED))
 	var nights: int = Catalog.WORKS[kind]["nights"][next - 1] if Catalog.WORKS.has(kind) and next <= Catalog.max_tier(kind) else 0
 	if keeper.nights_held < nights:
 		btn.modulate.a = 0.6
@@ -592,7 +593,9 @@ func _bay_button(i: int) -> Button:
 		btn.add_theme_color_override("font_color", INK if bay == i else MUTED)
 	else:
 		var broken: bool = keeper.stage_of("b%d" % i) == 2
-		btn.text = "%s\n%s" % [String(SHORT.get(held.get("kind", ""), "")), "Broken" if broken else "Tier %d" % int(held.get("tier", 1))]
+		var branch := String(held.get("branch", ""))
+		var mark := String(Catalog.branch_spec(String(held.get("kind", "")), branch).get("short", ""))
+		btn.text = "%s\n%s" % [String(SHORT.get(held.get("kind", ""), "")), "Broken" if broken else ("L%d %s" % [int(held.get("tier", 1)), mark]).strip_edges()]
 		btn.add_theme_color_override("font_color", BAD if broken else INK)
 	btn.pressed.connect(func() -> void:
 		bay = i
@@ -641,6 +644,15 @@ static func _column(gap: int) -> VBoxContainer:
 
 static func _label(words: String, size: int, tint: Color) -> Label:
 	return Sheet.words(words, size, tint, 600 if tint == INK else 500)
+
+
+func _open_upgrade() -> void:
+	if bay < 0 or keeper.bay_of(bay).is_empty():
+		_note.text = "Pick a bay that already has something in it."
+		_note.add_theme_color_override("font_color", BAD)
+		return
+	close()
+	host.upgrade.show_bay(keeper, bay)
 
 
 func _place() -> void:

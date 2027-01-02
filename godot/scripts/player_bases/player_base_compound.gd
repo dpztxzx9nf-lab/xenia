@@ -95,7 +95,7 @@ var _player: CharacterBody3D
 var _planted := false
 var _at := Vector3.ZERO
 var _yaw := 0.0
-var _bays: Dictionary = {}  # "0" -> {kind, tier}
+var _bays: Dictionary = {}  # "0" -> {kind, tier, branch}
 var _farm: Dictionary = {}  # "12" -> what grows there, see player_base_farm.gd
 var prod: Dictionary = {}  # Fuel, wood, parts and scrap on the bench, see base_production.gd
 var _perks: Dictionary = {}
@@ -150,6 +150,14 @@ func priced_hardware(kind: String, tier: int) -> int:
 
 func priced_scrap(kind: String, tier: int) -> int:
 	return SkillTrees.station_cost(Catalog.cost_scrap(kind, tier))
+
+
+func priced_hardware_respec(tier: int) -> int:
+	return SkillTrees.station_cost(Catalog.respec_hardware(tier))
+
+
+func priced_scrap_respec(tier: int) -> int:
+	return SkillTrees.station_cost(Catalog.respec_scrap(tier))
 
 
 func bay_of(i: int) -> Dictionary:
@@ -392,7 +400,7 @@ func _raise() -> void:
 		var held := bay_of(i)
 		if held.is_empty():
 			continue
-		var station := Look.raise_station(String(held["kind"]), int(held["tier"]), trim, accent, self, "b%d" % i)
+		var station := Look.raise_station(String(held["kind"]), int(held["tier"]), trim, accent, self, "b%d" % i, String(held.get("branch", "")))
 		station.position = Catalog.bay_offset(i) + Vector3.UP * _tops[i]
 		station.rotation.y = Catalog.bay_turn(i)
 		station.set_meta("kind", String(held["kind"]))
@@ -842,7 +850,7 @@ func _note_new() -> bool:
 	var now := {}
 	for i in Catalog.BAYS:
 		if not bay_of(i).is_empty():
-			now[i] = [String(bay_of(i)["kind"]), int(bay_of(i)["tier"])]
+			now[i] = [String(bay_of(i)["kind"]), int(bay_of(i)["tier"]), String(bay_of(i).get("branch", ""))]
 	var fresh: Array[int] = []
 	if _stood_at == _at and not solids_only:
 		for i: int in now:
@@ -1059,7 +1067,7 @@ func part_hp(part: String) -> float:
 	if part.begins_with("w"):
 		return Catalog.tier_stat("walls", "hp", walls_tier) * wall_scale()
 	var held := bay_of(int(part))
-	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
+	return 0.0 if held.is_empty() else Catalog.STATION_HP[clampi(int(held["tier"]), 1, Catalog.STATION_HP.size()) - 1]
 
 
 ## How much there is to defend: every tier of everything.
@@ -1482,6 +1490,8 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		var kind := String(held.get("kind", ""))
 		var stage := stage_of("b%d" % i)
 		var frame := _root.global_transform * Transform3D(Basis(Vector3.UP, Catalog.bay_turn(i)), Catalog.bay_offset(i) + Vector3.UP * _tops[i])
+		if lets_in and not held.is_empty() and stage < 2:
+			look.area(["upgrade", i, self], frame, AABB(Vector3(1.15, 0.0, 0.95), Vector3(0.55, 1.4, 0.5)))
 		if not lets_in:
 			if kind == "vault":
 				look.area(["station", i, self], frame, Look.machine_box(kind))
@@ -1647,17 +1657,92 @@ func next_tier(kind: String, bay: int) -> int:
 	if next > Catalog.max_tier(kind):
 		last_error = "Already max tier"
 		return 0
+	if Catalog.has_branch(kind) and next > Catalog.BRANCH_FROM and String(held.get("branch", "")) == "":
+		last_error = "Pick a specialization first"
+		return 0
 	return next
+
+
+## Whether this bay can stand on that empty pad.
+func can_move_bay(from: int, to: int) -> bool:
+	last_error = ""
+	if from < 0 or from >= Catalog.BAYS or to < 0 or to >= Catalog.BAYS:
+		last_error = "Pick a bay"
+		return false
+	if from == to:
+		last_error = "It already stands there"
+		return false
+	var held := bay_of(from)
+	if held.is_empty():
+		last_error = "Nothing stands there"
+		return false
+	if not bay_of(to).is_empty():
+		last_error = "That bay is taken"
+		return false
+	if not slot_open(to):
+		last_error = "This rank has not opened that slot"
+		return false
+	var kind := String(held.get("kind", ""))
+	if not Catalog.fits(kind, to):
+		last_error = "That goes in a corner" if Catalog.spec(kind).get("lot", false) else "Corners are for homes and watchtowers" if Catalog.is_lot(to) else "Plots are for what grows, and for water"
+		return false
+	var trial := _bays.duplicate(true)
+	trial.erase(str(from))
+	trial[str(to)] = held
+	if Catalog.hindered(kind, to, trial) or Catalog.hindered("", to, trial):
+		last_error = "The way into the garage has to stay clear"
+		return false
+	# Moving the garage must not shut a plot that already has something on it.
+	if kind == "garage":
+		for pair: Array in [[0, 12], [3, 14], [5, 15]]:
+			if to == pair[0] and trial.has(str(pair[1])):
+				last_error = "The way into the garage has to stay clear"
+				return false
+	return true
+
+
+func can_set_branch(bay: int, branch: String) -> bool:
+	last_error = ""
+	var held := bay_of(bay)
+	if held.is_empty():
+		last_error = "Nothing stands there"
+		return false
+	var kind := String(held.get("kind", ""))
+	if not Catalog.has_branch(kind):
+		last_error = "This bay has no specialization"
+		return false
+	if int(held.get("tier", 1)) < Catalog.BRANCH_FROM:
+		last_error = "Reach level %d first" % Catalog.BRANCH_FROM
+		return false
+	if not Catalog.branch_ok(kind, branch):
+		last_error = "Unknown specialization"
+		return false
+	if String(held.get("branch", "")) == branch:
+		last_error = "That is already chosen"
+		return false
+	return true
+
+
+func branch_of(kind: String) -> String:
+	for key: String in _bays:
+		var row: Dictionary = _bays[key]
+		if String(row.get("kind", "")) == kind:
+			return String(row.get("branch", ""))
+	return ""
+
+
+func bay_branch(i: int) -> String:
+	return String(bay_of(i).get("branch", ""))
 
 
 ## The most Hardware in it.
 func vault_shelf() -> int:
-	return int(Catalog.tier_stat("vault", "shelf", maxi(1, tier_of("vault")), 80.0))
+	return int(Catalog.branch_stat("vault", "shelf", maxi(1, tier_of("vault")), branch_of("vault"), 80.0))
 
 
 ## And the most Scrap.
 func vault_room() -> int:
-	return int(Catalog.tier_stat("vault", "room", maxi(1, tier_of("vault")), 800.0))
+	return int(Catalog.branch_stat("vault", "room", maxi(1, tier_of("vault")), branch_of("vault"), 800.0))
 
 
 func _pay(hardware: int, scrap: int) -> bool:

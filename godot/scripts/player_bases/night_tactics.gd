@@ -15,7 +15,7 @@ const FEW_LEFT := 2  # Of those before them, when the next set out round the bas
 const WALK_ROUND := 40.0  # Metres further out than where they are bodies. What that takes is the lull.
 
 const PRESS := 4.5  # Seconds that a crowd leans on a section before one goes over it.
-const CROWD: Array[int] = [2, 3, 4]  # How many that takes, by the tier of the wall.
+const CROWD: Array[int] = [2, 3, 4, 5, 6]  # How many that takes, by the tier of the wall.
 const LANDS := 0.8  # Metres behind the wall where one comes down.
 const GRIPS := 2.3  # From the middle of the wall to those who press against it.
 const SPIKES := 1.0  # Harm to one that climbs over the spikes of the best wall.

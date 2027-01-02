@@ -25,7 +25,7 @@ const MOST_FOLK := 12
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "rank", "raid", "prod"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "rank", "raid", "move", "branch", "swap", "prod"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -48,9 +48,10 @@ static func clean(raw: Variant) -> Dictionary:
 	if raw.get("bays") is Dictionary:
 		for i in Catalog.BAYS:
 			var held: Variant = raw["bays"].get(str(i))
-			if held is Dictionary and held.get("kind") is String and Catalog.fits(held["kind"], i) and int(count.get(held["kind"], 0)) < Catalog.most_of(held["kind"]) and ClanPass.number(held.get("tier")):
-				count[held["kind"]] = int(count.get(held["kind"], 0)) + 1
-				bays[str(i)] = {"kind": held["kind"], "tier": clampi(int(held["tier"]), 1, Catalog.max_tier(held["kind"]))}
+			var row := Catalog.clean_bay(held, i)
+			if not row.is_empty() and int(count.get(row["kind"], 0)) < Catalog.most_of(row["kind"]) and ClanPass.number(held.get("tier")):
+				count[row["kind"]] = int(count.get(row["kind"], 0)) + 1
+				bays[str(i)] = row
 	var crew := {}
 	if raw.get("crew") is Dictionary:
 		for uid: Variant in raw["crew"]:

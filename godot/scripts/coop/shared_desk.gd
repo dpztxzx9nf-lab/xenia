@@ -367,7 +367,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "answer", "id": other["id"], "n": data.get("n"), "ok": false, "why": "Too far from the base"})
 				return
 			var words := {"op": "ow_base", "do": "ask", "id": id, "uid": rec["uid"]}
-			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "hardware", "scrap", "part", "farm", "off", "path", "put", "food"]:
+			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "hardware", "scrap", "part", "farm", "off", "path", "put", "food", "from", "to", "branch", "prod"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
@@ -376,7 +376,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			if other.is_empty():
 				return
 			var words := {"op": "ow_base", "do": "answer", "id": id}
-			for part: String in ["n", "ok", "why", "hardware", "scrap", "got", "crop", "put", "food"]:
+			for part: String in ["n", "ok", "why", "hardware", "scrap", "got", "crop", "put", "food", "wood"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)

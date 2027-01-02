@@ -13,7 +13,7 @@ const Fights := preload("res://scripts/coop/open_fights.gd")
 
 const TOLD_AGAIN := 20.0  # Seconds before an owner hears of the same raid again.
 const ANGRY_FOR := 45.0  # Seconds that the guns of a base remember who struck it.
-const TURRET_HURT: Array[float] = [5.0, 7.0, 9.0]  # Health for each shot that lands on a raider.
+const TURRET_HURT: Array[float] = [5.0, 7.0, 9.0, 10.5, 12.0]  # Health for each shot that lands on a raider.
 const NEST_UP := 3.6
 const TURRET_WOUND := 1.6
 
@@ -153,7 +153,7 @@ func _fire_one(whose: int, base: Node3D, bay: int) -> void:
 			least = gap
 			best = rec
 	if best != null:
-		host.hurt_player(best, TURRET_HURT[tier - 1])
+		host.hurt_player(best, TURRET_HURT[clampi(tier, 1, TURRET_HURT.size()) - 1])
 		return
 	if whose > 0:
 		return

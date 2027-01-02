@@ -12,8 +12,8 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 
 const MOST_AT := 4102444800  # The year 2100.
 const MOST_AWAY := 604800  # Seconds. A week away is as far as production looks back.
-const HOLDS: Array[float] = [24.0, 36.0, 48.0]  # Fuel the generator tank takes, by tier.
-const BURNS: Array[float] = [1.0, 1.35, 1.7]  # Fuel a minute while it runs.
+const HOLDS: Array[float] = [24.0, 36.0, 48.0, 60.0, 72.0]  # Fuel the generator tank takes, by tier.
+const BURNS: Array[float] = [1.0, 1.35, 1.7, 2.05, 2.4]  # Fuel a minute while it runs.
 const CAN := 8.0  # A fuel can.
 const BOTTLE := 3.0  # A propane bottle.
 const TANK := 16.0  # A 20 lb tank.
@@ -37,11 +37,11 @@ static func now() -> int:
 
 
 static func holds(tier: int) -> float:
-	return HOLDS[clampi(tier, 1, 3) - 1]
+	return HOLDS[clampi(tier, 1, HOLDS.size()) - 1]
 
 
 static func burns(tier: int) -> float:
-	return BURNS[clampi(tier, 1, 3) - 1]
+	return BURNS[clampi(tier, 1, BURNS.size()) - 1]
 
 
 ## A generator that has just been built, with a little fuel in it.

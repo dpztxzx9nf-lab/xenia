@@ -282,6 +282,9 @@ func _build_world() -> void:
 	roadside = ServerRoadside.new()
 	roadside.setup(zone, doors, _standing_spots)
 	add_child(roadside)
+	var blinds := preload("res://scripts/world_gen/detour_blinds.gd").new()
+	blinds.setup(zone, null, true)
+	add_child(blinds)
 	raids = CoopRaids.new()
 	raids.boot_rules()
 	raids.host = self

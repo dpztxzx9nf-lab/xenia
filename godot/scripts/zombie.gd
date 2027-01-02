@@ -789,7 +789,7 @@ func _pull_pack(by: Node3D) -> void:
 		return
 	_pack_heard = tick
 	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self or not is_instance_valid(other) or other.dead or other.replica or other.asleep:
+		if other == self or not is_instance_valid(other) or not ("_chasing" in other) or other.dead or other.replica or other.asleep:
 			continue
 		if other.global_position.distance_squared_to(global_position) > PACK_HEARS * PACK_HEARS:
 			continue

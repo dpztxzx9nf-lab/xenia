@@ -37,6 +37,7 @@ func tap() -> void:
 func _ready() -> void:
 	_wipe()
 	_rules()
+	_check_unreadable()
 	await _solo()
 	_wipe()
 	print("DONE fails=", fails)
@@ -47,6 +48,36 @@ func _wipe() -> void:
 	Save.path = SAVE
 	if FileAccess.file_exists(SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	var folder := DirAccess.open("user://")
+	if folder:
+		for name: String in folder.get_files():
+			if name.begins_with("qa_cash_economy.json.bad-"):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
+	Save.path = Save.PATH
+
+
+## A torn wallet file is moved aside. The next save must not write over those words.
+func _check_unreadable() -> void:
+	Save.path = SAVE
+	Save.write("qa_cash", {"hardware": 12, "scrap": 3})
+	Save.write("other", {"hardware": 9, "scrap": 1})
+	var torn := "{not a wallet"
+	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	file.store_string(torn)
+	file.close()
+	Save.read("qa_cash")
+	Save.write("qa_cash", {"hardware": 1, "scrap": 0})
+	var kept := ""
+	var folder := DirAccess.open("user://")
+	if folder:
+		for name: String in folder.get_files():
+			if name.begins_with("qa_cash_economy.json.bad-"):
+				kept = name
+	ok("a wallet save that cannot be read is kept", kept != "" and FileAccess.get_file_as_string("user://" + kept) == torn, kept)
+	ok("and the torn words are not written back", not FileAccess.file_exists(SAVE) or FileAccess.get_file_as_string(SAVE) != torn)
+	if kept != "":
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + kept))
+	ok("and a later save can write again", Save.write("qa_cash", {"hardware": 4, "scrap": 2}) and int(Save.read("qa_cash").get("hardware", 0)) == 4)
 	Save.path = Save.PATH
 
 

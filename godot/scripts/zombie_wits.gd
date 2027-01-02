@@ -175,7 +175,12 @@ func told(by: Node3D) -> void:
 
 ## It heard this. A noise that people make is worth a look round once it is there.
 func heard(what: WorldStimuli.Stimulus) -> void:
-	if mood == Mood.HUNT or what.kind not in TELLING:
+	if what.kind not in TELLING:
+		return
+	# A shot still turns one that is hunting somebody it cannot see, or who is far off.
+	if mood == Mood.HUNT and what.kind != WorldStimuli.Kind.GUNSHOT:
+		return
+	if mood == Mood.HUNT and is_instance_valid(quarry) and me.global_position.distance_to(quarry.global_position) <= 7.0:
 		return
 	if mood == Mood.IDLE:
 		_met = false

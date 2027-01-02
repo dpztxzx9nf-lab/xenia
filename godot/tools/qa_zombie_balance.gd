@@ -508,6 +508,26 @@ func _check_grabs() -> void:
 	await ticks(2)
 	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
 	var held: bool = one.grips()
+	one.hit_by = "glock"
+	one.struck_how = Zombie.Melee.How.SWING
+	one.take_hit(0.35, Zombie.Zone.BODY)
+	await ticks(3)
+	ok("a pistol shot does not tear the grab loose", held and one.grips(), held)
+	prey.remove_meta(&"gripped_again")
+	one.queue_free()
+	await ticks(2)
+	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
+	held = one.grips()
+	one.hit_by = "kick"
+	one.struck_how = Zombie.Melee.How.KICK
+	one.take_hit(0.4, Zombie.Zone.MELEE)
+	await ticks(3)
+	ok("a kick tears the grab loose", held and not one.grips(), held)
+	prey.remove_meta(&"gripped_again")
+	one.queue_free()
+	await ticks(2)
+	one = await _held_one(prey.global_position + Vector3(0, 0, 1.4), prey)
+	held = one.grips()
 	_hit(one, "mossberg", 4.2)
 	await ticks(3)
 	ok("a hard hit breaks the hold", held and not one.grips(), held)

@@ -969,7 +969,9 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 			_cripple_leg()
 	if climbing() and _climb < CLIMB_TIME * CLIMB_UP and (amount >= 0.6 or crawling):
 		_lose_grip()
-	if grips() and (zone == Zone.MELEE or struck_how in [Melee.How.KICK, Melee.How.SMASH, Melee.How.SWING, Melee.How.SLAM]):
+	# Guns leave struck_how at SWING, so a shot is not treated as a blow.
+	var by_hand := zone == Zone.MELEE or hit_by == "kick" or Weapons.is_melee(hit_by)
+	if grips() and by_hand:
 		# A shove, a kick or a swing of the boot tears its hands off.
 		let_go(_away() * 2.8)
 		_stunned = maxf(_stunned, SHOVE_OFF)

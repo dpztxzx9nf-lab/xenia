@@ -430,7 +430,7 @@ static func _chest(zombie: Node3D) -> Vector3:
 func _nearest_foe(eye: Vector3) -> Node3D:
 	var found: Array = []
 	for zombie: Variant in life.world._zombies.values():
-		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep and zombie.global_position.distance_to(eye) < SEES:
+		if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(eye) < SEES:
 			found.append(zombie)
 	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(eye) < b.global_position.distance_squared_to(eye))
 	for zombie: Node3D in found.slice(0, 4):

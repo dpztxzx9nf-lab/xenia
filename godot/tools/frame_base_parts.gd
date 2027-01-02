@@ -135,7 +135,7 @@ func _measure(rounds: int) -> void:
 			_let_go()
 	if _roam:
 		var eye := get_viewport().get_camera_3d()
-		var gaps: Array = p._zombies.values().map(func(one: Node3D) -> String: return "%d%s%s" % [one.global_position.distance_to(eye.global_position), "" if eye.is_position_in_frustum(one.global_position + Vector3.UP) else " unseen", " asleep" if one.asleep else (" after somebody" if one._chasing else "")])
+		var gaps: Array = p._zombies.values().map(func(one: Node3D) -> String: return "%d%s%s" % [one.global_position.distance_to(eye.global_position), "" if eye.is_position_in_frustum(one.global_position + Vector3.UP) else " unseen", " idle" if one.posted else (" after somebody" if one._chasing else "")])
 		print("COST infected, metres away: ", ", ".join(gaps))
 	var whole := 0.0
 	for lever: String in INFECTED if _roam else LEVERS:

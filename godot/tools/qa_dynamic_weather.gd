@@ -463,19 +463,19 @@ func _check_open_world() -> void:
 	sky.sync_clock(sky._seconds + 2.0)
 	await ticks(2)
 	ok("the server's clock does not undo a forced state", weather.state == State.THUNDERSTORM)
-	# A sleeper hears a shot in another way than the rest, and thunder covers that too.
+	# An idle one hears a shot the same way as the rest, and thunder covers that too.
 	weather.strike(0.0)
 	await ticks(3)
 	ok("thunder masks the player's shots", weather.thunder_mask_active and WorldStimuli.shot_scale() < 0.4, WorldStimuli.shot_scale())
 	var lurker := _zombie(play.player.global_position + Vector3(20.0, 0.0, 0.0), null)
 	lurker.set_physics_process(false)
-	lurker.asleep = true
+	lurker.posted = true
 	Zombie.Variants.hear_shot([lurker], play.player, false)
-	ok("a sleeper 20 m off sleeps through one", lurker.asleep)
+	ok("an idle one 20 m off stays put through thunder", lurker.posted)
 	weather._mask_age = INF
 	await ticks(2)
 	Zombie.Variants.hear_shot([lurker], play.player, false)
-	ok("and not without the thunder", not lurker.asleep)
+	ok("and not without the thunder", not lurker.posted)
 	lurker.free()
 	await _check_dev_mode(weather)
 	weather.force_state(State.THUNDERSTORM, 0.0)

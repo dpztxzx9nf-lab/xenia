@@ -72,7 +72,7 @@ func _add(variant := Variants.PLAIN, number := -1, still := true, kind := -1) ->
 	zombie.variant = variant
 	zombie.kind = kind if kind >= 0 else (Zombie.Kind.RUNNER if variant == Variants.FRESH else Zombie.Kind.WALKER)
 	zombie.crawling = variant == Variants.CRAWLER
-	zombie.start_state = Variants.first_state(variant) & ~Variants.ASLEEP
+	zombie.start_state = Variants.first_state(variant) & ~Variants.POSTED
 	zombie.replica = still
 	zombie.born_as = 0 if zombie.kind == Zombie.Kind.WALKER else -1  # The others are in qa_zombie_natures.
 	add_child(zombie)
@@ -451,16 +451,16 @@ func _check_ragdolls() -> void:
 	await _check_loose()
 	var highest := 0.0
 	for number in range(500, 508):
-		var sleeper := _add(Variants.LURKER, number, false)
-		sleeper._fall_asleep()
-		sleeper.humanoid.settle()
+		var idle := _add(Variants.LURKER, number, false)
+		idle._take_post()
+		idle.humanoid.settle()
 		await ticks(6)
-		sleeper.hit_from = sleeper.global_position + Vector3.FORWARD * 7.0
-		sleeper.take_hit(9.0, Zombie.Zone.HEAD)
+		idle.hit_from = idle.global_position + Vector3.FORWARD * 7.0
+		idle.take_hit(9.0, Zombie.Zone.HEAD)
 		await ticks(100)
-		highest = maxf(highest, _place(sleeper, "spine_03").origin.y)
-		sleeper.free()
-	ok("a lurker killed where it hides slumps to the ground", highest < 0.50, "chest %.2f m up at most" % highest)
+		highest = maxf(highest, _place(idle, "spine_03").origin.y)
+		idle.free()
+	ok("a lurker killed where it stands slumps to the ground", highest < 0.50, "chest %.2f m up at most" % highest)
 	var crowd: Array[Node] = []
 	for i in Ragdoll.MAX_ACTIVE + 6:
 		var zombie := _add(Variants.PLAIN, -1, false)

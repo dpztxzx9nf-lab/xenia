@@ -130,7 +130,7 @@ func shift(by: Vector3) -> void:
 
 ## Look about. Returns who it is after, or else `nearest`, whom it does not know of.
 func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
-	if me.dead or me.asleep:
+	if me.dead:
 		leave_meal()
 		return nearest
 	if mood == Mood.HUNT and (not is_instance_valid(quarry) or quarry not in open):
@@ -167,7 +167,7 @@ func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
 	return quarry if mood == Mood.HUNT else nearest
 
 
-## Somebody gave themselves away: they shot it, woke it, or another one screamed about them.
+## Somebody gave themselves away: they shot it, struck it, or another one screamed about them.
 func told(by: Node3D) -> void:
 	_doubts[by.get_instance_id()] = 1.0
 	_see(by, 0.0)
@@ -270,7 +270,7 @@ func company() -> Vector3:
 	var way := Vector3.ZERO
 	var many := 0
 	for other: Node3D in me.get_tree().get_nodes_in_group(&"zombies"):
-		if other == me or not "wits" in other or other.wits == null or other.asleep or other.wits.mood != Mood.IDLE:
+		if other == me or not "wits" in other or other.wits == null or other.posted or other.wits.mood != Mood.IDLE:
 			continue
 		var out := other.global_position - me.global_position
 		if out.length_squared() > COMPANY.y * COMPANY.y:

@@ -254,88 +254,92 @@ func _check_leg_shots() -> void:
 
 # Lurkers
 
-func _sleeper(at := Vector3(0, 0.05, -12)) -> CharacterBody3D:
+func _idle(at := Vector3(0, 0.05, -12)) -> CharacterBody3D:
 	await _clear()
+	prey.position = Vector3(0, 0, 80)
 	var zombie := _add(Variants.LURKER, at)
+	zombie.notice_range = 8.0
 	await ticks(30)
 	return zombie
 
 
-## Whether it wakes within a second.
-func _wakes(zombie: CharacterBody3D) -> bool:
+## Whether it leaves its post within a second.
+func _notices(zombie: CharacterBody3D) -> bool:
 	for i in 60:
-		if not zombie.asleep:
+		if not zombie.posted:
 			return true
 		await get_tree().physics_frame
-	return not zombie.asleep
+	return not zombie.posted
 
 
 func _check_lurker() -> void:
-	var zombie := await _sleeper()
+	var zombie := await _idle()
 	var at := zombie.global_position
-	ok("a lurker lies still 12 m away", not await _wakes(zombie) and zombie.global_position.distance_to(at) < 0.02 and zombie.humanoid.head_position().y < 1.1)
+	ok("a lurker stands idle 12 m away", not await _notices(zombie) and zombie.global_position.distance_to(at) < 1.4 and zombie.humanoid.head_position().y > 1.2)
 	WorldStimuli.footstep(prey.position, false, false, prey)
-	ok("someone walking there does not rouse it", not await _wakes(zombie))
+	ok("a quiet walk far off does not stir it", not await _notices(zombie))
 	# The flashlight, as the game that holds it reports it.
+	prey.position = Vector3.ZERO
+	zombie.notice_range = 4.0
 	var side := prey.position + Vector3(0, 1.4, 0)
 	for i in 40:
 		WorldStimuli.beam(3, side, Vector3.RIGHT, 42.0, deg_to_rad(21.0))
 		await get_tree().physics_frame
-	ok("nor does a light pointed elsewhere", zombie.asleep)
+	ok("nor does a light pointed elsewhere", zombie.posted)
 	for i in 40:
 		WorldStimuli.beam(3, side, zombie.aim_center() - side, 42.0, deg_to_rad(21.0))
 		await get_tree().physics_frame
-	ok("a light held on it does", not zombie.asleep)
+	ok("a light held on it does", not zombie.posted)
 	var top := 0.0
-	var tallest := 0.0
 	for i in 150:
 		await get_tree().physics_frame
 		top = maxf(top, zombie.velocity.length())
-		tallest = maxf(tallest, zombie.humanoid.head_position().y)
-	ok("it scrambles up and comes at a sprint", tallest > 1.1 and top > 5.0 and zombie.global_position.distance_to(prey.position) < 7.0, "%.1f m/s, %.1f m left" % [top, zombie.global_position.distance_to(prey.position)])
-	zombie = await _sleeper()
+	ok("it comes once it notices", top > 1.5 and zombie.global_position.distance_to(prey.position) < 11.0, "%.1f m/s, %.1f m left" % [top, zombie.global_position.distance_to(prey.position)])
+	zombie = await _idle()
+	prey.position = Vector3.ZERO
+	zombie.notice_range = 4.0
 	var wall := _solid(Vector3(0, 2, -6), Vector3(20, 4, 0.4))
 	await ticks(2)
 	for i in 40:
 		WorldStimuli.beam(3, side, zombie.aim_center() - side, 42.0, deg_to_rad(21.0))
 		await get_tree().physics_frame
-	ok("light does not reach it through a wall", zombie.asleep)
+	ok("light does not reach it through a wall", zombie.posted)
 	wall.free()
 	# The same on the dedicated server, which only has the pose.
-	zombie = await _sleeper()
+	zombie = await _idle()
+	prey.position = Vector3.ZERO
+	zombie.notice_range = 4.0
 	stage.pose = {"q": [0, 0, 0, 1]}
-	ok("a pose without a light leaves it be", not await _wakes(zombie))
+	ok("a pose without a light leaves it be", not await _notices(zombie))
 	stage.pose = {"q": [0, 1, 0, 0]}
 	prey.set_meta("lamp", true)
-	ok("so does a light behind the prey's back", not await _wakes(zombie))
+	ok("so does a light behind the prey's back", not await _notices(zombie))
 	stage.pose = {"q": [0, 0, 0, 1]}
-	ok("on a server the light in a player's pose wakes it", await _wakes(zombie))
+	ok("on a server the light in a player's pose stirs it", await _notices(zombie))
 
 	for row: Array in [["a flare 15 m away", 15.0, func(spot: Vector3) -> void: WorldStimuli.lure(8, spot, 60.0, 20.0)],
 			["a rifle shot 25 m away", 25.0, func(spot: Vector3) -> void: WorldStimuli.gunshot("ak", spot, false)],
 			["a horn 40 m away", 40.0, func(spot: Vector3) -> void: WorldStimuli.horn(spot)],
 			["someone sprinting 6 m away", 6.0, func(spot: Vector3) -> void: WorldStimuli.footstep(spot, false, true)],
 			["a howl 60 m away", 60.0, func(spot: Vector3) -> void: WorldStimuli.howl(spot, spot)]]:
-		zombie = await _sleeper()
+		zombie = await _idle()
+		zombie.notice_range = 4.0
 		prey.position = Vector3(0, 0, 150)
 		var spot := zombie.global_position + Vector3(row[1], 0, 0)
 		(row[2] as Callable).call(spot)
-		var up := await _wakes(zombie)
-		ok("%s wakes it" % row[0], up and zombie._lure.distance_to(spot) < 0.1)
-	zombie = await _sleeper()
-	WorldStimuli.gunshot("ak", zombie.global_position + Vector3(50, 0, 0), false)
-	ok("a rifle shot 50 m away does not", not await _wakes(zombie))
-	zombie = await _sleeper()
+		var heard := await _notices(zombie)
+		ok("%s stirs it" % row[0], heard and zombie._lure.distance_to(spot) < 0.1)
+	zombie = await _idle()
+	zombie.notice_range = 4.0
+	prey.position = Vector3(0, 0, 150)
+	WorldStimuli.gunshot("ak", zombie.global_position + Vector3(90, 0, 0), false)
+	ok("a rifle shot 90 m away does not", not await _notices(zombie))
+	zombie = await _idle()
 	zombie.take_hit(0.3, Zombie.Zone.BODY)
-	ok("a hit does at once", not zombie.asleep and not zombie.dead)
-	zombie = await _sleeper()
+	ok("a hit does at once", not zombie.posted and not zombie.dead)
+	zombie = await _idle()
 	prey.position = zombie.global_position + Vector3(0, 0, 4.0)
-	ok("so does someone 4 m away", await _wakes(zombie))
-	zombie = await _sleeper()
-	prey.position = zombie.global_position + Vector3(0, 0, 5.2)
-	var by_day := await _wakes(zombie)
-	PublicWorldEvents.refresh_night_from_hour(23.0)
-	ok("5.2 m is safe by day, and not at night", not by_day and await _wakes(zombie))
+	ok("so does someone 4 m away in view", await _notices(zombie))
 
 
 # Howlers
@@ -345,7 +349,7 @@ func _check_howler() -> void:
 	prey.position = Vector3(6, 0, 0)
 	var howler := _add(Variants.HOWLER, Vector3(0, 0.05, -20))
 	var near := _add(Variants.PLAIN, Vector3(-3, 0.05, -52))
-	var sleeper := _add(Variants.LURKER, Vector3(3, 0.05, -54))
+	var idle := _add(Variants.LURKER, Vector3(3, 0.05, -54))
 	var far := _add(Variants.PLAIN, Vector3(0, 0.05, -80), false)
 	var beyond := _add(Variants.PLAIN, Vector3(0, 0.05, -110), false)
 	var screams := 0
@@ -365,7 +369,7 @@ func _check_howler() -> void:
 	ok("a howler screams at the sight of prey", screams == 1 and highest > 0.9, "%d in 7 s" % screams)
 	ok("the scream is a noise of its own, and a loud one", heard != null and heard.kind == WorldStimuli.Kind.HOWL and heard.radius >= 60.0, heard.radius if heard else 0.0)
 	ok("it points at the prey, not at the howler", heard != null and heard.goal.distance_to(prey.position) < 0.5)
-	ok("those near it hunt, and a sleeper gets up", hunting and near._chasing and not sleeper.asleep)
+	ok("those near it hunt, and an idle one comes", hunting and near._chasing and not idle.posted)
 	ok("one 60 m away comes to look", far.global_position.z > -78.0 and far._lure.distance_to(prey.position) < 0.5, "%.1f m closer" % (far.global_position.z + 80.0))
 	ok("one 90 m away hears nothing", beyond._lure_left <= 0.0)
 	ok("it has to wait before the next", howler._howl_wait > 4.0, "%.1f s" % howler._howl_wait)

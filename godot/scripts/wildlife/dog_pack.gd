@@ -316,7 +316,7 @@ func near_mates(dog: Node3D) -> int:
 
 
 func foes_near(at: Vector3, reach: float) -> int:
-	return foes.filter(func(foe: Variant) -> bool: return is_instance_valid(foe) and foe.get("dead") != true and foe.get("asleep") != true and life.to_local(foe.global_position).distance_to(at) < reach).size()
+	return foes.filter(func(foe: Variant) -> bool: return is_instance_valid(foe) and foe.get("dead") != true and life.to_local(foe.global_position).distance_to(at) < reach).size()
 
 
 ## Each comes from a side of its own when several go for one: which way round it, from that foe.

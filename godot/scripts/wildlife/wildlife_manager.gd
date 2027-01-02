@@ -409,7 +409,7 @@ func infected_near_to(spot: Vector3, reach: float) -> Vector3:
 		_dead_wait = WorldStimuli.now() + 0.4
 		_dead_near.clear()
 		for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
-			if zombie is Zombie and not zombie.dead and not zombie.asleep:
+			if zombie is Zombie and not zombie.dead:
 				_dead_near.append(to_local(zombie.global_position))
 		for beast: Variant in infected:
 			if is_instance_valid(beast) and not beast.dead:

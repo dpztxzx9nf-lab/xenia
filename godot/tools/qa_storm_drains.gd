@@ -2,7 +2,7 @@ extends "res://tools/qa_open_world.gd"
 ## What lies under the places, played alone with real input where a player gives it: nothing moves
 ## anybody but their own feet and hands, every lid is climbed down and up again, every mouth is
 ## walked in and out, all of it is closed and joined up, lamps glow until they are shot, smugglers'
-## crates pay once, sleepers of human size lie in the dark, and the maps show what has been found.
+## crates pay once, idle infected of human size stand in the dark, and the maps show what has been found.
 ## godot --headless --path godot res://tools/qa_storm_drains.tscn -- --no-signin
 ## Add --slice=0/3 to do every third lid or mouth only, and
 ## --part=shape, climb, mouths, walk, lamps, caches, zombies, maps or server to run one part.
@@ -128,7 +128,7 @@ func empty() -> void:
 		p._retire(p._zombies[id])
 	p._zombies.clear()
 	d.infected.forget()
-	for k in Plan.BEDS.size():
+	for k in Plan.POSTS.size():
 		d.infected.rest[k] = 9999.0
 
 
@@ -503,36 +503,36 @@ func _check_zombies() -> void:
 	stand(Sites.stand_in(&"kc_n", Vector2(2.0, 0)))
 	await until(func() -> bool: return d.infected.held.size() >= 3, 5.0)
 	var held := d.infected.held.values()
-	ok("a few lie in the dark tunnels", held.size() >= 3 and held.size() <= 12, held.size())
+	ok("a few stand idle in the dark tunnels", held.size() >= 3 and held.size() <= 12, held.size())
 	await ticks(20)
 	var wrong: Array[String] = []
 	for zombie: CharacterBody3D in held:
 		var spot: Vector3 = p.zone.to_local(zombie.global_position)
 		var tunnel: Dictionary = Sites.where(spot)
-		if not zombie.asleep or zombie.variant != Variants.LURKER:
-			wrong.append("awake")
+		if not zombie.posted or zombie.variant != Variants.LURKER:
+			wrong.append("moving")
 		if not tunnel.has("run") or absf(tunnel["at"].y) > 0.35 or not tunnel["run"]["dark"]:
 			wrong.append("at %s" % spot)
 		if zombie.kind != Zombie.Kind.WALKER or not zombie.scale.is_equal_approx(Vector3.ONE) or Zombie.BUILD[zombie.kind].y > 1.1:
 			wrong.append("size")
-	ok("asleep, on the floor of a dark tunnel, of human size", wrong.is_empty(), wrong)
-	# A shot wakes one, and it finds its way to the player round a corner.
-	var bed: int = d.infected.held.keys()[0]
-	var one: CharacterBody3D = d.infected.held[bed]
-	var run := Sites.run_between(Plan.BEDS[bed][0], Plan.BEDS[bed][1])
+	ok("idle, on the floor of a dark tunnel, of human size", wrong.is_empty(), wrong)
+	# A shot stirs one, and it finds its way to the player round a corner.
+	var post: int = d.infected.held.keys()[0]
+	var one: CharacterBody3D = d.infected.held[post]
+	var run := Sites.run_between(Plan.POSTS[post][0], Plan.POSTS[post][1])
 	var from: Vector3 = p.zone.to_local(one.global_position)
 	p.player.equip_weapon("m4")
 	stand(from + Vector3(run["way"].x, 0, run["way"].y) * 7.0)
 	p.player.health = 100000.0
 	p._on_own_shot(Vector3.ZERO, [])
-	ok("gunfire wakes them", await until(func() -> bool: return not one.asleep, 2.5))
+	ok("gunfire stirs them", await until(func() -> bool: return not one.posted, 2.5))
 	var hp: float = p.player.health
 	ok("and they come and bite", await until(func() -> bool: return p.player.health < hp, 9.0), p.player.health)
 	for k in 4:
 		if is_instance_valid(one) and not one.dead:
 			p._land_hit(Net.local_id, one.arena_id, 40.0, Zombie.Zone.HEAD)
 	await ticks(20)
-	ok("a dead one is not replaced at once", d.infected.rest.has(bed), d.infected.rest)
+	ok("a dead one is not replaced at once", d.infected.rest.has(post), d.infected.rest)
 	empty()
 
 

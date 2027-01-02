@@ -86,7 +86,7 @@ var hands := false  # Both are on a friend.
 var struck_arm := false  # Whether the last ray that was asked about met an arm.
 var bare := false  # On the world server nobody sees or hears it, so there is only the body that is hit.
 var told_at := 0  # When the game that runs it last spoke of it, in milliseconds.
-var asleep := false  # Never. Whatever goes through the "zombies" group may ask.
+var posted := false  # Never. Whatever goes through the "zombies" group may ask.
 var health := 6.5
 var max_health := 6.5
 var humanoid: Node3D

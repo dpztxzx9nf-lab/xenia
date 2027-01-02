@@ -348,7 +348,7 @@ func _check_crowd_near() -> void:
 	await until(func() -> bool: return p._packs[index]["awake"] and int(p._packs[index]["due"]) == 0 and up().size() >= Hordes.BODIES, 1800)
 	var ids: Array = p._zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index).map(func(each: Node3D) -> int: return each.arena_id)
 	for id: int in ids:
-		p._zombies[id].asleep = false
+		p._zombies[id].posted = false
 	var came := await until(func() -> bool: return ids.any(func(id: int) -> bool: return p._zombies.has(id) and hordes.owns(int(p._zombies[id].get_meta("pack")))), 60 * 240)
 	ok("those who are up walk over and join", came and hordes.size_of(slot) > 16, [ids.size(), hordes.size_of(slot), hordes.heed.get(index), hordes._called, hordes.bands.get(slot)])
 	ok("and the crowd stands where it stood", hordes.is_crowd(slot) and at(slot).distance_to(spot) < 20.0 and _spread() < 22.0, [at(slot).distance_to(spot), _spread()])

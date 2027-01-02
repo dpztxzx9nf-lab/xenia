@@ -66,7 +66,7 @@ func agree(z: CharacterBody3D) -> bool:
 	var right := true
 	for guest: Guest in [_a, _b]:
 		var copy: CharacterBody3D = guest.shown.get(z.arena_id)
-		right = right and copy != null and copy.variant == z.variant and copy.crawling == z.crawling and copy.asleep == z.asleep and copy.armor_stage == z.armor_stage and copy.kind == z.kind and copy.humanoid.look == z.humanoid.look
+		right = right and copy != null and copy.variant == z.variant and copy.crawling == z.crawling and copy.posted == z.posted and copy.armor_stage == z.armor_stage and copy.kind == z.kind and copy.humanoid.look == z.humanoid.look
 	return right
 
 
@@ -141,13 +141,15 @@ func _ready() -> void:
 	z = add(Variants.LURKER, 22.0)
 	var close := add(Variants.LURKER, 3.4)
 	await ticks(30)
-	ok("both see the sleepers lie there while two people creep by", z.asleep and close.asleep and agree(z) and agree(close), _a.flags(z))
+	z.notice_range = 4.0
+	close.notice_range = 2.0
+	ok("both see the idle ones stand while two people creep by", z.posted and close.posted and agree(z) and agree(close), _a.flags(z))
 	_a.shoot(true)
 	await news()
-	ok("a suppressed shot wakes only the near one", z.asleep and not close.asleep and agree(z) and agree(close))
+	ok("a suppressed shot stirs only the near one", z.posted and not close.posted and agree(z) and agree(close))
 	_b.shoot(false)
 	await news()
-	ok("a loud one wakes the other, for everyone", not z.asleep and agree(z), _b.flags(z))
+	ok("a loud one stirs the other, for everyone", not z.posted and agree(z), _b.flags(z))
 	ok("shots reach the other players again", _a.shots == 1 and _b.shots == 1, [_a.shots, _b.shots])
 
 	clear()
@@ -156,14 +158,14 @@ func _ready() -> void:
 	z = add(Variants.HOWLER, 18.0)
 	var other := add(Variants.PLAIN, 46.0)
 	other.notice_range = 4.0
-	var sleeper := add(Variants.LURKER, 36.0, -1, 1.0)
+	var idle := add(Variants.LURKER, 36.0, -1, 1.0)
 	var saw := [0, 0]
 	for i in 200:
 		await ticks(1)
 		saw[0] += int(_a.shown.has(z.arena_id) and _a.shown[z.arena_id]._howl_heard)
 		saw[1] += int(_b.shown.has(z.arena_id) and _b.shown[z.arena_id]._howl_heard)
 	ok("both hear the howl", saw[0] > 0 and saw[1] > 0 and _a.howls == 1 and _b.howls == 1, [_a.howls, _b.howls])
-	ok("it brings the others, awake or not", other.is_called() and other._chasing and not sleeper.asleep and agree(sleeper))
+	ok("it brings the others, idle or not", other.is_called() and other._chasing and not idle.posted and agree(idle))
 
 	clear()
 	z = add(Variants.FRESH, 22.0)

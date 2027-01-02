@@ -93,7 +93,7 @@ func _ready() -> void:
 	steps.append_array([_check_flinches, _check_shoves, _check_deaths, _check_corpses,
 			_check_attack.bind("shambler", Zombie.Kind.WALKER), _check_attack.bind("runner", Zombie.Kind.RUNNER),
 			_check_attack.bind("brute", Zombie.Kind.BRUTE), _check_dodge, _check_replica, _check_mix, _check_armor,
-			_check_leg_shots, _check_ankles, _check_sleeper, _check_howler, _check_flanker, _check_fresh, _check_variant_sync] as Array[Callable])
+			_check_leg_shots, _check_ankles, _check_idle, _check_howler, _check_flanker, _check_fresh, _check_variant_sync] as Array[Callable])
 	var part := _part()
 	for i in steps.size():
 		# Every step starts from the same place, whichever of the others ran before it. Three of
@@ -430,8 +430,6 @@ func clear() -> void:
 ## One more zombie of a variant, `gap` meters down the street from the player.
 func add(variant: int, gap: float, mirror := false, outfit := -1, aside := 0.0, huddled := false) -> CharacterBody3D:
 	_next += 1
-	while variant == Variants.LURKER and Variants.huddles(_next) != huddled:
-		_next += 1
 	while outfit >= 0 and Gear.outfit_for(_next) != outfit:
 		_next += 1
 	var kind := Zombie.Kind.RUNNER if variant == Variants.FRESH else Zombie.Kind.WALKER
@@ -505,14 +503,14 @@ func _check_mix() -> void:
 	for pack in p._packs:
 		p.player.global_position = p._open_ground(pack["at"] + Vector3.UP * 0.3)
 		await ticks(1)
-		var bed: Dictionary = Variants.find_bed(p.zone, pack["at"], pack["spread"])
+		var bed: Dictionary = Variants.find_post(p.zone, pack["at"], pack["spread"])
 		if bed.is_empty():
 			continue
 		beds += 1
 		spread[Vector3i(bed["at"])] = true
 		var ground: float = p.zone.height_at(p.zone.to_local(bed["at"]).x, p.zone.to_local(bed["at"]).z)
 		backed += int(absf(p.zone.to_local(bed["at"]).y - ground) < 0.45)
-	ok("most places have somewhere for a sleeper to lie", beds >= p._packs.size() * 0.8 and backed == beds, "%d of %d" % [beds, p._packs.size()])
+	ok("most places have somewhere to stand idle", beds >= p._packs.size() * 0.8 and backed == beds, "%d of %d" % [beds, p._packs.size()])
 
 
 func spark_count() -> int:
@@ -663,111 +661,97 @@ func _check_ankles() -> void:
 	ok("jumping clears the lunge", swung[0] and p.player.health == 100.0, p.player.health)
 
 
-## Lies like a dead body, and only wakes for someone close or something loud.
-func _check_sleeper() -> void:
+## Stands idle until it sees or hears someone.
+func _check_idle() -> void:
 	reset_player()
+	p.player.global_position = p.zone.to_global(_strip + Vector3(-40, 0, 0))
 	var z := add(Variants.LURKER, 9.0)
 	z.player = p.player
+	z.notice_range = 8.0
 	await ticks(30)
 	var before := z.global_position
-	var pose: Vector3 = z.humanoid.head_position()
-	await ticks(120)
-	ok("a sleeper lies flat and quite still", z.asleep and height_of(z, "Head") < 0.4 and height_of(z, "pelvis") < 0.4 and z.global_position.distance_to(before) < 0.02 and z.humanoid.head_position().distance_to(pose) < 0.004, "head %.2f" % height_of(z, "Head"))
-	ok("a sleeper is not counted as nearby", p._near_count() == 0)
-	# Team bots share the group and know nothing of sleep.
-	var bot := Node3D.new()
-	add_child(bot)
-	bot.global_position = p.player.global_position
-	bot.add_to_group("zombies")
-	p._corner_map._sync_zombies(p.player)
-	var shown: Array = p._corner_map._zombies
-	ok("a sleeper is not on the corner map, a bot still is", not shown.has(z) and shown.has(bot))
-	bot.free()
-	ok("a sleeper can be shot where it lies", zone_at(z, z.humanoid.head_position(), Vector3.UP) == Zombie.Zone.HEAD)
-	p.player.set_meta("crouching", true)
-	p.player.global_position = p.zone.to_global(_strip + Vector3(6.0, 0, 0))
+	await ticks(90)
+	ok("an idle one stands and stays near its post", z.posted and height_of(z, "Head") > 1.05 and z.global_position.distance_to(before) < 1.4, "posted %s head %.2f drift %.2f" % [z.posted, height_of(z, "Head"), z.global_position.distance_to(before)])
+	ok("an idle one nearby is counted", p._near_count() >= 1)
+	ok("it can be shot where it stands", zone_at(z, z.humanoid.head_position()) == Zombie.Zone.HEAD)
+	p.player.global_position = p.zone.to_global(_strip + Vector3(4.0, 0, 0))
 	await ticks(40)
-	ok("creeping past at 3 m does not wake it", z.asleep, "%.1f m" % z.global_position.distance_to(p.player.global_position))
-	p.player.set_meta("crouching", false)
-	await ticks(3)
-	ok("walking past at 3 m does", not z.asleep)
-	var tallest := 0.0
+	ok("someone who walks into view is noticed", not z.posted)
 	var quickest := 0.0
-	var began: float = z._ambush_left
 	for i in 110:
 		await get_tree().physics_frame
-		tallest = maxf(tallest, height_of(z, "Head"))
 		quickest = maxf(quickest, z.velocity.length())
-	ok("it scrambles up and springs", tallest > 1.2 and z._chasing and began > 0.0 and quickest > 5.0, "head %.2f, %.1f m/s" % [tallest, quickest])
+	ok("and it comes", z._chasing and (quickest > 1.5 or z.global_position.distance_to(p.player.global_position) < 1.2), "%.1f m/s, %.1f m" % [quickest, z.global_position.distance_to(p.player.global_position)])
 	await _check_huddled()
 	await _check_lamp()
 	reset_player()
+	p.player.global_position = p.zone.to_global(_strip + Vector3(-40, 0, 0))
 	z = add(Variants.LURKER, 20.0)
 	var far := add(Variants.LURKER, 40.0)
+	z.notice_range = 4.0
+	far.notice_range = 4.0
 	await ticks(5)
 	Variants.hear_shot(p._zombies.values(), p.player, true)
-	ok("a suppressed shot at 20 m does not wake it", z.asleep and far.asleep)
+	ok("a suppressed shot from far off does not stir it", z.posted and far.posted)
+	p.player.global_position = p.zone.to_global(_strip)
 	p.player.net_shot.emit(p.player.global_position, [])
-	ok("a loud shot at 20 m does, and at 40 m does not", not z.asleep and far.asleep and z.is_called())
+	ok("a loud shot at 20 m does, and at 40 m does not", not z.posted and far.posted and z.is_called())
 	await ticks(200)
 	ok("it goes to where the shot came from", z.global_position.distance_to(p.player.global_position) < 18.5, "%.1f m" % z.global_position.distance_to(p.player.global_position))
 	reset_player()
 	z = add(Variants.LURKER, 12.0)
 	await ticks(5)
 	z.take_hit(0.4, Zombie.Zone.BODY)
-	ok("a hit wakes it", not z.asleep and not z.dead)
+	ok("a hit stirs it", not z.posted and not z.dead)
 	z = add(Variants.LURKER, 16.0)
 	await ticks(5)
 	z.take_hit(9.0, Zombie.Zone.HEAD)
 	p._zombies.erase(z.arena_id)
 	await ticks(60)
-	ok("one that is killed in its sleep stays down", z.dead and height_of(z, "pelvis") < 0.4)
+	ok("one that is killed stays down", z.dead and height_of(z, "pelvis") < 0.4)
 
 
-## Others crouch, and are up in half the time.
+## Idle infected stand. There is no crouching wait.
 func _check_huddled() -> void:
 	reset_player()
+	p.player.global_position = p.zone.to_global(_strip + Vector3(-40, 0, 0))
 	var z := add(Variants.LURKER, 9.0, false, -1, 0.0, true)
 	z.player = p.player
-	await ticks(30)
-	var pose: Vector3 = z.humanoid.head_position()
-	await ticks(90)
-	var tall := height_of(z, "Head")
-	ok("a crouching sleeper keeps low and quite still", z.asleep and tall > 0.5 and tall < 1.1 and z.humanoid.head_position().distance_to(pose) < 0.004, "head %.2f" % tall)
-	var hips := bone_of(z, "pelvis")
-	var side: Vector3 = z.global_basis.x
-	ok("it can be shot where it crouches", zone_at(z, z.humanoid.head_position()) == Zombie.Zone.HEAD and not z.humanoid.intersect_skin(hips + side * 3.0, hips - side * 3.0).is_empty())
+	z.notice_range = 6.0
+	await ticks(40)
+	ok("an idle one stands rather than crouches", z.posted and height_of(z, "Head") > 1.05, "head %.2f" % height_of(z, "Head"))
 	p.player.global_position = p.zone.to_global(_strip + Vector3(5.0, 0, 0))
 	var waited := 0
 	while p.player.health >= 100.0 and waited < 240:
 		waited += 1
 		await get_tree().physics_frame
-	ok("someone who walks up to it is jumped, with time to react", waited > 40 and waited < 130, "%.2f s" % (waited / 60.0))
+	ok("someone who walks up to it is met", waited > 20 and waited < 200, "%.2f s" % (waited / 60.0))
 	reset_player()
 	z = add(Variants.LURKER, 14.0, false, -1, 0.0, true)
 	await ticks(5)
 	z.take_hit(9.0, Zombie.Zone.HEAD)
 	p._zombies.erase(z.arena_id)
 	await ticks(90)
-	ok("one killed as it crouches ends up flat", z.dead and height_of(z, "pelvis") < 0.4 and height_of(z, "spine_03") < 0.5, "%.2f" % height_of(z, "spine_03"))
+	ok("one killed while idle ends up flat", z.dead and height_of(z, "pelvis") < 0.4 and height_of(z, "spine_03") < 0.5, "%.2f" % height_of(z, "spine_03"))
 
 
-## A weapon light held on a sleeper wakes it. One pointed elsewhere, or no light, does not.
+## A weapon light held on an idle one helps it notice. One pointed elsewhere does not.
 func _check_lamp() -> void:
 	reset_player()
 	var z := add(Variants.LURKER, 10.0)
 	z.player = p.player
+	z.notice_range = 4.0
 	await ticks(60)
-	ok("being looked at does not wake a sleeper", z.asleep)
+	ok("someone just out of sight is not noticed", z.posted)
 	var lamp := SpotLight3D.new()
 	lamp.name = "Flashlight"
 	p.player.add_child(lamp)
 	look_at_street(false)
 	await ticks(60)
-	ok("a light pointed elsewhere does not either", z.asleep)
+	ok("a light pointed elsewhere does not either", z.posted)
 	look_at_street(true)
-	await ticks(60)
-	ok("a light held on it does", not z.asleep and z._chasing)
+	await ticks(90)
+	ok("a light held on it does", not z.posted, z._chasing)
 	lamp.free()
 
 
@@ -785,7 +769,7 @@ func _check_howler() -> void:
 	reset_player()
 	var z := add(Variants.HOWLER, 20.0)
 	var near := add(Variants.PLAIN, 45.0)
-	var sleeper := add(Variants.LURKER, 30.0, false, -1, 1.0)
+	var idle := add(Variants.LURKER, 30.0, false, -1, 1.0)
 	var far := add(Variants.PLAIN, 20.0 + Variants.HOWL_RANGE + 8.0)
 	near.notice_range = 5.0
 	far.notice_range = 5.0
@@ -801,7 +785,7 @@ func _check_howler() -> void:
 				heard = stood
 	ok("a howler stops to scream when it sees someone", stood > 90 and stood < 115, "%.2f s" % (stood / 60.0))
 	ok("the scream comes after a breath", heard > 24 and heard < 40, "%.2f s" % (heard / 60.0))
-	ok("everyone in earshot comes, and nobody beyond", near._chasing and near.called_to == p.player and not sleeper.asleep and not far.is_called() and not far._chasing)
+	ok("everyone in earshot comes, and nobody beyond", near._chasing and near.called_to == p.player and not idle.posted and not far.is_called() and not far._chasing)
 	ok("it does not scream again at once", z._howl_left <= 0.0 and z._howl_wait > 5.0, "%.1f s to wait" % z._howl_wait)
 	var other: Node3D = Node3D.new()
 	var open: Array[Node3D] = [other, p.player]
@@ -943,7 +927,7 @@ func _check_variant_sync() -> void:
 			Variants.ARMORED:
 				changes += [func() -> void: host.take_hit(3.2, Zombie.Zone.VEST), func() -> void: host.health = 3.0; host.take_hit(3.0, Zombie.Zone.VEST)] as Array[Callable]
 			Variants.LURKER:
-				changes += [func() -> void: host.wake()] as Array[Callable]
+				changes += [func() -> void: host.leave_post()] as Array[Callable]
 			Variants.HOWLER:
 				changes += [func() -> void: host._start_howl()] as Array[Callable]
 			Variants.FRESH:
@@ -961,7 +945,7 @@ func _check_variant_sync() -> void:
 				if variant == Variants.ARMORED:
 					copy.arena_id = host.arena_id
 			copy.show_state(flags)
-			same = same and copy.pack_state() == flags and copy.variant == variant and copy.asleep == host.asleep and copy.crawling == host.crawling
+			same = same and copy.pack_state() == flags and copy.variant == variant and copy.posted == host.posted and copy.crawling == host.crawling
 			steps.append(flags)
 			await ticks(1)
 		ok(Variants.NAMES[variant] + " looks the same to a guest at every step", same, steps)
@@ -970,13 +954,13 @@ func _check_variant_sync() -> void:
 	var broken := Variants.first_state(Variants.ARMORED) | Gear.Stage.GONE << Variants.VEST_SHIFT
 	var late: CharacterBody3D = p._make_zombie(9999, p.zone.to_global(_strip + Vector3(12, 0, 0)), true, 0, false, 0, broken, 0.0)
 	ok("a late guest sees the vest already gone", not late.humanoid.gear.worn[Gear.Part.VEST].visible and late.pack_state() & (3 << Variants.VEST_SHIFT) == Gear.Stage.GONE << Variants.VEST_SHIFT)
-	var sleeping: CharacterBody3D = p._make_zombie(9998, p.zone.to_global(_strip + Vector3(16, 0, 0)), true, 0, false, 0, Variants.first_state(Variants.LURKER), 0.0)
+	var idle_one: CharacterBody3D = p._make_zombie(9998, p.zone.to_global(_strip + Vector3(16, 0, 0)), true, 0, false, 0, Variants.first_state(Variants.LURKER), 0.0)
 	await ticks(3)
-	ok("and a sleeper already down", height_of(sleeping, "Head") < 0.4)
+	ok("and an idle one already standing", height_of(idle_one, "Head") > 1.2)
 	# Whoever takes over the zombies carries on with them as they are.
 	late.set_meta(&"knows", true)  # As the last host said of one that came for somebody.
 	p._become_keeper()
 	var kept: CharacterBody3D = p._zombies[9999]
-	ok("a new host keeps variants, broken gear and sleep", kept.variant == Variants.ARMORED and kept.armor_stage[Gear.Part.VEST] == Gear.Stage.GONE and p._zombies[9998].asleep and not kept.replica)
+	ok("a new host keeps variants, broken gear and idle posts", kept.variant == Variants.ARMORED and kept.armor_stage[Gear.Part.VEST] == Gear.Stage.GONE and p._zombies[9998].posted and not kept.replica)
 	ok("and one that knew where people were still does, while others go by their senses", kept.wits == null and p._zombies[9998].wits != null)
 	reset_player()

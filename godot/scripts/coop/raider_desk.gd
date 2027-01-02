@@ -82,7 +82,7 @@ func is_threat(body: Variant) -> bool:
 	if not is_instance_valid(body) or not body is Node3D or not body.is_inside_tree():
 		return false
 	if body is Zombie:
-		return not body.dead and not body.asleep
+		return not body.dead
 	var rec: Dictionary = world._record_for_body(body)
 	return not rec.is_empty() and not rec.get("downed", false) and not rec.get("in_pod", false) and not world.shared.matches.spared(int(rec["id"])) and not zone.in_camp(body.global_position)
 

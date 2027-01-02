@@ -169,7 +169,7 @@ func _check_rail() -> void:
 	ok("not while a menu is open", not RailSwitch.on)
 	p.player.overlay_locked = false
 	await key(KEY_BRACKETLEFT)
-	ok("[ switches them on again, and sleepers see the light", RailSwitch.on and devices().all(func(one: Node) -> bool: return one.visible) and Variants.lamp_lit(p.player))
+	ok("[ switches them on again, and idle infected see the light", RailSwitch.on and devices().all(func(one: Node) -> bool: return one.visible) and Variants.lamp_lit(p.player))
 	await key(KEY_O)
 	ok("O opens the skill tree and leaves the switch alone", RailSwitch.on and p.skill_panel.open)
 	await key(KEY_O)

@@ -1,5 +1,5 @@
 extends RefCounted
-## The infected of the bunkers: the sleepers down in the dark, those the alarm calls in from
+## The infected of the bunkers: those standing idle down in the dark, those the alarm calls in from
 ## above, and the way each of them finds down the stairs and up again.
 ##
 ## Used only by whichever side runs the zombies: the keeper's open_world.gd or
@@ -20,8 +20,8 @@ const WAVE_SIZE := 3
 const WAVE_FROM := Vector2(18.0, 28.0)
 const THINK_EVERY := 0.2
 
-## Where they lie, on the floor of a bunker's own space: [x, z, yaw degrees].
-const BEDS: Array[Array] = [
+## Where they stand, on the floor of a bunker's own space: [x, z, yaw degrees].
+const POSTS: Array[Array] = [
 	[-1.05, 18.6, 10.0], [3.0, 17.4, 200.0], [0.95, 24.4, 95.0],
 	[-3.7, 28.9, 40.0], [3.5, 33.0, 160.0], [-3.4, 32.6, 250.0],
 ]
@@ -32,7 +32,7 @@ var rules: Rules
 ## Makes one: (spot in the scene, kind, state, yaw, pack) -> the zombie.
 var make: Callable
 
-var sleepers: Array[Dictionary] = []  # For each bunker, id -> zombie.
+var idle: Array[Dictionary] = []  # For each bunker, id -> zombie.
 var _packs: PackedInt32Array = []
 var _nav := RID()
 var _regions: Array[RID] = []
@@ -50,7 +50,7 @@ func setup(owner: Node, live_zone: Node3D, the_rules: Rules, maker: Callable) ->
 	make = maker
 	var packs := Places.packs()
 	for i in Sites.SITES.size():
-		sleepers.append({})
+		idle.append({})
 		_waves.append(0)
 		_due.append(0)
 		var top := Sites.frame_of(i).origin
@@ -94,14 +94,14 @@ func nav_map() -> RID:
 
 ## Somebody else runs the world now.
 func forget() -> void:
-	for held in sleepers:
+	for held in idle:
 		held.clear()
 	_led.clear()
 	_waves.fill(0)
 	_due.fill(0)
 
 
-## Take over those that already lie in the bunkers from whoever ran the world before.
+## Take over those that already stand in the bunkers from whoever ran the world before.
 func adopt() -> void:
 	forget()
 	for id: int in host._zombies:
@@ -112,7 +112,7 @@ func adopt() -> void:
 
 
 func _keep(i: int, id: int, zombie: CharacterBody3D) -> void:
-	sleepers[i][id] = zombie
+	idle[i][id] = zombie
 	zombie.home = zone.to_global(Sites.frame_of(i) * Vector3(0, -Sites.DEPTH, 25.0))
 	zombie.home_range = 4.0
 
@@ -122,21 +122,21 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 	if _wait > 0.0:
 		return
 	_wait = THINK_EVERY
-	for i in sleepers.size():
+	for i in idle.size():
 		_tend(i, bodies)
-	for i in sleepers.size():
+	for i in idle.size():
 		_call_in(i, bodies.size())
 	_lead()
 
 
-# Sleepers
+# Idle infected
 
 func _tend(i: int, bodies: Array[Node3D]) -> void:
 	var middle: Vector3 = zone.to_global(Sites.frame_of(i) * Sites.MIDDLE)
 	var gap := INF
 	for body in bodies:
 		gap = minf(gap, body.global_position.distance_to(middle))
-	var held := sleepers[i]
+	var held := idle[i]
 	for id: int in held.keys():
 		if host._zombies.has(id):
 			if gap > RETIRE_AT:
@@ -153,17 +153,17 @@ func _tend(i: int, bodies: Array[Node3D]) -> void:
 			rules.rows[i]["infected"] = maxi(0, int(rules.rows[i]["infected"]) - 1)
 		held.erase(id)
 	if gap < RISE_AT and int(rules.rows[i]["phase"]) < Rules.Phase.OPEN and held.size() < int(rules.rows[i]["infected"]) and host._zombies.size() < MOST:
-		_lay_down(i)
+		_stand_one(i)
 
 
 # One at a time, so that nobody sees a slow frame.
-func _lay_down(i: int) -> void:
+func _stand_one(i: int) -> void:
 	var frame: Transform3D = zone.global_transform * Sites.frame_of(i)
-	for bed in BEDS:
-		var spot := frame * Vector3(bed[0], -Sites.DEPTH + 0.03, bed[1])
-		if sleepers[i].values().any(func(other: Variant) -> bool: return is_instance_valid(other) and other.global_position.distance_to(spot) < 1.2):
+	for post in POSTS:
+		var spot := frame * Vector3(post[0], -Sites.DEPTH + 0.03, post[1])
+		if idle[i].values().any(func(other: Variant) -> bool: return is_instance_valid(other) and other.global_position.distance_to(spot) < 1.2):
 			continue
-		var zombie: CharacterBody3D = make.call(spot, Zombie.Kind.WALKER, Variants.first_state(Variants.LURKER), frame.basis.get_euler().y + deg_to_rad(bed[2]), _packs[i])
+		var zombie: CharacterBody3D = make.call(spot, Zombie.Kind.WALKER, Variants.first_state(Variants.LURKER), frame.basis.get_euler().y + deg_to_rad(post[2]), _packs[i])
 		host._packs[_packs[i]]["left"] += 1
 		_keep(i, zombie.arena_id, zombie)
 		return
@@ -224,7 +224,7 @@ func _lead() -> void:
 			goal = zombie._lure
 		elif is_instance_valid(zombie.player):
 			goal = zombie.player.global_position
-		var guided: bool = not zombie.asleep and (_below(zombie.global_position) or goal.is_finite() and _below(goal))
+		var guided: bool = not zombie.posted and (_below(zombie.global_position) or goal.is_finite() and _below(goal))
 		if guided == _led.has(id):
 			continue
 		zombie.nav_map = _nav if guided else zone.nav_map

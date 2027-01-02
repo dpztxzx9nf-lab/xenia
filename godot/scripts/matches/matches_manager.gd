@@ -26,7 +26,7 @@ const BoardUi := preload("res://scripts/matches/pit_board_ui.gd")
 const Phase := Games.Phase
 const Game := Games.Game
 
-const TROUBLE := 14.0  # Metres to somebody infected and awake.
+const TROUBLE := 14.0  # Metres to somebody infected who is up and about.
 const REACH := 2.8
 const PATIENCE := 2.5  # Seconds. A world from before this never answers.
 const HITS_EVERY := 0.05
@@ -827,7 +827,7 @@ func _speak_ask(free: bool, key: String, pressed: bool) -> void:
 ## Nobody means to challenge the friend beside them while infected are at both their throats.
 func _quiet() -> bool:
 	for zombie: Variant in host._zombies.values():
-		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep and zombie.global_position.distance_to(player.global_position) < TROUBLE:
+		if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(player.global_position) < TROUBLE:
 			return false
 	return true
 

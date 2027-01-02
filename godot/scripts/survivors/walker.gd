@@ -43,7 +43,7 @@ var down := false
 var dead := false
 var aboard := false
 var bleeds := BLEEDS
-var foe: Node3D  # The infected that is nearest and awake.
+var foe: Node3D  # The nearest infected that is up and about.
 var words := 0  # What was said last, for the others: the number changes when something is.
 
 var _trail: Array[Vector3] = []
@@ -218,7 +218,7 @@ func _nearest_foe() -> Node3D:
 	var best: Node3D = null
 	var least := WARY
 	for zombie: Variant in life.world._zombies.values():
-		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep:
+		if is_instance_valid(zombie) and not zombie.dead:
 			var off: float = zombie.global_position.distance_to(global_position)
 			if off < least:
 				least = off

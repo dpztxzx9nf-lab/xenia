@@ -1136,7 +1136,7 @@ func _pose_pace(at: Vector3, eye: Vector3, ahead: Vector3, beside: float) -> Vec
 func _near_count() -> int:
 	var count := 0
 	for zombie: Node3D in _zombies.values():
-		if not zombie.asleep and zombie.global_position.distance_to(player.global_position) < 90.0:
+		if zombie.global_position.distance_to(player.global_position) < 90.0:
 			count += 1
 	return count
 
@@ -1263,7 +1263,7 @@ func _spawn_from(index: int) -> void:
 		_next_id += 1
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
 		if player_bases and player_bases.inside(zone.to_local(plan["at"])):
-			continue  # A sleeper picks its own bed.
+			continue  # One that stands idle picks its own place.
 		Zombie.Wits.recall(_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"]), pack, zone)
 		pack["left"] += 1
 		return

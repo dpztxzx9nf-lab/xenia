@@ -59,7 +59,7 @@ var ground: Callable
 var world: Node
 
 var player: CharacterBody3D
-## Named as the weapon light is, so that it wakes sleepers just the same. See zombie_variants.gd.
+## Named as the weapon light is, so idle infected notice it the same way. See zombie_variants.gd.
 var spot := SpotLight3D.new()
 var hotspot := SpotLight3D.new()
 ## 0 in full daylight and 1 in the dark, where the light shows best.

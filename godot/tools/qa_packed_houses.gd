@@ -216,7 +216,7 @@ func _check_lure() -> void:
 	await before_door(34.0)
 	await until(func() -> bool: return up().size() >= 12, 900)
 	for each: Node3D in up():
-		each.asleep = false
+		each.posted = false
 	var lure := house.doors[0] + house.way_out(house.doors[0]) * 60.0
 	await stand(house.middle + Vector3(80, 0, 40))
 	p.player.set_physics_process(false)

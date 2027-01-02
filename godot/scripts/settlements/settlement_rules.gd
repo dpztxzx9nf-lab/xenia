@@ -218,7 +218,7 @@ func prey() -> Array[Node3D]:
 func _foes(front: Vector3) -> Array:
 	var found: Array = []
 	for zombie: Variant in host._zombies.values():
-		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep:
+		if is_instance_valid(zombie) and not zombie.dead:
 			var gap := Held.flat(zone.to_local(zombie.global_position), front)
 			if gap < SIGHT:
 				found.append([gap, zombie])

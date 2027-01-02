@@ -148,9 +148,9 @@ func _check_online() -> void:
 	for row: Array in [["bow", 12.0, false], ["bow", 4.0, true], ["crossbow", 12.0, false], ["m4", 12.0, true]]:
 		clear_all()
 		p.player.give_weapon(row[0])
-		var sleeper: Node3D = p._make_zombie(9100, p.player.global_position + Vector3(row[1], 0, 0), false, 0, false, 0)
-		sleeper.notice_range = 0.0
-		sleeper.asleep = true
+		var idle: Node3D = p._make_zombie(9100, p.player.global_position + Vector3(row[1], 0, 0), false, 0, false, 0)
+		idle.notice_range = 0.0
+		idle.posted = true
 		p.is_keeper = true
 		p.player.net_shot.emit(p.player.global_position, [])
-		ok("a shot from the %s %s someone asleep %d m off" % [row[0], "wakes" if row[2] else "does not wake", row[1]], sleeper.asleep != row[2], sleeper.asleep)
+		ok("a shot from the %s %s someone idle %d m off" % [row[0], "stirs" if row[2] else "does not stir", row[1]], idle.posted != row[2], idle.posted)

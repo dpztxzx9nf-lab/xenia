@@ -186,7 +186,7 @@ func _look_out(i: int) -> void:
 	var front := to_global(Town.spot(i, "front"))
 	var found: Array = []
 	for zombie: Variant in world._zombies.values():
-		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep and zombie.global_position.distance_to(front) < Rules.SIGHT:
+		if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(front) < Rules.SIGHT:
 			found.append(zombie)
 	found.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(front) < b.global_position.distance_squared_to(front))
 	_foes[i] = found

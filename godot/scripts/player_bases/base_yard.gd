@@ -46,6 +46,7 @@ const SPECS := {
 
 const PAINT: Array[Color] = [
 	Color("C4B49A"), Color("6B5A45"), Color("4A5340"), Color("3D4A55"), Color("8B3A32"), Color("2F3338"),
+	Color("5A3A28"), Color("1F3A4A"),
 ]
 const SHAPES: Array[String] = ["Square ring", "Chamfered corners", "Gatehouse"]
 const SIGN_MOST := 16

@@ -279,9 +279,11 @@ const BATTERED := 45  # Percent worn from which it shows.
 
 const TRIM: Array[Color] = [
 	Color("C4B49A"), Color("3DDC97"), Color("4C8DFF"), Color("E2B02A"), Color("D93A2F"), Color("8B95A2"),
+	Color("6E4B8A"), Color("D8D2C4"),
 ]
 const ACCENT: Array[Color] = [
 	Color("FFBA73"), Color("3FD6C2"), Color("65F3FF"), Color("FF84DA"), Color("9CFA63"), Color("FFF4D6"),
+	Color("FF6B4A"), Color("7AB8FF"),
 ]
 
 

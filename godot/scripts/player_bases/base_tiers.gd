@@ -142,17 +142,51 @@ static func look_of(rank: int) -> String:
 	return LOOK[clamp_rank(rank) - 1]
 
 
+## How many trim, accent and paint colors this rank may cycle. Later ranks keep the earlier ones.
+const TRIM_OPEN: Array[int] = [3, 4, 6, 7, 8]
+const ACCENT_OPEN: Array[int] = [3, 4, 6, 7, 8]
+const PAINT_OPEN: Array[int] = [0, 3, 6, 7, 8]
+
+
+static func trim_count(rank: int) -> int:
+	return TRIM_OPEN[clamp_rank(rank) - 1]
+
+
+static func accent_count(rank: int) -> int:
+	return ACCENT_OPEN[clamp_rank(rank) - 1]
+
+
+static func paint_count(rank: int) -> int:
+	return PAINT_OPEN[clamp_rank(rank) - 1]
+
+
+static func lets_flag(rank: int) -> bool:
+	return clamp_rank(rank) >= OUTPOST
+
+
+static func lets_sign(rank: int) -> bool:
+	return clamp_rank(rank) >= OUTPOST
+
+
+static func lets_shape(rank: int) -> bool:
+	return clamp_rank(rank) >= COMPOUND
+
+
+static func lets_banner(rank: int) -> bool:
+	return clamp_rank(rank) >= STRONGHOLD
+
+
 ## What this rank just opened, for the moment it is raised.
 static func unlock_words(rank: int) -> String:
 	match clamp_rank(rank):
 		OUTPOST:
-			return "Scrap walls stand, and eight snap slots are open."
+			return "Scrap walls stand, eight snap slots, paint, a flag and a sign."
 		COMPOUND:
-			return "Concrete walls, a gate and twelve snap slots."
+			return "Concrete walls, a gate, wall shapes and twelve snap slots."
 		STRONGHOLD:
-			return "Watch posts, a radio tower and fourteen snap slots."
+			return "Watch posts, a radio tower, a clan banner and fourteen snap slots."
 		FORTRESS:
-			return "Reinforced walls, a vault hatch and every snap slot."
+			return "Reinforced walls, a vault hatch, the last colors and every snap slot."
 		_:
 			return "A tent, a campfire and four snap slots."
 
@@ -242,6 +276,10 @@ static func sane() -> bool:
 	if RAID.size() != LAST or WALLS.size() != LAST or LOOK.size() != LAST or LANDMARKS.size() != LAST:
 		return false
 	if RAID_SIZE.size() != LAST or RAID_OPEN.size() != LAST:
+		return false
+	if TRIM_OPEN.size() != LAST or ACCENT_OPEN.size() != LAST or PAINT_OPEN.size() != LAST:
+		return false
+	if TRIM_OPEN[LAST - 1] != Catalog.TRIM.size() or ACCENT_OPEN[LAST - 1] != Catalog.ACCENT.size():
 		return false
 	if SLOTS[LAST - 1] != Catalog.BAYS:
 		return false

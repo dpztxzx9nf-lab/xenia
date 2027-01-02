@@ -9,6 +9,7 @@ const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const Materials := preload("res://scripts/trade/materials.gd")
+const Yard := preload("res://scripts/player_bases/base_yard.gd")
 const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 
@@ -58,6 +59,13 @@ var _share: Button
 var _people: VBoxContainer
 var _guest: VBoxContainer
 var _owner_only: Array[Control] = []
+var _look_trim: Button
+var _look_accent: Button
+var _look_paint: Button
+var _look_banner: Button
+var _look_flag: Button
+var _look_sign: Button
+var _look_shape: Button
 var _prior_mouse: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -183,6 +191,7 @@ func refresh() -> void:
 		_bays.add_child(_bay_button(i))
 	_about.text = _next_words()
 	_show_rank()
+	_show_looks()
 	var mine := keeper == host
 	_title.text = "Your base" if mine else "%s's base" % String(keeper.owner_id)
 	for each in _owner_only:
@@ -232,6 +241,19 @@ func _show_rank() -> void:
 	_rank_go.text = "Raise to %s" % Tiers.name_of(next)
 	_rank_raid.visible = keeper.can_build() and not raid
 	_rank_raid.disabled = false
+
+
+func _show_looks() -> void:
+	if keeper == null or _look_trim == null:
+		return
+	var now: int = int(keeper.rank)
+	_look_trim.text = "Trim color  %d of %d" % [int(keeper.trim_i) + 1, Tiers.trim_count(now)]
+	_look_accent.text = "Accent light  %d of %d" % [int(keeper.accent_i) + 1, Tiers.accent_count(now)]
+	_look_paint.text = "Paint  opens at Outpost" if Tiers.paint_count(now) <= 0 else "Paint  %d of %d" % [int(keeper.paint_i) + 1, Tiers.paint_count(now)]
+	_look_banner.text = "Clan banner" if Tiers.lets_banner(now) or keeper.banner else "Clan banner  opens at Stronghold"
+	_look_flag.text = "Yard flag" if Tiers.lets_flag(now) or keeper.yard_flag else "Yard flag  opens at Outpost"
+	_look_sign.text = "Yard sign" if Tiers.lets_sign(now) or String(keeper.sign_text) != "" else "Yard sign  opens at Outpost"
+	_look_shape.text = "Wall shape" if Tiers.lets_shape(now) or int(keeper.wall_shape) != 0 else "Wall shape  opens at Compound"
 
 
 func _raise_rank() -> void:
@@ -465,15 +487,17 @@ func _build_list() -> Control:
 func _build_looks() -> Control:
 	var part := _column(6)
 	part.add_child(_label("Look and gate", 15, MUTED))
+	_look_trim = _action("Trim color", func() -> void: keeper.cycle_trim(); refresh())
+	_look_accent = _action("Accent light", func() -> void: keeper.cycle_accent(); refresh())
+	_look_paint = _action("Paint", func() -> void: _yard_look("paint"); refresh())
+	_look_banner = _action("Clan banner", func() -> void: keeper.toggle_banner(); refresh())
+	_look_flag = _action("Yard flag", func() -> void: _yard_look("flag"); refresh())
+	_look_sign = _action("Yard sign", func() -> void: _yard_look("sign"); refresh())
+	_look_shape = _action("Wall shape", func() -> void: _yard_look("shape"); refresh())
 	for each: Button in [
-		_action("Trim color", func() -> void: keeper.cycle_trim(); refresh()),
-		_action("Accent light", func() -> void: keeper.cycle_accent(); refresh()),
-		_action("Paint", func() -> void: _yard_look("paint"); refresh()),
-		_action("Clan banner", func() -> void: keeper.toggle_banner(); refresh()),
-		_action("Yard flag", func() -> void: _yard_look("flag"); refresh()),
-		_action("Yard sign", func() -> void: _yard_look("sign"); refresh()),
+		_look_trim, _look_accent, _look_paint, _look_banner, _look_flag, _look_sign,
 		_action("Gate side", func() -> void: _yard_look("gate"); refresh()),
-		_action("Wall shape", func() -> void: _yard_look("shape"); refresh()),
+		_look_shape,
 		_action("Move base", func() -> void: close(); host.start_placing()),
 	]:
 		part.add_child(each)
@@ -703,7 +727,8 @@ func _yard_look(what: String) -> void:
 		return
 	match what:
 		"paint":
-			host.ask(keeper.peer, "look", {"paint": (int(keeper.paint_i) + 1) % 6})
+			var open := maxi(Tiers.paint_count(int(keeper.rank)), int(keeper.paint_i) + 1)
+			host.ask(keeper.peer, "look", {"paint": (int(keeper.paint_i) + 1) % mini(open, Yard.PAINT.size())})
 		"flag":
 			host.ask(keeper.peer, "look", {"yard_flag": not keeper.yard_flag})
 		"sign":

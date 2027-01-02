@@ -46,5 +46,8 @@ func _ready() -> void:
 	ok("the next goal names what is still missing", "more hardware" in Tiers.goal_words(Tiers.CAMP, 0, 0, false) and "proving raid" in Tiers.goal_words(Tiers.CAMP, 99, 99, false))
 	ok("a ready Camp says the Outpost can be raised", Tiers.goal_words(Tiers.CAMP, Tiers.cost_hardware(Tiers.OUTPOST), Tiers.cost_scrap(Tiers.OUTPOST), true) == "Ready to raise Outpost.")
 	ok("the first rank is a short grind", Tiers.cost_hardware(Tiers.OUTPOST) <= 12 and Tiers.cost_scrap(Tiers.OUTPOST) <= 28)
+	ok("Camp has fewer colors than Fortress", Tiers.trim_count(Tiers.CAMP) < Tiers.trim_count(Tiers.FORTRESS) and Tiers.paint_count(Tiers.CAMP) == 0)
+	ok("Outpost opens paint, a flag and a sign", Tiers.paint_count(Tiers.OUTPOST) > 0 and Tiers.lets_flag(Tiers.OUTPOST) and Tiers.lets_sign(Tiers.OUTPOST))
+	ok("wall shapes open at Compound and a banner at Stronghold", Tiers.lets_shape(Tiers.COMPOUND) and not Tiers.lets_shape(Tiers.OUTPOST) and Tiers.lets_banner(Tiers.STRONGHOLD))
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))

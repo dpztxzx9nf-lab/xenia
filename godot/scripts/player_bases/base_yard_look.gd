@@ -20,7 +20,7 @@ static func raise_all(ground: Ground, yard: Array, trim: Color, accent: Color, p
 	for i in yard.size():
 		var row: Dictionary = yard[i]
 		var slot: Array = Yard.slot_at(int(row["slot"]))
-		var piece := raise_one(String(row["kind"]), trim, accent, paint, keeper, Yard.part_of(i), int(row.get("worn", 0)), row.get("on") != false and lamps_on, String(row.get("text", "")))
+		var piece := raise_one(String(row["kind"]), trim, accent, paint, keeper, Yard.part_of(i), int(row.get("worn", 0)), row.get("on") != false, String(row.get("text", "")), lamps_on)
 		piece.position = slot[0]
 		piece.position.y = ground.height(slot[0].x, slot[0].z)
 		piece.rotation.y = slot[1]
@@ -32,6 +32,7 @@ static func raise_all(ground: Ground, yard: Array, trim: Color, accent: Color, p
 				var lamp := piece.get_node_or_null("Lamp")
 				if lamp:
 					lamp.visible = false
+					lamp.set_meta(&"capped", true)
 	return root
 
 
@@ -61,7 +62,7 @@ static func raise_shape(ground: Ground, shape: int, gate_side: int, trim: Color,
 	return root
 
 
-static func raise_one(kind: String, trim: Color, accent: Color, paint: Color, keeper: Node3D, key: String, worn: int, on: bool, text: String) -> Node3D:
+static func raise_one(kind: String, trim: Color, accent: Color, paint: Color, keeper: Node3D, key: String, worn: int, on: bool, text: String, lamps_on := true) -> Node3D:
 	var root := Node3D.new()
 	root.name = kind.capitalize()
 	var dead := worn >= 100
@@ -81,16 +82,22 @@ static func raise_one(kind: String, trim: Color, accent: Color, paint: Color, ke
 			_solid(root, keeper, key, Vector3(0.28, 4.2, 0.28), Vector3(0, 2.1, 0))
 			if on and not dead and not Look.solids_only:
 				_lamp(root, Vector3(0, 3.9, 0.35), 11.0, 42.0, true)
+				root.get_node(^"Lamp").visible = lamps_on
 		"wall":
-			var panel := _panel(trim, keeper, key, 3.4, 2.3)
-			root.add_child(panel)
+			if dead:
+				Look._stand(root, "ywalldead", _draw_fallen, false)
+			else:
+				root.add_child(_panel(trim, keeper, key, 3.4, 2.3))
 		"corner":
-			var a := _panel(trim, keeper, key, 2.2, 2.2)
-			a.rotation.y = 0.4
-			root.add_child(a)
-			var b := _panel(trim, keeper, key, 2.2, 2.2)
-			b.rotation.y = -0.4
-			root.add_child(b)
+			if dead:
+				Look._stand(root, "ywalldead", _draw_fallen, false)
+			else:
+				var a := _panel(trim, keeper, key, 2.2, 2.2)
+				a.rotation.y = 0.4
+				root.add_child(a)
+				var b := _panel(trim, keeper, key, 2.2, 2.2)
+				b.rotation.y = -0.4
+				root.add_child(b)
 		"sign":
 			Look._stand(root, "ysign|%s" % paint.to_html(), func(kit: Kit) -> void: _draw_sign(kit, paint))
 			_solid(root, keeper, key, Vector3(1.1, 1.6, 0.12), Vector3(0, 0.9, 0))
@@ -111,6 +118,7 @@ static func raise_one(kind: String, trim: Color, accent: Color, paint: Color, ke
 			_solid(root, keeper, key, Vector3(0.18, 2.4, 0.18), Vector3(0, 1.2, 0))
 			if on and not dead and not Look.solids_only:
 				_lamp(root, Vector3(0, 2.25, 0), 7.5, 0.0, false)
+				root.get_node(^"Lamp").visible = lamps_on
 		"bench":
 			Look._stand(root, "ybench|%s" % paint.to_html(), func(kit: Kit) -> void: _draw_bench(kit, paint))
 			_solid(root, keeper, key, Vector3(1.5, 0.55, 0.5), Vector3(0, 0.28, 0))
@@ -216,6 +224,12 @@ static func _draw_flood(kit: Kit, trim: Color, on: bool) -> void:
 		kit.batch = "lit"
 		kit.box(Vector3(0, 3.95, 0.22), Vector3(0.58, 0.24, 0.03), Color("FFF6DE"), Basis(Vector3.RIGHT, 0.25), 0.0)
 		kit.batch = "main"
+
+
+static func _draw_fallen(kit: Kit) -> void:
+	var steel := Look._paint(Look.STEEL_DARK)
+	kit.box(Vector3(0, 0.08, 0), Vector3(2.4, 0.12, 0.7), Look._paint(Look.STEEL), Basis(Vector3.UP, 0.2), 0.02)
+	kit.box(Vector3(0.4, 0.1, 0.3), Vector3(1.1, 0.08, 0.4), steel, Basis(Vector3.UP, -0.4), 0.02)
 
 
 static func _draw_wall(kit: Kit, trim: Color, wide: float, tall: float) -> void:

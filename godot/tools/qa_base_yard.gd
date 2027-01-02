@@ -71,6 +71,18 @@ func _ready() -> void:
 	ok("and switches back on", bases.yard[3]["on"] != false)
 	bases.cycle_gate_side()
 	ok("the gate moves to another side", bases.gate_side == 1 and bases.gate_at() == 10, [bases.gate_side, bases.gate_at()])
+	var gate := bases._root.get_node_or_null(^"Perimeter/Gate") as Node3D
+	ok("the gate mesh stands on the new side", gate != null and gate.position.x > 10.0, gate.position if gate else "none")
+	bases.shut_down = true
+	bases._glow()
+	var flood := bases._root.get_node_or_null(^"YardKit/Flood/Lamp") as Light3D
+	ok("a yard flood goes out with the generator", flood != null and flood.visible == false)
+	bases.shut_down = false
+	bases._glow()
+	ok("and comes back when it runs again", flood != null and flood.visible)
+	bases.suffer([["y4", 400.0]])
+	bases.suffer([["y4", 400.0]])
+	ok("a broken wall panel no longer bars the way", bases.stage_of("y4") == 2 and bases.yard_bars().is_empty(), [bases.stage_of("y4"), bases.yard_bars()])
 	bases.cycle_wall_shape()
 	ok("the wall shape changes", bases.wall_shape == 1, bases.wall_shape)
 	bases.cycle_paint()

@@ -1003,7 +1003,8 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 		_row(root, "postlamp|%d|%s" % [t, accent.to_html()], func(kit: Kit) -> void: _draw_post_lamp(kit, tall, accent), lamps, false)
 	var gate := Node3D.new()
 	gate.name = "Gate"
-	gate.transform = Transform3D(Basis(Vector3.UP, gate_side * PI * 0.5), Vector3(0, gate_floor, half))
+	var turn := gate_side * PI * 0.5
+	gate.transform = Transform3D(Basis(Vector3.UP, turn), Vector3(0, gate_floor, half).rotated(Vector3.UP, turn))
 	root.add_child(gate)
 	_stand(gate, "gate|%s|%s|%s" % [coat, accent.to_html(), locked], func(kit: Kit) -> void: _draw_gate_posts(kit, t, trim, accent if locked else FREE))
 	var gate_key := gate_side * count + Catalog.GATE

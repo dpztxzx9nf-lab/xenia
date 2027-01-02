@@ -932,6 +932,12 @@ func _glow() -> void:
 	for vis in _lit:
 		if is_instance_valid(vis):
 			vis.visible = on
+	var kit := _root.get_node_or_null(^"YardKit") if is_instance_valid(_root) else null
+	if kit:
+		for piece: Node in kit.get_children():
+			var lamp := piece.get_node_or_null(^"Lamp") as Light3D
+			if lamp and not lamp.has_meta(&"capped"):
+				lamp.visible = on
 
 
 ## Somebody broke something here, so for a while the guns of this base look at them, and the alarm

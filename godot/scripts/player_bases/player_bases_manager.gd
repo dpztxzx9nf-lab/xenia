@@ -1088,18 +1088,19 @@ func cycle_wall_shape() -> void:
 
 
 func start_yard(kind: String) -> void:
-	if kind == "flag" and not Tiers.lets_flag(rank):
+	var on: Node = builder.keeper if builder and builder.keeper else self
+	if kind == "flag" and not Tiers.lets_flag(int(on.rank)):
 		last_error = "A yard flag opens at Outpost"
 		if prompt:
 			prompt.toast(last_error, AMBER)
 		return
-	if kind == "sign" and not Tiers.lets_sign(rank):
+	if kind == "sign" and not Tiers.lets_sign(int(on.rank)):
 		last_error = "A yard sign opens at Outpost"
 		if prompt:
 			prompt.toast(last_error, AMBER)
 		return
 	placing_yard = kind if Yard.known(kind) else ""
-	placing_yard_on = builder.keeper if builder and builder.keeper else self
+	placing_yard_on = on
 
 
 func stop_yard() -> void:
@@ -1114,6 +1115,12 @@ func place_yard(kind: String, slot: int, text := "", paid := false) -> bool:
 		return false
 	if not can_build():
 		last_error = "No build permission"
+		return false
+	if kind == "flag" and not Tiers.lets_flag(rank):
+		last_error = "A yard flag opens at Outpost"
+		return false
+	if kind == "sign" and not Tiers.lets_sign(rank):
+		last_error = "A yard sign opens at Outpost"
 		return false
 	if not Yard.fits(kind, slot):
 		last_error = "That does not snap there"

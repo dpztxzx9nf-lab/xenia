@@ -284,8 +284,13 @@ func toggle_lamps() -> void:
 func use_vault() -> void:
 	var hardware := clampi(vault_shelf() - stash_hardware, 0, int(trade.hardware))
 	var scrap := clampi(vault_room() - stash_scrap, 0, int(trade.scrap))
-	if hardware + scrap > 0 and trade.hand_over(hardware, scrap):
-		host.ask(peer, "put", {"hardware": hardware, "scrap": scrap}, hardware, scrap)
+	if hardware > 0 and not trade.hand_over(hardware, 0):
+		return
+	var moved: Dictionary = trade.take_carried(scrap) if scrap > 0 else {}
+	if scrap > 0:
+		trade.save()
+	if hardware + Materials.total(moved) > 0:
+		host.ask(peer, "put", {"hardware": hardware, "scrap": Materials.total(moved), "materials": moved}, hardware, Materials.total(moved))
 
 
 func withdraw_vault(hardware: int, scrap: int) -> bool:

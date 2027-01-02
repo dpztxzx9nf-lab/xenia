@@ -284,6 +284,8 @@ static func _as_loot(id: String, n: int) -> Array:
 	match Bag.kind_of(id):
 		"hardware", "scrap":
 			return [Bag.kind_of(id), n]
+		"mat":
+			return ["scrap", n]
 		"good", "med", "pack":
 			return [what, n] if what != "armor" else []  # Plates on the ground are counted in points.
 		"gadget":

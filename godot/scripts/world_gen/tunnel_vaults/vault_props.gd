@@ -155,7 +155,7 @@ func words_for(row: Dictionary, player: CharacterBody3D) -> Array:
 			return ["Store %s" % MoneyKey.words(carried, carried_goods), AMBER, held + ("Hold to take some with you" if account != Vector2i.ZERO or stored_goods > 0 else "It is always safe here")]
 		if account != Vector2i.ZERO or stored_goods > 0:
 			return ["Hold to Take Some With You", AMBER, held + "What you carry drops if you die"]
-		return ["Strongroom", AMBER, "Bring hardware, scrap and goods here. What is on you drops if you die"]
+		return ["Strongroom", AMBER, "Bring hardware, building materials and goods here. What is on you drops if you die"]
 	if row.has("circuit"):
 		return ["%s: Switch %s" % [title_of(row["circuit"]), "Off" if lights.is_on(row["circuit"]) else "On"], AMBER, ""]
 	var kind: String = row["kind"]

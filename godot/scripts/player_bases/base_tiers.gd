@@ -7,6 +7,7 @@ extends RefCounted
 ## so every bay that already stands stays open. A new plant starts at CAMP.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const CAMP := 1
 const OUTPOST := 2
@@ -241,7 +242,7 @@ static func need_words(rank: int) -> String:
 		return "This is a Fortress. There is no further rank."
 	var bits := PackedStringArray()
 	bits.append("%d hardware" % cost_hardware(nxt))
-	bits.append("%d scrap" % cost_scrap(nxt))
+	bits.append(Materials.cost_words(cost_scrap(nxt)))
 	if needs_raid(nxt):
 		bits.append("hold a raid at %s" % name_of(rank))
 	return "Next: %s. Needs %s." % [name_of(nxt), ", ".join(bits)]
@@ -258,7 +259,7 @@ static func goal_words(rank: int, hardware: int, scrap: int, raid_held: bool) ->
 	if need_hw > 0:
 		bits.append("%d more hardware" % need_hw)
 	if need_sc > 0:
-		bits.append("%d more scrap" % need_sc)
+		bits.append("%s more" % Materials.cost_words(need_sc))
 	if needs_raid(nxt) and not raid_held:
 		bits.append("hold the proving raid")
 	if bits.is_empty():

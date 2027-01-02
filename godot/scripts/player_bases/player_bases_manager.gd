@@ -109,6 +109,7 @@ var _me := 0  # Who we were in the world that heard of this base.
 var _told := ""
 var _tell_wait := 0.0
 var _asked: Dictionary[int, Dictionary] = {}  # number -> what was asked of whom, and paid for it
+var lost_materials: Dictionary[String, int] = {}  # Pieces of the last vault loss, for a raid that hands them back.
 var _next_ask := 1
 var _crowded := false
 var _way_asked := []
@@ -739,8 +740,7 @@ func _fit_vault() -> void:
 		stash_hardware -= extra_h
 		trade.add_hardware(extra_h, "Store", true)
 	if extra_s > 0:
-		stash_scrap -= extra_s
-		trade.add_scrap(extra_s, "Store", true)
+		trade.add_heap(take_stash_count(extra_s))
 
 
 ## Trade Post: scrap into hardware, at a posted rate.
@@ -751,11 +751,11 @@ func swap_scrap(scrap: int) -> bool:
 		return false
 	scrap = clampi(scrap, 1, 40)
 	var hardware := maxi(1, scrap / 8)
-	if trade == null or trade.within_reach().y < scrap:
-		last_error = "Need %d scrap" % scrap
+	if trade == null or not trade.can_afford(0, scrap):
+		last_error = "Need %s" % Materials.cost_words(scrap)
 		return false
 	if not trade.pay(0, scrap):
-		last_error = "Need %d scrap" % scrap
+		last_error = "Need %s" % Materials.cost_words(scrap)
 		return false
 	if stash_hardware + hardware <= vault_shelf():
 		stash_hardware += hardware
@@ -945,7 +945,9 @@ func _shut_vault() -> void:
 func lose_vault(hardware: int, scrap: int) -> Vector2i:
 	var lost := Vector2i(clampi(hardware, 0, stash_hardware), clampi(scrap, 0, stash_scrap))
 	stash_hardware -= lost.x
-	stash_scrap -= lost.y
+	lost_materials.clear()
+	if lost.y > 0:
+		lost_materials = take_stash_count(lost.y)
 	save_state()
 	return lost
 
@@ -1366,6 +1368,7 @@ func save_state() -> void:
 		"stash_goods": stash_goods,
 		"old_cash": old_cash,
 		"stash_scrap": stash_scrap,
+		"stash_materials": stash_materials.duplicate(),
 		"larder": larder,
 		"rig_hardware": snappedf(rig_hardware, 0.01),
 		"rig_scrap": snappedf(rig_scrap, 0.01),
@@ -1416,7 +1419,7 @@ func load_state() -> void:
 	if data.has("stash_cash") and not data.has("stash_hardware"):
 		old_cash = [data["stash_cash"], data.get("rig_cash", 0.0)]
 		stash_hardware = Rules.old_cash(data["stash_cash"])
-	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
+	stash_materials = Materials.from_save(data, "stash_materials", "stash_scrap")
 	larder = Larder.clean(data.get("larder"))
 	rig_hardware = maxf(0.0, float(data.get("rig_hardware", float(data.get("rig_cash", 0.0)) / Goods.HARDWARE)))
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
@@ -1498,7 +1501,7 @@ func wipe() -> void:
 	placing_yard = ""
 	stash_hardware = 0
 	stash_goods = {}
-	stash_scrap = 0
+	stash_materials.clear()
 	larder = {}
 	rig_hardware = 0.0
 	rig_scrap = 0.0
@@ -1696,7 +1699,7 @@ func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> vo
 	var title: String = base.part_title(part)
 	if watch.crowded(base.part_spot(part)):
 		if base.can_brace(part, _zone.to_local(_player.global_position)):
-			prompt.offer(key, "Hold to Shore Up %s" % title, LootHud.GOLD, "%d scrap  ·  %d%% left" % [base.brace_price(), 100 - roundi(float(base.wear.get(part, 0.0)))])
+			prompt.offer(key, "Hold to Shore Up %s" % title, LootHud.GOLD, "%s  ·  %d%% left" % [Materials.cost_words(base.brace_price()), 100 - roundi(float(base.wear.get(part, 0.0)))])
 			if _hold(pressed, BRACE) == &"held":
 				if base.brace(part):
 					_player.act("loot")
@@ -1709,7 +1712,7 @@ func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> vo
 		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
 		return
 	var price: Vector2i = base.mend_price(part)
-	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "%d hardware and %d scrap" % [price.x, price.y])
+	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "%d hardware and %s" % [price.x, Materials.cost_words(price.y)])
 	if _hold(pressed) == &"held":
 		if base.mend(part):
 			prompt.toast("%s repaired" % title, GOOD)
@@ -1749,7 +1752,7 @@ func _offer_ditch(base: Node3D, side: int, key: String, pressed: bool) -> void:
 		_held = -1.0
 		prompt.say("Fire Trench", LootHud.GOLD if base.ditch >= 0 else BAD, "It burns" if base.ditch >= 0 else "The fuel has to soak in again")
 		return
-	prompt.offer(key, "Hold to Light the Trench", LootHud.GOLD, "%d scrap  ·  Burns on this side for %d s" % [Works.LIGHT_UP, roundi(Works.BURNS)])
+	prompt.offer(key, "Hold to Light the Trench", LootHud.GOLD, "%s  ·  Burns on this side for %d s" % [Materials.cost_words(Works.LIGHT_UP), roundi(Works.BURNS)])
 	if _hold(pressed) == &"held":
 		if base.light_ditch(side):
 			_player.act("loot")
@@ -1810,7 +1813,7 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 		"bed": ["Rest", "Heals you completely"],
 		"desk": ["Open Base Builder", ""],
 		"stove": _stove_words(base),
-		"armor": ["Put On Fresh Armor", "%d scrap" % ARMOR],
+		"armor": ["Put On Fresh Armor", Materials.cost_words(ARMOR)],
 	}
 	if use == "stove" and words[use][0] == "Stove":
 		prompt.say("Stove", AMBER, words[use][1])
@@ -2074,7 +2077,7 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 	var pace := Farm.suits(bed[0], air)
 	# Dry soil comes first, unless there is frost to beat and scrap for the cloth.
 	var thirsty: bool = bed[2] <= 0.0 and pace > 0.0
-	if kind == "garden" and Farm.wants_cloth(row, sky) and not (thirsty and (Farm.frost_in(kind, row, sky) == INF or trade == null or trade.within_reach().y < Farm.CLOTH_SCRAP)):
+	if kind == "garden" and Farm.wants_cloth(row, sky) and not (thirsty and (Farm.frost_in(kind, row, sky) == INF or trade == null or not trade.can_afford(0, Farm.CLOTH_SCRAP))):
 		_offer_cloth(base, bay, title, row, sky, key, pressed)
 		return
 	if pace <= 0.0:
@@ -2114,7 +2117,7 @@ func _offer_cloth(base: Node3D, bay: int, title: String, row: Dictionary, sky: D
 	var frost := Farm.frost_in("garden", row, sky)
 	var why := "%s would grow better" % title if frost == INF else "Frost is on the beds" if frost <= 0.0 else "Frost in about %d min" % ceili(frost / 60.0)
 	var sunny := frost == INF and Farm.air_in("garden", row, sky) > Farm.CLOTH_HOT
-	prompt.offer(key, "Cover the Beds %s" % ("from the Sun" if sunny else "from the Cold"), LootHud.GOLD, "%s  ·  %d scrap" % [why, Farm.CLOTH_SCRAP])
+	prompt.offer(key, "Cover the Beds %s" % ("from the Sun" if sunny else "from the Cold"), LootHud.GOLD, "%s  ·  %s" % [why, Materials.cost_words(Farm.CLOTH_SCRAP)])
 	if not pressed:
 		return
 	if _pay(0, Farm.CLOTH_SCRAP):
@@ -2337,7 +2340,7 @@ func _offer_talent(base: Node3D, path: String, key: String, pressed: bool) -> vo
 				prompt.say(title, LootHud.GOLD, Talents.words(path, rank))
 				return
 			var price: Vector2i = base.mend_price()
-			prompt.offer(key, "Hold to Repair the Whole Base", LootHud.GOLD, "%d hardware and %d scrap. %s" % [price.x, price.y, title])
+			prompt.offer(key, "Hold to Repair the Whole Base", LootHud.GOLD, "%d hardware and %s. %s" % [price.x, Materials.cost_words(price.y), title])
 			if _hold(pressed) == &"held":
 				if base.mend():
 					prompt.toast("Everything is repaired", GOOD)
@@ -2424,14 +2427,18 @@ func _press_rounds(base: Node3D, bay: int) -> void:
 	if String(_player.weapon) == "" or Weapons.is_melee(_player.weapon):
 		prompt.toast("Take a gun in your hand first", AMBER)
 		return
-	if trade == null or trade.within_reach().y < int(row["press"][tier - 1]):
-		prompt.toast("Need %d scrap" % int(row["press"][tier - 1]), BAD)
+	var cost := int(row["press"][tier - 1])
+	if trade == null or not trade.can_afford(0, cost):
+		prompt.toast("Need %s" % Materials.cost_words(cost), BAD)
+		return
+	if not trade.pay(0, cost):
+		prompt.toast("Need %s" % Materials.cost_words(cost), BAD)
 		return
 	var got: Dictionary = _player.add_ammo(int(row["mags"][tier - 1]))
 	if int(got["amount"]) <= 0:
+		trade.add_heap(Materials.recipe(cost))
 		prompt.toast("You cannot carry more rounds for it", AMBER)
 		return
-	trade.pay(0, int(row["press"][tier - 1]))
 	Sounds.play("hammer", _zone.to_global(base.bay_spot(bay)) + Vector3.UP)
 	prompt.toast("Pressed %d rounds" % int(got["amount"]), GOOD)
 
@@ -2443,7 +2450,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 	match kind:
 		"armory":
 			var tier := clampi(int(base.bay_of(bay)["tier"]), 1, Catalog.max_tier("armory"))
-			prompt.offer(key, "Press %d Magazines" % int(Catalog.spec(kind)["mags"][tier - 1]), LootHud.GOLD, "%d scrap, for the gun in your hand" % int(Catalog.spec(kind)["press"][tier - 1]))
+			prompt.offer(key, "Press %d Magazines" % int(Catalog.spec(kind)["mags"][tier - 1]), LootHud.GOLD, "%s, for the gun in your hand" % Materials.cost_words(int(Catalog.spec(kind)["press"][tier - 1])))
 			if pressed:
 				_press_rounds(base, bay)
 		"gunsmith":
@@ -2541,7 +2548,7 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 
 ## Trade Post: tap swaps scrap for hardware, hold still stores or takes some with you.
 func _offer_trade_post(base: Node3D, key: String, pressed: bool, fits: Vector2i, goods: int, stored: Vector2i, some_stored: bool) -> void:
-	var can_swap: bool = trade.within_reach().y >= 8
+	var can_swap: bool = trade.can_afford(0, 8)
 	var can_store := fits != Vector2i.ZERO or goods > 0
 	var line := "Swap 8 Scrap for 1 Hardware" if can_swap else ("Store %s" % MoneyKey.words(fits, goods) if can_store else "Nothing on you to store")
 	var about := "The counter swaps scrap for hardware."
@@ -2591,10 +2598,13 @@ func use_vault() -> void:
 		return
 	var put_hardware := clampi(vault_shelf() - stash_hardware, 0, int(trade.hardware))
 	var put_scrap := clampi(vault_room() - stash_scrap, 0, int(trade.scrap))
-	if not trade.hand_over(put_hardware, put_scrap):
+	if put_hardware > 0 and not trade.hand_over(put_hardware, 0):
 		return
+	var moved: Dictionary = trade.take_carried(put_scrap) if put_scrap > 0 else {}
+	if put_scrap > 0:
+		trade.save()
 	stash_hardware += put_hardware
-	stash_scrap += put_scrap
+	add_stash_heap(moved)
 	var goods: int = trade.move_goods(trade.goods, stash_goods)
 	trade.save()
 	save_state()
@@ -2612,10 +2622,10 @@ func withdraw_vault(hardware: int, scrap: int) -> bool:
 	hardware = clampi(hardware, 0, stash_hardware)
 	scrap = clampi(scrap, 0, stash_scrap)
 	stash_hardware -= hardware
-	stash_scrap -= scrap
+	var moved := take_stash_count(scrap)
 	if trade:
 		trade.add_hardware(hardware, "Stored", true)
-		trade.add_scrap(scrap, "Stored", true)
+		trade.add_heap(moved)
 	save_state()
 	return true
 
@@ -2813,7 +2823,7 @@ func _tick_yard_place(here: Vector3, key: String, pressed: bool) -> void:
 			stop_yard()
 		return
 	var price := Yard.cost(placing_yard)
-	prompt.offer(key, "Place %s" % String(Yard.spec(placing_yard).get("short", placing_yard)), LootHud.GOLD, "%d hardware and %d scrap    %s" % [price.x, price.y, cancel])
+	prompt.offer(key, "Place %s" % String(Yard.spec(placing_yard).get("short", placing_yard)), LootHud.GOLD, "%d hardware and %s    %s" % [price.x, Materials.cost_words(price.y), cancel])
 	if pressed:
 		var ok := false
 		if base == self:
@@ -2965,7 +2975,7 @@ func pack() -> Dictionary:
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "rank": rank, "raid_held": raid_held, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "gate_side": gate_side, "wall_shape": wall_shape, "yard": yard, "paint": paint_i, "yard_flag": yard_flag, "sign": sign_text, "trophies": trophies, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
-		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
+		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "stash_materials": stash_materials.duplicate(), "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
 
@@ -3016,7 +3026,7 @@ func is_mate(id: int) -> bool:
 func ask(peer: int, what: String, about: Dictionary, hardware := 0, scrap := 0, spent := "") -> void:
 	var number := _next_ask
 	_next_ask += 1
-	_asked[number] = {"peer": peer, "what": what, "hardware": hardware, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "coming": int(about.get("scrap", 0)) if what == "take" else 0, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
+	_asked[number] = {"peer": peer, "what": what, "hardware": hardware, "scrap": scrap, "spent": spent, "put": int(about.get("put", 0)), "coming": int(about.get("scrap", 0)) if what == "take" else 0, "do": String((about.get("farm", {}) as Dictionary).get("do", "")), "materials": Materials.clean(about.get("materials"))}
 	var words := about.duplicate()
 	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
 	_send_to(peer, words)
@@ -3179,7 +3189,14 @@ func _tick_shared(delta: float) -> void:
 			guests[peer]._aim(delta, _world.get("_zombies") if _world else null)
 	for number: int in _asked.keys():
 		if not _is_here(_asked[number]["peer"]):
-			_refund(_asked[number]["hardware"], _asked[number]["scrap"])
+			var waiting: Dictionary = _asked[number]
+			var held := Materials.clean(waiting.get("materials"))
+			if String(waiting.get("what", "")) == "put" and not held.is_empty():
+				_refund(int(waiting["hardware"]), 0)
+				if trade:
+					trade.add_heap(held)
+			else:
+				_refund(int(waiting["hardware"]), int(waiting["scrap"]))
 			if _asked[number]["spent"] == "fuel_can":
 				Gear.give(_world, "fuel_can", 1)
 			elif _asked[number]["spent"] == "propane":
@@ -3290,7 +3307,7 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		var taken := lose_vault(loose.x, loose.y)
 		loose = Vector2i.ZERO
 		save_state()
-		reply.merge({"ok": true, "hardware": taken.x, "scrap": taken.y}, true)
+		reply.merge({"ok": true, "hardware": taken.x, "scrap": taken.y, "materials": lost_materials.duplicate()}, true)
 		prompt.toast("%s took %d hardware and %d scrap from your vault" % [title, taken.x, taken.y], BAD)
 		return reply
 	if not shared or not crew.has(uid):
@@ -3466,17 +3483,25 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		"put":
 			if tier_of("vault") > 0:
 				reply["hardware"] = mini(hardware, maxi(0, vault_shelf() - stash_hardware))
-				reply["scrap"] = mini(scrap, maxi(0, vault_room() - stash_scrap))
+				var offered := Materials.clean(data.get("materials"))
+				if offered.is_empty() and scrap > 0:
+					offered = Materials.from_scrap(scrap)
+				var room := maxi(0, vault_room() - stash_scrap)
+				if Materials.total(offered) > room:
+					Materials.take_total(offered, Materials.total(offered) - room)
+				reply["materials"] = offered
+				reply["scrap"] = Materials.total(offered)
 				stash_hardware += reply["hardware"]
-				stash_scrap += reply["scrap"]
+				add_stash_heap(offered)
 				save_state()
 				reply["ok"] = true
 		"take":
 			if tier_of("vault") > 0:
 				reply["hardware"] = mini(hardware, stash_hardware)
-				reply["scrap"] = mini(scrap, stash_scrap)
+				var moved := take_stash_count(mini(scrap, stash_scrap))
+				reply["materials"] = moved
+				reply["scrap"] = Materials.total(moved)
 				stash_hardware -= reply["hardware"]
-				stash_scrap -= reply["scrap"]
 				save_state()
 				reply["ok"] = true
 	if builder.ui_open() and builder.keeper == self:
@@ -3529,9 +3554,20 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
 			if asked["what"] == "loot" and trade:
 				_refund(hardware, 0, "Raided")
-				trade.pay_scrap(scrap, "Raided")
+				var loot := Materials.clean(data.get("materials"))
+				if loot.is_empty():
+					trade.pay_scrap(scrap, "Raided")
+				else:
+					trade.add_heap(loot)
 			else:
-				_refund(hardware, scrap, "Stored")
+				var got := Materials.clean(data.get("materials"))
+				if got.is_empty():
+					_refund(hardware, scrap, "Stored")
+				else:
+					if trade and hardware > 0:
+						trade.add_hardware(hardware, "Stored", true)
+					if trade:
+						trade.add_heap(got)
 			if asked["what"] == "loot" and ok:
 				prompt.toast("Took %d hardware and %d scrap" % [hardware, scrap], GOOD)
 		"shelf":
@@ -3541,7 +3577,21 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			elif ok and moved < 0:
 				_open_bundle()
 		"put":
-			_refund(asked["hardware"] - mini(hardware, asked["hardware"]), asked["scrap"] - mini(scrap, asked["scrap"]))
+			var sent: Dictionary = asked.get("materials", {})
+			if sent.is_empty():
+				_refund(asked["hardware"] - mini(hardware, asked["hardware"]), asked["scrap"] - mini(scrap, asked["scrap"]))
+			else:
+				_refund(asked["hardware"] - mini(hardware, asked["hardware"]), 0)
+				var kept := Materials.clean(data.get("materials"))
+				if kept.is_empty() and scrap > 0:
+					kept = Materials.from_scrap(scrap)
+				var back: Dictionary = sent.duplicate()
+				for id: String in kept:
+					back[id] = int(back.get(id, 0)) - int(kept[id])
+					if int(back[id]) <= 0:
+						back.erase(id)
+				if trade and not back.is_empty():
+					trade.add_heap(back)
 		"mend", "brace", "ditch", "rank", "yard":
 			if not ok:
 				_refund(asked["hardware"], asked["scrap"])
@@ -3614,7 +3664,7 @@ func _offer_generator(base: Node3D, key: String, pressed: bool) -> void:
 	elif not Prod.can_run(row, sky):
 		prompt.offer(key, "Stalled", BAD, "Pour a fuel can, a propane bottle or a 20 lb tank. %s" % fuel_words)
 	elif loot:
-		prompt.offer(key, "Empty the Rig: %d Hardware and %d Scrap" % [ready.x, ready.y], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
+		prompt.offer(key, "Empty the Rig: %d Hardware and %s" % [ready.x, Materials.cost_words(ready.y)], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
 	else:
 		prompt.offer(key, "Hold to Shut Down the Generator", LootHud.GOLD, "%s. Infected hear it running" % fuel_words)
 	var done := _hold(pressed)
@@ -3732,10 +3782,14 @@ func _prod_act(base: Node3D, what: String) -> void:
 		var scrap := 0
 		if what == "scrap" and trade:
 			scrap = mini(12, int(trade.scrap))
+			while scrap > 0 and not trade.can_afford(0, scrap):
+				scrap -= 1
 			if scrap <= 0:
-				prompt.toast("Need scrap for the bench", BAD)
+				prompt.toast("Need %s" % Materials.cost_words(1), BAD)
 				return
-			trade.pay(0, scrap)
+			if not trade.pay(0, scrap):
+				prompt.toast("Need %s" % Materials.cost_words(scrap), BAD)
+				return
 		ask(base.peer, "prod", {"prod": {"do": what, "scrap": scrap, "paid": true}}, 0, scrap)
 		return
 	var done := _act_prod({"do": what, "scrap": 12})
@@ -3765,9 +3819,14 @@ func _act_prod(data: Dictionary) -> Dictionary:
 			var want := clampf(float(data.get("scrap", 12)), 0.0, 40.0)
 			if data.get("paid") != true and trade:
 				want = minf(want, float(trade.scrap))
-			var put := Prod.feed_scrap(prod, want)
-			if put > 0.0 and trade and data.get("paid") != true:
-				trade.pay(0, roundi(put))
+				while want >= 1.0 and not trade.can_afford(0, roundi(want)):
+					want -= 1.0
+			var n := roundi(want)
+			if data.get("paid") != true and trade and n > 0 and not trade.pay(0, n):
+				return {"ok": false, "why": "Need %s" % Materials.cost_words(n), "got": 0, "scrap": 0}
+			var put := Prod.feed_scrap(prod, float(n) if n > 0 else want)
+			if trade and data.get("paid") != true and n > roundi(put):
+				trade.add_heap(Materials.recipe(n - roundi(put)))
 			return {"ok": put > 0.0, "why": "" if put > 0.0 else "Need scrap, or the bench is full", "got": roundi(put), "scrap": roundi(put)}
 	return {"ok": false, "why": ""}
 

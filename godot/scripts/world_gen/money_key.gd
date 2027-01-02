@@ -3,6 +3,7 @@ extends RefCounted
 ## counts things out again, faster and faster, until it is let go: so a player takes with them just
 ## what they mean to risk.
 
+const Materials := preload("res://scripts/trade/materials.gd")
 const HOLD := 0.5  # Seconds until the counting starts.
 const EVERY := 0.2
 const PIECES: Array[int] = [2, 2, 4, 4, 8, 10, 20, 20, 40, 50]  # Hardware each time. The last one goes on.
@@ -57,16 +58,20 @@ func part() -> float:
 	return _down / HOLD if _down > 0.12 and _count == 0 else -1.0
 
 
-## "12 hardware, 30 scrap and 6 to trade". `goods` is how many things that are good for trading.
+## "12 hardware, 7 nails and 6 to trade". `goods` is how many things that are good for trading.
 static func words(money: Vector2i, goods := 0) -> String:
 	var parts: Array[String] = []
 	if money.x > 0 or money.y <= 0 and goods <= 0:
 		parts.append("%s hardware" % grouped(money.x))
 	if money.y > 0:
-		parts.append("%s scrap" % grouped(money.y))
+		parts.append(Materials.cost_words(money.y))
 	if goods > 0:
 		parts.append("%s trade goods" % grouped(goods))
-	return parts[0] if parts.size() == 1 else "%s and %s" % [", ".join(parts.slice(0, -1)), parts[-1]]
+	if parts.size() == 1:
+		return parts[0]
+	var last: String = parts[-1]
+	var head := ", ".join(parts.slice(0, -1))
+	return "%s, and %s" % [head, last] if " and " in head else "%s and %s" % [head, last]
 
 
 static func count(goods: Dictionary) -> int:

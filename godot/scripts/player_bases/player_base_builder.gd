@@ -8,6 +8,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const Yard := preload("res://scripts/player_bases/base_yard.gd")
 const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
@@ -170,7 +171,7 @@ func refresh() -> void:
 	var mark := String(held.get_meta(MARK, "")) if held else ""
 	var trade: Variant = keeper.get("trade")
 	var money: Vector2i = trade.within_reach() if trade != null else Vector2i.ZERO
-	_hardware.text = "%d hardware     %d scrap" % [money.x, money.y]
+	_hardware.text = "%d hardware     %s" % [money.x, Materials.cost_words(money.y) if money.y > 0 else "no materials"]
 	if keeper == host and keeper.tier_of("generator") > 0:
 		_hardware.text += "     Rig %d of %d" % [int(keeper.rig_hardware), keeper.rig_room().x]
 	for child in _kinds.get_children():
@@ -233,8 +234,8 @@ func _show_rank() -> void:
 	var need_hw := Tiers.cost_hardware(next)
 	var need_sc := Tiers.cost_scrap(next)
 	var raid: bool = keeper.raid_held
-	_rank_need.text = "%s  Materials %d/%d hardware, %d/%d scrap. Raid at %s: %s." % [
-		Tiers.goal_words(now, have_hw, have_sc, raid), have_hw, need_hw, have_sc, need_sc, Tiers.name_of(now), "held" if raid else "still to hold"]
+	_rank_need.text = "%s  %d/%d hardware. %s. Raid at %s: %s." % [
+		Tiers.goal_words(now, have_hw, have_sc, raid), have_hw, need_hw, Materials.cost_words(need_sc) if need_sc > 0 else "materials enough", Tiers.name_of(now), "held" if raid else "still to hold"]
 	_rank_go.visible = keeper.can_build()
 	_rank_go.disabled = not Tiers.ready(now, have_hw, have_sc, raid)
 	_rank_go.text = "Raise to %s" % Tiers.name_of(next)
@@ -276,7 +277,7 @@ func _show_mend() -> void:
 	_fighting = host.watch.fighting(keeper)
 	_mend.visible = not keeper.wear.is_empty()
 	_mend.disabled = _fighting
-	_mend.text = "Repair after this wave" if _fighting else "Repair everything for %d hardware and %d scrap" % [price.x, price.y]
+	_mend.text = "Repair after this wave" if _fighting else "Repair everything for %d hardware and %s" % [price.x, Materials.cost_words(price.y)]
 
 
 ## What gives the base away, and what that will bring.
@@ -582,7 +583,7 @@ func _kind_button(kind: String) -> Button:
 		btn.modulate.a = 0.6
 		inside.add_child(_label("Hold %d %s" % [nights, "night" if nights == 1 else "nights"], 14, MUTED))
 	elif next <= Catalog.max_tier(kind):
-		var price := _label("%d hardware + %d scrap" % [keeper.priced_hardware(kind, next), keeper.priced_scrap(kind, next)], 14, INK)
+		var price := _label("%d hardware + %s" % [keeper.priced_hardware(kind, next), Materials.cost_words(keeper.priced_scrap(kind, next))], 14, INK)
 		price.custom_minimum_size.x = 124
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		inside.add_child(price)

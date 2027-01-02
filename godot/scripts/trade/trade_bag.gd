@@ -15,6 +15,7 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Parts := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Prices := preload("res://scripts/black_market/market_catalog.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const PACK := {"fuel_can": 34, "repair_kit": 44, "medkit": 36, "armor": 40, "barricade": 34, "roadblock": 76, "road_flare": 15,
 	"fishing_rod": 66, "handset": 88, "siege_kit": 190, "parachute": 220, "grapple": 480, "drone": 660, "drone_wreck": 60, "noisemaker": 12, "lockpick": 8,
@@ -70,7 +71,7 @@ static func what_of(id: String) -> String:
 static func category(id: String) -> String:
 	if id.begins_with("pack:" + AmmoTypes.PREFIX):
 		return "ammo"
-	return {"hardware": "metal", "scrap": "metal", "good": "goods", "med": "meds", "food": "food", "meat": "food", "hide": "hides",
+	return {"hardware": "metal", "scrap": "metal", "mat": "metal", "good": "goods", "med": "meds", "food": "food", "meat": "food", "hide": "hides",
 		"fish": "fish", "ammo": "ammo", "gun": "guns", "gadget": "pack", "pack": "pack"}.get(kind_of(id), "")
 
 
@@ -97,6 +98,8 @@ static func describe(id: String) -> Dictionary:
 			return _row("Hardware", Goods.HARDWARE, Color("9DB7C9"), "hardware", 5)
 		"scrap":
 			return _row("Scrap", Goods.SCRAP, Color("D4A054"), "scrap", 10)
+		"mat":
+			return _row(Materials.label(what), Materials.WORTH, Materials.TINT[what], Materials.picture(what), 5) if Materials.is_one(what) else {}
 		"good":
 			return _row(Goods.SWAP[what]["label"], Goods.SWAP[what]["worth"], Goods.SWAP[what]["tint"], what) if Goods.is_swap(what) else {}
 		"med":
@@ -180,7 +183,8 @@ func about(id: String) -> Dictionary:
 
 ## All of it, in the order of ORDER: {id, n, label, worth, tint, picture, step}.
 func rows() -> Array[Dictionary]:
-	var ids: Array[String] = ["hardware", "scrap", "med:bandage", "med:antibiotics", "meat:raw", "meat:cooked"]
+	var ids: Array[String] = ["hardware", "med:bandage", "med:antibiotics", "meat:raw", "meat:cooked"]
+	ids.append_array(Materials.IDS.map(func(id: String) -> String: return "mat:" + id))
 	ids.append_array(Goods.SWAP.keys().map(func(id: String) -> String: return "good:" + id))
 	ids.append_array(Food.IDS.map(func(id: String) -> String: return "food:" + id))
 	ids.append_array(Hunt.PELTS.keys().map(func(id: String) -> String: return "hide:" + id))
@@ -219,6 +223,8 @@ func have(id: String) -> int:
 			return _purse().within_reach().x
 		"scrap":
 			return _purse().within_reach().y
+		"mat":
+			return _purse().material_in_reach(what) if Materials.is_one(what) else 0
 		"good":
 			return _purse().goods_in_reach(what)
 		"med":
@@ -250,7 +256,7 @@ func have(id: String) -> int:
 func room(id: String) -> int:
 	var what := what_of(id)
 	match kind_of(id):
-		"scrap":
+		"scrap", "mat":
 			return _purse().scrap_fits()
 		"med":
 			return Food.MOST - have(id)
@@ -282,6 +288,8 @@ func take(id: String, n: int) -> bool:
 			return _purse().spend_hardware(n)
 		"scrap":
 			return _purse().spend_scrap(n)
+		"mat":
+			return _purse().spend_material(what, n)
 		"good":
 			return _purse().spend_goods(what, n)
 		"med":
@@ -324,6 +332,8 @@ func give(id: String, n: int) -> void:
 			_purse().add_hardware(n, "Trade", true)
 		"scrap":
 			_purse().add_scrap(n, "Trade", true)
+		"mat":
+			_purse().add_material(what, n, "Trade", true)
 		"good":
 			_purse().add_goods(what, n, "Trade", true)
 		"med":
@@ -402,7 +412,7 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 				elif room(id) + int(given.get(id, 0)) < n:
 					return "You can't carry more of those"
 			"metal":
-				if id == "scrap" and _purse().scrap - int(given.get(id, 0)) + n > _purse().CARRY + 20:
+				if (id == "scrap" or kind_of(id) == "mat") and _purse().scrap - _given_metal(given) + _got_metal(got) > _purse().CARRY + 20:
 					return _purse().FULL_WORDS
 			"":
 				pass
@@ -416,6 +426,18 @@ func lacks_room(given: Dictionary, got: Dictionary) -> String:
 	if heavy > 0.0 and _satchel().pounds() - light + heavy > Food.CARRY + Food.A_MEAL:
 		return "That is more food than you can carry"
 	return ""
+
+
+static func _given_metal(given: Dictionary) -> int:
+	var n := 0
+	for id: String in given:
+		if id == "scrap" or kind_of(id) == "mat":
+			n += int(given[id])
+	return n
+
+
+static func _got_metal(got: Dictionary) -> int:
+	return _given_metal(got)
 
 
 static func _food_of(id: String) -> String:

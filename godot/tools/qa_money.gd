@@ -10,6 +10,7 @@ const OnFloor := preload("res://tools/loot_on_ground.gd")
 const Goods := preload("res://scripts/trade/goods.gd")
 const Homes := preload("res://scripts/player_bases/player_base_save.gd")
 const Saves := preload("res://scripts/world_gen/wallet_save.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const Hub := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 
 
@@ -87,8 +88,8 @@ func _check_bank() -> void:
 	purse.add_scrap(20)
 	purse.add_goods("coffee", 6)
 	await _to_bank()
-	await look_for("15 hardware, 20 scrap and 6 trade goods")
-	ok("the strongroom offers to take what is carried", "15 hardware, 20 scrap and 6 trade goods" in p.vaults.offered(), offers())
+	await look_for("15 hardware, 5 nails")
+	ok("the strongroom offers to take what is carried", "15 hardware, 5 nails" in p.vaults.offered() and "6 trade goods" in p.vaults.offered() and "scrap" not in p.vaults.offered(), offers())
 	await key(KEY_E)
 	await ticks(6)
 	ok("a tap puts all of it in", purse.banked_hardware == 255 and purse.hardware == 0 and purse.scrap == 0 and purse.goods.is_empty() and purse.banked_goods == {"coffee": 6}, purse.pack_state())
@@ -127,11 +128,12 @@ func _check_death() -> void:
 	ok("and nothing of what is stored", purse.banked_hardware == 200 and purse.banked_scrap == 240, purse.pack_state())
 	put(at + Vector3(0.9, 0.1, 0))
 	await ticks(20)
-	await look_for("50 hardware, 60 scrap and 4 trade goods")
-	ok("the pack says what is in it", "50 hardware, 60 scrap and 4 trade goods" in p.dropped_kits.offered(), offers())
+	var said := "50 hardware, %s" % Materials.words(fell["kit"].get("materials", {}))
+	await look_for(said)
+	ok("the pack says what is in it", said in p.dropped_kits.offered() and "4 trade goods" in p.dropped_kits.offered() and "scrap" not in p.dropped_kits.offered(), offers())
 	await key(KEY_E)
 	await ticks(10)
-	ok("fetching it brings every bit back", purse.hardware == 50 and purse.scrap == 60 and purse.goods == {"coffee": 4} and _all() == Vector2i(250, 300), purse.pack_state())
+	ok("fetching it brings every bit back", purse.hardware == 50 and purse.scrap == 60 and purse.materials == fell["kit"].get("materials", {}) and purse.goods == {"coffee": 4} and _all() == Vector2i(250, 300), purse.pack_state())
 
 
 func _check_base() -> void:

@@ -94,7 +94,7 @@ func _solo() -> void:
 	await ticks(40)
 	ok("PLAY raises the wallet", p.trading != null and p.trading is Wallet)
 	ok("PLAY raises POI cash registers", p.trading.registers.size() >= 12, p.trading.registers.size())
-	ok("the HUD bankroll shows Hardware and Scrap", "HARDWARE" in p.trading.hud.chip_text() and "SCRAP" in p.trading.hud.chip_text(), p.trading.hud.chip_text())
+	ok("the HUD bankroll shows Hardware and the materials", "HARDWARE" in p.trading.hud.chip_text() and ("MATERIALS" in p.trading.hud.chip_text() or "Nails" in p.trading.hud.chip_text()), p.trading.hud.chip_text())
 	var till: Till = p.trading.till_on(&"main_street", &"gas_station")
 	ok("the Main Street gas station has a cash register", till != null and till.kind == Till.Kind.REGISTER)
 	if till:

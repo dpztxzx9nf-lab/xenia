@@ -269,7 +269,7 @@ func _keys(below: bool, here: Vector3) -> String:
 		return "Any pod leads out" if Vaults.inside(here) else "The stairs lead up"
 	match step:
 		Step.GUN:
-			return "[%s] take a gun from the rack" % _use()
+			return "[%s] at the rack" % _use()
 		Step.UP:
 			var bay := Transit.by_id("main_town") + 1
 			return "[%s] at bay %02d      [%s] sprint" % [_use(), bay, _key("sprint")] if Vaults.inside(here) else "[%s] sprint" % _key("sprint")

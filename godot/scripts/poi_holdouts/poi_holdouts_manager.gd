@@ -28,6 +28,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
+const FX := preload("res://scripts/combat_fx.gd")
 
 const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
 const PryDoors := preload("res://scripts/poi_holdouts/pry_doors.gd")
@@ -1078,8 +1079,25 @@ func _finish() -> void:
 	phase = Phase.DONE
 	_spawn_crate()
 	_light_up(true)
+	_feel_held()
 	if hud:
-		hud.announce("HOLDOUT HELD", "+%d hardware   ·   supply crate unlocked" % hardware_paid, "clear")
+		hud.announce("HOLDOUT HELD", "+%d hardware   ·   supply crate unlocked" % hardware_paid, "clear", 3.8)
+
+
+## Dust at the generator, the crate hitting the ground, and a kick in the view if this player is there.
+func _feel_held() -> void:
+	if active < 0 or zone == null:
+		return
+	var at: Vector3 = zone.to_global(sites[active])
+	FX.dust(zone, at, 1.6)
+	_play("set_down")
+	if player == null:
+		return
+	var dist := player.global_position.distance_to(at)
+	var rig: Node = player.get("camera_rig")
+	if rig and rig.has_method("add_shake") and not bool(Settings.get_value("reduced_flashes")):
+		var kick := clampf(0.55 / maxf(dist, 8.0), 0.012, 0.04) * float(Settings.get_value("shake"))
+		rig.add_shake(kick, randf_range(-kick, kick) * 0.35, 6.5)
 
 
 func _spawn_crate() -> void:

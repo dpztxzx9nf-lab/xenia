@@ -322,45 +322,7 @@ func _paint_hud() -> void:
 		_died_label.visible = player.dying
 	if _weapon_label:
 		var held := String(player.weapon)
-		var words := ""
-		if held == "ak":
-			words = "AK-47 PREVIEW"
-		elif held == "m4":
-			words = "M4 PREVIEW"
-		elif held == "scar":
-			words = "SCAR PREVIEW"
-		elif held == "rattler":
-			words = "RATTLER PREVIEW"
-		elif held == "uzi":
-			words = "UZI PREVIEW"
-		elif held == "rpg":
-			words = "RPG PREVIEW"
-		elif held == "glock":
-			words = "GLOCK PREVIEW"
-		elif held == "mpx":
-			words = "MPX PREVIEW"
-		elif held == "svch":
-			words = "SVCH PREVIEW"
-		elif held == "bolt":
-			words = "BOLT ACTION PREVIEW"
-		elif held == "lmg_tan":
-			words = "LMG PREVIEW"
-		elif held == "mossberg":
-			words = "MOSSBERG PREVIEW"
-		elif held == "mac1014":
-			words = "MAC 1014 PREVIEW"
-		elif held == "sawed_off":
-			words = "SAWED-OFF PREVIEW"
-		elif held == "chainsaw":
-			words = "CHAINSAW PREVIEW"
-		elif held == "deagle":
-			words = "DESERT EAGLE PREVIEW"
-		elif held == "cal50":
-			words = ".50 CAL PREVIEW"
-		elif held != "":
-			words = String(Weapons.spec(held).get("label", held)) + " PREVIEW"
-		else:
-			words = "UNARMED"
+		var words := "UNARMED" if held == "" else String(Weapons.spec(held).get("label", held)).to_upper()
 		if player.has_method("loot_rarity_of") and held != "":
 			var tier: int = player.loot_rarity_of(held)
 			if tier > 0:

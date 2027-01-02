@@ -30,6 +30,8 @@ const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
+const StatusUi := preload("res://scripts/player_bases/base_status_ui.gd")
+const Gear := preload("res://scripts/field_gear/field_gear.gd")
 
 const CORE_COST_HARDWARE := 0
 const CORE_COST_SCRAP := 0
@@ -69,6 +71,7 @@ var _map_known := 0  # How much of the map there was when this base was saved: s
 var builder: Builder
 var upgrade: BayUpgrade
 var larder_ui: LarderUi
+var status_ui: StatusUi
 var overlay: Overlay
 var garage: GarageScreen
 var mod_bench: ModBench
@@ -113,6 +116,7 @@ var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
 var _frost_told := false
+var _stall_told := false
 var _was_warm := false  # Whether the power was on when somebody last looked.
 var _seed := 0  # What is planted next, as in Farm.CROPS.
 var _tends := 0.0
@@ -153,6 +157,9 @@ func _ready() -> void:
 	larder_ui = LarderUi.new()
 	larder_ui.setup(self)
 	add_child(larder_ui)
+	status_ui = StatusUi.new()
+	status_ui.setup(self)
+	add_child(status_ui)
 	overlay = Overlay.new()
 	add_child(overlay)
 	if _world and is_instance_valid(_world.get("fittings")):
@@ -208,6 +215,7 @@ func _process(delta: float) -> void:
 		stop_placing()
 	_turret_wait -= delta
 	if _planted:
+		_run_prod(delta)
 		_run_rig(delta)
 	if _planted and _turret_wait <= 0.0:
 		_turret_wait = TURRET_SCAN
@@ -272,7 +280,7 @@ func _gives_up() -> bool:
 
 
 func ui_open() -> bool:
-	return (garage != null and garage.is_open()) or (builder != null and builder.ui_open()) or (upgrade != null and upgrade.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (overlay != null and overlay.is_open()) or (mod_bench != null and mod_bench.is_open())
+	return (garage != null and garage.is_open()) or (builder != null and builder.ui_open()) or (upgrade != null and upgrade.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (status_ui != null and status_ui.is_open()) or (overlay != null and overlay.is_open()) or (mod_bench != null and mod_bench.is_open())
 
 
 func offered() -> String:
@@ -454,6 +462,7 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	_yaw = _facing()
 	_planted = true
 	owner_id = _who
+	prod = Prod.fresh()
 	_raise()
 	save_state()
 	_award_build()
@@ -692,6 +701,8 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 			# How it stands until now, by what was there, so the new parts begin to work from here on.
 			_farm[key] = Farm.stand(_farm.get(key, {}), had if had.get("kind") == kind else fresh, Farm.now(), farm_sky())
 		_bays[key] = fresh
+		if kind == "generator" and float(prod.get("fuel", 0.0)) <= 0.0:
+			prod = Prod.fresh()
 	# New plates and new parts, whatever the old ones looked like.
 	for part: String in wear.keys():
 		if part.begins_with("w") if kind == "walls" else part == "b%d" % bay:
@@ -966,6 +977,7 @@ func save_state() -> void:
 		"ground": NewGround.NOW,
 		"bays": bays,
 		"farm": _farm,
+		"prod": prod,
 		"tended": _tended,
 		"stash_hardware": stash_hardware,
 		"stash_goods": stash_goods,
@@ -1054,6 +1066,9 @@ func load_state() -> void:
 				if not cleaned.is_empty():
 					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
+	prod = Prod.clean(data.get("prod"), _bays)
+	if data.get("prod") == null and tier_of("generator") > 0:
+		prod = Prod.fresh()
 	_was_warm = powered()
 	_tended = int(data["tended"]) if ClanPass.number(data.get("tended")) else 0
 
@@ -1071,6 +1086,7 @@ func wipe() -> void:
 	_clear_view()
 	_planted = false
 	_farm = {}
+	prod = {}
 	_bays.clear()
 	walls_tier = 0
 	nights_held = 0
@@ -1112,6 +1128,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		prompt.offer("", "")
 		if pressed and not Controller.in_hand():
 			larder_ui.close()
+		return
+	if status_ui and status_ui.is_open():
+		prompt.offer("", "")
+		if pressed and not Controller.in_hand():
+			status_ui.close()
 		return
 	if overlay and (overlay.is_open() or mod_bench.is_open()):
 		prompt.offer("", "")
@@ -1166,7 +1187,7 @@ func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 		_held = -1.0
 		prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
 		return
-	prompt.offer(key, "Hold to Move Your Base Here" if _planted else "Hold to Plant Base Core", LootHud.GOLD, "%s    %s" % [_ground_words(here), cancel])
+	prompt.offer(key, "Hold to Move Your Base Here" if _planted else "Hold to Plant Base Core", LootHud.GOLD, "%s    %s    %s" % [_ground_words(here), Perks.line(Perks.survey(here)), cancel])
 	if _hold(pressed) == &"held":
 		if move_core(here) if _planted else plant_core(here):
 			stop_placing()
@@ -1189,6 +1210,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			_offer_home(base, which, key, pressed)
 		"farm":
 			_offer_farm(base, which[0], which[1], key, pressed)
+		"perk":
+			_offer_perk(base, String(which), key, pressed)
 		"station":
 			if base.can_build():
 				_offer_station(base, String(base.bay_of(which)["kind"]), key, pressed, which)
@@ -1227,10 +1250,14 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
 	if base.can_build():
-		prompt.offer(key, "Open Base Builder", LootHud.GOLD, watch.night.when_words(base))
-		if pressed:
-			builder.show_builder(base)
-			prompt.offer("", "")
+		prompt.offer(key, "Open Base Status", LootHud.GOLD, "Hold to open the builder. %s" % watch.night.when_words(base))
+		match _hold(pressed):
+			&"tap":
+				status_ui.open(base)
+				prompt.offer("", "")
+			&"held":
+				builder.show_builder(base)
+				prompt.offer("", "")
 	elif base == self or base.clan_tag == "" or not base.shared or base.is_absent():
 		prompt.offer(key, "Compound held by %s" % base.owner_id)
 	else:
@@ -2008,8 +2035,10 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 		"gunsmith":
 			var tier: int = base.tier_of("gunsmith")
 			var branch: String = base.branch_of("gunsmith")
+			var bench: Dictionary = base.stood_prod()
+			var about := "%s. %d parts ready. Open Base Status to take them or feed scrap" % [Tuning.words(_player, tier), floori(bench["parts"])]
 			if branch == "ammo_press":
-				prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, "Hold to press magazines. Tap for the bench. %s" % Tuning.words(_player, tier))
+				prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, "Hold to press magazines. Tap for the bench. %s" % about)
 				match _hold(pressed):
 					&"tap":
 						if not overlay.open_for(_player):
@@ -2017,7 +2046,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 					&"held":
 						_press_rounds(base, bay)
 			else:
-				prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, Tuning.words(_player, tier))
+				prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, about)
 				match _hold(pressed):
 					&"tap":
 						if not overlay.open_for(_player):
@@ -2042,25 +2071,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 					if craft and garage:
 						garage.open(craft)
 		"generator":
-			var name_of := "Tycoon Rig  Level %d" % base.tier_of("generator")
-			if base.branch_of("generator") != "":
-				name_of += "  ·  %s" % Catalog.branch_title("generator", base.branch_of("generator"))
-			var ready := Vector2i(int(rig_hardware), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))
-			var loot: bool = base == self and ready != Vector2i.ZERO
-			if not base.works("generator"):
-				prompt.say(name_of, BAD, "Broken")
-			elif base.shut_down:
-				prompt.offer(key, "Hold to Start the Generator", LootHud.GOLD, "No power. Infected cannot hear it")
-			elif loot:
-				prompt.offer(key, "Empty the Rig: %d Hardware and %d Scrap" % [ready.x, ready.y], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
-			else:
-				prompt.offer(key, "Hold to Shut Down the Generator", LootHud.GOLD, "Infected hear it running" if base == self else "%s empties it. Infected hear it running" % base.owner_id)
-			var done := _hold(pressed)
-			if done == &"held" and base.works("generator"):
-				base.toggle_power()
-				Sounds.play("switch", _zone.to_global(base.bay_spot(base._bay_with("generator"))) + Vector3.UP)
-			elif loot and done == &"tap":
-				empty_rig()
+			_offer_generator(base, key, pressed)
 		"turret":
 			prompt.offer(key, "Auto-Turret  Level %d" % int(base.bay_of(bay)["tier"]), LootHud.GOLD, "Look at the board to upgrade it" if base.live_turrets().has(bay) else "No power for it. Each of the first three generator levels runs one turret")
 			if pressed and base.can_build():
@@ -2419,7 +2430,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
 		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
@@ -2635,7 +2646,11 @@ func _tick_shared(delta: float) -> void:
 	for number: int in _asked.keys():
 		if not _is_here(_asked[number]["peer"]):
 			_refund(_asked[number]["hardware"], _asked[number]["scrap"])
-			if _asked[number]["spent"] != "" and _kit():
+			if _asked[number]["spent"] == "fuel_can":
+				Gear.give(_world, "fuel_can", 1)
+			elif _asked[number]["spent"] == "propane":
+				_player.add_rounds("flamethrower", 1)
+			elif _asked[number]["spent"] != "" and _kit():
 				_kit().give_back(_asked[number]["spent"])
 			if _asked[number].has("food"):
 				_food_moved(null, _asked[number]["food"], {}, _asked[number]["dish"], _asked[number]["carried"])
@@ -2825,6 +2840,13 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				smell()
 			reply["food"] = _move_stock(Larder.clean(data.get("food"), -Larder.MOST))
 			reply["ok"] = true
+		"prod":
+			reply.merge(_act_prod(data["prod"] if data.get("prod") is Dictionary else data), true)
+			if reply.get("ok") == true:
+				save_state()
+				reply["got"] = int(reply.get("got", 0))
+				reply["hardware"] = int(reply.get("hardware", 0))
+				reply["wood"] = int(reply.get("wood", 0))
 		"path":
 			bring(uid, Talents.brought(data.get("path")), title)
 			reply["ok"] = true
@@ -2904,6 +2926,20 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			if not ok:
 				_refund(0, asked["scrap"])
 			return
+		"prod":
+			if ok:
+				_take_prod(data)
+				if asked.get("spent") == "tank":
+					var tanks: Variant = _world.get("propane") if _world else null
+					if is_instance_valid(tanks):
+						tanks.empty_held()
+			elif asked.get("spent") == "fuel_can":
+				Gear.give(_world, "fuel_can", 1)
+			elif asked.get("spent") == "propane":
+				_player.add_rounds("flamethrower", 1)
+			if not ok:
+				_refund(0, asked["scrap"])
+			return
 		"take", "loot":
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
 			if asked["what"] == "loot" and trade:
@@ -2950,6 +2986,219 @@ func _refund(hardware: int, scrap: int, why := "Refund") -> void:
 		trade.add_hardware(hardware, why)
 	if scrap > 0:
 		trade.add_scrap(scrap, why)
+
+
+## Bring production up to now, including the hours nobody was here.
+func _run_prod(_delta: float) -> void:
+	var stood := stood_prod()
+	var sky: Dictionary = Prod.sky_of(self, hour_now())
+	var stalled := works("generator") and not shut_down and not Prod.can_run(stood, sky)
+	var was_stall := _stall_told
+	if Prod.now() - int(prod.get("at", 0)) >= 2 or stalled != was_stall:
+		prod = stood
+	_glow()
+	if stalled:
+		if not _stall_told:
+			_stall_told = true
+			_mark_bays()
+			prompt.toast("The generator has stalled. Pour fuel, a propane bottle or a 20 lb tank", AMBER)
+	elif _stall_told:
+		_stall_told = false
+		_mark_bays()
+	if Engine.get_process_frames() % 900 == 0:
+		prod = stood
+		save_state()
+
+
+func _offer_generator(base: Node3D, key: String, pressed: bool) -> void:
+	var name_of := "Generator  Level %d" % base.tier_of("generator")
+	if base.branch_of("generator") != "":
+		name_of += "  ·  %s" % Catalog.branch_title("generator", base.branch_of("generator"))
+	var row: Dictionary = base.stood_prod()
+	var sky: Dictionary = Prod.sky_of(base, hour_now())
+	var ready := Vector2i(int(rig_hardware), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))
+	var loot: bool = base == self and ready != Vector2i.ZERO
+	var fuel_words := "%d of %d fuel" % [roundi(row["fuel"]), roundi(Prod.holds(maxi(base.tier_of("generator"), 1)))]
+	if not base.works("generator"):
+		prompt.say(name_of, BAD, "Broken")
+		return
+	if _can_pour():
+		prompt.offer(key, _pour_words(), LootHud.GOLD, "%s. Hold to %s the generator" % [fuel_words, "start" if base.shut_down else "shut down"])
+	elif base.shut_down:
+		prompt.offer(key, "Hold to Start the Generator", LootHud.GOLD, "No power. Infected cannot hear it. %s" % fuel_words)
+	elif not Prod.can_run(row, sky):
+		prompt.offer(key, "Stalled", BAD, "Pour a fuel can, a propane bottle or a 20 lb tank. %s" % fuel_words)
+	elif loot:
+		prompt.offer(key, "Empty the Rig: %d Hardware and %d Scrap" % [ready.x, ready.y], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
+	else:
+		prompt.offer(key, "Hold to Shut Down the Generator", LootHud.GOLD, "%s. Infected hear it running" % fuel_words)
+	var done := _hold(pressed)
+	if done == &"held" and base.works("generator"):
+		base.toggle_power()
+		Sounds.play("switch", _zone.to_global(base.bay_spot(base._bay_with("generator"))) + Vector3.UP)
+	elif done == &"tap" and _can_pour():
+		_pour_fuel(base)
+	elif loot and done == &"tap":
+		empty_rig()
+
+
+func _can_pour() -> bool:
+	if Gear.count(_world, "fuel_can") > 0:
+		return true
+	if _spare_propane() > 0:
+		return true
+	var tanks: Variant = _world.get("propane") if _world else null
+	return is_instance_valid(tanks) and tanks.held_word() == 1
+
+
+func _pour_words() -> String:
+	var tanks: Variant = _world.get("propane") if _world else null
+	if is_instance_valid(tanks) and tanks.held_word() == 1:
+		return "Pour the 20 lb Tank"
+	if Gear.count(_world, "fuel_can") > 0:
+		return "Pour a Fuel Can"
+	return "Pour a Propane Bottle"
+
+
+func _spare_propane() -> int:
+	return int(_player._ammo.get("flamethrower", {}).get("reserve", 0)) if _player else 0
+
+
+func _pour_fuel(base: Node3D) -> void:
+	var kind := ""
+	var amount := 0.0
+	var tanks: Variant = _world.get("propane") if _world else null
+	if is_instance_valid(tanks) and tanks.held_word() == 1:
+		kind = "tank"
+		amount = Prod.TANK
+	elif Gear.count(_world, "fuel_can") > 0:
+		kind = "can"
+		amount = Prod.CAN
+	elif _spare_propane() > 0:
+		kind = "bottle"
+		amount = Prod.BOTTLE
+	else:
+		prompt.toast("Nothing to pour", AMBER)
+		return
+	if base != self:
+		if kind == "can":
+			Gear.spend(_world, "fuel_can")
+		elif kind == "bottle":
+			_player._ammo["flamethrower"]["reserve"] = _spare_propane() - 1
+		ask(base.peer, "prod", {"prod": {"do": "pour", "kind": kind}}, 0, 0, "fuel_can" if kind == "can" else "propane" if kind == "bottle" else "tank" if kind == "tank" else "")
+		return
+	_apply_pour(kind, amount)
+
+
+func _apply_pour(kind: String, amount: float) -> void:
+	prod = stood_prod()
+	var got := Prod.pour(prod, amount, maxi(tier_of("generator"), 1))
+	if got <= 0.0:
+		prompt.toast("The tank is full", AMBER)
+		return
+	if kind == "can":
+		Gear.spend(_world, "fuel_can")
+	elif kind == "bottle" and _spare_propane() > 0:
+		_player._ammo["flamethrower"]["reserve"] = _spare_propane() - 1
+	elif kind == "tank":
+		var tanks: Variant = _world.get("propane")
+		if is_instance_valid(tanks):
+			tanks.empty_held()
+	save_state()
+	prompt.toast("Poured %.0f fuel into the generator" % got, GOOD)
+
+
+func _offer_perk(base: Node3D, kind: String, key: String, pressed: bool) -> void:
+	if not base.can_build():
+		prompt.offer("", "")
+		return
+	var row: Dictionary = base.stood_prod()
+	match kind:
+		"board":
+			prompt.offer(key, "Read Base Status", LootHud.GOLD, Perks.line(base.perks()))
+			if pressed:
+				status_ui.open(base)
+				prompt.offer("", "")
+		"wood":
+			prompt.offer(key, "Take Wood", LootHud.GOLD, "%d on the pile" % floori(row["wood"]))
+			if pressed:
+				_prod_act(base, "wood")
+		"bench":
+			prompt.offer(key, "Workbench", LootHud.GOLD, "%d parts ready, %d scrap. Hold to put scrap on it" % [floori(row["parts"]), floori(row["scrap"])])
+			match _hold(pressed):
+				&"tap":
+					_prod_act(base, "parts")
+				&"held":
+					_prod_act(base, "scrap")
+		"pumps":
+			prompt.say("Fuel Drum", LootHud.GOLD, "The filling station pumps feed this. Pour from the generator")
+		"solar":
+			prompt.say("Solar Panels", LootHud.GOLD, "They run the generator in daylight")
+		"dock":
+			prompt.say("Fishing Dock", LootHud.GOLD, "Stand here and cast into the water")
+		_:
+			prompt.offer("", "")
+	if kind == "gunsmith":
+		pass
+
+
+func _prod_act(base: Node3D, what: String) -> void:
+	if base != self:
+		var scrap := 0
+		if what == "scrap" and trade:
+			scrap = mini(12, int(trade.scrap))
+			if scrap <= 0:
+				prompt.toast("Need scrap for the bench", BAD)
+				return
+			trade.pay(0, scrap)
+		ask(base.peer, "prod", {"prod": {"do": what, "scrap": scrap, "paid": true}}, 0, scrap)
+		return
+	var done := _act_prod({"do": what, "scrap": 12})
+	if done.get("ok") == true:
+		_take_prod(done)
+		save_state()
+	elif String(done.get("why", "")) != "":
+		prompt.toast(String(done["why"]), BAD)
+
+
+func _act_prod(data: Dictionary) -> Dictionary:
+	prod = stood_prod()
+	var what := String(data.get("do", ""))
+	match what:
+		"pour":
+			var kind := String(data.get("kind", "can"))
+			var amount := Prod.TANK if kind == "tank" else Prod.BOTTLE if kind == "bottle" else Prod.CAN
+			var got := Prod.pour(prod, amount, maxi(tier_of("generator"), 1))
+			return {"ok": got > 0.0, "why": "" if got > 0.0 else "The tank is full", "got": roundi(got)}
+		"wood":
+			var n := Prod.take_wood(prod)
+			return {"ok": n > 0, "why": "" if n > 0 else "The pile is empty", "got": n, "wood": n}
+		"parts":
+			var n := Prod.take_parts(prod)
+			return {"ok": n > 0, "why": "" if n > 0 else "Nothing on the bench yet", "got": n, "hardware": n}
+		"scrap":
+			var want := clampf(float(data.get("scrap", 12)), 0.0, 40.0)
+			if data.get("paid") != true and trade:
+				want = minf(want, float(trade.scrap))
+			var put := Prod.feed_scrap(prod, want)
+			if put > 0.0 and trade and data.get("paid") != true:
+				trade.pay(0, roundi(put))
+			return {"ok": put > 0.0, "why": "" if put > 0.0 else "Need scrap, or the bench is full", "got": roundi(put), "scrap": roundi(put)}
+	return {"ok": false, "why": ""}
+
+
+func _take_prod(data: Dictionary) -> void:
+	var wood := int(data.get("wood", 0))
+	var hardware := int(data.get("hardware", 0))
+	if wood > 0:
+		prompt.toast("Took %d wood, split for scrap" % wood, GOOD)
+		if trade:
+			trade.add_scrap(wood * 2, "Wood")
+	if hardware > 0 and trade:
+		trade.add_hardware(hardware, "Workbench")
+		prompt.toast("Took %d hardware from the bench" % hardware, GOOD)
+	elif int(data.get("got", 0)) > 0 and wood <= 0 and hardware <= 0:
+		prompt.toast("Poured %d fuel into the generator" % int(data["got"]), GOOD)
 
 
 func _title() -> String:

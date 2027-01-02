@@ -6,11 +6,11 @@ extends RefCounted
 const Places := preload("res://scripts/world_gen/live_places.gd")
 
 ## The order is sent to other players, so only ever add to the end.
-enum { PLAIN, ARMORED, CRAWLER, LURKER, HOWLER, FLANKER, FRESH }
-const NAMES := ["PLAIN", "ARMORED", "CRAWLER", "LURKER", "HOWLER", "FLANKER", "FRESH"]
+enum { PLAIN, ARMORED, CRAWLER, LURKER, HOWLER, FLANKER, FRESH, BLOATER }
+const NAMES := ["PLAIN", "ARMORED", "CRAWLER", "LURKER", "HOWLER", "FLANKER", "FRESH", "BLOATER"]
 
 # Out of every hundred walkers. The rest are plain. Half of all runners are freshly turned.
-const WALKERS := {ARMORED: 10, CRAWLER: 8, LURKER: 10, HOWLER: 5, FLANKER: 10}
+const WALKERS := {ARMORED: 10, CRAWLER: 8, LURKER: 10, HOWLER: 5, FLANKER: 10, BLOATER: 4}
 const FRESH_SHARE := 0.5
 
 ## What sort of place a pack belongs to. It decides who is likely to have turned there.
@@ -28,20 +28,20 @@ const SETTINGS: Dictionary[StringName, Setting] = {
 }
 ## WALKERS again for each of those, and the share of runners that are freshly turned there.
 const LOCALS := {
-	Setting.ROAD: {ARMORED: 5, CRAWLER: 8, LURKER: 7, HOWLER: 8, FLANKER: 16},
-	Setting.TOWN: {ARMORED: 7, CRAWLER: 8, LURKER: 10, HOWLER: 8, FLANKER: 14},
-	Setting.LODGING: {ARMORED: 4, CRAWLER: 8, LURKER: 17, HOWLER: 5, FLANKER: 9},
-	Setting.MILITARY: {ARMORED: 26, CRAWLER: 7, LURKER: 13, HOWLER: 4, FLANKER: 6},
-	Setting.INDUSTRIAL: {ARMORED: 17, CRAWLER: 8, LURKER: 14, HOWLER: 5, FLANKER: 8},
-	Setting.OUTPOST: {ARMORED: 7, CRAWLER: 8, LURKER: 12, HOWLER: 7, FLANKER: 10},
-	Setting.INTERIOR: {ARMORED: 9, CRAWLER: 10, LURKER: 38, HOWLER: 2, FLANKER: 4},
+	Setting.ROAD: {ARMORED: 5, CRAWLER: 8, LURKER: 7, HOWLER: 8, FLANKER: 16, BLOATER: 3},
+	Setting.TOWN: {ARMORED: 7, CRAWLER: 8, LURKER: 10, HOWLER: 8, FLANKER: 14, BLOATER: 4},
+	Setting.LODGING: {ARMORED: 4, CRAWLER: 8, LURKER: 17, HOWLER: 5, FLANKER: 9, BLOATER: 5},
+	Setting.MILITARY: {ARMORED: 26, CRAWLER: 7, LURKER: 13, HOWLER: 4, FLANKER: 6, BLOATER: 3},
+	Setting.INDUSTRIAL: {ARMORED: 17, CRAWLER: 8, LURKER: 14, HOWLER: 5, FLANKER: 8, BLOATER: 7},
+	Setting.OUTPOST: {ARMORED: 7, CRAWLER: 8, LURKER: 12, HOWLER: 7, FLANKER: 10, BLOATER: 4},
+	Setting.INTERIOR: {ARMORED: 9, CRAWLER: 10, LURKER: 38, HOWLER: 2, FLANKER: 4, BLOATER: 6},
 }
 const LOCAL_FRESH := {
 	Setting.ROAD: 0.5, Setting.TOWN: 0.75, Setting.LODGING: 0.75, Setting.MILITARY: 0.35,
 	Setting.INDUSTRIAL: 0.4, Setting.OUTPOST: 0.6, Setting.INTERIOR: 0.4,
 }
 ## After sunset more of them lie in wait, hunt and scream.
-const AT_NIGHT := {LURKER: 1.25, HOWLER: 1.5, FLANKER: 1.3}
+const AT_NIGHT := {LURKER: 1.25, HOWLER: 1.5, FLANKER: 1.3, BLOATER: 1.4}
 ## Dark halls near a pack, where its sleepers would rather lie: [pad, x, z, spread].
 const LAIRS: Array[Array] = [
 	[&"airfield", -104.0, -58.0, 11.0], [&"airfield", -68.0, -58.0, 11.0], [&"airfield", -32.0, -58.0, 11.0],
@@ -49,7 +49,9 @@ const LAIRS: Array[Array] = [
 const LAIR_REACH := 75.0
 const ROOF_WITHIN := 14.0
 # Where this differs from the usual pace of its kind.
-const PACE := {FLANKER: 4.2, FRESH: 3.7}
+const PACE := {FLANKER: 4.2, FRESH: 3.7, BLOATER: 1.45}
+const GAS := 3.4  # Metres a bloater's burst still reaches.
+const GAS_HARM := 1.35
 
 ## How each carries itself, on top of the gait of its kind, so that one can be told from another
 ## by its outline alone. In radians, and small: `back` stoops (or straightens, below 0), `neck`
@@ -63,6 +65,7 @@ const BEARING := {
 	HOWLER: {"back": -0.20, "neck": -0.10, "cock": 0.34, "list": 0.09, "shoulders": -0.08, "sway": 0.05, "limp": 0.34},
 	FLANKER: {"back": 0.05, "neck": 0.04, "cock": -0.16, "list": -0.04, "shoulders": 0.10, "twitch": 0.10, "limp": 0.08},
 	FRESH: {"back": -0.14, "neck": -0.02, "cock": 0.12, "list": 0.07, "shoulders": 0.04, "twitch": 0.22, "limp": 0.06},
+	BLOATER: {"back": 0.16, "neck": 0.10, "cock": 0.08, "list": 0.11, "shoulders": 0.14, "knees": 0.08, "sway": 0.12, "limp": 0.22},
 }
 
 # How a zombie's state is packed into the one number that has always been sent for it.

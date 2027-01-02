@@ -104,4 +104,4 @@ static func can_land(base: Node3D, section: int) -> bool:
 
 
 static func climbs(zombie: CharacterBody3D) -> bool:
-	return zombie.kind < Zombie.Kind.BRUTE and not zombie.crawling and not zombie.climbing() and zombie.variant != Variants.HOWLER and zombie._hands() > 1
+	return zombie.kind < Zombie.Kind.BRUTE and not zombie.crawling and not zombie.climbing() and zombie.variant != Variants.HOWLER and zombie.variant != Variants.BLOATER and zombie._hands() > 1

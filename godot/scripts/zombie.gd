@@ -453,7 +453,7 @@ func _movement_up() -> Vector3:
 func _ready() -> void:
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32 if kind < Kind.BRUTE else 0.37
+	capsule.radius = 0.36 if variant == Variants.BLOATER else (0.32 if kind < Kind.BRUTE else 0.37)
 	capsule.height = 1.8 * BUILD[kind].y
 	shape.shape = capsule
 	shape.position = Vector3(0.0, capsule.height * 0.5, 0.0)
@@ -485,6 +485,10 @@ func _ready() -> void:
 		collision_layer = 2 if not replica else 0
 		collision_mask = 1 if not replica else 0
 	_dress(number)
+	if variant == Variants.BLOATER:
+		full_health = 4.4
+		health = full_health
+		chase_speed = minf(chase_speed, float(Variants.PACE[Variants.BLOATER]))
 	if crawling:
 		set_crawling()
 	show_state(start_state, true)
@@ -530,6 +534,13 @@ func _dress(number: int) -> void:
 			humanoid.tint("coat_tint", humanoid.tints["coat_tint"] * Vector3(0.66, 0.60, 0.56))
 			if Gear.carries_pack(number) and not _unseen:
 				Gear.strap_pack(humanoid._dst, number, arena_id >= 0)
+		Variants.BLOATER:
+			humanoid.gaping = 0.22
+			# Sick and swollen, still a person's colours.
+			humanoid.tint("skin_tint", humanoid.tints["skin_tint"] * Vector3(1.08, 0.96, 0.78))
+			humanoid.tint("coat_tint", humanoid.tints["coat_tint"] * Vector3(0.58, 0.54, 0.46))
+			humanoid.tint("shirt_tint", humanoid.tints["shirt_tint"] * Vector3(0.62, 0.58, 0.50))
+			humanoid.tint("grime", maxf(humanoid.tints["grime"], 0.30))
 
 
 ## Everything about it that others must see, in one number.
@@ -804,7 +815,7 @@ func _pull_pack(by: Node3D) -> void:
 func _wants_flank() -> bool:
 	if variant == Variants.FLANKER:
 		return true
-	if kind >= Kind.BRUTE or variant == Variants.HOWLER or variant == Variants.FRESH:
+	if kind >= Kind.BRUTE or variant == Variants.HOWLER or variant == Variants.FRESH or variant == Variants.BLOATER:
 		return false
 	# One in three of a pack, and only while others of its kind are with it.
 	if posmod(arena_id if arena_id >= 0 else get_instance_id(), 3) != 0:
@@ -1753,6 +1764,18 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		humanoid.die(away, force, zone == Zone.HEAD, zone == Zone.LEGS, met)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", aim_center())
 	WorldSfx.zombie_death(global_position + up * 1.1)
+	if variant == Variants.BLOATER:
+		_gas_burst()
+
+
+## The gut lets go. Anyone close takes it, and the cloud hangs for a moment.
+func _gas_burst() -> void:
+	var at := global_position + _movement_up() * 0.9
+	WorldSfx.zombie_cue("zombie_hurt", at)
+	FX.dust(get_parent(), at, 1.6)
+	FX.dust(get_parent(), at + Vector3.UP * 0.4, 1.1)
+	if player != null and is_instance_valid(player) and player.has_method("take_damage") and global_position.distance_to(player.global_position) <= Variants.GAS:
+		_land_on(player, Variants.GAS_HARM)
 
 
 func _exit_tree() -> void:
@@ -3087,12 +3110,19 @@ func _tick_voice(delta: float, pace: float) -> void:
 	if asleep or pace < 0.2:
 		# Standing about or lying in wait, it still breathes. A flanker holds its breath.
 		_groan_wait = randf_range(2.6, 5.4)
-		if variant != Variants.FLANKER:
+		if variant == Variants.BLOATER:
+			WorldSfx.zombie_cue("zombie_idle", global_position + _movement_up() * 1.2)
+			_groan_wait = randf_range(1.4, 2.6)
+		elif variant != Variants.FLANKER:
 			WorldSfx.zombie_cue("zombie_sleep" if asleep else "zombie_idle", global_position + _movement_up() * (0.4 if asleep else 1.35))
 		return
 	if variant == Variants.FLANKER or variant == Variants.CRAWLER and randf() < 0.6:
 		# These are heard late.
 		_groan_wait = randf_range(9.0, 16.0) if variant == Variants.FLANKER else 4.0
+		return
+	if variant == Variants.BLOATER:
+		_groan_wait = randf_range(1.6, 3.0)
+		WorldSfx.zombie_cue("zombie_idle", global_position + _movement_up() * 1.25)
 		return
 	if WorldSfx.zombie_groan(global_position + _movement_up() * 1.35):
 		_groan_wait = randf_range(3.4, 7.2) if _chasing else randf_range(4.6, 9.0)
@@ -3117,6 +3147,8 @@ func _tick_moves(delta: float, pace: float) -> void:
 	if variant != Variants.FRESH:
 		if landed and pace > 0.2 and kind != Kind.BRUTE and kind != Kind.BOSS:  # Those two stomp.
 			WorldSfx.zombie_step(global_position, true)
+			if variant == Variants.ARMORED and humanoid.gear != null and humanoid.gear.outfit == Gear.Outfit.RIOT:
+				WorldSfx.zombie_cue("zombie_scrape", global_position)
 		return
 	var winded := _winded_left > 0.0
 	if winded and not _was_winded:

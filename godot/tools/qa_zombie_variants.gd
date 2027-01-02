@@ -1,5 +1,5 @@
 extends Node3D
-## The six zombie variants: who they are, what each one does, and where they turn up. Most of
+## The zombie variants: who they are, what each one does, and where they turn up. Most of
 ## it happens on a bare floor, and the last part in the open world.
 ## godot --headless --path godot res://tools/qa_zombie_variants.tscn -- --no-signin
 
@@ -7,7 +7,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const SIX: Array[int] = [Variants.ARMORED, Variants.CRAWLER, Variants.LURKER, Variants.HOWLER, Variants.FLANKER, Variants.FRESH]
+const SIX: Array[int] = [Variants.ARMORED, Variants.CRAWLER, Variants.LURKER, Variants.HOWLER, Variants.FLANKER, Variants.FRESH, Variants.BLOATER]
 const Setting := Variants.Setting
 
 
@@ -60,6 +60,7 @@ func _ready() -> void:
 	await _check_howler()
 	await _check_flanker()
 	await _check_fresh()
+	await _check_bloater()
 	await _clear()
 	stage.queue_free()
 	WorldStimuli.reset()
@@ -164,6 +165,9 @@ func _check_bodies() -> void:
 				ok("HOWLER's work clothes are weathered and stop nothing", vest != null and float(vest.get_instance_shader_parameter("grime")) > 0.2 and zombie.armor_stage[0] == Gear.Stage.GONE)
 			Variants.FLANKER:
 				ok("FLANKER is a lean one, and stoops", zombie.humanoid.look in Zombie.LEAN and zombie.humanoid.sneaking)
+			Variants.BLOATER:
+				ok("BLOATER is slower and heavier than a walker", zombie.chase_speed <= Variants.PACE[Variants.BLOATER] + 0.01 and zombie.full_health > Zombie.MAX_HEALTH, [zombie.chase_speed, zombie.full_health])
+				ok("and its gut is wider than a walker's", (zombie._hull.shape as CapsuleShape3D).radius > 0.33)
 	ok("no two send the same state", states.size() == SIX.size(), states)
 	await _clear()
 	while not Gear.carries_pack(_next + 1):
@@ -421,6 +425,27 @@ func _check_fresh() -> void:
 	ok("a freshly turned one sprints, slows and stumbles by turns", sprint > 20 and trot > 20 and reel > 10 and changes >= 3, "%.1f s fast, %.1f s slower, %.1f s stumbling, %d changes" % [sprint / 60.0, trot / 60.0, reel / 60.0, changes])
 
 
+# The swollen ones
+
+func _check_bloater() -> void:
+	await _clear()
+	prey.position = Vector3(0, 0, -18.4)
+	var zombie := _add(Variants.BLOATER, Vector3(0, 0.05, -20))
+	await ticks(8)
+	var whole: float = prey.health
+	zombie.take_hit(99.0)
+	await ticks(4)
+	ok("a bloater bursts when it dies, and the gas reaches someone close", prey.health < whole, [whole, prey.health])
+	await _clear()
+	prey.position = Vector3(0, 0, -12)
+	zombie = _add(Variants.BLOATER, Vector3(0, 0.05, -20))
+	await ticks(4)
+	whole = prey.health
+	zombie.take_hit(99.0)
+	await ticks(4)
+	ok("and not someone who kept their distance", is_equal_approx(prey.health, whole), prey.health)
+
+
 # Where they turn up
 
 func _check_shares() -> void:
@@ -432,7 +457,7 @@ func _check_shares() -> void:
 			seen[one] = int(seen.get(one, 0)) + 1
 		got[setting] = seen
 	var share := func(setting: int, variant: int) -> float: return got[setting].get(variant, 0) / 60.0
-	ok("every place has some of each", got.values().all(func(seen: Dictionary) -> bool: return seen.size() == 6), "and the plain ones")
+	ok("every place has some of each", got.values().all(func(seen: Dictionary) -> bool: return seen.size() == 7), "and the plain ones")
 	ok("the airfield has the most armor, then the port", share.call(Setting.MILITARY, Variants.ARMORED) > share.call(Setting.INDUSTRIAL, Variants.ARMORED) + 4.0 and share.call(Setting.INDUSTRIAL, Variants.ARMORED) > share.call(Setting.TOWN, Variants.ARMORED) + 4.0, "%d and %d in a hundred, in town %d" % [share.call(Setting.MILITARY, Variants.ARMORED), share.call(Setting.INDUSTRIAL, Variants.ARMORED), share.call(Setting.TOWN, Variants.ARMORED)])
 	ok("lurkers keep to dark interiors", share.call(Setting.INTERIOR, Variants.LURKER) > 30.0 and share.call(Setting.INTERIOR, Variants.LURKER) > share.call(Setting.ROAD, Variants.LURKER) * 3.0, "%d in a hundred" % share.call(Setting.INTERIOR, Variants.LURKER))
 	ok("howlers and flankers roam the town and the roads", [Setting.TOWN, Setting.ROAD].all(func(setting: int) -> bool: return share.call(setting, Variants.HOWLER) + share.call(setting, Variants.FLANKER) > share.call(Setting.MILITARY, Variants.HOWLER) + share.call(Setting.MILITARY, Variants.FLANKER) + 6.0))

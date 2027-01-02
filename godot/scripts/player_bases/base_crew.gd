@@ -16,6 +16,7 @@ const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Meshes := preload("res://scripts/raiders/raider_mesh.gd")
 const Sounds := preload("res://scripts/raiders/raider_sounds.gd")
+const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 
 ## The order is sent to other players, so only ever add to the end.
 enum Stage { ROAD, WORK, OFF, STAYS }
@@ -755,25 +756,39 @@ func _to_truck(base: Node3D, who: Node3D, at: Vector3, _step: float) -> bool:
 func _cover(base: Node3D, who: Node3D, at: Vector3) -> bool:
 	var n: int = maxi(squad.members.find(who), 0)
 	var core: Vector3 = base.core_at()
-	var turn: float = side + (n - squad.members.size() * 0.5) * 0.34
-	var post := _on_ground(core + Vector3(cos(turn), 0.0, sin(turn)) * (POST + n * 1.5))
+	var guns: Array = base.live_turrets()
+	var hunt_gun := not guns.is_empty() and float(who.trait_row["reach"]) > 25.0
+	var post: Vector3
+	if hunt_gun:
+		# Cover from the gun's side of the walls, so the mast is in view.
+		var bay: int = guns[n % guns.size()]
+		var out: Vector3 = (base.bay_spot(bay) - core).slide(Vector3.UP)
+		if out.length() < 0.4:
+			out = Vector3(cos(side), 0.0, sin(side))
+		else:
+			out = out.normalized()
+		post = _on_ground(core + out * (POST + n * 1.5) + out.cross(Vector3.UP) * (float(n) - 1.0) * 2.2)
+	else:
+		var turn: float = side + (n - squad.members.size() * 0.5) * 0.34
+		post = _on_ground(core + Vector3(cos(turn), 0.0, sin(turn)) * (POST + n * 1.5))
 	if not _walk(base, who, at, post, who.trait_row["run"] * 0.8, 1.6):
 		if who._stuck < 2.5:
 			return true
 		who._go = Vector3.INF
 	who._face(zone().global_basis * (core - at))
 	who.aiming = true
-	who.crouched = n % 2 == 0
-	for bay: int in base.live_turrets():
-		var gun: Vector3 = base.bay_spot(bay) + Vector3.UP * 3.0
+	# Stand to look: a crouch puts the wall between them and a gun on its mast.
+	who.crouched = false
+	for bay: int in guns:
+		var gun: Vector3 = base.bay_spot(bay) + Vector3.UP * Look.MAST
 		if gun.distance_to(at) < float(who.trait_row["reach"]) and who.trait_row["reach"] > 25.0:
 			var far := zone().to_global(gun)
 			var hit: Dictionary = who._ray(who.eye(), far)
 			if hit.is_empty() or _flat(zone().to_local(hit["position"]), gun) < 1.4:
 				who.mark = far
 				who.mark_part = "b%d" % bay
-				who.crouched = false
 				return true
+	who.crouched = n % 2 == 0 and not hunt_gun
 	return true
 
 

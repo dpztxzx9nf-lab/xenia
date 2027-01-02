@@ -213,34 +213,36 @@ static func _dump_truck(b: PoiBuilder, x: float, y: float, z: float, yaw: float)
 	for side: float in [-1.0, 1.0]:
 		for axle: Array in [[2.7, 0.55], [-2.2, 1.1]]:
 			var out: float = side * (2.1 - axle[1] * 0.5)
-			b.pipe(Vector3(out - axle[1] * 0.5, 1.2, axle[0]), Vector3(out + axle[1] * 0.5, 1.2, axle[0]), 1.2, P.RUBBER, 16)
-			b.pipe(Vector3(side * 2.0, 1.2, axle[0]), Vector3(side * 2.14, 1.2, axle[0]), 0.62, P.MUSTARD, 12)
-			b.solid_box(Vector3(out, 1.0, axle[0]), Vector3(axle[1], 2.4, 2.1))
-	b.block(Vector3(0, 1.75, 0.3), Vector3(1.9, 0.8, 7.6), P.CHARCOAL)
-	b.block(Vector3(0, 2.75, 3.3), Vector3(3.9, 1.5, 1.9), P.MUSTARD)
-	b.box(Vector3(0, 2.6, 4.28), Vector3(2.0, 1.1, 0.08), P.CHARCOAL)
-	b.box(Vector3(0, 1.6, 4.2), Vector3(4.2, 0.5, 0.3), P.CHARCOAL)
+			var flat: bool = side > 0.0 and float(axle[0]) > 0.0
+			b.pipe(Vector3(out - axle[1] * 0.5, 0.55 if flat else 1.2, axle[0]), Vector3(out + axle[1] * 0.5, 0.55 if flat else 1.2, axle[0]), 0.55 if flat else 1.2, P.RUBBER, 16)
+			b.pipe(Vector3(side * 2.0, 0.55 if flat else 1.2, axle[0]), Vector3(side * 2.14, 0.55 if flat else 1.2, axle[0]), 0.42 if flat else 0.62, P.RUST, 12)
+			b.solid_box(Vector3(out, 0.7 if flat else 1.0, axle[0]), Vector3(axle[1], 1.4 if flat else 2.4, 2.1))
+	b.block(Vector3(0, 1.55, 0.3), Vector3(1.9, 0.8, 7.6), P.CHARCOAL)
+	b.block(Vector3(0, 2.55, 3.3), Vector3(3.9, 1.5, 1.9), P.RUST)
+	b.box(Vector3(0, 2.4, 4.28), Vector3(2.0, 1.1, 0.08), P.CHARCOAL)
+	b.box(Vector3(0, 1.4, 4.2), Vector3(4.2, 0.5, 0.3), P.CHARCOAL)
 	for side: float in [-1.0, 1.0]:
-		b.box(Vector3(side * 1.5, 2.5, 4.28), Vector3(0.5, 0.34, 0.08), P.WHITE)
-	b.block(Vector3(-1.05, 4.2, 3.0), Vector3(1.7, 1.5, 1.7), P.MUSTARD)
-	b.box(Vector3(-1.05, 4.4, 3.88), Vector3(1.4, 0.8, 0.06), P.PANE)
-	b.box(Vector3(-1.94, 4.4, 3.0), Vector3(0.06, 0.8, 1.2), P.PANE)
+		b.box(Vector3(side * 1.5, 2.3, 4.28), Vector3(0.5, 0.34, 0.08), P.CHARCOAL)
+	b.block(Vector3(-1.05, 4.0, 3.0), Vector3(1.7, 1.5, 1.7), P.RUST)
+	b.box(Vector3(-1.05, 4.2, 3.88), Vector3(1.4, 0.8, 0.06), P.CHARCOAL)
+	b.box(Vector3(-1.94, 4.2, 3.0), Vector3(0.06, 0.8, 1.2), P.CHARCOAL)
 	# The bed, open to the back, with its lip over the cab.
-	b.hull(PoiBuilder.corners_of(Rect2(-1.7, -4.0, 3.4, 5.8), 2.4, Rect2(-2.2, -4.5, 4.4, 6.5), 2.9), P.MUSTARD.darkened(0.12))
+	b.hull(PoiBuilder.corners_of(Rect2(-1.7, -4.0, 3.4, 5.8), 2.2, Rect2(-2.2, -4.5, 4.4, 6.5), 2.7), P.RUST.darkened(0.18))
 	for side: float in [-1.0, 1.0]:
-		b.block(Vector3(side * 2.14, 3.7, -1.25), Vector3(0.14, 1.7, 6.5), P.MUSTARD.darkened(0.12))
+		b.block(Vector3(side * 2.14, 3.5, -1.25), Vector3(0.14, 1.7, 6.5), P.RUST.darkened(0.22))
 		for k in 4:
-			b.box(Vector3(side * 2.24, 3.6, -3.8 + k * 1.7), Vector3(0.12, 1.5, 0.2), P.MUSTARD.darkened(0.25))
-	b.block(Vector3(0, 3.7, 1.95), Vector3(4.4, 1.7, 0.14), P.MUSTARD.darkened(0.12))
-	b.block(Vector3(0, 5.1, 2.9), Vector3(4.4, 0.14, 2.2), P.MUSTARD.darkened(0.12))
-	b.bar(Vector3(0, 4.5, 1.95), Vector3(0, 5.1, 1.95), 4.4, 0.14, P.MUSTARD.darkened(0.12))
+			b.box(Vector3(side * 2.24, 3.4, -3.8 + k * 1.7), Vector3(0.12, 1.5, 0.2), P.RUST.darkened(0.3))
+	b.block(Vector3(0, 3.5, 1.95), Vector3(4.4, 1.7, 0.14), P.RUST.darkened(0.22))
+	b.block(Vector3(0, 4.9, 2.9), Vector3(4.4, 0.14, 2.2), P.RUST.darkened(0.22))
+	b.bar(Vector3(0, 4.3, 1.95), Vector3(0, 4.9, 1.95), 4.4, 0.14, P.RUST.darkened(0.22))
 	b.use(Tier.DETAIL)
 	for k in 9:
 		b.boulder(Vector3(-1.3 + (k % 3) * 1.3, 3.0, -3.4 + (k / 3) * 1.7), Vector3(0.8, 0.6, 0.8), ORE, ORE.lightened(0.2), k * 5, 0)
-	b.solid_box(Vector3(0, 3.2, -1.6), Vector3(3.8, 0.7, 5.0))
+	b.solid_box(Vector3(0, 3.0, -1.6), Vector3(3.8, 0.7, 5.0))
+	b.hang(&"crate", Vector3(0.4, 2.55, -2.2), 12.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
 	# The ladder to the cab.
 	for k in 6:
-		b.box(Vector3(1.4, 0.7 + k * 0.42, 4.36), Vector3(0.7, 0.06, 0.12), P.STEEL)
+		b.box(Vector3(1.4, 0.55 + k * 0.42, 4.36), Vector3(0.7, 0.06, 0.12), P.STEEL)
 	b.pop()
 
 

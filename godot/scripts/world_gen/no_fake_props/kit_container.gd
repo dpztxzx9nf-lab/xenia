@@ -21,6 +21,12 @@ const STYLES: Dictionary[StringName, Dictionary] = {
 	&"mailbox": {"title": "Mailbox", "size": Vector3(0.36, 1.55, 0.7), "mouth": Vector3(0, 1.25, 0.45), "cue": "toolbox", "like": Kind.TOOLBOX, "surface": "metal",
 		"solid": [[Vector3(0.36, 1.55, 0.6), Vector3(0, 0.775, 0.05)]], "gives_way": false, "seen": 110.0,
 		"body": "mailbox", "leaves": [["mail_door", Vector3(0, 1.1, 0.39), Vector3(1.8, 0, 0)]]},
+	&"wheelie_bin": {"title": "Wheelie Bin", "size": Vector3(0.6, 1.1, 0.8), "mouth": Vector3(0, 0.95, 0.2), "cue": "dumpster", "like": Kind.DUMPSTER, "surface": "metal",
+		"solid": [[Vector3(0.56, 1.0, 0.72), Vector3(0, 0.5, -0.05)]], "gives_way": false, "seen": 90.0,
+		"body": "wheelie_bin", "leaves": [["bin_lid", Vector3(0, 1.0, -0.32), Vector3(-1.7, 0, 0)]]},
+	&"rain_barrel": {"title": "Rain Barrel", "size": Vector3(0.7, 1.0, 0.7), "mouth": Vector3(0, 0.95, 0.1), "cue": "locker", "like": Kind.LOCKER, "surface": "wood",
+		"solid": [[Vector3(0.62, 0.94, 0.62), Vector3(0, 0.47, 0)]], "gives_way": false, "seen": 90.0,
+		"body": "rain_barrel", "leaves": [["barrel_lid", Vector3(0, 0.94, -0.22), Vector3(-1.55, 0, 0)]]},
 }
 const OPEN_SECONDS := 0.6
 const ICE := Color("bfe3f2")
@@ -143,6 +149,14 @@ static func mesh_of(what: String, tint: Color) -> Mesh:
 				Shapes.draw_mailbox(b, false)
 			"mail_door":
 				Shapes.draw_mail_door(b, Vector3(0, 0, 0.01))
+			"wheelie_bin":
+				_draw_bin(b, tint)
+			"bin_lid":
+				_draw_bin_lid(b, tint)
+			"rain_barrel":
+				_draw_rain(b)
+			"barrel_lid":
+				_draw_rain_lid(b)
 		_drawn[key] = Shapes.mesh_of(b)
 	return _drawn[key]
 
@@ -207,3 +221,29 @@ static func _draw_flap(b: PoiBuilder, way: float) -> void:
 	b.face([Vector3(0, 0, 0), Vector3(way * 0.77, 0, 0), Vector3(way * 0.75, 1.6, 0)] as Array[Vector3], Vector3(0, 0, -1), P.CREAM)
 	b.face([Vector3(0, 0, -0.01), Vector3(way * 0.77, 0, -0.01), Vector3(way * 0.75, 1.6, -0.01)] as Array[Vector3], Vector3(0, 0, 1), P.CREAM.darkened(0.12))
 	b.box(Vector3(way * 0.76, 0.7, 0.01), Vector3(0.03, 1.4, 0.02), P.CHARCOAL)
+
+
+static func _draw_bin(b: PoiBuilder, tint: Color) -> void:
+	var deep := tint.darkened(0.55)
+	b.hull(PoiBuilder.corners_of(Rect2(-0.22, -0.24, 0.44, 0.46), 0.06, Rect2(-0.28, -0.32, 0.56, 0.62), 0.98), tint, false, deep)
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(way * 0.28, 0.98, -0.01), Vector3(0.05, 0.07, 0.68), tint.darkened(0.1))
+		b.box(Vector3(0, 0.98, way * 0.31 - 0.01), Vector3(0.6, 0.07, 0.05), tint.darkened(0.1))
+		b.pipe(Vector3(way * 0.25 - 0.03, 0.1, -0.26), Vector3(way * 0.25 + 0.03, 0.1, -0.26), 0.1, P.STEEL_DARK, 8)
+	b.pipe(Vector3(-0.24, 0.98, -0.4), Vector3(0.24, 0.98, -0.4), 0.018, tint.darkened(0.25))
+
+
+static func _draw_bin_lid(b: PoiBuilder, tint: Color) -> void:
+	b.box(Vector3(0, 0.015, 0.34), Vector3(0.58, 0.03, 0.68), tint.darkened(0.18))
+
+
+static func _draw_rain(b: PoiBuilder) -> void:
+	var wood := P.TIMBER
+	b.turned([Vector2(0.27, 0), Vector2(0.33, 0.22), Vector2(0.355, 0.46), Vector2(0.33, 0.72), Vector2(0.285, 0.94), Vector2(0.255, 0.94), Vector2(0.275, 0.8), Vector2(0, 0.8)], 16, [wood, wood, wood, wood, P.TIMBER_LIGHT, P.TIMBER_DARK, Color("4c7f93")])
+	for hoop: Array in [[0.1, 0.302], [0.3, 0.345], [0.62, 0.347], [0.84, 0.31]]:
+		b.turned([Vector2(hoop[1], -0.028), Vector2((hoop[1] as float) + 0.008, 0), Vector2(hoop[1], 0.028)], 16, [P.STEEL_DARK], Vector3(0, hoop[0], 0))
+	b.tap(Vector3(0, 0.7, 0), 0.34)
+
+
+static func _draw_rain_lid(b: PoiBuilder) -> void:
+	b.turned([Vector2(0.27, 0), Vector2(0.27, 0.03), Vector2(0, 0.03)], 16, [P.TIMBER_DARK], Vector3(0, 0, 0.22))

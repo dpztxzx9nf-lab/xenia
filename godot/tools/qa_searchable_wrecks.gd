@@ -47,6 +47,9 @@ func _check_no_intact_props() -> void:
 		var built: PoiBuilder = Kits.build(p.zone.field, pad)
 		for solid in built.solids:
 			var named := String(solid["group"])
+			# The boatyard is a shed. Hulls left at the float are wrecks, searched with [E].
+			if named == "Boatyard" or named.begins_with("WreckedHull"):
+				continue
 			if named in INTACT or named.to_lower().contains("boat") or named.to_lower().contains("aircraft"):
 				leftover.append("%s:%s" % [pad["id"], named])
 	ok("WorldField POIs keep no intact boat or aircraft solids", leftover.is_empty(), leftover)

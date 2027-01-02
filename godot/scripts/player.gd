@@ -1818,7 +1818,7 @@ func _bite(weight: float) -> void:
 	if humanoid and humanoid.has_method("catch_swing"):
 		humanoid.catch_swing(held)
 	if camera_rig and camera_rig.has_method("add_shake"):
-		var punch := stick * weight * (0.95 if _how == Melee.How.SMASH else 0.55)
+		var punch := stick * weight * (1.10 if _how == Melee.How.SMASH else 0.68)
 		var side := 1.0 if humanoid.swing_side() % 2 == 0 else -1.0
 		camera_rig.add_shake(punch, punch * 0.75 * side, 11.0)
 		# Follow-through: the view keeps travelling with the swing for a beat after contact.

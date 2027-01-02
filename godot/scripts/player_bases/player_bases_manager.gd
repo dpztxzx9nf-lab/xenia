@@ -2097,16 +2097,7 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 	var stored_goods := MoneyKey.count(stash_goods) if base == self else 0
 	var some_stored := stored != Vector2i.ZERO or stored_goods > 0
 	if base.branch_of("vault") == "trade_post":
-		prompt.offer(key, "Swap 8 Scrap for 1 Hardware", LootHud.GOLD, "Hold to use the store. The counter swaps scrap for hardware.")
-		match _hold(pressed):
-			&"tap":
-				if not base.swap_scrap(8):
-					prompt.toast(base.last_error, BAD)
-				else:
-					prompt.toast("The counter paid 1 hardware", GOOD)
-			&"held":
-				if fits != Vector2i.ZERO or goods > 0:
-					base.use_vault()
+		_offer_trade_post(base, key, pressed, fits, goods, stored, some_stored)
 		return
 	var line := "Hold to Take Some With You" if some_stored else "Nothing on you to store"
 	if fits != Vector2i.ZERO or goods > 0:
@@ -2119,18 +2110,51 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 			if fits != Vector2i.ZERO or goods > 0:
 				base.use_vault()
 		&"out":
-			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
-			if base == self:
-				if trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion()) > 0:
-					trade.save()
-					save_state()
-			if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
-				prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
-				_money_key.let_go()
-			elif some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
-				prompt.toast("Vault locked", UiKit.BAD)
+			_take_vault(base, stored)
+	prompt.progress(_money_key.part())
+
+
+## Trade Post: tap swaps scrap for hardware, hold still stores or takes some with you.
+func _offer_trade_post(base: Node3D, key: String, pressed: bool, fits: Vector2i, goods: int, stored: Vector2i, some_stored: bool) -> void:
+	var can_swap: bool = trade.within_reach().y >= 8
+	var can_store := fits != Vector2i.ZERO or goods > 0
+	var line := "Swap 8 Scrap for 1 Hardware" if can_swap else ("Store %s" % MoneyKey.words(fits, goods) if can_store else "Nothing on you to store")
+	var about := "The counter swaps scrap for hardware."
+	if some_stored:
+		about = "Hold to take some with you. " + about
+	elif can_store:
+		about = "Hold to store what you carry. " + about
+	prompt.offer(key, line, LootHud.GOLD, about)
+	match _money_key.tick(pressed, get_process_delta_time()):
+		&"tap":
+			if can_swap:
+				if not base.swap_scrap(8):
+					prompt.toast(base.last_error, BAD)
+				else:
+					prompt.toast("The counter paid 1 hardware", GOOD)
+			elif can_store:
+				base.use_vault()
+		&"out":
+			if some_stored:
+				_take_vault(base, stored)
+			elif can_store:
+				base.use_vault()
 				_money_key.let_go()
 	prompt.progress(_money_key.part())
+
+
+func _take_vault(base: Node3D, stored: Vector2i) -> void:
+	var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
+	if base == self:
+		if trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion()) > 0:
+			trade.save()
+			save_state()
+	if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
+		prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
+		_money_key.let_go()
+	elif some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
+		prompt.toast("Vault locked", UiKit.BAD)
+		_money_key.let_go()
 
 
 ## Everything the player carries, as far as there is room.

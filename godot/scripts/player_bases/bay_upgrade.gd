@@ -10,6 +10,7 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const INK := Glass.INK
 const MUTED := Glass.SOFT
 const BAD := Glass.RED
+const MARK := "mark"
 
 var host: Node
 var keeper: Node
@@ -47,6 +48,41 @@ func _ready() -> void:
 	visible = false
 
 
+## A controller, or the arrow keys, need something to start from. A mouse never sees it.
+func _input(event: InputEvent) -> void:
+	if not open or _focused() != null:
+		return
+	for way: StringName in [&"ui_up", &"ui_down", &"ui_left", &"ui_right", &"ui_accept"]:
+		if event.is_action_pressed(way):
+			_focus_first()
+			get_viewport().set_input_as_handled()
+			return
+
+
+## What of the sheet has the focus.
+func _focused() -> Control:
+	var now := get_viewport().gui_get_focus_owner()
+	return now if now and _drawer.is_ancestor_of(now) and now.is_visible_in_tree() and not now.is_queued_for_deletion() else null
+
+
+func _focus_first() -> void:
+	_focus_on("up")
+
+
+func _focus_on(mark: String) -> void:
+	var fallback: Button = null
+	for each: Button in _drawer.find_children("*", "Button", true, false):
+		if each.is_queued_for_deletion() or not each.is_visible_in_tree():
+			continue
+		if fallback == null and not each.disabled:
+			fallback = each
+		if String(each.get_meta(MARK, "")) == mark and not each.disabled:
+			each.grab_focus()
+			return
+	if fallback:
+		fallback.grab_focus()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
 		close()
@@ -68,6 +104,8 @@ func show_bay(base: Node, at: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	host._player.overlay_locked = true
 	refresh()
+	if Controller.in_hand():
+		_focus_first()
 
 
 func close() -> void:
@@ -76,6 +114,9 @@ func close() -> void:
 	open = false
 	visible = false
 	moving = false
+	var held := get_viewport().gui_get_focus_owner()
+	if held and _drawer.is_ancestor_of(held):
+		held.release_focus()
 	host._player.overlay_locked = false
 	if not Boot.map_open:
 		Input.mouse_mode = _prior_mouse
@@ -88,6 +129,8 @@ func refresh() -> void:
 	if held.is_empty():
 		close()
 		return
+	var focus := _focused()
+	var mark := String(focus.get_meta(MARK, "")) if focus else ""
 	var kind := String(held.get("kind", ""))
 	var spec: Dictionary = Catalog.spec(kind)
 	var tier := int(held.get("tier", 1))
@@ -118,6 +161,8 @@ func refresh() -> void:
 	_shift.text = "Cancel move" if moving else "Move this bay"
 	_note.text = "Pick an empty snap slot." if moving else ""
 	_note.add_theme_color_override("font_color", MUTED)
+	if Controller.in_hand() or mark != "":
+		_focus_on(mark if mark != "" else "up")
 
 
 func _fill_branch(kind: String, tier: int, branch: String) -> void:
@@ -142,6 +187,7 @@ func _fill_branch(kind: String, tier: int, branch: String) -> void:
 		var btn := Sheet.button(words, func() -> void: _pick_branch(id))
 		Sheet.dress(btn, chosen)
 		btn.disabled = chosen or not keeper.can_build()
+		btn.set_meta(MARK, id)
 		_branch.add_child(btn)
 		var blurb := _label(String(row["blurb"]), 13, MUTED)
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -164,6 +210,7 @@ func _fill_move(kind: String) -> void:
 				continue
 			any = true
 			var btn := Sheet.button("Slot %d" % (i + 1), func() -> void: _move_to(i))
+			btn.set_meta(MARK, "slot%d" % i)
 			_move.add_child(btn)
 	if not any:
 		_move.add_child(_label("No free slot fits this bay.", 14, MUTED))
@@ -219,7 +266,9 @@ func _build() -> void:
 	_title = Sheet.words("", 24, INK, 700)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_title)
-	top.add_child(Sheet.button("Close", close))
+	var shut := Sheet.button("Close", close)
+	shut.set_meta(MARK, "close")
+	top.add_child(shut)
 	_level = _label("", 16, INK)
 	col.add_child(_level)
 	_about = _label("", 15, INK)
@@ -229,11 +278,13 @@ func _build() -> void:
 	col.add_child(_cost)
 	_up = Sheet.button("Upgrade", _upgrade)
 	Sheet.main(_up)
+	_up.set_meta(MARK, "up")
 	col.add_child(_up)
 	_branch = VBoxContainer.new()
 	_branch.add_theme_constant_override("separation", 6)
 	col.add_child(_branch)
 	_shift = Sheet.button("Move this bay", _toggle_move)
+	_shift.set_meta(MARK, "move")
 	col.add_child(_shift)
 	_move = VBoxContainer.new()
 	_move.add_theme_constant_override("separation", 6)

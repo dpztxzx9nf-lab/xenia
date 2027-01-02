@@ -7,6 +7,7 @@ const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
 
 const SAVE := "user://qa_bay_levels.json"
 const SKILL_SAVE := "user://qa_bay_levels_skills.json"
@@ -114,6 +115,7 @@ func _check_levels() -> void:
 	ok("every bay kind goes to level 5", Catalog.max_tier("generator") == 5 and Catalog.max_tier("gunsmith") == 5 and Catalog.max_tier("garage") == 5 and Catalog.max_tier("vault") == 5 and Catalog.max_tier("walls") == 5 and Catalog.max_tier("turret") == 5)
 	ok("walls reach level 5", bases.place_or_upgrade("walls", -1) and bases.place_or_upgrade("walls", -1) and bases.place_or_upgrade("walls", -1) and bases.place_or_upgrade("walls", -1) and bases.place_or_upgrade("walls", -1) and bases.walls_tier == 5, bases.walls_tier)
 	ok("level 5 walls hold more than level 3", Catalog.tier_stat("walls", "hp", 5) > Catalog.tier_stat("walls", "hp", 3))
+	ok("wall climbs have a threshold for every wall level", Tactics.CROWD.size() >= Catalog.max_tier("walls") and Tactics.CROWD[bases.walls_tier - 1] > Tactics.CROWD[2], Tactics.CROWD)
 	var gen := bases.snap_bay_for("generator")
 	ok("a generator reaches level 5 after it specializes", _up("generator", gen, 5, "fuel"), bases.last_error)
 	ok("level 5 pays more than level 3", Catalog.tier_stat("generator", "scrap_min", 5) > Catalog.tier_stat("generator", "scrap_min", 3))
@@ -136,6 +138,11 @@ func _check_branch() -> void:
 	var scrap_was: int = p.trading.scrap
 	var hardware_was: int = p.trading.hardware
 	ok("the counter swaps scrap for hardware", bases.swap_scrap(8) and p.trading.scrap == scrap_was - 8 and (p.trading.hardware == hardware_was + 1 or bases.stash_hardware >= 1), [p.trading.scrap, p.trading.hardware, bases.stash_hardware])
+	bases.use_vault()
+	var stored_h: int = bases.stash_hardware
+	var stored_s: int = bases.stash_scrap
+	ok("a trade post still stores what is carried", stored_h + stored_s > 0, [stored_h, stored_s])
+	ok("and still lets some of it back out", bases.withdraw_vault(mini(1, stored_h), mini(2, stored_s)) and bases.stash_hardware == stored_h - mini(1, stored_h) and bases.stash_scrap == stored_s - mini(2, stored_s), [bases.stash_hardware, bases.stash_scrap])
 	var paid_h: int = p.trading.hardware
 	var paid_s: int = p.trading.scrap
 	ok("changing a specialization costs materials", bases.set_branch(vault, "vault") and bases.branch_of("vault") == "vault" and p.trading.hardware < paid_h and p.trading.scrap < paid_s, [p.trading.hardware, p.trading.scrap, bases.last_error])

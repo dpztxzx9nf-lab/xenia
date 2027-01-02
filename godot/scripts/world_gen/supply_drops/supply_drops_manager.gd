@@ -73,6 +73,7 @@ var _takes := false  # It also takes what somebody lays down.
 var _lays := false  # The world we are in throws out loot that is everybody's.
 var _asked_at: Dictionary[StringName, float] = {}
 var _look_wait := 0.0
+var _rule_spots: Array = []
 var _drop_n := 0
 var _convoy_n := 0
 var _flare_n := 0
@@ -430,7 +431,9 @@ func _tick_shared(delta: float) -> void:
 		_knows = true
 		_lays = true
 		_takes = true
-		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))):
+		if rules.due(delta):
+			_rule_spots = host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))
+		if rules.tick(delta, _rule_spots):
 			_spread()
 		rules.loot.flush(func(words: Dictionary) -> void:
 			_send(words.duplicate())

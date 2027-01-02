@@ -4,13 +4,15 @@ extends Node
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_busy_spots.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799
 ## --only=cove street,city avenue   just those spots. Beside those of qa_places_fps.gd: "poles", the undergrounds
 ##                                  "drain" and "mine shaft", "gunfight" (a shot every 0.12 s, limbs flying, in the fishing
-##                                  village), "sprint" (to and fro along the same street with a rifle), and "base night", which is a fully built base after dark.
+##                                  village), "sprint" (to and fro along the same street with a rifle), "base night", which is a fully built base after dark,
+##                                  "driving" (the town hub pickup on the road) and "holdout" (the town generator with its wave).
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
 ## --levers=season                  only what the seasons brought, told as milliseconds against the same round with all of it on.
 ## --levers=storm                   what a storm costs beside a clear sky, so a cost reads as a negative saving.
 ## --hold=3.4                       a time of the year to hold (3.4 winter, 1.4 summer). Works in a release build too.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
+## --quick                          fewer frames at each spot, for a machine that draws in software.
 const CalmSky := preload("res://tools/calm_sky.gd")
 const Fps := preload("res://tools/qa_places_fps.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
@@ -39,8 +41,9 @@ const Limbs := preload("res://scripts/zombie_limbs.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const SHOT_EVERY := 0.12
 const ROUNDS := 5
-const BLOCK := 50
-const SETTLE := 5
+var _block := 50
+var _settle := 5
+var _plain_rounds := 12
 var p: Node
 var _levers := LEVERS
 var _rounds := ROUNDS
@@ -53,6 +56,7 @@ var _shots := 0
 var _runs := false
 var _ran := 0.0
 var _sprinted := 0  # Frames in which the player really ran.
+var _drives := false
 
 
 func _ready() -> void:
@@ -77,6 +81,10 @@ func _ready() -> void:
 		if arg.begins_with("--hold="):
 			_year = float(arg.trim_prefix("--hold="))
 			Climate.hold(_year)
+		if arg == "--quick":
+			_block = 24
+			_settle = 3
+			_plain_rounds = 4
 	Save.path = "user://qa_busy_spots.json"
 	Save.wipe()
 	p = load("res://scenes/play.tscn").instantiate()
@@ -132,6 +140,10 @@ func _ready() -> void:
 		p.player.equip_weapon("glock")
 	if only.is_empty() or "base night" in only:
 		await _base(levers)
+	if only.is_empty() or "driving" in only:
+		await _drive(levers)
+	if only.is_empty() or "holdout" in only:
+		await _holdout(levers)
 	Save.wipe()
 	get_tree().quit()
 
@@ -145,6 +157,8 @@ func _keys(down: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if _drives and not get_tree().paused:
+		Input.action_press(&"move_forward")
 	if _runs and not get_tree().paused:
 		_keys(true)
 		_ran += delta
@@ -218,6 +232,35 @@ func _stand(at: Vector3, ahead: Vector2, snap := true) -> void:
 	await get_tree().create_timer(9.0).timeout
 
 
+func _drive(levers: bool) -> void:
+	var buggy: Node3D = p.buggies.get("crossroads")
+	if buggy == null:
+		print("COST no vehicle")
+		return
+	await _stand(buggy.global_position + Vector3(2.6, 0.4, 0.0), Vector2(1, 0))
+	if not buggy.enter_seat(p.player, 0):
+		print("COST could not sit in the car")
+		return
+	_drives = true
+	await _measure("driving", levers)
+	_drives = false
+	Input.action_release(&"move_forward")
+	buggy.exit_vehicle(p.player)
+
+
+func _holdout(levers: bool) -> void:
+	var at: Vector3 = p.holdouts.generator_at(0)
+	if not at.is_finite():
+		print("COST no holdout")
+		return
+	await _stand(p._open_ground(p.zone.to_global(at) + Vector3(0.0, 0.2, 1.4)), Vector2(0, -1))
+	if not p.holdouts.start(0, p.zone.to_local(p.player.global_position)):
+		print("COST holdout would not start")
+		return
+	await _wait(240)
+	await _measure("holdout", levers)
+
+
 func _base(levers: bool) -> void:
 	var spot := Vector3.INF
 	for guess: Vector3 in [Fps.Places.stand([&"main_street", 70.0, 55.0]), Fps.Places.stand([&"camp", 48.0, 36.0]), Vector3(90, 0, 70)]:
@@ -242,6 +285,7 @@ func _base(levers: bool) -> void:
 
 
 func _measure(spot: String, levers: bool) -> void:
+	print("COST starting ", spot)
 	if "--profile" in OS.get_cmdline_user_args():
 		print("PROF-ON ", spot)
 		await get_tree().create_timer(6.0).timeout
@@ -251,20 +295,20 @@ func _measure(spot: String, levers: bool) -> void:
 	var names := _levers if levers else ["none"]
 	var sums := {}
 	var means := {}  # Of every round, by lever.
-	for i in _rounds if levers else 12:
+	for i in _rounds if levers else _plain_rounds:
 		for lever: String in names:
 			_pull(lever)
-			await _wait(SETTLE)
+			await _wait(_settle)
 			var row: Array = sums.get_or_add(lever, [[], 0.0, 0.0, 0.0, 0.0])
 			var before := Time.get_ticks_usec()
-			for f in BLOCK:
+			for f in _block:
 				await get_tree().process_frame
 				var now := Time.get_ticks_usec()
 				row[0].append((now - before) / 1000.0)
 				before = now
 				row[1] += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 				row[2] += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
-			means.get_or_add(lever, []).append(row[0].slice(-BLOCK).reduce(func(a: float, b: float) -> float: return a + b) / BLOCK)
+			means.get_or_add(lever, []).append(row[0].slice(-_block).reduce(func(a: float, b: float) -> float: return a + b) / _block)
 			row[3] = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 			row[4] = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
 			while not _undo.is_empty():

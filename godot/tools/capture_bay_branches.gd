@@ -43,6 +43,7 @@ func _ready() -> void:
 		print("no place: ", bases.last_error, " at ", spot)
 		get_tree().quit(1)
 		return
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	bases._raise()
 	if not _raise_all():

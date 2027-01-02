@@ -138,6 +138,7 @@ func _check_base() -> void:
 	var purse: Node = p.trading
 	var bases: Node3D = p.player_bases
 	ok("a base goes up", bases.plant_core(_surface()), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	put(bases.core_at() + Vector3(5.6, 0.2, 0))
 	await ticks(20)
 	ok("the bank pays for what is ordered to a base", purse.within_reach() == Vector2i(250, 300), purse.within_reach())
@@ -251,6 +252,7 @@ func _check_heavy() -> void:
 	bases._asked.clear()
 	if not bases.planted():
 		bases.plant_core(_surface())
+		bases.rank = 5  # Older checks still fill every bay.
 	purse.add_hardware(5000)
 	purse.scrap = most
 	put(bases.core_at() + Vector3(5.6, 0.2, 0))

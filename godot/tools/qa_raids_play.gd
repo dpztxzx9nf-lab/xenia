@@ -132,6 +132,7 @@ func _raided() -> void:
 	friend.at = _surface() + Vector3(0, 0, 60)
 	await ticks(60)
 	ok("a base goes up", bases.plant_core(_surface()), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	tell("ow_base", {"do": "strike", "k": "f".repeat(48), "rows": [["w0", 5.0, 0]]})
 	await ticks(4)
 	ok("without a vault it cannot be raided", bases.wear.is_empty(), bases.wear)

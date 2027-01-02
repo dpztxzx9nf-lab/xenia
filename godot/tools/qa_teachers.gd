@@ -174,6 +174,7 @@ func _base() -> void:
 	put(at + Vector3(0, 0.2, 3.4))
 	await ticks(30)
 	ok("a base", bases.plant_core(at), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	for row: Array in [["walls", -1], ["generator", 1], ["home", 8], ["bunkhouse", 10]]:
 		bases._set_station(row[0], row[1], 2)

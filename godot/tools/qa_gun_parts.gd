@@ -228,6 +228,7 @@ func _check_bench() -> void:
 	var purse: Node = p.trading
 	var pack: RefCounted = p.logistics.pack
 	ok("a base goes up", bases.plant_core(_surface()), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	put(bases.core_at() + Vector3(5.6, 0.2, 0))
 	await ticks(30)
 	purse.add_hardware(300)

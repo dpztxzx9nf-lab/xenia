@@ -318,6 +318,7 @@ func _home() -> void:
 	put(at + Vector3(0, 0.2, 3.4))
 	await ticks(30)
 	ok("a base to bring them to", bases.plant_core(at), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	for row: Array in [["walls", -1], ["generator", 1], ["home", 8]]:
 		bases._set_station(row[0], row[1], 2)
@@ -465,6 +466,7 @@ func _settle(rows: Array) -> bool:
 	await ticks(30)
 	if not bases.plant_core(at):
 		return false
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	for row: Array in rows:
 		bases._set_station(row[0], row[1], row[2])

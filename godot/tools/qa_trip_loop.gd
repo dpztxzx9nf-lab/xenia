@@ -154,6 +154,7 @@ func _check_bay() -> void:
 	var bases: Node3D = p.player_bases
 	var purse: Node = p.trading
 	ok("a base goes up", bases.plant_core(_surface()), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	put(bases.core_at() + Vector3(5.6, 0.2, 0))
 	await ticks(30)
 	ok("a base is home as well", trip.at_home())

@@ -97,6 +97,7 @@ func _check_plant() -> void:
 	await ticks(6)
 	ok("no compound before planting", not bases.planted())
 	ok("planting on valid surface raises a Base Core", bases.plant_core(spot) and bases.planted(), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	ok("a second core is refused", not bases.plant_core(spot + Vector3(60, 0, 0)))
 	ok("the core sits on the chosen pad", Vector2(bases.core_at().x, bases.core_at().z).distance_to(Vector2(spot.x, spot.z)) < 1.5, [bases.core_at(), spot])
 	ok("the compound mesh is in the world", bases.get_node_or_null("Compound") != null)

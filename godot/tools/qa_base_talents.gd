@@ -40,6 +40,7 @@ func _ready() -> void:
 	for near: Vector3 in [Places.stand([&"camp", 48.0, 36.0]), Places.stand([&"main_street", 70.0, 55.0]), Places.stand([&"timber_lodge", 40.0, 30.0]), Places.stand([&"camp", 160.0, 120.0])]:
 		await go(near)
 		if bases.plant_core(near):
+			bases.rank = 5  # Older checks still fill every bay.
 			break
 	ok("a base stands", bases.planted(), bases.last_error)
 	p.trading.add_hardware(9000, "Test")

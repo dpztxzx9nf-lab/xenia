@@ -125,6 +125,10 @@ func accept(from: int, data: Dictionary) -> void:
 		if _watch._trusted(from):
 			_hear(data.get("rows"), data.get("crates"), data.get("crews"), data.get("due"))
 		return
+	if data["do"] == "rank_raid":
+		if _watch._runs():
+			siege.call_rank_raid(from if from != 0 else _watch._me())
+		return
 	# Somebody has the lid off, and this game says whether that counts.
 	var body: Variant = _host._world.remotes.get(from)
 	if _watch._runs() and ClanPass.number(data.get("id")) and is_instance_valid(body) and not body.is_down():
@@ -228,6 +232,7 @@ func _follow(row: Array) -> void:
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				_host.note_raid_held()
 				Career.note_dawn(NIGHT_XP)
 				_host.note_night()
 				_host.save_state()
@@ -272,6 +277,7 @@ func _follow_crew(row: Array, base: Node3D, was: int, place: String, mine: bool,
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				_host.note_raid_held()
 				_host.note_night()
 				_host.save_state()
 			var stays := show.rows().any(func(crew: Array) -> bool: return int(crew[1]) == whose and int(crew[2]) == Show.Crew.Stage.STAYS)

@@ -466,6 +466,8 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	_at = check["at"]
 	_yaw = _facing()
 	_planted = true
+	rank = Tiers.CAMP
+	raid_held = false
 	owner_id = _who
 	prod = Prod.fresh()
 	_raise()
@@ -605,6 +607,59 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	return true
 
 
+## Whether this compound can rise one rank. Materials are checked by whoever pays.
+func _rank_ready() -> int:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return 0
+	if not can_build():
+		last_error = "No build permission"
+		return 0
+	var next := Tiers.next_rank(rank)
+	if next == 0:
+		last_error = "This is a Fortress"
+		return 0
+	if Tiers.needs_raid(next) and not raid_held:
+		last_error = "Hold a raid at %s first" % Tiers.name_of(rank)
+		return 0
+	return next
+
+
+## Raise the compound one rank, if the materials are there and a raid at this rank was held.
+func raise_rank() -> bool:
+	var next := _rank_ready()
+	if next == 0:
+		return false
+	if not _pay(Tiers.cost_hardware(next), Tiers.cost_scrap(next)):
+		return false
+	_take_rank(next)
+	_award_build()
+	if prompt:
+		prompt.toast("%s stands" % Tiers.name_of(rank), GOOD)
+	return true
+
+
+## A clanmate already paid on their own game. Raise without charging this owner again.
+func take_paid_rank(hardware: int, scrap: int) -> bool:
+	var next := _rank_ready()
+	if next == 0:
+		return false
+	if hardware != Tiers.cost_hardware(next) or scrap != Tiers.cost_scrap(next):
+		last_error = "The rank cost has changed"
+		return false
+	_take_rank(next)
+	return true
+
+
+func _take_rank(next: int) -> void:
+	rank = Tiers.clamp_rank(next)
+	raid_held = false
+	walls_tier = maxi(walls_tier, Tiers.walls_of(rank))
+	_raise()
+	save_state()
+
+
 func move_bay(from: int, to: int) -> bool:
 	last_error = ""
 	if not _planted:
@@ -693,6 +748,43 @@ func _shift_bay(from: int, to: int) -> void:
 		let_down_parked(_garage_pad())
 	_raise()
 	save_state()
+
+
+## Ask the night horde to come now, with the usual radio warning, so this rank can be held.
+func call_rank_raid() -> bool:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return false
+	if rank >= Tiers.LAST:
+		last_error = "This is a Fortress"
+		return false
+	if raid_held:
+		last_error = "This rank already held a raid"
+		return false
+	if watch == null or watch.night == null or watch.night.siege == null:
+		last_error = "No raid can be called from here"
+		return false
+	if watch.night.siege.on(watch._me()):
+		last_error = "A raid is already coming"
+		return false
+	if watch._runs():
+		if not watch.night.siege.call_rank_raid(watch._me()):
+			last_error = "The raid could not set out"
+			return false
+	elif Net.using_dedicated:
+		_send({"do": "rank_raid"})
+	else:
+		_send_to(int(_world._keeper), {"do": "rank_raid"})
+	if prompt:
+		prompt.toast("Radio: a raid is heading for your base", AMBER)
+	return true
+
+
+func note_raid_held() -> void:
+	if not raid_held:
+		raid_held = true
+		save_state()
 
 
 func _set_station(kind: String, bay: int, tier: int) -> void:
@@ -1154,6 +1246,8 @@ func save_state() -> void:
 		"accent": accent_i,
 		"gate_locked": gate_locked,
 		"walls": walls_tier,
+		"rank": rank,
+		"raid_held": raid_held,
 		"held": nights_held,
 		"works": fitted,
 		"flood": flood,
@@ -1206,6 +1300,7 @@ func load_state() -> void:
 	gate_locked = bool(data.get("gate_locked", true))
 	walls_tier = clampi(int(data.get("walls", 0)), 0, Catalog.max_tier("walls"))
 	nights_held = maxi(0, int(data.get("held", 0)))
+	raid_held = data.get("raid_held") == true
 	fitted = Rules.clean_works(data.get("works"))
 	gate_side = clampi(int(data.get("gate_side", 0)), 0, 3)
 	wall_shape = clampi(int(data.get("wall_shape", 0)), 0, 2)
@@ -1266,6 +1361,7 @@ func load_state() -> void:
 				if not cleaned.is_empty():
 					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
+	rank = Tiers.from_save(data.get("rank"), Tiers.inferred(_bays, walls_tier)) if data.has("rank") else Tiers.inferred(_bays, walls_tier)
 	prod = Prod.clean(data.get("prod"), _bays)
 	if data.get("prod") == null and tier_of("generator") > 0:
 		prod = Prod.fresh()
@@ -1289,6 +1385,8 @@ func wipe() -> void:
 	prod = {}
 	_bays.clear()
 	walls_tier = 0
+	rank = Tiers.CAMP
+	raid_held = false
 	nights_held = 0
 	fitted = {}
 	yard = []
@@ -2765,7 +2863,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "gate_side": gate_side, "wall_shape": wall_shape, "yard": yard, "paint": paint_i, "yard_flag": yard_flag, "sign": sign_text, "trophies": trophies, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "rank": rank, "raid_held": raid_held, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "gate_side": gate_side, "wall_shape": wall_shape, "yard": yard, "paint": paint_i, "yard_flag": yard_flag, "sign": sign_text, "trophies": trophies, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
 		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
@@ -2851,7 +2949,7 @@ func accept(from: int, data: Dictionary) -> void:
 		"away":
 			if Net.using_dedicated:
 				_hear_away(data)
-		"attacks", "bites", "due", "siege", "relief", "meddle":
+		"attacks", "bites", "due", "siege", "relief", "meddle", "rank_raid":
 			watch.accept(from, data)
 
 
@@ -3111,6 +3209,21 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				_raise()
 				save_state()
 				reply["ok"] = true
+		"rank":
+			var kept := last_error
+			if take_paid_rank(hardware, scrap):
+				prompt.toast("%s raised the base to %s" % [title, Tiers.name_of(rank)], GOOD)
+				reply["ok"] = true
+			else:
+				reply["why"] = last_error if last_error != "" else "The rank could not be raised"
+			last_error = kept
+		"raid":
+			var kept_raid := last_error
+			if call_rank_raid():
+				reply["ok"] = true
+			else:
+				reply["why"] = last_error if last_error != "" else "The raid could not be called"
+			last_error = kept_raid
 		"build":
 			if data.get("kind") is String and ClanPass.number(data.get("bay")) and ClanPass.number(data.get("tier")):
 				var kept := last_error
@@ -3312,7 +3425,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 				_open_bundle()
 		"put":
 			_refund(asked["hardware"] - mini(hardware, asked["hardware"]), asked["scrap"] - mini(scrap, asked["scrap"]))
-		"mend", "brace", "ditch", "yard":
+		"mend", "brace", "ditch", "rank", "yard":
 			if not ok:
 				_refund(asked["hardware"], asked["scrap"])
 		"build":

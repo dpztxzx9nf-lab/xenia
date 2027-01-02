@@ -48,6 +48,7 @@ func _ready() -> void:
 		p._packs[i]["rest"] = 1e9
 	var spot := _spot()
 	ok("a core plants", bases.plant_core(spot), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	_check_levels()
 	_check_branch()
 	_check_move()

@@ -58,6 +58,7 @@ func _ready() -> void:
 	await _start()
 	if "--part=cost" in OS.get_cmdline_user_args():
 		p.player_bases.plant_core(_surface())
+		p.player_bases.rank = 5  # Older checks still fill every bay.
 		await _check_cost()
 		await _leave()
 		return

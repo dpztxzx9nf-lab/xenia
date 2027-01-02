@@ -140,6 +140,7 @@ func _go_to(spot: Vector3) -> void:
 func _keeps_all(spot: Vector3) -> void:
 	await _go_to(spot)
 	ok("a base stands", bases.plant_core(spot), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases.walls_tier = 2
 	bases.stash_hardware = 900
 	bases.stash_scrap = 77

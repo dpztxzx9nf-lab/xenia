@@ -537,6 +537,9 @@ func _furnish() -> void:
 	var beside := preload("res://scripts/world_gen/props/roadside_live.gd").new()
 	beside.setup(zone, player, no_fake, props)
 	add_child(beside)
+	var blinds := preload("res://scripts/world_gen/detour_blinds.gd").new()
+	blinds.setup(zone, no_fake)
+	add_child(blinds)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player

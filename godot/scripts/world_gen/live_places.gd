@@ -208,9 +208,13 @@ const STOP_PACK_ASIDE := 41.0
 ## Where the ambience in region_ambience.gd finds its sounds.
 const SOUND_SPOTS := {
 	"town": [&"main_street", -24.0, -50.0], "gas": [&"main_street", -20.0, 43.0], "barn": [&"main_street", 40.0, 78.0],
+	"millbrook": [&"millbrook", -42.0, -26.0],
+	"timber": [&"timber_lodge", -20.0, 6.0], "lookout": [&"fire_lookout", -10.0, -14.0], "cinder": [&"cinder_ridge", -14.0, -58.0],
 	"desert_hangar": [&"airfield", -68.0, -58.0], "desert_tower": [&"airfield", 8.0, -58.0],
+	"gulch": [&"silver_gulch", -4.0, 38.0],
 	"freighter": [&"kelp_bay_port", 4.0, 322.0], "container_port": [&"kelp_bay_port", -20.0, 372.0],
 	"shed_4": [&"kelp_bay_port", 34.0, 282.0], "lighthouse": [&"lighthouse", 94.0, 76.0],
+	"city": [&"kelp_bay_city", -56.0, -32.0], "maple": [&"maple_heights", -49.2, 4.5], "cove": [&"gull_cove", 32.0, 54.0],
 }
 
 static var _field: WorldField

@@ -40,9 +40,9 @@ const LOCAL_FRESH := {
 	Setting.ROAD: 0.5, Setting.TOWN: 0.75, Setting.LODGING: 0.75, Setting.MILITARY: 0.35,
 	Setting.INDUSTRIAL: 0.4, Setting.OUTPOST: 0.6, Setting.INTERIOR: 0.4,
 }
-## After sunset more of them lie in wait, hunt and scream.
+## After sunset more of them stand idle, hunt and scream.
 const AT_NIGHT := {LURKER: 1.25, HOWLER: 1.5, FLANKER: 1.3}
-## Dark halls near a pack, where its sleepers would rather lie: [pad, x, z, spread].
+## Dark halls near a pack, where some stand idle: [pad, x, z, spread].
 const LAIRS: Array[Array] = [
 	[&"airfield", -104.0, -58.0, 11.0], [&"airfield", -68.0, -58.0, 11.0], [&"airfield", -32.0, -58.0, 11.0],
 ]
@@ -72,7 +72,7 @@ const SWINGS := 2
 const VARIANT_SHIFT := 2
 const VEST_SHIFT := 5
 const HELMET_SHIFT := 7
-const ASLEEP := 1 << 9
+const POSTED := 1 << 9
 const HOWLS := 1 << 10
 const BURSTS := 1 << 11
 const WINDED := 1 << 12
@@ -97,19 +97,15 @@ const REELS := 1 << 28
 ## It has somebody by the shoulders, or by the ankle.
 const GRIPS := 1 << 29
 
-# How far a sleeper notices someone, in meters: walking, creeping and running.
-const WAKE_WALK := 4.5
-const WAKE_CREEP := 2.4
-const WAKE_RUN := 7.0
-# How far a shot is heard by those lying still and by howlers.
+# How far a shot is heard by those standing idle and by howlers.
 const LOUD_SHOT := 32.0
 const QUIET_SHOT := 6.0
 const SHOT_DRAWS := 52.0  # A loud shot still turns those on their feet who stand further off.
-const MOST_ASLEEP := 5
-# A weapon light held on a sleeper wakes it: how far, how close to the middle of the beam.
+const MOST_POSTED := 5
+# A weapon light held on an idle one: how far, how close to the middle of the beam.
 const LAMP_RANGE := 14.0
 const LAMP_ANGLE := 0.40
-const BEAM_WAKES := 22.0  # The same for any other beam: headlights, or a friend's lamp.
+const BEAM_REACH := 22.0  # The same for any other beam: headlights, or a friend's lamp.
 const NO_MESH := 60.0  # Nothing to walk on for this many meters: the region was never baked.
 const HOWL_RANGE := 45.0
 const HOWL_HOLD := 13.0  # Seconds the others keep coming, however far away that is.
@@ -145,7 +141,7 @@ static func _roofed(zone: Node3D, at: Vector3) -> bool:
 	return not zone.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
-# A place to lie in one of the dark halls within reach of the pack, or nothing.
+# A place to stand in one of the dark halls within reach of the pack, or nothing.
 static func _find_lair(zone: Node3D, middle: Vector3) -> Dictionary:
 	var near: Array[Vector4] = []
 	for lair in LAIRS:
@@ -155,8 +151,8 @@ static func _find_lair(zone: Node3D, middle: Vector3) -> Dictionary:
 	if near.is_empty():
 		return {}
 	var hall: Vector4 = near.pick_random()
-	var bed := find_bed(zone, Vector3(hall.x, hall.y, hall.z), hall.w)
-	return bed if not bed.is_empty() and _roofed(zone, bed["at"]) else {}
+	var post := find_post(zone, Vector3(hall.x, hall.y, hall.z), hall.w)
+	return post if not post.is_empty() and _roofed(zone, post["at"]) else {}
 
 
 static func of(flags: int) -> int:
@@ -164,32 +160,31 @@ static func of(flags: int) -> int:
 	return variant if variant < NAMES.size() else PLAIN
 
 
-## What the next zombie of a pack is, and where: {"variant", "at", "yaw"}. A sleeper needs a
-## place to lie, and only so many may wait at once, because nobody is chasing the player
-## in their stead.
+## What the next zombie of a pack is, and where: {"variant", "at", "yaw"}. One that stands
+## idle needs a place in a building or beside a car, and only so many wait at once.
 static func arrival(kind: int, spot: Vector3, zone: Node3D, middle: Vector3, spread: float, others: Array) -> Dictionary:
 	var variant := pick(kind, setting_at(zone, middle), PublicWorldEvents.alertness_scale() > 1.0)
 	var plan := {"variant": variant, "at": spot, "yaw": 0.0}
 	if variant != LURKER:
 		return plan
-	var waiting := others.filter(func(other: Node) -> bool: return other.asleep).size()
-	var bed := _find_lair(zone, middle) if waiting < MOST_ASLEEP else {}
-	if bed.is_empty() and waiting < MOST_ASLEEP:
-		bed = find_bed(zone, middle, spread)
-	if bed.is_empty():
+	var waiting := others.filter(func(other: Node) -> bool: return other.posted).size()
+	var post := _find_lair(zone, middle) if waiting < MOST_POSTED else {}
+	if post.is_empty() and waiting < MOST_POSTED:
+		post = find_post(zone, middle, spread)
+	if post.is_empty():
 		plan["variant"] = PLAIN
 	else:
-		plan["at"] = bed["at"] + Vector3.UP * 0.03
-		plan["yaw"] = bed["yaw"]
+		plan["at"] = post["at"] + Vector3.UP * 0.03
+		plan["yaw"] = post["yaw"]
 	return plan
 
 
 ## The state a new zombie starts in.
 static func first_state(variant: int) -> int:
-	return int(variant == CRAWLER) | variant << VARIANT_SHIFT | (ASLEEP if variant == LURKER else 0)
+	return int(variant == CRAWLER) | variant << VARIANT_SHIFT | (POSTED if variant == LURKER else 0)
 
 
-## Tell every zombie in earshot about a shot. Sleepers and howlers act on the close one.
+## Tell every zombie in earshot about a shot. Idle ones and howlers act on the close one.
 ## Those already on their feet also come from further off, so a fight draws a horde.
 static func hear_shot(zombies: Array, by: Node3D, quiet: bool, hush := 1.0) -> void:
 	var reach := (QUIET_SHOT if quiet else LOUD_SHOT) * WorldStimuli.shot_scale() * hush
@@ -198,7 +193,7 @@ static func hear_shot(zombies: Array, by: Node3D, quiet: bool, hush := 1.0) -> v
 		if not is_instance_valid(zombie) or zombie.dead:
 			continue
 		var gap: float = zombie.global_position.distance_to(by.global_position)
-		if gap <= reach or gap <= draws and not zombie.asleep and zombie.variant != HOWLER:
+		if gap <= reach or gap <= draws and not zombie.posted and zombie.variant != HOWLER:
 			zombie.hear_shot(by)
 
 
@@ -211,9 +206,6 @@ static func creeping(body: Node3D) -> bool:
 	return body.get("net_crouching") == true or body.get("net_prone") == true or body.get_meta("crouching", false) == true
 
 
-## Some sleepers wait crouched against their knees instead of flat on the ground.
-static func huddles(number: int) -> bool:
-	return posmod(hash(number * 2713 + 5), 2) == 0
 
 
 ## Which way someone looks, or zero when that is not known. A player's own game knows the
@@ -254,9 +246,9 @@ static func lit_by(body: Node3D, spot: Vector3, world: World3D, host: Node = nul
 	return world.direct_space_state.intersect_ray(query).is_empty()
 
 
-## A place for a sleeper near `spot`: against a wreck or a wall, down in a ditch, or on the
-## floor of a building. Returns {"at", "yaw"}, or nothing when no candidate has room to lie.
-static func find_bed(zone: Node3D, middle: Vector3, spread: float) -> Dictionary:
+## A place to stand idle near `spot`: in a building, beside a car, or against a wall.
+## Returns {"at", "yaw"}, or nothing when no candidate has room to stand.
+static func find_post(zone: Node3D, middle: Vector3, spread: float) -> Dictionary:
 	var space := zone.get_world_3d().direct_space_state
 	var best := {}
 	var best_score := -1.0
@@ -285,7 +277,7 @@ static func find_bed(zone: Node3D, middle: Vector3, spread: float) -> Dictionary
 			var gap := chest.distance_to(side["position"])
 			if gap < nearest:
 				nearest = gap
-				# Stretched out along whatever it lies against.
+				# Face along the wall it stands by.
 				var along: Vector3 = side["normal"].cross(Vector3.UP)
 				yaw = atan2(-along.x, -along.z) + (PI if randf() < 0.5 else 0.0)
 		if nearest < 1.7:
@@ -300,6 +292,8 @@ static func find_bed(zone: Node3D, middle: Vector3, spread: float) -> Dictionary
 		if score > best_score and _has_room(space, at, yaw):
 			best_score = score
 			best = {"at": at, "yaw": yaw}
+	if best.is_empty():
+		return _beside_car(zone, middle, spread)
 	return best
 
 
@@ -313,12 +307,36 @@ static func _reachable(zone: Node3D, at: Vector3) -> bool:
 
 static func _has_room(space: PhysicsDirectSpaceState3D, at: Vector3, yaw: float) -> bool:
 	var body := BoxShape3D.new()
-	body.size = Vector3(0.6, 0.2, 1.7)
+	body.size = Vector3(0.55, 1.7, 0.55)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = body
 	query.collision_mask = 1
-	query.transform = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.42)
+	query.transform = Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.9)
 	return space.intersect_shape(query, 1).is_empty()
+
+
+## A parked car near the pack, with room to stand beside it.
+static func _beside_car(zone: Node3D, middle: Vector3, spread: float) -> Dictionary:
+	var tree := zone.get_tree()
+	if tree == null:
+		return {}
+	var space := zone.get_world_3d().direct_space_state
+	var origin := zone.to_global(middle)
+	for car in tree.get_nodes_in_group("vehicles"):
+		if not car is Node3D:
+			continue
+		var at: Vector3 = (car as Node3D).global_position
+		if Vector2(at.x - origin.x, at.z - origin.z).length() > spread + 10.0:
+			continue
+		for n in 4:
+			var side := at + Vector3.RIGHT.rotated(Vector3.UP, TAU * n / 4.0) * 1.7
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(side + Vector3.UP * 1.6, side + Vector3.DOWN * 2.0, 1))
+			if ground.is_empty():
+				continue
+			var stand: Vector3 = ground["position"]
+			if _reachable(zone, stand) and _has_room(space, stand, 0.0):
+				return {"at": stand, "yaw": atan2(at.x - stand.x, at.z - stand.z)}
+	return {}
 
 
 ## How fast someone moves, from their own game's account of it.

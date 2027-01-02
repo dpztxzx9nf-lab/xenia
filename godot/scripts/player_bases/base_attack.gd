@@ -319,7 +319,7 @@ func _set_out(whose: int, base: Node3D, going: Dictionary) -> void:
 		var zombie: CharacterBody3D = host._zombies[id]
 		if going["n"] <= 0:
 			return
-		if int(zombie.get_meta("pack")) != going["pack"] or zombie.dead or zombie.asleep or zombie.siege != null or zombie.awareness() == 2 and going["cause"] != Draw.Cause.SIEGE:
+		if int(zombie.get_meta("pack")) != going["pack"] or zombie.dead or zombie.posted or zombie.siege != null or zombie.awareness() == 2 and going["cause"] != Draw.Cause.SIEGE:
 			continue
 		var off := zone.to_local(zombie.global_position) - (base.core_at() as Vector3)
 		if not rows.has(whose):

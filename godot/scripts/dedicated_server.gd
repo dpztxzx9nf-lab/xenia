@@ -890,7 +890,7 @@ func _spawn_from(index: int) -> void:
 		_next_zombie += 1
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
 		if shared.walls.inside(zone.to_local(plan["at"])):
-			continue  # A sleeper picks its own bed.
+			continue  # One that stands idle picks its own place.
 		Zombie.Wits.recall(_make_zombie(id, plan["at"], kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"]), pack, zone)
 		pack["left"] += 1
 		return

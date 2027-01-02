@@ -252,8 +252,8 @@ const WAYS: Array[Dictionary] = [
 	{"id": "gull_cove_1", "kind": &"mouth", "room": &"gc_cave", "wall": S, "flat": 2.0, "made": &"rock", "name": "Smugglers' Landing"},
 ]
 
-## Where the infected lie: [first room of the tunnel, second, metres along, side, yaw degrees].
-const BEDS: Array[Array] = [
+## Where the infected stand: [first room of the tunnel, second, metres along, side, yaw degrees].
+const POSTS: Array[Array] = [
 	[&"mt_top", &"mt_north", 20.0, 1.0, 20.0], [&"mt_top", &"mt_north", 48.0, -1.0, 200.0], [&"mt_south", &"mt_east", 24.0, -1.0, 70.0], [&"mt_south", &"mt_east", 50.0, 1.0, 310.0], [&"mt_west", &"mt_bend", 24.0, 1.0, 250.0],
 	[&"kc_n", &"kc_ne", 22.0, -1.0, 140.0], [&"kc_n", &"kc_ne", 52.0, 1.0, 30.0], [&"kc_nw", &"kc_w", 36.0, 1.0, 250.0], [&"kc_e", &"kc_se", 30.0, -1.0, 30.0], [&"kc_sw", &"kc_s", 20.0, 1.0, 180.0], [&"kc_sw", &"kc_s", 54.0, -1.0, 90.0],
 	[&"km_n1", &"kc_n", 60.0, 1.0, 100.0], [&"km_n2", &"km_n1", 55.0, -1.0, 10.0], [&"km_n3", &"km_n2", 40.0, 1.0, 260.0], [&"km_n4", &"km_n3", 66.0, -1.0, 170.0], [&"kh_north", &"kh_east", 24.0, 1.0, 40.0], [&"kh_school", &"kh_west", 34.0, -1.0, 210.0],

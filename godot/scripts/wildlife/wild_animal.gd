@@ -523,7 +523,7 @@ func provoke(zombie: Node3D) -> void:
 	zombie._lure = global_position
 	zombie._lure_left = 1.6
 	zombie._listen_wait = 1.6
-	if _blow_left >= 0.0 or zombie._hit_cd > 0.0 or zombie._stunned > 0.0 or zombie.asleep:
+	if _blow_left >= 0.0 or zombie._hit_cd > 0.0 or zombie._stunned > 0.0:
 		return
 	zombie._hit_cd = float(Zombie.HIT_COOLDOWN[zombie.kind])
 	zombie.humanoid.attack()

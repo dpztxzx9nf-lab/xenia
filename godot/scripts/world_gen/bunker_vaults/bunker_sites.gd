@@ -12,11 +12,11 @@ const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 
 ## "at" is [pad, x, z] of the top of the stairs. All of them lie on level pads.
 const SITES: Array[Dictionary] = [
-	{"id": "town_hall", "name": "Town Hall Shelter", "at": [&"main_street", -56.0, 4.0], "yaw": 180.0, "breakers": 2, "sleepers": 4},
-	{"id": "timber_lodge", "name": "Timberline Bunker", "at": [&"timber_lodge", 32.0, 4.0], "yaw": 90.0, "breakers": 2, "sleepers": 4},
-	{"id": "rose_motel", "name": "Desert Rose Vault", "at": [&"desert_rose_motel", 2.0, 26.0], "yaw": 0.0, "breakers": 3, "sleepers": 5},
-	{"id": "airfield", "name": "Red Mesa Silo", "at": [&"airfield", 24.0, 8.0], "yaw": 180.0, "breakers": 3, "sleepers": 6},
-	{"id": "kelp_bay", "name": "Kelp Bay Vault", "at": [&"kelp_bay_port", -28.0, -16.0], "yaw": 180.0, "breakers": 3, "sleepers": 5},
+	{"id": "town_hall", "name": "Town Hall Shelter", "at": [&"main_street", -56.0, 4.0], "yaw": 180.0, "breakers": 2, "idle": 4},
+	{"id": "timber_lodge", "name": "Timberline Bunker", "at": [&"timber_lodge", 32.0, 4.0], "yaw": 90.0, "breakers": 2, "idle": 4},
+	{"id": "rose_motel", "name": "Desert Rose Vault", "at": [&"desert_rose_motel", 2.0, 26.0], "yaw": 0.0, "breakers": 3, "idle": 5},
+	{"id": "airfield", "name": "Red Mesa Silo", "at": [&"airfield", 24.0, 8.0], "yaw": 180.0, "breakers": 3, "idle": 6},
+	{"id": "kelp_bay", "name": "Kelp Bay Vault", "at": [&"kelp_bay_port", -28.0, -16.0], "yaw": 180.0, "breakers": 3, "idle": 5},
 ]
 
 const DEPTH := 6.4  # The floor, under the ground.

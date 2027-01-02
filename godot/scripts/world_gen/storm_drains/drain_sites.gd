@@ -491,11 +491,11 @@ static func footing(spot: Vector3) -> Plane:
 
 # Zombies
 
-static func bed_of(k: int) -> Transform3D:
-	var bed := Plan.BEDS[k]
-	var run := run_between(bed[0], bed[1])
+static func post_of(k: int) -> Transform3D:
+	var post := Plan.POSTS[k]
+	var run := run_between(post[0], post[1])
 	var origin: Vector3 = _areas[run["area"]]["origin"]
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(bed[4])), origin + run["frame"] * Vector3(bed[3] * (float(run["half"]) - 0.7), 0.03, bed[2]))
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(post[4])), origin + run["frame"] * Vector3(post[3] * (float(run["half"]) - 0.7), 0.03, post[2]))
 
 
 ## Where they may walk in one area: one mesh whose parts share their corners, so nothing has to be

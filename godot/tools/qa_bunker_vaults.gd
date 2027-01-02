@@ -1,10 +1,10 @@
 extends "res://tools/qa_open_world.gd"
 ## The bunker vaults, played alone with real input where a player gives it: every bunker is
-## whole and can be walked, the breakers bring the lamps and the lock to life, sleepers wake
-## to light, shots and breakers, a breach sounds its alarm and calls the infected down the
+## whole and can be walked, the breakers bring the lamps and the lock to life, idle infected
+## notice light, shots and breakers, a breach sounds its alarm and calls the infected down the
 ## stairs, the vault opens on its loot, and all of it seals and starts over.
 ## godot --headless --path godot res://tools/qa_bunker_vaults.tscn -- --no-signin
-## Add --part=shape, walk, power, sleepers, breach, reset, maps or sharing to run one part.
+## Add --part=shape, walk, power, idle, breach, reset, maps or sharing to run one part.
 ## With --part=server --insecure --bind=127.0.0.1 --port=<free port> it is the dedicated server
 ## that is raided instead.
 
@@ -40,7 +40,7 @@ func _ready() -> void:
 		pack["rest"] = 99999.0
 	clear_all()
 	await ticks(20)
-	for part: String in ["shape", "walk", "power", "sleepers", "breach", "reset", "maps", "sharing"]:
+	for part: String in ["shape", "walk", "power", "idle", "breach", "reset", "maps", "sharing"]:
 		if _part(part):
 			var began := Time.get_ticks_msec()
 			await call("_check_" + part)
@@ -253,89 +253,95 @@ func _check_power() -> void:
 	ok("with all three the lamps turn from red to amber", amber.g > 0.6 and amber.r > WorldGrade.GLOW_FROM, amber)
 
 
-# Sleepers
+# Idle infected
 
-func _check_sleepers() -> void:
+func _check_idle() -> void:
 	var i := 0
 	start_over(i)
 	b.rules.rows[i]["infected"] = 4
 	stand(i, Vector3(0, 0, -8))
-	ok("sleepers lie in the dark", await until(func() -> bool: return b.infected.sleepers[i].size() == 4, 4.0), b.infected.sleepers[i].size())
+	ok("idle infected stand in the dark", await until(func() -> bool: return b.infected.idle[i].size() == 4, 4.0), b.infected.idle[i].size())
 	await ticks(20)
 	var fine := true
 	var spots := []
-	for zombie: CharacterBody3D in b.infected.sleepers[i].values():
+	for zombie: CharacterBody3D in b.infected.idle[i].values():
 		var spot := Sites.into(i, p.zone.to_local(zombie.global_position))
 		spots.append(spot)
-		fine = fine and zombie.asleep and zombie.variant == Variants.LURKER and absf(spot.y + D) < 0.12 and Sites.inside(p.zone.to_local(zombie.global_position)) == i
+		fine = fine and zombie.posted and zombie.variant == Variants.LURKER and absf(spot.y + D) < 0.12 and Sites.inside(p.zone.to_local(zombie.global_position)) == i
 		# Nobody in here is bigger than a person.
 		fine = fine and zombie.kind == Zombie.Kind.WALKER and zombie.scale.is_equal_approx(Vector3.ONE) and Zombie.BUILD[zombie.kind].y <= 1.1
-	ok("asleep, on the floor, and of human size", fine, spots)
-	# Light. The nearest one lies in the hall.
-	var one := _bed(i, 0)
+	ok("idle, on the floor, and of human size", fine, spots)
+	# Light. The nearest one stands in the hall.
+	var one := _post(i, 0)
+	one.rotation.y += PI
+	one.target_yaw = one.rotation.y
+	var held_yaw := one.rotation.y
 	stand(i, Vector3(-0.6, -D, 13.0))
 	p.player.camera_rig.pitch = -0.2
-	await ticks(50)
-	ok("in the dark someone 5 m off is not noticed", one.asleep, one.global_position.distance_to(p.player.global_position))
+	for _tick in 50:
+		one.rotation.y = held_yaw
+		one.target_yaw = held_yaw
+		await ticks(1)
+	ok("someone behind it in the dark is not noticed", one.posted, one.global_position.distance_to(p.player.global_position))
 	var way: Vector3 = one.aim_center() - p.player.global_position
 	face(way * Vector3(1, 0, 1))
 	WorldStimuli.beam(77, p.player.global_position + Vector3.UP * 1.4, (one.aim_center() - p.player.global_position - Vector3.UP * 1.4).normalized(), 25.0, deg_to_rad(18.0), [p.player.get_rid()] as Array[RID])
-	var woke := await until(func() -> bool:
+	var noticed := await until(func() -> bool:
 		WorldStimuli.beam(77, p.player.global_position + Vector3.UP * 1.4, (one.aim_center() - p.player.global_position - Vector3.UP * 1.4).normalized(), 25.0, deg_to_rad(18.0), [p.player.get_rid()] as Array[RID])
-		return not one.asleep, 3.0)
+		return not one.posted, 3.0)
 	WorldStimuli.end_beam(77)
-	ok("a flashlight beam wakes it", woke)
+	ok("a flashlight beam stirs it", noticed)
 	# A breaker.
-	_lay_again(i)
-	await until(func() -> bool: return b.infected.sleepers[i].size() == 4, 4.0)
+	_stand_again(i)
+	await until(func() -> bool: return b.infected.idle[i].size() == 4, 4.0)
 	stand(i, Vector3(3.6, -D, 17.0), Vector3.FORWARD)
 	p.player.health = 100000.0
-	var near := _bed(i, 0)
+	var near := _post(i, 0)
 	await ticks(2)
 	b.ask(i, "breaker", 0)
-	ok("throwing a breaker wakes the ones near it", b.rules.flipped(i, 0) and await until(func() -> bool: return not near.asleep, 1.5))
+	ok("throwing a breaker stirs the ones near it", b.rules.flipped(i, 0) and await until(func() -> bool: return not near.posted, 1.5))
 	# A shot.
 	start_over(i)
 	b.rules.rows[i]["infected"] = 4
 	stand(i, Vector3(0, 0, -8))
-	await until(func() -> bool: return b.infected.sleepers[i].size() == 4, 4.0)
+	await until(func() -> bool: return b.infected.idle[i].size() == 4, 4.0)
 	stand(i, Vector3(0, -D, 12.4))
 	await ticks(10)
-	var asleep := _asleep(i)
+	var posted := _posted(i)
 	p.player.equip_weapon("m4")
 	p._on_own_shot(Vector3.ZERO, [])
-	ok("gunfire in the hall wakes them", asleep >= 3 and await until(func() -> bool: return _asleep(i) == 0, 2.0), [asleep, _asleep(i)])
+	ok("gunfire in the hall stirs them", posted >= 3 and await until(func() -> bool: return _posted(i) == 0, 2.0), [posted, _posted(i)])
 	var hp: float = p.player.health
 	ok("and they come and bite", await until(func() -> bool: return p.player.health < hp, 14.0), p.player.health)
 	# One that dies stays dead, one that is only left behind does not.
 	stand(i, Vector3(0, -D, 12.4))
-	var victim: int = b.infected.sleepers[i].keys()[0]
+	var victim: int = b.infected.idle[i].keys()[0]
 	p._land_hit(Net.local_id, victim, 40.0, Zombie.Zone.HEAD)
 	p._land_hit(Net.local_id, victim, 40.0, Zombie.Zone.HEAD)
 	await ticks(20)
 	ok("a dead one is counted off", b.rules.rows[i]["infected"] == 3, b.rules.rows[i]["infected"])
 	stand(3, Vector3(0, 0, -5))
 	b.rules.rows[3]["infected"] = 0
-	ok("far from it nothing is left running", await until(func() -> bool: return b.infected.sleepers[i].is_empty() and p._zombies.is_empty(), 1.5), p._zombies.size())
+	ok("far from it nothing is left running", await until(func() -> bool: return b.infected.idle[i].is_empty() and p._zombies.is_empty(), 1.5), p._zombies.size())
 	stand(i, Vector3(0, 0, -8))
-	ok("and the three that lived lie there again", await until(func() -> bool: return b.infected.sleepers[i].size() == 3, 4.0) and _asleep(i) == 3, b.infected.sleepers[i].size())
+	ok("and the three that lived stand there again", await until(func() -> bool: return b.infected.idle[i].size() == 3, 4.0) and _posted(i) == 3, b.infected.idle[i].size())
 
 
-func _asleep(i: int) -> int:
-	return b.infected.sleepers[i].values().filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and zombie.asleep).size()
+func _posted(i: int) -> int:
+	return b.infected.idle[i].values().filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and zombie.posted).size()
 
 
-func _bed(i: int, which: int) -> CharacterBody3D:
-	var bed: Array = b.infected.BEDS[which]
+func _post(i: int, which: int) -> CharacterBody3D:
+	var post: Array = b.infected.POSTS[which]
 	var best: CharacterBody3D
-	for zombie: CharacterBody3D in b.infected.sleepers[i].values():
+	for zombie: CharacterBody3D in b.infected.idle[i].values():
 		var spot := Sites.into(i, p.zone.to_local(zombie.global_position))
-		if best == null or Vector2(spot.x - bed[0], spot.z - bed[1]).length() < Vector2(Sites.into(i, p.zone.to_local(best.global_position)).x - bed[0], Sites.into(i, p.zone.to_local(best.global_position)).z - bed[1]).length():
+		if best == null or Vector2(spot.x - post[0], spot.z - post[1]).length() < Vector2(Sites.into(i, p.zone.to_local(best.global_position)).x - post[0], Sites.into(i, p.zone.to_local(best.global_position)).z - post[1]).length():
 			best = zombie
 	return best
 
 
-func _lay_again(i: int) -> void:
+func _stand_again(i: int) -> void:
 	start_over(i)
 	b.rules.rows[i]["infected"] = 4
 	stand(i, Vector3(0, 0, -8))
@@ -457,7 +463,7 @@ func _check_reset() -> void:
 	ok("and what was left is gone", had == 5 and b.armory.count(i) == 0, had)
 	await until(func() -> bool: return b.views[i].door_gap() == 0.0 and b.views[i].hatch_gap() == 0.0, 1.9)
 	var cycle: int = b.rules.rows[i]["cycle"]
-	ok("then everything is as it was", await until(func() -> bool: return b.rules.rows[i]["phase"] == Rules.Phase.DARK, 3.0) and b.rules.rows[i]["mask"] == 0 and b.rules.rows[i]["cycle"] == cycle + 1 and b.rules.rows[i]["infected"] == Sites.SITES[i]["sleepers"], b.rules.pack()[i])
+	ok("then everything is as it was", await until(func() -> bool: return b.rules.rows[i]["phase"] == Rules.Phase.DARK, 3.0) and b.rules.rows[i]["mask"] == 0 and b.rules.rows[i]["cycle"] == cycle + 1 and b.rules.rows[i]["infected"] == Sites.SITES[i]["idle"], b.rules.pack()[i])
 	await until(func() -> bool: return b.views[i].door_gap() == 0.0, 4.0)
 	await ticks(30)
 	ok("levers down, lamps out, doors shut", b.views[i].lever_angle(0) > 0.5 and b.views[i].lamp_light(0) < 0.05 and b.views[i].door_gap() == 0.0 and b.views[i].hatch_gap() == 0.0)
@@ -541,7 +547,7 @@ func _check_server() -> void:
 	server._by_id[7] = rec
 	var i := 1
 	body.global_position = vaults.at(i, Vector3(0, 0, -5))
-	ok("server: sleepers are laid down", await until(func() -> bool: return vaults.infected.sleepers[i].size() == 4, 5.0), vaults.infected.sleepers[i].size())
+	ok("server: idle are laid down", await until(func() -> bool: return vaults.infected.idle[i].size() == 4, 5.0), vaults.infected.idle[i].size())
 	vaults.handle({"do": "breaker", "i": i, "b": 0}, body)
 	ok("server: nobody throws a breaker from the yard", not vaults.rules.flipped(i, 0))
 	vaults.handle({"do": "breaker", "i": "x", "b": INF}, body)
@@ -560,7 +566,7 @@ func _check_server() -> void:
 	ok("server: the breach runs", vaults.rules.rows[i]["phase"] == Rules.Phase.BREACHING)
 	var down := await until(func() -> bool: return server._zombies.values().any(func(zombie: CharacterBody3D) -> bool:
 		var spot := Sites.into(i, server.zone.to_local(zombie.global_position))
-		return not vaults.infected.sleepers[i].has(zombie.arena_id) and spot.z > 22.0 and spot.y < -5.0), 18.0)
+		return not vaults.infected.idle[i].has(zombie.arena_id) and spot.z > 22.0 and spot.y < -5.0), 18.0)
 	ok("server: the alarm brings them down the stairs", down, server._zombies.size())
 	ok("server: the vault opens", await until(func() -> bool: return vaults.views[i].door_gap() > 0.99, 14.0), vaults.rules.status(i))
 	ok("server: and everyone is told", sent.size() > 5 and sent.all(func(data: Dictionary) -> bool: return data["op"] == "bunker_state" and data["s"].size() == 5), sent.size())

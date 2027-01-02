@@ -167,7 +167,7 @@ func is_threat(body: Variant) -> bool:
 	if not is_instance_valid(body) or not body is Node3D or not body.is_inside_tree():
 		return false
 	if body is Zombie:
-		return not body.dead and not body.asleep
+		return not body.dead
 	return world._standing(body) and not zone.in_camp(body.global_position)
 
 

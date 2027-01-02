@@ -421,7 +421,7 @@ func _call_over() -> void:
 		var index := int(zombie.get_meta("pack"))
 		if zombie.arena_id % 2 or _called.has(zombie.arena_id) or not heed.has(index) or heed[index]["why"] != Why.CROWD or heed[index]["level"] < 1.0:
 			continue
-		if zombie.dead or zombie.asleep or zombie.siege != null or zombie.wits == null or zombie.wits.mood != Zombie.Wits.Mood.IDLE:
+		if zombie.dead or zombie.posted or zombie.siege != null or zombie.wits == null or zombie.wits.mood != Zombie.Wits.Mood.IDLE:
 			continue
 		var to := _crowd_at(heed[index]["goal"])
 		if to >= 0:

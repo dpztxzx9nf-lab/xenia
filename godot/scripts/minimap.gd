@@ -249,8 +249,8 @@ func _sync_zombies(player: Node3D) -> void:
 	_packs.clear()
 	for body: Node in get_tree().get_nodes_in_group("zombies"):
 		var zombie := body as Node3D
-		# Nobody can tell a sleeper from a body, and raiders only show when they shoot.
-		if zombie == null or zombie.get("asleep") == true or zombie.is_in_group("raiders"):
+		# Raiders only show when they shoot.
+		if zombie == null or zombie.is_in_group("raiders"):
 			continue
 		var far := player.global_position.distance_to(zombie.global_position)
 		if far > SIGHT:

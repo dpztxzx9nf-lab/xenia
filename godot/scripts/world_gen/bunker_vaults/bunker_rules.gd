@@ -36,7 +36,7 @@ var rows: Array[Dictionary] = []
 
 func _init() -> void:
 	for site in Sites.SITES:
-		rows.append({"phase": Phase.DARK, "left": 0.0, "mask": 0, "hatch": false, "cycle": 0, "infected": int(site["sleepers"]), "empty": 0.0})
+		rows.append({"phase": Phase.DARK, "left": 0.0, "mask": 0, "hatch": false, "cycle": 0, "infected": int(site["idle"]), "empty": 0.0})
 
 
 static func breaker_count(i: int) -> int:
@@ -138,7 +138,7 @@ func tick(delta: float, inside: PackedInt32Array, alive: PackedInt32Array) -> vo
 				if float(row["left"]) <= 0.0 and inside[i] == 0:
 					row["mask"] = 0
 					row["cycle"] = int(row["cycle"]) + 1
-					row["infected"] = int(Sites.SITES[i]["sleepers"])
+					row["infected"] = int(Sites.SITES[i]["idle"])
 					row["hatch"] = false
 					_enter(i, Phase.DARK, 0.0)
 
@@ -170,7 +170,7 @@ func follow(sent: Variant) -> void:
 		row["left"] = clampf(float(data[1]), 0.0, 3600.0)
 		row["hatch"] = hatch
 		row["cycle"] = int(data[4])
-		row["infected"] = clampi(int(data[5]), 0, int(Sites.SITES[i]["sleepers"]))
+		row["infected"] = clampi(int(data[5]), 0, int(Sites.SITES[i]["idle"]))
 		for b in breaker_count(i):
 			if flipped(i, b) and not bool(before >> b & 1):
 				changed.emit(i, "breaker", b)

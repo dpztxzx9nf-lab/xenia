@@ -1152,7 +1152,7 @@ func _on_errand(delta: float) -> bool:
 	if errand == &"get":
 		return _go_get(delta)
 	# Somebody it cannot pass: it comes back to its person and says so.
-	if is_instance_valid(foe) and foe.get("asleep") != true and position.distance_to(life.to_local(foe.global_position)) < 5.5:
+	if is_instance_valid(foe) and position.distance_to(life.to_local(foe.global_position)) < 5.5:
 		_errand_off()
 		return false
 	_mind_going()
@@ -1873,7 +1873,6 @@ func _hold_itself(mine: Vector3, delta: float) -> void:
 func _sense() -> void:
 	var best: Node3D = null
 	var hears: float = float(breed["ears"]) * (1.3 if crew.night > 0.45 else 1.0) * (0.75 if pose == Pose.SLEEP else 1.0)
-	var smells := minf(float(breed["nose"]) * 0.7, 26.0)  # Those that lie still can only be smelled.
 	var best_gap := hears
 	for body: Variant in crew.foes:
 		if not is_instance_valid(body) or body.get("dead") == true:
@@ -1882,8 +1881,6 @@ func _sense() -> void:
 		if absf(at.y - position.y) > 4.5:
 			continue
 		var gap := position.distance_to(at)
-		if body.get("asleep") == true and gap > smells:
-			continue
 		if body == foe:
 			gap -= 2.0
 		if gap < best_gap:
@@ -1967,7 +1964,7 @@ func courage() -> float:
 
 ## It goes for whatever is awake and near its person. One that plays dead it only points out.
 func _fights(body: Node3D) -> bool:
-	if body.get("asleep") == true or health < full_health * 0.25:
+	if health < full_health * 0.25:
 		return false
 	var at: Vector3 = life.to_local(body.global_position)
 	if absf(at.y - position.y) > 1.6:

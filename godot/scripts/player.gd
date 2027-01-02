@@ -511,7 +511,7 @@ func is_gripped() -> bool:
 func hit_by_infected() -> bool:
 	var noted := Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS
 	for node in get_tree().get_nodes_in_group("zombies") + get_tree().get_nodes_in_group("infected_predators"):
-		if node is not Node3D or node is Zombie and (node.dead or node.asleep) or node is not Zombie and not node.is_in_group("infected_predators"):
+		if node is not Node3D or node is Zombie and (node.dead or node.posted) or node is not Zombie and not node.is_in_group("infected_predators"):
 			continue
 		if node.global_position.distance_to(global_position) > ATTACKER_REACH:
 			continue
@@ -540,7 +540,7 @@ func _report_hurt(amount: float) -> void:
 	var nearest := ATTACKER_REACH
 	var found: Node3D = null
 	for node in get_tree().get_nodes_in_group("zombies"):
-		if not node is Zombie or node.dead or node.asleep:
+		if not node is Zombie or node.dead or node.posted:
 			continue
 		var gap: float = node.global_position.distance_to(global_position)
 		if gap >= ATTACKER_REACH:
@@ -3457,7 +3457,7 @@ func net_state() -> Dictionary:
 		"bl": is_blocking(),
 		"fs": _flamer.on,
 		"lz": humanoid != null and humanoid.laser_on(),
-		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
+		"lamp": Zombie.Variants.lamp_lit(self),  # Idle infected notice a light on them, whoever runs them.
 	}.merged(_held_back_net()).merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
 
 

@@ -104,9 +104,9 @@ static func noticed(zombie: Node3D, by: Node3D) -> bool:
 
 ## Somebody the player has come up behind, who knows of nothing.
 static func unaware(zombie: Node3D, by: Node3D) -> bool:
-	if zombie.dead or zombie.get("siege") != null or zombie.get("arena_speed") > 0.0 or not zombie.replica and zombie.wits == null and not zombie.asleep:
+	if zombie.dead or zombie.get("siege") != null or zombie.get("arena_speed") > 0.0 or not zombie.replica and zombie.wits == null:
 		return false
-	return zombie.asleep or not noticed(zombie, by)
+	return not noticed(zombie, by)
 
 
 func _look_round() -> void:
@@ -135,7 +135,7 @@ func _look_round() -> void:
 				SkillTrees.start_over("ten_past")
 			_done[id] = true
 			continue
-		if zombie.asleep or gap > PAST:
+		if gap > PAST:
 			continue
 		if not low:
 			_near.erase(id)  # To walk past upright is luck.

@@ -123,7 +123,7 @@ const TIP_HIPS := 0.34  # And how far the hips go along.
 const ARM_SWAY := Vector2(62.0, 6.5)  # How a loose arm hangs: what pulls it back, and what slows it.
 const ARM_MOST := 1.5
 const SPRING_TIME := 0.42  # Up from a crouch.
-const LYING_AT := 1.2  # How far into the fall a sleeper lies.
+const LYING_AT := 1.2  # How far into the fall a body lies.
 
 # Parents come before children. Fingers are posed once and then left alone.
 const BONE_MAP := {
@@ -255,7 +255,7 @@ var sneaking := false  # Low and side on, for one that keeps to cover.
 var winded := false  # Doubled over and swaying.
 var frantic := false
 var gaping := 0.0  # How far the jaw always hangs.
-var slope := Basis.IDENTITY  # The ground under a sleeper.
+var slope := Basis.IDENTITY  # The ground under a body lying down.
 var _stiff := Basis.IDENTITY  # The slope it was last posed on,
 var _stiff_for := 0  # and for how many poses nothing about it has moved.
 var _down := 0.0

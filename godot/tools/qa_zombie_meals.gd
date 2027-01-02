@@ -22,6 +22,7 @@ func _ready() -> void:
 	kit.queue_free()
 	player.position = Vector3(0, 0.05, 300)
 	await _finds_it()
+	await _posted_stays()
 	await _stops_for_people()
 	await _carried_off()
 	await _leaves_it()
@@ -65,6 +66,17 @@ func clear(all: Array) -> void:
 	for made: Node in all:
 		if is_instance_valid(made):
 			made.free()
+
+
+func _posted_stays() -> void:
+	var idle := one(Vector3(4, 0.05, 0), 0, 0, Variants.LURKER)
+	idle._take_post()
+	idle.notice_range = 2.0
+	var meal := Meals.lay(Vector3.ZERO, 200.0)
+	await pass_time([idle], 240)
+	ok("an idle one stays at its post beside a meal", idle.posted and not idle.feeding and idle.wits.meal == null and idle.global_position.distance_to(meal.place()) > 2.5, idle.global_position)
+	ok("and the meal is still there", meal.left > 190.0, meal.left)
+	clear([idle])
 
 
 func _finds_it() -> void:

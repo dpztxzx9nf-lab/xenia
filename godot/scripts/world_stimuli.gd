@@ -277,7 +277,7 @@ static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object =
 	sound(Kind.FOOTSTEP, at, reach * step_scale() * SkillTrees.modifier("footstep_noise_mult") * SkillTrees.soft_steps, by)
 
 
-## A jump or a landing. As loud as a sprint, so sleepers and patrols hear it.
+## A jump or a landing. As loud as a sprint, so idle infected and patrols hear it.
 static func jumped(at: Vector3, by: Object = null) -> void:
 	sound(Kind.FOOTSTEP, at, JUMP_RADIUS * step_scale() * SkillTrees.modifier("footstep_noise_mult") * SkillTrees.soft_steps, by)
 

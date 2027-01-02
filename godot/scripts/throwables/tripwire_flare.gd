@@ -157,7 +157,7 @@ func _physics_process(delta: float) -> void:
 	if only_shown:
 		return
 	for zombie in get_tree().get_nodes_in_group("zombies"):
-		if zombie is not Node3D or zombie.get("dead") == true or zombie.get("asleep") == true:
+		if zombie is not Node3D or zombie.get("dead") == true:
 			continue
 		var feet: Vector3 = (zombie as Node3D).global_position
 		if feet.distance_squared_to(global_position) < 40.0 and _crosses(zombie.get_instance_id(), feet):

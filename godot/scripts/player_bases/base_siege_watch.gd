@@ -52,6 +52,10 @@ var _hooked := false
 var _me := -1  # Who we were in the world that all this is about.
 
 
+func holding_hud() -> bool:
+	return _stood
+
+
 func setup(watch: Node) -> void:
 	name = "BaseNight"
 	_watch = watch
@@ -378,7 +382,7 @@ func _stand() -> void:
 		if base and each[1] == Siege.Phase.HERE and (base == _host or _near(base)):
 			row = each
 	if row.is_empty():
-		if rows.is_empty() and _host.planted() and _near(_host) and not _watch.fighting(_host):
+		if rows.is_empty() and _host.planted() and _near(_host) and not _watch.under_attack() and not _watch.fighting(_host):
 			var money: Vector2i = _host.trade.within_reach() if _host.trade != null else Vector2i.ZERO
 			_stood = true
 			_watch.hud.follow("YOUR BASE", Tiers.goal_words(int(_host.rank), money.x, money.y, _host.raid_held).to_upper())

@@ -1589,7 +1589,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
 	if base.can_build():
-		var money: Vector2i = trade.within_reach() if trade != null and base == self else Vector2i.ZERO
+		var purse: Variant = base.get("trade") if base.get("trade") != null else trade
+		var money: Vector2i = purse.within_reach() if purse != null else Vector2i.ZERO
 		prompt.offer(key, "Open Base Status", LootHud.GOLD, "Hold to open the builder. %s  %s" % [Tiers.goal_words(int(base.rank), money.x, money.y, base.raid_held == true), watch.night.when_words(base)])
 		match _hold(pressed):
 			&"tap":

@@ -101,7 +101,7 @@ static func gull_cove(b: PoiBuilder) -> void:
 	_beach(b)
 	for i in BOATS.size():
 		var row := BOATS[i]
-		b.group(StringName("Boat%d" % (i + 1)))
+		b.group(StringName("WreckedHull%d" % (i + 1)))
 		b.push(row[0], b.level(0.0), row[1], row[2])
 		_boat(b, row[3])
 		b.pop()
@@ -283,40 +283,32 @@ static func _beach(b: PoiBuilder) -> void:
 		b.bar(Vector3(from, 0.12, YARD.y + side * 1.1), Vector3(to, toe + 0.06, YARD.y + side * 1.1), 0.14, 0.12, P.STEEL_DARK)
 
 
-## A fishing boat, afloat: 10.6 long and 3.8 wide with its bow to +z, y = 0 at the water. You step
-## aboard amidships, where its side is open.
+## A fishing boat left listing at the float: 10.6 long and 3.8 wide, bow to +z, y = 0 at the
+## water. The live skiff is the one that leaves the cove. This hull is searched, not sailed.
 static func _boat(b: PoiBuilder, tint: Color) -> void:
+	var rust := tint.darkened(0.35).lerp(P.RUST, 0.45)
 	b.use(Tier.SHELL)
-	b.push(0, -0.9, 0)
-	Props.hull_of(b, 10.6, 3.8, 2.3, tint, P.WHITE, false)
+	b.push(0.35, -1.15, 0, 8.0)
+	Props.hull_of(b, 10.6, 3.8, 2.3, rust, P.TIMBER_DARK, false)
 	b.pop()
-	b.solid_box(Vector3(0, DECK * 0.5 - 0.5, -0.6), Vector3(3.3, DECK + 1.0, 8.4))
-	b.box(Vector3(0, DECK - 0.05, -0.9), Vector3(3.3, 0.1, 8.0), P.TIMBER_LIGHT)
-	b.box(Vector3(0, DECK - 0.05, 3.6), Vector3(2.0, 0.1, 1.4), P.TIMBER_LIGHT)
-	# The wheelhouse, forward, with its door aft.
-	b.push(0, DECK, 1.7)
-	b.block(Vector3(0, 0.5, 0.95), Vector3(2.0, 1.0, 0.1), P.WHITE)
-	for side: float in [-1.0, 1.0]:
-		b.block(Vector3(side * 0.95, 0.5, 0), Vector3(0.1, 1.0, 2.0), P.WHITE)
-		b.block(Vector3(side * 0.95, 1.5, 0.92), Vector3(0.12, 1.2, 0.12), P.WHITE)
-		b.block(Vector3(side * 0.95, 1.5, -0.92), Vector3(0.12, 1.2, 0.12), P.WHITE)
-		b.block(Vector3(side * 0.72, 1.0, -0.95), Vector3(0.5, 2.1, 0.1), P.WHITE)
-	b.block(Vector3(0, 2.15, 0), Vector3(2.4, 0.14, 2.5), tint)
-	b.box(Vector3(0, 1.06, 0.72), Vector3(1.8, 0.1, 0.5), P.TIMBER)
-	b.pipe(Vector3(0, 1.1, 0.4), Vector3(0, 1.1, 0.46), 0.22, P.TIMBER_DARK, 12)
-	b.pipe(Vector3(0, 2.2, -0.4), Vector3(0, 5.4, -0.4), 0.08, P.TIMBER, 8)
-	b.bar(Vector3(0, 5.2, -0.4), Vector3(0, 2.6, 2.6), 0.03, 0.03, P.CHARCOAL)
+	b.solid_box(Vector3(0.2, DECK * 0.5 - 0.7, -0.6), Vector3(3.3, DECK + 0.7, 8.4))
+	b.box(Vector3(0.15, DECK - 0.28, -0.9), Vector3(3.1, 0.1, 7.4), P.TIMBER_DARK)
+	b.box(Vector3(0.1, DECK - 0.22, 3.4), Vector3(1.8, 0.08, 1.1), P.TIMBER)
+	# The wheelhouse is stove in; one wall and the wheel are left.
+	b.push(0.2, DECK - 0.2, 1.7, 8)
+	b.block(Vector3(-0.7, 0.45, 0.2), Vector3(0.12, 0.9, 1.6), P.TIMBER_DARK)
+	b.block(Vector3(0.4, 0.35, 0.9), Vector3(1.4, 0.7, 0.1), rust)
+	b.pipe(Vector3(0, 0.7, 0.35), Vector3(0, 0.7, 0.42), 0.2, P.TIMBER_DARK, 12)
+	b.pipe(Vector3(0.3, 1.1, -0.2), Vector3(1.1, 2.4, -0.6), 0.07, P.TIMBER, 8)
 	b.pop()
-	# The winch and the gallows its net hangs from.
-	for side: float in [-1.0, 1.0]:
-		b.block(Vector3(side * 1.4, DECK + 1.1, -4.3), Vector3(0.14, 2.2, 0.14), P.STEEL_DARK)
-	b.box(Vector3(0, DECK + 2.2, -4.3), Vector3(3.0, 0.14, 0.14), P.STEEL_DARK)
-	b.block(Vector3(0, DECK + 0.3, 0.1), Vector3(1.0, 0.6, 0.5), P.STEEL_DARK)
-	b.pipe(Vector3(-0.42, DECK + 0.62, 0.1), Vector3(0.42, DECK + 0.62, 0.1), 0.2, P.MUSTARD, 10)
-	for k in 3:
-		b.push(-1.2, DECK + 0.3, -3.4 + k * 0.7)
-		Props.buoy(b, [P.ORANGE, P.WHITE, P.RED][k])
-		b.pop()
+	# The gallows lean, and the net is gone.
+	b.block(Vector3(-1.1, DECK + 0.55, -4.2), Vector3(0.14, 1.5, 0.14), P.STEEL_DARK)
+	b.bar(Vector3(-1.1, DECK + 1.3, -4.2), Vector3(1.3, DECK + 0.7, -4.0), 0.12, 0.12, P.STEEL_DARK)
+	b.block(Vector3(0.2, DECK + 0.05, 0.1), Vector3(1.0, 0.45, 0.5), P.STEEL_DARK)
+	b.hang(&"crate", Vector3(0.1, DECK - 0.15, -1.6), 16.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
+	b.push(-1.0, DECK - 0.05, -3.2, 20)
+	Props.buoy(b, P.ORANGE)
+	b.pop()
 
 
 # The buildings. Fronts face +z and floors are at y = 0.
@@ -597,6 +589,8 @@ static func _boatyard(b: PoiBuilder) -> void:
 	b.push(0, 0.7, -1.4)
 	Props.hull_of(b, 9.0, 3.0, 1.7, P.TIMBER_LIGHT, P.TIMBER, false)
 	b.solid_box(Vector3(0, 0.6, -0.4), Vector3(2.5, 2.4, 7.4))
+	# Beside the hull, on the shed floor, clear of its solid box.
+	b.hang(&"crate", Vector3(3.3, -0.7, -0.4), 0.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
 	b.pop()
 	for z: float in [-4.4, -1.4, 1.6]:
 		b.block(Vector3(0, 0.34, z), Vector3(2.6, 0.68, 0.3), P.TIMBER_DARK)

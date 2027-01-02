@@ -48,6 +48,8 @@ const BLEED_FROM := 16.0
 const HARD_FALL := 11.0
 const FALL_SLOW := 3.4
 const FALL_SCALE := 0.62
+const FALL_HURT := 1.35  # Health for each metre a second past a hard landing.
+const FALL_HURT_MOST := 22.0
 const LOOK_EVERY := 0.3  # Seconds between two looks at what is around.
 const HEATED := 20.0  # In a base with power, and in a cab.
 const CAB := 17.0
@@ -110,6 +112,8 @@ var _hint_left := 0.0
 var _news := ""  # What to do about the latest wound.
 var _news_left := 0.0
 var _drip := 0.0
+var _breath_wait := 0.0
+var _was_spent := false
 var _stage := Wounds.Stage.NONE
 var _picked: Dictionary = {}  # Where they have picked -> when, in seconds of the real clock.
 var _stew_on := false
@@ -193,6 +197,7 @@ func tick(delta: float) -> void:
 	_tick_fall(delta)
 	_tick_burst(delta)
 	_tick_body(delta)
+	_tick_breath(delta)
 	_apply_body()
 	_save_wait -= delta
 	if _save_wait <= 0.0:
@@ -472,6 +477,10 @@ func on_land(approach: float) -> void:
 		return
 	if approach >= HARD_FALL:
 		fall_left = FALL_SLOW
+		# A hard landing hurts. The first stretch of a new life still only slows.
+		if played >= EASY_FOR and player:
+			player.bleed(minf((approach - HARD_FALL) * FALL_HURT, FALL_HURT_MOST))
+			_play(Sounds.land_hard())
 	# Soft Landing, the skill, is worth some height as well.
 	if played >= EASY_FOR and approach >= Wounds.BREAKS_AT * SkillTrees.modifier("landing_mult") / sqrt(maxf(SkillTrees.modifier("fall_slow_mult"), 0.25)):
 		break_leg()
@@ -1052,6 +1061,26 @@ func _tick_wrap(delta: float) -> void:
 
 func _tick_fall(delta: float) -> void:
 	fall_left = maxf(fall_left - delta, 0.0)
+
+
+## After a run the breath comes back with the stamina. Quiet unless they were spent.
+func _tick_breath(delta: float) -> void:
+	_breath_wait = maxf(_breath_wait - delta, 0.0)
+	if player == null or player.brawl == null or _paused():
+		return
+	var pool: float = player.brawl.max_stamina()
+	var left: float = float(player.brawl.stamina) / maxf(pool, 1.0)
+	var spent: bool = left < 0.72 or bool(player.brawl.winded)
+	if spent:
+		_was_spent = true
+	if not _was_spent or _breath_wait > 0.0:
+		if left > 0.96:
+			_was_spent = false
+		return
+	_breath_wait = lerpf(1.15, 2.4, left)
+	_play(Sounds.breath(1.0 - left))
+	if left > 0.96:
+		_was_spent = false
 
 
 func _tick_burst(delta: float) -> void:

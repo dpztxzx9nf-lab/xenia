@@ -103,6 +103,11 @@ var _held := -1.0  # How long the key has been down on what it is held for, or -
 var placing := false
 var placing_yard := ""  # Kind being put down on a snap, or empty.
 var placing_yard_on: Node3D  # Whose compound it goes on.
+var placing_frame := ""  # Snap-grid piece being put down, or empty.
+var placing_frame_on: Node3D
+var frame_mat := "wood"
+var frame_story := 0
+var frame_bay := -1  # Which station a bay piece moves.
 var _who := "local"
 var _qa_clan := ""
 var _me := 0  # Who we were in the world that heard of this base.
@@ -220,6 +225,8 @@ func _process(delta: float) -> void:
 		stop_placing()
 	if placing_yard != "" and _gives_up():
 		stop_yard()
+	if placing_frame != "" and _gives_up():
+		stop_frame()
 	_turret_wait -= delta
 	if _planted:
 		_run_prod(delta)
@@ -991,7 +998,7 @@ func _tell_broken(part: String, by := "") -> void:
 	if by != "":
 		prompt.toast("%s broke your %s" % [by, part_title(part).to_lower()], BAD)
 		return
-	var kind := "gate" if part == "w%d" % gate_at() else "yard" if part.begins_with("y") else "wall" if part.begins_with("w") else String(bay_of(int(part))["kind"])
+	var kind := "gate" if part == "w%d" % gate_at() else "yard" if part.begins_with("y") else "frame" if part.begins_with("f") else "wall" if part.begins_with("w") else String(bay_of(int(part))["kind"])
 	prompt.toast({
 		"gate": "They broke down your gate", "wall": "They broke through your wall",
 		"generator": "Your generator is broken. The turret and the rig have stopped" if tier_of("turret") > 0 else "Your generator is broken. The rig has stopped",
@@ -1182,6 +1189,119 @@ func toggle_yard_piece(i: int) -> void:
 		save_state()
 
 
+func cycle_frame_mat() -> void:
+	var on: Node = builder.keeper if builder and builder.keeper else self
+	var open: Array[String] = []
+	for mat: String in Frame.MATS:
+		if Frame.lets_mat(int(on.rank), mat):
+			open.append(mat)
+	if open.is_empty():
+		return
+	var i := open.find(frame_mat)
+	frame_mat = open[(i + 1) % open.size()] if i >= 0 else open[0]
+
+
+func cycle_frame_story() -> void:
+	var on: Node = builder.keeper if builder and builder.keeper else self
+	frame_story = (frame_story + 1) % Frame.stories(int(on.rank))
+
+
+func start_frame(kind: String) -> void:
+	var on: Node = builder.keeper if builder and builder.keeper else self
+	if not Frame.lets_kind(int(on.rank), kind):
+		last_error = Frame.refuse([], {"kind": kind, "x": 0, "z": 0, "y": 0, "turn": 0, "mat": frame_mat}, int(on.rank))
+		if last_error == "":
+			last_error = "That piece is not open yet"
+		if prompt:
+			prompt.toast(last_error, AMBER)
+		return
+	if kind in Frame.SHELL and not Frame.lets_mat(int(on.rank), frame_mat):
+		frame_mat = "wood"
+	frame_bay = -1
+	if kind == "bay":
+		for i in Catalog.BAYS:
+			if not on.bay_of(i).is_empty() and not Frame.bay_spot(on.frame, i).is_finite():
+				frame_bay = i
+				break
+		if frame_bay < 0:
+			last_error = "Build a station first, or it is already on the grid"
+			if prompt:
+				prompt.toast(last_error, AMBER)
+			return
+	placing_frame = kind if Frame.known(kind) else ""
+	placing_frame_on = on
+	frame_story = clampi(frame_story, 0, Frame.stories(int(on.rank)) - 1)
+
+
+func stop_frame() -> void:
+	placing_frame = ""
+	placing_frame_on = null
+
+
+func place_frame(row: Dictionary, paid := false) -> bool:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return false
+	if not can_build():
+		last_error = "No build permission"
+		return false
+	var kind := String(row.get("kind", ""))
+	var mat := String(row.get("mat", frame_mat))
+	row = row.duplicate()
+	row["kind"] = kind
+	row["mat"] = mat if kind in Frame.SHELL else "wood"
+	row["on"] = true
+	if kind == "bay":
+		row["bay"] = int(row.get("bay", frame_bay))
+		if bay_of(int(row["bay"])).is_empty():
+			last_error = "That station is not built"
+			return false
+	var why := Frame.refuse(frame, row, rank)
+	if why != "":
+		last_error = why
+		return false
+	var price := Frame.cost(kind, String(row["mat"]))
+	if not paid and not _pay(price.x, price.y):
+		return false
+	frame.append(row)
+	_raise()
+	save_state()
+	_award_build()
+	return true
+
+
+func lift_frame(i: int) -> bool:
+	last_error = ""
+	if i < 0 or i >= frame.size() or not can_build():
+		last_error = "Nothing to take up"
+		return false
+	frame.remove_at(i)
+	var kept := {}
+	for part: String in wear:
+		if Frame.is_part(part):
+			var n := int(part.substr(1))
+			if n == i:
+				continue
+			kept["f%d" % (n - 1 if n > i else n)] = wear[part]
+		else:
+			kept[part] = wear[part]
+	wear = kept
+	_raise()
+	save_state()
+	return true
+
+
+func toggle_frame(i: int) -> void:
+	if i < 0 or i >= frame.size():
+		return
+	var kind := String(frame[i]["kind"])
+	if kind == "gate" or kind == "lamp":
+		frame[i]["on"] = frame[i].get("on") == false
+		_raise()
+		save_state()
+
+
 func note_kill(zombie: Node) -> void:
 	if not _planted or zombie is not Node3D or _zone == null:
 		return
@@ -1350,6 +1470,7 @@ func save_state() -> void:
 		"gate_side": gate_side,
 		"wall_shape": wall_shape,
 		"yard": yard,
+		"frame": frame,
 		"paint": paint_i,
 		"yard_flag": yard_flag,
 		"sign": sign_text,
@@ -1438,7 +1559,7 @@ func load_state() -> void:
 	wear = {}
 	if data.get("wear") is Dictionary:
 		for part: Variant in data["wear"]:
-			if (Catalog.is_part(part) or Yard.is_part(part)) and ClanPass.number(data["wear"][part]):
+			if (Catalog.is_part(part) or Yard.is_part(part) or Frame.is_part(part)) and ClanPass.number(data["wear"][part]):
 				wear[part] = clampf(float(data["wear"][part]), 1.0, 100.0)
 	crew = {}
 	if data.get("crew") is Dictionary:
@@ -1458,6 +1579,7 @@ func load_state() -> void:
 					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
 	rank = Tiers.from_save(data.get("rank"), Tiers.inferred(_bays, walls_tier)) if data.has("rank") else Tiers.inferred(_bays, walls_tier)
+	frame = Frame.clean(data.get("frame"), rank)
 	hints_step = Hints.from_save(data.get("hints"), _planted, rank, tier_of("generator") > 0)
 	prod = Prod.clean(data.get("prod"), _bays)
 	if data.get("prod") == null and tier_of("generator") > 0:
@@ -1489,6 +1611,7 @@ func wipe() -> void:
 	nights_held = 0
 	fitted = {}
 	yard = []
+	frame = []
 	gate_side = 0
 	wall_shape = 0
 	paint_i = 0
@@ -1496,6 +1619,7 @@ func wipe() -> void:
 	sign_text = ""
 	trophies = []
 	placing_yard = ""
+	placing_frame = ""
 	stash_hardware = 0
 	stash_goods = {}
 	stash_scrap = 0
@@ -1556,6 +1680,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	if placing_yard != "":
 		_tick_yard_place(here, key, pressed)
+		return
+	if placing_frame != "":
+		_tick_frame_place(here, key, pressed)
 		return
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
@@ -1656,6 +1783,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			_offer_talent(base, which, key, pressed)
 		"yard":
 			_offer_yard(base, int(which), key, pressed)
+		"frame":
+			_offer_frame(base, int(which), key, pressed)
 		"trophy":
 			_offer_trophy(base, key, pressed)
 
@@ -2829,6 +2958,93 @@ func _tick_yard_place(here: Vector3, key: String, pressed: bool) -> void:
 			prompt.toast(last_error, BAD)
 
 
+func _tick_frame_place(here: Vector3, key: String, pressed: bool) -> void:
+	var base: Node3D = placing_frame_on if is_instance_valid(placing_frame_on) else self
+	var off: Vector3 = (here - base._at).rotated(Vector3.UP, -base._yaw)
+	var row := Frame.nearest(off, placing_frame, base.frame, int(base.rank), frame_story)
+	var cancel := "%s  Cancel" % ("Esc" if not Controller.in_hand() else Settings.pad_binding_label("pad_back", Settings.values))
+	if row.is_empty():
+		prompt.say("No free snap for this", Color("FF8A7A"), cancel)
+		if pressed:
+			stop_frame()
+		return
+	row["mat"] = frame_mat
+	if placing_frame == "bay":
+		row["bay"] = frame_bay
+	var why := Frame.refuse(base.frame, row, int(base.rank))
+	var price := Frame.cost(placing_frame, frame_mat)
+	var mat_name := String(Frame.MAT_NAME.get(frame_mat, frame_mat))
+	if why != "":
+		prompt.say(why, Color("FF8A7A"), cancel)
+		return
+	prompt.offer(key, "Place %s" % String(Frame.spec(placing_frame).get("short", placing_frame)), LootHud.GOLD, "%s  %d hardware and %d scrap    story %d    %s" % [mat_name, price.x, price.y, frame_story + 1, cancel])
+	if pressed:
+		var ok := false
+		if base == self:
+			ok = place_frame(row)
+		else:
+			if _pay(price.x, price.y):
+				ask(base.peer, "frame", row, price.x, price.y)
+				ok = true
+		if ok:
+			prompt.toast("Placed %s" % String(Frame.spec(placing_frame).get("short", placing_frame)), GOOD)
+		else:
+			prompt.toast(last_error, BAD)
+
+
+func _offer_frame(base: Node3D, i: int, key: String, pressed: bool) -> void:
+	if i < 0 or i >= base.frame.size():
+		return
+	var row: Dictionary = base.frame[i]
+	var kind := String(row["kind"])
+	var title := String(Frame.spec(kind).get("short", kind))
+	if kind == "gate":
+		prompt.offer(key, "Open gate" if row.get("on") != false else "Shut gate", LootHud.GOLD, title)
+		if pressed:
+			if base == self:
+				toggle_frame(i)
+			else:
+				base.host.ask(base.peer, "frame", {"bay": i, "toggle": true})
+		return
+	if kind == "lamp":
+		prompt.offer(key, "Switch light", LootHud.GOLD, title)
+		if pressed:
+			if base == self:
+				toggle_frame(i)
+			else:
+				base.host.ask(base.peer, "frame", {"bay": i, "toggle": true})
+		return
+	if kind == "store" and base.tier_of("vault") > 0:
+		_offer_vault(base, key, pressed)
+		return
+	if kind == "bench" and base.tier_of("gunsmith") > 0:
+		prompt.offer(key, "Use workbench", LootHud.GOLD, title)
+		if pressed and base == self and overlay:
+			overlay.open_for(_player)
+		return
+	if not base.can_build():
+		prompt.say(title, LootHud.GOLD, "")
+		return
+	prompt.offer(key, "Take up %s" % title, LootHud.GOLD, "Hold to take it up")
+	if pressed and _hold(pressed) == &"held":
+		if base == self:
+			lift_frame(i)
+		else:
+			base.host.ask(base.peer, "frame", {"bay": i, "lift": true})
+
+
+func _do_frame_ask(data: Dictionary) -> bool:
+	var i := int(data["bay"]) if ClanPass.number(data.get("bay")) else -1
+	if data.get("lift") == true:
+		return lift_frame(i)
+	if data.get("toggle") == true:
+		toggle_frame(i)
+		return i >= 0
+	if data.has("kind"):
+		return place_frame(data, true)
+	return false
+
+
 func _offer_yard(base: Node3D, i: int, key: String, pressed: bool) -> void:
 	if i < 0 or i >= base.yard.size():
 		return
@@ -2964,7 +3180,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "rank": rank, "raid_held": raid_held, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "gate_side": gate_side, "wall_shape": wall_shape, "yard": yard, "paint": paint_i, "yard_flag": yard_flag, "sign": sign_text, "trophies": trophies, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "rank": rank, "raid_held": raid_held, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "gate_side": gate_side, "wall_shape": wall_shape, "yard": yard, "frame": frame, "paint": paint_i, "yard_flag": yard_flag, "sign": sign_text, "trophies": trophies, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
 		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
@@ -3426,6 +3642,9 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		"yard":
 			reply["ok"] = _do_yard_ask(data)
 			reply["why"] = last_error
+		"frame":
+			reply["ok"] = _do_frame_ask(data)
+			reply["why"] = last_error
 		"look":
 			if data.has("paint"):
 				if Tiers.paint_count(rank) <= 0:
@@ -3542,7 +3761,7 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 				_open_bundle()
 		"put":
 			_refund(asked["hardware"] - mini(hardware, asked["hardware"]), asked["scrap"] - mini(scrap, asked["scrap"]))
-		"mend", "brace", "ditch", "rank", "yard":
+		"mend", "brace", "ditch", "rank", "yard", "frame":
 			if not ok:
 				_refund(asked["hardware"], asked["scrap"])
 		"build":

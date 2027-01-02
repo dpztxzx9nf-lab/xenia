@@ -9,6 +9,7 @@ const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const Yard := preload("res://scripts/player_bases/base_yard.gd")
+const Frame := preload("res://scripts/player_bases/base_frame.gd")
 const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 
@@ -502,6 +503,11 @@ func _build_looks() -> Control:
 		part.add_child(each)
 		_owner_only.append(each)
 	part.add_child(_action("Lock or unlock gate", func() -> void: keeper.toggle_gate(); refresh()))
+	part.add_child(_label("Rooms", 15, MUTED))
+	part.add_child(_action("Material", func() -> void: host.cycle_frame_mat(); refresh()))
+	part.add_child(_action("Story", func() -> void: host.cycle_frame_story(); refresh()))
+	for kind: String in Frame.KINDS:
+		part.add_child(_action(String(Frame.spec(kind).get("short", kind)), func() -> void: close(); host.start_frame(kind)))
 	part.add_child(_label("Yard", 15, MUTED))
 	var yard_kinds: Array[String] = ["turret", "spikes", "wire", "propane", "flood", "wall", "corner", "sign", "flag", "lamp", "bench", "crate", "table", "cot"]
 	for kind: String in yard_kinds:

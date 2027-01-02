@@ -825,9 +825,7 @@ func _mind_hints(_delta: float) -> void:
 	if _player.dying or builder.ui_open() or status_ui.is_open():
 		return
 	var near := _zone != null and _zone.to_local(_player.global_position).distance_to(_at) < 18.0
-	var going := false
-	if watch != null and watch.night != null:
-		going = watch.night.siege.on(watch._me())
+	var going: bool = watch != null and watch.night != null and watch.night.expects()
 	var next := Hints.advance(hints_step, near, tier_of("generator") > 0, going, raid_held, rank)
 	if next != hints_step:
 		hints_step = next

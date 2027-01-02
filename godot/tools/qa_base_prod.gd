@@ -95,7 +95,8 @@ func _check_stand() -> void:
 	sun["hour"] = 12.0
 	sun["desert"] = true
 	var noon := Prod.stand({"at": 1_000, "fuel": 0.0, "wood": 0.0, "parts": 0.0, "scrap": 0.0}, 1_000 + 600, sun)
-	ok("desert sun keeps the generator running at noon", Prod.can_run(noon, sun), noon)
+	ok("desert sun keeps the generator running at noon", Prod.can_run(noon, sun) and float(noon["fuel"]) > 0.0, noon)
+	ok("desert sun and burn are counted once", absf(float(noon["fuel"]) - 1.5) < 0.2, noon["fuel"])
 	var pumps := sky.duplicate()
 	pumps["station"] = true
 	var filled := Prod.stand({"at": 1_000, "fuel": 1.0, "wood": 0.0, "parts": 0.0, "scrap": 0.0}, 1_000 + 600, pumps)
@@ -112,6 +113,13 @@ func _check_stand() -> void:
 	})
 	ok("production goes through the shared rules", cleaned.get("prod") is Dictionary and float(cleaned["prod"]["fuel"]) == 9.0, cleaned.get("prod"))
 	ok("prod is something the clan may ask", "prod" in Rules.ASKS)
+	var desk := FileAccess.get_file_as_string("res://scripts/coop/shared_desk.gd")
+	ok("the dedicated server forwards production asks", desk.contains("\"food\", \"prod\""), desk.contains("prod"))
+	ok("and it returns wood taken from a clan pile", desk.contains("\"food\", \"wood\""))
+	var kept := Prod.clean({"at": 1_000, "fuel": 0.0, "wood": 8.0, "parts": 3.0, "scrap": 12.0}, bays)
+	ok("an empty generator tank does not wipe wood, parts or scrap", float(kept["wood"]) == 8.0 and float(kept["parts"]) == 3.0 and float(kept["scrap"]) == 12.0, kept)
+	var room := Prod.feed_scrap({"scrap": 88.0, "at": 1_000}, 12.0)
+	ok("a nearly full bench takes only what fits", room == 2.0, room)
 
 
 func _surface_spot() -> Vector3:

@@ -65,6 +65,7 @@ func _ready() -> void:
 	p._snap_footing()
 	await ticks(6)
 	ok("a Camp is planted", bases.plant_core(spot) and bases.rank == Tiers.CAMP, [bases.rank, bases.last_error])
+	ok("the first Camp starts the hint flow", bases.hints_step <= 1, bases.hints_step)
 	ok("Camp shows its tent, fire and crate", bases._root.get_node_or_null(^"RankLook/Camp") != null)
 	ok("Camp has no walls of its own", bases.walls_tier == 0 and bases._root.get_node_or_null(^"Perimeter") == null)
 	ok("Camp opens four slots", bases.slot_open(0) and bases.slot_open(7) and not bases.slot_open(4) and not bases.slot_open(15))

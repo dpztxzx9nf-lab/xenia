@@ -32,6 +32,7 @@ const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 const StatusUi := preload("res://scripts/player_bases/base_status_ui.gd")
 const Gear := preload("res://scripts/field_gear/field_gear.gd")
+const Hints := preload("res://scripts/player_bases/base_hints.gd")
 
 const CORE_COST_HARDWARE := 0
 const CORE_COST_SCRAP := 0
@@ -117,6 +118,8 @@ var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
+var hints_step := Hints.CORE
+var _hints_told := -1
 var _frost_told := false
 var _stall_told := false
 var _was_warm := false  # Whether the power was on when somebody last looked.
@@ -238,6 +241,7 @@ func _process(delta: float) -> void:
 	watch.tick(delta)
 	if _planted:
 		household.tick(delta)
+		_mind_hints(delta)
 	_mind_lab()
 
 
@@ -468,13 +472,15 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	_planted = true
 	rank = Tiers.CAMP
 	raid_held = false
+	hints_step = Hints.CORE
+	_hints_told = -1
 	owner_id = _who
 	prod = Prod.fresh()
 	_raise()
 	save_state()
 	_award_build()
 	if prompt:
-		prompt.toast("Base Core planted", UiKit.GOOD)
+		prompt.toast("Base Core planted. %s" % Hints.words(hints_step), UiKit.GOOD)
 	return true
 
 
@@ -811,6 +817,25 @@ func note_raid_held() -> void:
 	if not raid_held:
 		raid_held = true
 		save_state()
+
+
+func _mind_hints(_delta: float) -> void:
+	if hints_step >= Hints.DONE or _player == null or prompt == null:
+		return
+	if _player.dying or builder.ui_open() or status_ui.is_open():
+		return
+	var near := _zone != null and _zone.to_local(_player.global_position).distance_to(_at) < 18.0
+	var going: bool = watch != null and watch.night != null and watch.night.rows.size() > 0
+	var next := Hints.advance(hints_step, near, tier_of("generator") > 0, going, raid_held, rank)
+	if next != hints_step:
+		hints_step = next
+		save_state()
+	if hints_step >= Hints.DONE or not near:
+		return
+	if _hints_told != hints_step:
+		_hints_told = hints_step
+		prompt.toast(Hints.words(hints_step), AMBER)
+
 
 
 func _set_station(kind: String, bay: int, tier: int) -> void:
@@ -1274,6 +1299,7 @@ func save_state() -> void:
 		"walls": walls_tier,
 		"rank": rank,
 		"raid_held": raid_held,
+		"hints": hints_step,
 		"held": nights_held,
 		"works": fitted,
 		"flood": flood,
@@ -1388,6 +1414,7 @@ func load_state() -> void:
 					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
 	rank = Tiers.from_save(data.get("rank"), Tiers.inferred(_bays, walls_tier)) if data.has("rank") else Tiers.inferred(_bays, walls_tier)
+	hints_step = Hints.from_save(data.get("hints"), _planted, rank, tier_of("generator") > 0)
 	prod = Prod.clean(data.get("prod"), _bays)
 	if data.get("prod") == null and tier_of("generator") > 0:
 		prod = Prod.fresh()
@@ -1413,6 +1440,8 @@ func wipe() -> void:
 	walls_tier = 0
 	rank = Tiers.CAMP
 	raid_held = false
+	hints_step = Hints.CORE
+	_hints_told = -1
 	nights_held = 0
 	fitted = {}
 	yard = []

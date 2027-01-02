@@ -92,6 +92,7 @@ func _ready() -> void:
 	bases.watch.night.siege._end(0, Siege.Phase.HELD)
 	ok("holding it marks the rank", await until(func() -> bool: return bases.raid_held, 120), bases.raid_held)
 	ok("then Outpost can be raised", bases.raise_rank() and bases.rank == Tiers.OUTPOST, [bases.rank, bases.last_error])
+	ok("the rank-up is announced", bases.watch.hud.last_banner == "OUTPOST STANDS", bases.watch.hud.last_banner)
 	ok("Outpost puts up scrap walls", bases.walls_tier >= 1 and bases._root.get_node_or_null(^"Perimeter") != null, bases.walls_tier)
 	ok("Outpost opens the ring", bases.slot_open(4) and not bases.slot_open(8))
 	ok("the vault can snap in now", bases.place_or_upgrade("vault", 4), bases.last_error)
@@ -103,6 +104,8 @@ func _ready() -> void:
 	bases.raid_held = true
 	ok("Stronghold raises", bases.raise_rank() and bases.rank == Tiers.STRONGHOLD, bases.last_error)
 	ok("Stronghold has a radio tower", bases._root.get_node_or_null(^"RankLook/RadioTower") != null)
+	ok("Stronghold has watch posts", bases._root.get_node_or_null(^"RankLook/WatchPosts") != null)
+	ok("the Stronghold raise is announced", bases.watch.hud.last_banner == "STRONGHOLD STANDS", bases.watch.hud.last_banner)
 	bases.raid_held = true
 	ok("Fortress raises", bases.raise_rank() and bases.rank == Tiers.FORTRESS, bases.last_error)
 	ok("Fortress has reinforced walls and a vault hatch", bases.walls_tier >= 3 and bases._root.get_node_or_null(^"RankLook/VaultHatch") != null, bases.walls_tier)

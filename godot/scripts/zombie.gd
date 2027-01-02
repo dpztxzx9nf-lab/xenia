@@ -212,7 +212,8 @@ const ONE_ARMED := 0.7
 const BITES := 0.5
 const BITE_REACH := 0.78
 const ONE_ARM_CRAWL := 0.6  # Hauling itself along by one arm.
-const LIMB_STOPS := 0.40  # Seconds that losing an arm holds it up.
+const LIMB_STOPS := 0.72  # Seconds that losing an arm holds it up.
+const SHOVE_OFF := 0.55  # Seconds a kick or a blow keeps it off whoever it had hold of.
 const GUESS_COUNTS := 900  # Milliseconds a game that only shows a zombie waits to hear it was right.
 const UNARMED := {"add": 3.0, "most": INF, "stop": 0.0, "again": 0.0, "flinch": 1.0, "throw": 1.5, "fall": 1.0}
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
@@ -968,6 +969,12 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 			_cripple_leg()
 	if climbing() and _climb < CLIMB_TIME * CLIMB_UP and (amount >= 0.6 or crawling):
 		_lose_grip()
+	if grips() and (zone == Zone.MELEE or struck_how in [Melee.How.KICK, Melee.How.SMASH, Melee.How.SWING, Melee.How.SLAM]):
+		# A shove, a kick or a swing of the boot tears its hands off.
+		let_go(_away() * 2.8)
+		_stunned = maxf(_stunned, SHOVE_OFF)
+		if humanoid:
+			humanoid.stumble()
 	var ran := velocity
 	_flinch(zone)
 	_unsettle(raw, zone, 1.0, ran)
@@ -1323,6 +1330,9 @@ func _lose(bits: int) -> void:
 		if kind < Kind.BRUTE:
 			_swing_in = -1.0
 			_stunned = maxf(_stunned, LIMB_STOPS)
+			let_go(_away() * 1.6)
+			if humanoid:
+				humanoid.stumble()
 			if not Limbs.is_arm(limb) and not crawling:
 				set_crawling()
 				WorldSfx.zombie_cue("leg_cripple", global_position)

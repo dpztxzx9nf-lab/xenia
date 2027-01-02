@@ -103,7 +103,12 @@ func _bases() -> void:
 	await ticks(12)
 	var seen := _stranger.heard("ow_base", "row")
 	ok("everybody hears of a base", seen.size() == 1 and _friend.heard("ow_base", "row").size() == 1 and int(seen[0]["id"]) == _owner.id)
-	ok("just as it is", not seen.is_empty() and JSON.stringify(Rules.clean(seen[0]["row"])) == JSON.stringify(Rules.clean(row)))
+	var got: Dictionary = Rules.clean(seen[0]["row"]) if not seen.is_empty() else {}
+	var want: Dictionary = Rules.clean(row)
+	# Cleaning stamps the production clock with the current second, so the two cleans can land a second apart.
+	if got.get("prod") is Dictionary and want.get("prod") is Dictionary:
+		want["prod"]["at"] = got["prod"]["at"]
+	ok("just as it is", not got.is_empty() and JSON.stringify(got) == JSON.stringify(want))
 	_stranger.say("ow_base", {"do": "hello"})
 	await ticks(12)
 	ok("somebody new hears of it too", _stranger.heard("ow_base", "row").size() == 2)

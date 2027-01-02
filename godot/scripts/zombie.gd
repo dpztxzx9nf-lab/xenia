@@ -84,7 +84,9 @@ const DOORS_EVERY := 12  # Physics steps between looks at which doors are near.
 const DOORS_WITHIN := 6.0  # Three metres, and what the quickest covers in that time.
 const STEP := 0.3  # Metres. A kerb or a doorstep this low is only a step up.
 const LEDGE := 0.65  # And this high it gets up onto, on its hands: a boardwalk, a loading dock's foot.
+const VAULT := 1.15  # A fence, a pallet stack or a waist-high wall it can haul itself over.
 const HOIST := 1.7  # Metres a second.
+const VAULT_PACE := 2.4  # And how fast it goes over a higher edge.
 const HOIST_AFTER := 0.3  # Seconds of leaning against it.
 const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
 const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
@@ -351,6 +353,7 @@ var _ambush_left := 0.0
 var _stuck := 0.0
 var _stuck_at := Vector3.INF
 var _hoist := 0.0  # Seconds that it still pulls itself up.
+var _vault_way := Vector3.ZERO  # Which way it goes over a fence or a low wall.
 var way: Way  # Round what it got stuck at, once it has.
 var _way_goal := Vector3.INF
 var _sidestep_left := 0.0
@@ -786,7 +789,7 @@ func _pull_pack(by: Node3D) -> void:
 		return
 	_pack_heard = tick
 	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self or not is_instance_valid(other) or other.dead or other.replica:
+		if other == self or not is_instance_valid(other) or other.dead or other.replica or other.asleep:
 			continue
 		if other.global_position.distance_squared_to(global_position) > PACK_HEARS * PACK_HEARS:
 			continue
@@ -1980,7 +1983,13 @@ func _physics_process(delta: float) -> void:
 		radial = min(radial, 0.0)
 	if _hoist > 0.0:
 		_hoist -= delta
-		radial = HOIST
+		radial = VAULT_PACE if _vault_way != Vector3.ZERO else HOIST
+		if _vault_way != Vector3.ZERO:
+			var along := tangent.dot(_vault_way)
+			if along < VAULT_PACE:
+				tangent += _vault_way * minf(VAULT_PACE - along, 8.0 * delta)
+		if _hoist <= 0.0:
+			_vault_way = Vector3.ZERO
 
 	_update_mood()
 	_listen(delta)
@@ -2081,6 +2090,8 @@ func _physics_process(delta: float) -> void:
 	velocity /= _strides
 	if is_on_wall() and speed > 0.0:
 		_step_up(wish, up)
+		if _hoist <= 0.0 and not crawling and kind < Kind.BRUTE:
+			_reach_up(wish)
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
@@ -2438,20 +2449,28 @@ func _step_up(wish: Vector3, up: Vector3) -> void:
 		return
 
 
-# What stops it may be low enough to get up onto, if there is somewhere to stand and room to do it.
+# What stops it may be low enough to get up onto, or to haul itself over, if there is room.
 func _reach_up(ahead: Vector3) -> void:
+	if ahead.length() < 0.05 or crawling or _hoist > 0.0:
+		return
+	ahead = ahead.slide(_movement_up()).normalized()
 	var up := _movement_up()
-	for far: float in [0.5, 0.8]:
+	var most := LEDGE if kind >= Kind.BRUTE else VAULT
+	for far: float in [0.28, 0.36, 0.44, 0.5, 0.8, 1.05]:
 		var over := global_position + ahead * far
-		var ray := PhysicsRayQueryParameters3D.create(over + up * (LEDGE + 0.05), over + up * 0.05, 1, [get_rid()])
+		var ray := PhysicsRayQueryParameters3D.create(over + up * (most + 0.05), over + up * 0.05, 1, [get_rid()])
 		var top := get_world_3d().direct_space_state.intersect_ray(ray)
 		if top.is_empty() or top["collider"] is CharacterBody3D or (top["normal"] as Vector3).dot(up) < 0.75:
 			continue
 		var high := ((top["position"] as Vector3) - global_position).dot(up)
 		var raised := up * (high + 0.06)
-		if high <= LEDGE and not test_move(global_transform, raised) and not test_move(global_transform.translated(raised), ahead * far):
-			_hoist = (high + 0.12) / HOIST
-			return
+		if high <= 0.08 or high > most:
+			continue
+		if test_move(global_transform, raised) or test_move(global_transform.translated(raised), ahead * (far + 0.25)):
+			continue
+		_hoist = (high + 0.12) / (VAULT_PACE if high > LEDGE else HOIST)
+		_vault_way = ahead if high > LEDGE else Vector3.ZERO
+		return
 
 
 # One that has walked into something and stands there goes round it, one way and then the other.
@@ -2613,13 +2632,17 @@ func _blocking_barricade() -> Node:
 	# A wall of a player's base is only for those who came for the base: the others go round it.
 	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("breakable") and hit["collider"] is not BasePart:
 		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
-	# A table or a pallet is lower than that. Only looked for right beside one.
+	# A table or a pallet is lower than that. If it can haul itself over, it does not stop to break it.
 	for low in get_tree().get_nodes_in_group("low_cover"):
 		if low.global_position.distance_squared_to(global_position) < 4.0:
 			query.from = global_position + up * 0.2
 			query.to = goal + up * 0.2
 			hit = get_world_3d().direct_space_state.intersect_ray(query)
 			if hit.get("collider") == low and global_position.distance_to(hit["position"]) <= HIT_REACH:
+				if kind < Kind.BRUTE and not crawling:
+					_reach_up((goal - global_position).slide(up))
+					if _hoist > 0.0:
+						return null
 				return low
 	for door: Variant in _doors_near():
 		if is_instance_valid(door) and door.is_inside_tree() and door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, goal):
@@ -2698,13 +2721,16 @@ func _try_hit_player(delta: float) -> void:
 		_ambush_left = 0.0  # One spring, and then it is like any other.
 		var wall := _blocking_barricade()
 		if wall:
-			if wall is BasePart:
+			if wall is BasePart or wall.is_in_group("hinged_doors") or wall.is_in_group("breakable"):
 				breaking = BREAKS_FOR
 			if _goes_by_wits():
 				wits.beats_at_it(HIT_COOLDOWN[kind])
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
-					wall.hurt(_harm() * (RAMS if kind == Kind.BRUTE and wall is BasePart else 1.0), _goal() - global_position)
+					var blow := _harm()
+					if kind == Kind.BRUTE and (wall is BasePart or wall.is_in_group("hinged_doors")):
+						blow *= RAMS
+					wall.hurt(blow, _goal() - global_position)
 				else:
 					wall.hurt(_harm())
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():

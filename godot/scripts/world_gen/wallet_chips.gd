@@ -5,6 +5,7 @@ const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const LOOK_EVERY := 0.25
 const HARDWARE := Color("E8C547")
 const EMERALD := UiKit.GOOD
@@ -40,14 +41,17 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_EVERY
 		var stored: Vector2i = keeper.within_reach() - Vector2i(keeper.hardware, keeper.scrap)
 		_stored.visible = stored != Vector2i.ZERO
-		_stored.text = "STORED  %s  ·  %s" % [MoneyKey.grouped(stored.x), MoneyKey.grouped(stored.y)]
+		var kept: String = Materials.short_words(keeper.stored_materials()) if keeper.has_method("stored_materials") else MoneyKey.grouped(stored.y)
+		_stored.text = "STORED  %s  ·  %s" % [MoneyKey.grouped(stored.x), kept if kept != "" else "0"]
 	var now := Vector2i(keeper.hardware, keeper.scrap)
+	var held: String = Materials.short_words(keeper.materials) if keeper.get("materials") != null else ""
+	_scrap.text = held if held != "" else "MATERIALS  0"
+	_scrap.add_theme_color_override("font_color", SCRAP if now.y > 0 else STEEL)
 	if now == _told:
 		return
 	_told = now
 	_hardware.text = "HARDWARE  %s" % MoneyKey.grouped(now.x)
 	_hardware.add_theme_color_override("font_color", EMERALD if now.x > 0 else HARDWARE)
-	_scrap.text = "SCRAP  %s" % MoneyKey.grouped(now.y)
 	_scrap.add_theme_color_override("font_color", SCRAP if now.y > 0 else STEEL)
 
 

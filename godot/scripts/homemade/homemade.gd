@@ -9,6 +9,7 @@ extends RefCounted
 ## knows of making and of giving out: a match, the range and the gym never ask.
 
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const BAT := "baseball_bat"
 const NAIL_BAT := "nail_bat"
@@ -75,7 +76,7 @@ static func list(id: String, player: Node, pack: RefCounted, scrap: int) -> Arra
 	for item: String in job["needs"]:
 		rows.append([Trunk.ITEMS[item]["label"], pack.count(item), int(job["needs"][item])])
 	if scrap_for(id) > 0:
-		rows.append(["Scrap", scrap, scrap_for(id)])
+		rows.append([Materials.cost_words(scrap_for(id)).capitalize(), scrap, scrap_for(id)])
 	return rows
 
 

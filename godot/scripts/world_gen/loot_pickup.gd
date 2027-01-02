@@ -12,6 +12,7 @@ const Wear := preload("res://scripts/gun_wear.gd")
 const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
 const Goods := preload("res://scripts/trade/goods.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
 const PropaneMeshes := preload("res://scripts/flamethrower/propane_meshes.gd")
 
@@ -166,7 +167,7 @@ func label() -> String:
 	match kind:
 		Kind.HARDWARE: return "%d Hardware" % count
 		Kind.GOODS: return Goods.label(which) + ("  ×%d" % count if count > 1 else "")
-		Kind.SCRAP: return "%d Scrap" % count
+		Kind.SCRAP: return Materials.words(Materials.from_scrap(count)).capitalize()
 		Kind.FOOD: return Small.Food.label(which) + ("  ×%d" % count if count > 1 else "")
 		Kind.BANDAGE, Kind.ANTIBIOTICS: return NAMES[kind] + ("  ×%d" % count if count > 1 else "")
 	return NAMES[kind]

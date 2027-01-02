@@ -12,6 +12,7 @@ const Bag := preload("res://scripts/hud/tactical_bag.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Logistics := preload("res://scripts/vehicles/vehicle_logistics.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const WIDE := 542.0
 const PAD := 25.0
@@ -36,11 +37,11 @@ enum Kind { HAND, QUICK, PACK, SPARE }
 const ABOUT := {
 	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
-	"road_flare": "Light that draws the infected", "salvage": "Break it up for scrap", "steel": "Break it up for scrap",
-	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town", "horn_reed": "For the horn beside Kelp Bay Light", "marble": "One marble. It is not yours to open",
+	"road_flare": "Light that draws the infected", 	"salvage": "Break it up for building materials", "steel": "Break it up for building materials",
+	"ingot": "Break it up for building materials", "marine_part": "Break it up for building materials", "parcel": "For the stall that the bounty names", "medicine": "Insulin and antibiotics, for the hospital in Kelp Bay", "keepsake": "A ring and a tape, for Ada on the Marguerite", "envelopes": "Forty-one of them, for the board in Main Town", "horn_reed": "For the horn beside Kelp Bay Light", "marble": "One marble. It is not yours to open",
 	"book_guns": "How to tune a gun past its limits", "book_cars": "How to keep a wrecked engine turning", "book_locks": "How a lock feels from the inside",
 	"lockpick": "Opens padlocks and safes without a sound",
-	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Scrap makes it fly again", "handset": "Music, weather, distress calls and your squad",
+	"grapple": "Pulls you up to what the hook holds", "drone": "Flies ahead and marks what it sees", "drone_wreck": "Building materials make it fly again", "handset": "Music, weather, distress calls and your squad",
 	"fishing_rod": "For anywhere there is water", "parachute": "Opens when you fall a long way", "siege_kit": "Planks, steel, breaching charges and cameras", "noisemaker": "Draws the infected to where it lands",
 	"dog_tags": "Adair, Thomas. For Wren, at the farm", "vet_kit": "For Wren, at the farm north of Main Town", "headset": "It was Henry Okafor's. For Ada",
 	"town_corn": "From the Hales, for the church in Silver Gulch", "town_fish": "From the crew in Gull Cove, for the Hales. It keeps for half an hour", "town_water": "From the church in Silver Gulch, for the crew in Gull Cove",
@@ -594,8 +595,9 @@ func _draw_money() -> void:
 	x += 29.0
 	x += Glass.write(_face, Vector2(x, y), grouped(int(wallet.get("hardware"))), 27, Glass.INK, 0.0, 700, false) + 14.0
 	if wallet.get("scrap") != null:
-		_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, y - 19.0, 21, 21), false, Glass.SOFT)
-		Glass.write(_face, Vector2(x + 25.0, y), "%s / %s" % [grouped(int(wallet.scrap)), grouped(int(wallet.CARRY))], 23, Glass.INK if not wallet.scrap_full() else Glass.GOLD, 0.0, 600, false)
+		_face.draw_texture_rect(Glass.picture("nails"), Rect2(x, y - 19.0, 21, 21), false, Glass.SOFT)
+		var held: String = Materials.short_words(wallet.materials) if wallet.get("materials") != null else ""
+		Glass.write(_face, Vector2(x + 25.0, y), "%s   %s / %s" % [held if held != "" else "Nothing to build with", grouped(int(wallet.scrap)), grouped(int(wallet.CARRY))], 18, Glass.INK if not wallet.scrap_full() else Glass.GOLD, 0.0, 600, false)
 	if not banks:
 		return
 	var right := box.end.x - 17.0

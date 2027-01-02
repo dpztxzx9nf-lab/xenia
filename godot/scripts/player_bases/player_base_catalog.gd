@@ -92,7 +92,7 @@ const SPECS := {
 	"vault": {
 		"short": "Storage",
 		"title": "STORAGE",
-		"blurb": "Keeps hardware, scrap and what you trade with at your base, so it is not on you when you die.",
+		"blurb": "Keeps hardware, building materials and what you trade with at your base, so it is not on you when you die.",
 		"next": ["A safe under a roof", "A bigger safe behind concrete", "A bunker safe", "More shelves and a thicker door", "The largest store the compound can keep"],
 		"bay": true,
 		"hardware": [9, 15, 23, 34, 46],

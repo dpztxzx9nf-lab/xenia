@@ -9,6 +9,7 @@ const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Trade := preload("res://scripts/trade/goods.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const AMBER := UiKit.AMBER
 const STAYS := 9.0
@@ -119,7 +120,7 @@ func _aim(goal: Dictionary, missing: Vector2i) -> void:
 	if missing.x > 0:
 		parts.append("%s hardware" % MoneyKey.grouped(missing.x))
 	if missing.y > 0:
-		parts.append("%s scrap" % MoneyKey.grouped(missing.y))
+		parts.append(Materials.cost_words(missing.y))
 	_say(_goal, "Next: %s, %s to go" % [goal["words"], " and ".join(parts)])
 
 

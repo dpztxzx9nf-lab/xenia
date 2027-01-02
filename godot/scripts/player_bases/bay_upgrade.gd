@@ -6,6 +6,7 @@ extends CanvasLayer
 const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const INK := Glass.INK
 const MUTED := Glass.SOFT
@@ -149,7 +150,7 @@ func refresh() -> void:
 	_about.text = words
 	var next := tier + 1
 	if next <= Catalog.max_tier(kind):
-		_cost.text = "Upgrade: %d hardware + %d scrap" % [keeper.priced_hardware(kind, next), keeper.priced_scrap(kind, next)]
+		_cost.text = "Upgrade: %d hardware + %s" % [keeper.priced_hardware(kind, next), Materials.cost_words(keeper.priced_scrap(kind, next))]
 		_up.disabled = false
 		_up.text = "Upgrade to level %d" % next
 	else:
@@ -183,7 +184,7 @@ func _fill_branch(kind: String, tier: int, branch: String) -> void:
 		if chosen:
 			words += "  ·  chosen"
 		elif branch != "":
-			words += "  ·  %d hardware + %d scrap to change" % [keeper.priced_hardware_respec(tier), keeper.priced_scrap_respec(tier)]
+			words += "  ·  %d hardware + %s to change" % [keeper.priced_hardware_respec(tier), Materials.cost_words(keeper.priced_scrap_respec(tier))]
 		var btn := Sheet.button(words, func() -> void: _pick_branch(id))
 		Sheet.dress(btn, chosen)
 		btn.disabled = chosen or not keeper.can_build()

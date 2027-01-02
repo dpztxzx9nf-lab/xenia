@@ -9,6 +9,7 @@ extends RefCounted
 const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Goods := preload("res://scripts/trade/goods.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Prod := preload("res://scripts/player_bases/base_production.gd")
@@ -88,7 +89,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
 		"folk": clean_folk(raw.get("folk")),
-		"stash_hardware": hardware, "stash_scrap": scrap, "larder": Larder.clean(raw.get("larder")),
+		"stash_hardware": hardware, "stash_scrap": scrap, "stash_materials": Materials.from_save(raw, "stash_materials", "stash_scrap"), "larder": Larder.clean(raw.get("larder")),
 		"prod": Prod.clean(raw.get("prod"), bays),
 	}
 

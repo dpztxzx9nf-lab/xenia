@@ -28,6 +28,7 @@ const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Goods := preload("res://scripts/trade/goods.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 ## What is in a till and in a safe, and in whatever is opened and searched on top of what was in it.
@@ -43,7 +44,7 @@ const LOOT_WORTH := 18
 const LOOT_SCRAP := 6
 ## The Scrap that fits on a player. No single price may be higher than this.
 const CARRY := 300
-const FULL_WORDS := "You carry all the scrap you can"
+const FULL_WORDS := "You carry all the materials you can"
 const SAVE_EVERY := 8.0
 const HARDWARE_TINT := Color("9DB7C9")
 const SCRAP_TINT := Color("D4A054")
@@ -57,13 +58,25 @@ var zone: Node3D
 var player: CharacterBody3D
 var hud: Chips
 var prompt: LootHud
-## On the player.
-var scrap := 0
+## On the player. `scrap` is how many of the building materials there are, for carry and old costs.
+var materials: Dictionary[String, int] = {}
 var hardware := 0
 var goods: Dictionary[String, int] = {}
 ## In the strongroom.
-var banked_scrap := 0
+var banked_materials: Dictionary[String, int] = {}
 var banked_hardware := 0
+
+var scrap: int:
+	get:
+		return Materials.total(materials)
+	set(value):
+		materials = Materials.from_scrap(maxi(0, value))
+
+var banked_scrap: int:
+	get:
+		return Materials.total(banked_materials)
+	set(value):
+		banked_materials = Materials.from_scrap(maxi(0, value))
 var banked_goods: Dictionary[String, int] = {}
 ## Stall -> {at, out}: what this player has taken off its shelf since it was filled, see trade/stalls.gd.
 var sold: Dictionary = {}
@@ -222,12 +235,53 @@ func pay_scrap(amount: int, why := "") -> void:
 func add_scrap(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
 		return scrap
-	scrap += amount
+	Materials.add(materials, Materials.from_scrap(amount))
 	earned.emit(0, amount, why)
 	if prompt and not quiet:
-		prompt.toast("+%d Scrap" % amount, SCRAP_TINT)
+		prompt.toast("+%s" % Materials.words(Materials.from_scrap(amount)), SCRAP_TINT)
 	save()
 	return scrap
+
+
+func add_material(id: String, amount: int, why := "", quiet := false) -> int:
+	if amount <= 0 or not Materials.is_one(id):
+		return int(materials.get(id, 0))
+	materials[id] = int(materials.get(id, 0)) + amount
+	earned.emit(0, amount, why)
+	if prompt and not quiet:
+		prompt.toast("+%d %s" % [amount, Materials.label(id)], Materials.TINT[id])
+	save()
+	return int(materials[id])
+
+
+func material_in_reach(id: String) -> int:
+	var n := int(materials.get(id, 0))
+	var base := _own_base()
+	if base:
+		n += int(base.stash_materials.get(id, 0))
+	if _bank_pays():
+		n += int(banked_materials.get(id, 0))
+	return n
+
+
+func stored_materials() -> Dictionary[String, int]:
+	var heap: Dictionary[String, int] = {}
+	var base := _own_base()
+	if base:
+		Materials.add(heap, base.stash_materials)
+	if _bank_pays():
+		Materials.add(heap, banked_materials)
+	return heap
+
+
+func materials_in_reach() -> Dictionary[String, int]:
+	var heap: Dictionary[String, int] = materials.duplicate()
+	var base := _own_base()
+	if base:
+		Materials.add(heap, base.stash_materials)
+	if _bank_pays():
+		Materials.add(heap, banked_materials)
+	return heap
 
 
 func spend_scrap(amount: int) -> bool:
@@ -322,18 +376,62 @@ func within_reach() -> Vector2i:
 ## Both or neither. Out of the vault first, then what is carried, and the bank for the rest.
 func pay(hardware_due: int, scrap_due: int) -> bool:
 	var due := Vector2i(maxi(0, hardware_due), maxi(0, scrap_due))
+	var need := Materials.recipe(due.y)
 	var have := within_reach()
-	if have.x < due.x or have.y < due.y:
+	if have.x < due.x or not Materials.can_pay(materials_in_reach(), need):
 		return false
 	var base := _own_base()
 	if base:
-		due -= base.lose_vault(due.x, due.y)
-	var own := due.min(Vector2i(hardware, scrap))
-	hardware -= own.x
-	scrap -= own.y
-	due -= own
+		due.x -= base.lose_vault(due.x, 0).x
+		need = _take_from(base.stash_materials, need)
+		base.save_state()
+	need = _take_from(materials, need)
+	var own_hw := mini(due.x, hardware)
+	hardware -= own_hw
+	due.x -= own_hw
+	need = _take_from(banked_materials, need)
 	banked_hardware -= due.x
-	banked_scrap -= due.y
+	save()
+	return true
+
+
+func _take_from(heap: Dictionary, need: Dictionary) -> Dictionary[String, int]:
+	var left: Dictionary[String, int] = {}
+	for id: String in need:
+		var want := int(need[id])
+		var some := mini(want, int(heap.get(id, 0)))
+		if some > 0:
+			heap[id] = int(heap[id]) - some
+			if int(heap[id]) <= 0:
+				heap.erase(id)
+		if want > some:
+			left[id] = want - some
+	return left
+
+
+func spend_material(id: String, amount: int) -> bool:
+	if amount <= 0 or not Materials.is_one(id) or material_in_reach(id) < amount:
+		return false
+	var left := amount
+	var base := _own_base()
+	if base:
+		var some := mini(left, int(base.stash_materials.get(id, 0)))
+		if some > 0:
+			base.stash_materials[id] = int(base.stash_materials[id]) - some
+			if int(base.stash_materials[id]) <= 0:
+				base.stash_materials.erase(id)
+			left -= some
+			base.save_state()
+	var own := mini(left, int(materials.get(id, 0)))
+	if own > 0:
+		materials[id] = int(materials[id]) - own
+		if int(materials[id]) <= 0:
+			materials.erase(id)
+		left -= own
+	if left > 0:
+		banked_materials[id] = int(banked_materials.get(id, 0)) - left
+		if int(banked_materials.get(id, 0)) <= 0:
+			banked_materials.erase(id)
 	save()
 	return true
 
@@ -344,18 +442,32 @@ func hand_over(hardware_due: int, scrap_due: int) -> bool:
 	if hardware_due < 0 or scrap_due < 0 or hardware < hardware_due or scrap < scrap_due:
 		return false
 	hardware -= hardware_due
-	scrap -= scrap_due
+	Materials.take_total(materials, scrap_due)
 	save()
 	return true
+
+
+## Pieces taken off the player, for a vault or a trade of one material.
+func take_carried(amount: int) -> Dictionary[String, int]:
+	return Materials.take_total(materials, amount)
+
+
+func add_heap(heap: Dictionary) -> void:
+	Materials.add(materials, heap)
+	save()
+
+
+func can_afford(hardware_due: int, scrap_due: int) -> bool:
+	return within_reach().x >= maxi(0, hardware_due) and Materials.can_pay(materials_in_reach(), Materials.recipe(maxi(0, scrap_due)))
 
 
 ## Everything that is carried. Returns how much that was.
 func bank_all() -> Vector2i:
 	var money := Vector2i(hardware, scrap)
 	banked_hardware += money.x
-	banked_scrap += money.y
+	Materials.add(banked_materials, materials)
 	hardware = 0
-	scrap = 0
+	materials.clear()
 	move_goods(goods, banked_goods)
 	save()
 	return money
@@ -385,9 +497,9 @@ func goods_from_bank(each: int) -> int:
 func take_from_bank(hardware_wanted: int, scrap_wanted: int) -> Vector2i:
 	var money := Vector2i(clampi(hardware_wanted, 0, banked_hardware), clampi(scrap_wanted, 0, mini(banked_scrap, scrap_fits())))
 	banked_hardware -= money.x
-	banked_scrap -= money.y
+	var moved := Materials.take_total(banked_materials, money.y)
 	hardware += money.x
-	scrap += money.y
+	Materials.add(materials, moved)
 	save()
 	return money
 
@@ -400,7 +512,7 @@ func _own_base() -> Node3D:
 
 ## The bank pays in the Vault Hub, and for what is ordered to a base of the player or their clan.
 func _bank_pays() -> bool:
-	if player == null or zone == null or banked_hardware + banked_scrap + banked_goods.size() <= 0:
+	if player == null or zone == null or banked_hardware + Materials.total(banked_materials) + banked_goods.size() <= 0:
 		return false
 	var here := zone.to_local(player.global_position)
 	if Vaults.inside(here):
@@ -448,6 +560,7 @@ func note_extract() -> void:
 
 func pack_state() -> Dictionary:
 	var state := {"scrap": scrap, "hardware": hardware, "banked_scrap": banked_scrap, "banked_hardware": banked_hardware,
+		"materials": materials.duplicate(), "banked_materials": banked_materials.duplicate(),
 		"goods": goods.duplicate(), "banked_goods": banked_goods.duplicate(), "sold": sold.duplicate(true)}
 	if not old_money.is_empty():
 		state["old_money"] = old_money.duplicate()
@@ -458,10 +571,10 @@ func pack_state() -> Dictionary:
 ## goods that are carried, and what was in the bank goods in the strongroom. A save from before there
 ## was a bank says nothing of one: all of that begins there.
 func load_state(data: Dictionary) -> void:
-	scrap = maxi(0, int(data.get("scrap", 0)))
+	materials = Materials.from_save(data, "materials", "scrap")
 	hardware = maxi(0, int(data.get("hardware", 0)))
 	goods = Goods.clean(data.get("goods"))
-	banked_scrap = maxi(0, int(data.get("banked_scrap", 0)))
+	banked_materials = Materials.from_save(data, "banked_materials", "banked_scrap")
 	banked_hardware = maxi(0, int(data.get("banked_hardware", 0)))
 	banked_goods = Goods.clean(data.get("banked_goods"))
 	sold = data["sold"] if data.get("sold") is Dictionary else {}

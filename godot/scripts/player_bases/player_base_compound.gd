@@ -13,6 +13,7 @@ const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
@@ -79,7 +80,24 @@ var yard_flag := false
 var sign_text := ""
 var trophies: Array = []
 var stash_hardware := 0
-var stash_scrap := 0
+var stash_materials: Dictionary[String, int] = {}
+var stash_scrap: int:
+	get:
+		return Materials.total(stash_materials)
+	set(value):
+		stash_materials = Materials.from_scrap(maxi(0, value))
+
+
+func add_stash_count(amount: int) -> void:
+	Materials.add(stash_materials, Materials.from_scrap(amount))
+
+
+func take_stash_count(amount: int) -> Dictionary[String, int]:
+	return Materials.take_total(stash_materials, amount)
+
+
+func add_stash_heap(heap: Dictionary) -> void:
+	Materials.add(stash_materials, heap)
 ## The food in the pantry and in the fridge, see base_larder.gd.
 var larder := {}
 var last_error := ""
@@ -257,7 +275,10 @@ func read_row(told: Dictionary) -> void:
 	sign_text = String(told.get("sign", ""))
 	trophies = told.get("trophies", [])
 	stash_hardware = told["stash_hardware"]
-	stash_scrap = told["stash_scrap"]
+	if told.get("stash_materials") is Dictionary:
+		stash_materials = Materials.clean(told["stash_materials"])
+	else:
+		stash_scrap = told["stash_scrap"]
 	larder = told["larder"]
 	crew = told["crew"]
 	owner_uid = told["uid"]
@@ -1866,7 +1887,7 @@ func _pay(hardware: int, scrap: int) -> bool:
 	if money.x < hardware:
 		last_error = "Need %d hardware" % hardware
 		return false
-	if money.y < scrap:
-		last_error = "Need %d scrap" % scrap
+	if not trade.can_afford(hardware, scrap):
+		last_error = "Need %s" % Materials.cost_words(scrap)
 		return false
 	return trade.pay(hardware, scrap)

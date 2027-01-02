@@ -14,7 +14,7 @@ const ALL := {
 	"Vault Hub": {
 		"line": "Everybody comes through here, so I take a little of everything.",
 		"wants": {"food": 1.1, "good:coffee": 1.3},
-		"shelf": {"hardware": 30, "scrap": 90, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:nails": 2, "pack:soda_bottle": 4, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3, "special:hp": 1},
+		"shelf": {"hardware": 30, "mat:nails": 20, "mat:sheet_metal": 15, "mat:pipe": 10, "mat:wire": 15, "mat:electronics": 5, "mat:planks": 15, "mat:duct_tape": 10, "good:batteries": 12, "good:soap": 10, "med:bandage": 5, "food:canned_food": 6, "food:bottled_water": 6, "pack:road_flare": 4, "pack:duct_tape": 3, "pack:nails": 2, "pack:soda_bottle": 4, "pack:bundle": 2, "pack:handset": 1, "pack:fishing_rod": 1, "pack:siege_kit": 1, "ammo": 3, "special:hp": 1},
 	},
 	"Black Market Station": {
 		"line": "Iron and brass, no questions. Bring me smokes, whiskey or something that shoots.",

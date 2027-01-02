@@ -22,6 +22,7 @@ const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const Materials := preload("res://scripts/trade/materials.gd")
 
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 
@@ -702,7 +703,7 @@ static func money_words(kit: Variant) -> String:
 	if int(kit.get("hardware", 0)) > 0:
 		parts.append("%d hardware" % int(kit["hardware"]))
 	if int(kit.get("scrap", 0)) > 0:
-		parts.append("%d scrap" % int(kit["scrap"]))
+		parts.append(Materials.cost_words(int(kit["scrap"])))
 	var goods := MoneyKey.count(Goods.clean(kit.get("goods")))
 	if goods > 0:
 		parts.append("%d trade goods" % goods)

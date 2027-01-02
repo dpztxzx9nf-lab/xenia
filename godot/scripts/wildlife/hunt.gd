@@ -155,7 +155,11 @@ func _game_ahead() -> Node3D:
 
 ## Whether shots count for this one in the way of a hunt. A dog is no game, and the infected feel nothing.
 static func is_game(one: Node3D) -> bool:
-	return one.wild != null and not one.is_in_group(&"infected_predators")
+	if one.is_in_group(&"infected_predators"):
+		return false
+	if "wild" in one:
+		return one.wild != null
+	return one.get("coat") == "crow"
 
 
 ## What a line goes through that has already met the body or the legs.

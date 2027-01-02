@@ -247,6 +247,7 @@ func advance(delta: float) -> void:
 		for bird: Bird in flock["birds"]:
 			if is_instance_valid(bird) and not bird.dead:
 				bird.tick(delta)
+		flock["birds"] = (flock["birds"] as Array).filter(func(bird: Bird) -> bool: return is_instance_valid(bird))
 	_mind_cars()
 
 
@@ -702,6 +703,8 @@ func note_death(animal: Node3D) -> void:
 		startle_herd(animal, to_local(animal.hit_from))
 	for herd: Array[Node3D] in wild_herds():
 		herd.erase(animal)
+	for flock in flocks:
+		(flock["birds"] as Array).erase(animal)
 	carcasses.append(animal)
 	animal.set_meta(&"died_at", WorldStimuli.now())
 	if not is_small(animal):
@@ -995,7 +998,8 @@ func _raise_perch() -> void:
 	for i in range(flocks.size() - 1, -1, -1):
 		if (flocks[i]["at"] as Vector3).distance_to(here) > BIRD_SLEEP:
 			for bird: Bird in flocks[i]["birds"]:
-				bird.queue_free()
+				if is_instance_valid(bird):
+					bird.queue_free()
 			_perches.erase(flocks[i]["key"])
 			flocks.remove_at(i)
 	if not _loose or flocks.size() >= MOST_FLOCKS or snowed_in():
@@ -1036,12 +1040,13 @@ func _mind_flocks() -> void:
 		var at: Vector3 = flock["at"]
 		if is_instance_valid(flock["fence"]) and flock["fence"].broken:
 			for bird: Bird in flock["birds"]:
-				bird.homeless = true
-				bird.startle(at + Vector3(1, 0, 0), 0.01)
+				if is_instance_valid(bird):
+					bird.homeless = true
+					bird.startle(at + Vector3(1, 0, 0), 0.01)
 			continue
 		if i % 4 != _listening:
 			continue
-		if not (flock["birds"] as Array).any(func(bird: Bird) -> bool: return bird.mood == Bird.Mood.PERCHED):
+		if not (flock["birds"] as Array).any(func(bird: Bird) -> bool: return is_instance_valid(bird) and bird.mood == Bird.Mood.PERCHED):
 			continue
 		var noise := heard(to_global(at))
 		var from := Vector3.INF
@@ -1053,7 +1058,8 @@ func _mind_flocks() -> void:
 					from = who[0]
 		if from.is_finite():
 			for n in flock["birds"].size():
-				flock["birds"][n].startle(from, 0.02 + n * dice.randf_range(0.06, 0.2))
+				if is_instance_valid(flock["birds"][n]):
+					flock["birds"][n].startle(from, 0.02 + n * dice.randf_range(0.06, 0.2))
 
 
 # The key

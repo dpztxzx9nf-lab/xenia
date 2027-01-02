@@ -249,8 +249,9 @@ func _check_milestones() -> void:
 	Milestones.load_saved()
 	Milestones.save()
 	_still_kept("a torn milestone save", path)
-	Milestones.path = Milestones.PATH
+	# Reset while the QA path is still selected. The helper deletes whatever path is current.
 	Milestones.reset_for_qa()
+	Milestones.path = Milestones.PATH
 
 
 func _check_fittings() -> void:

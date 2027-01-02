@@ -18,6 +18,9 @@ const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Sounds := preload("res://scripts/siege_tactics/siege_parts.gd")
 const Works := preload("res://scripts/player_bases/base_works.gd")
+const Perks := preload("res://scripts/player_bases/base_perks.gd")
+const Prod := preload("res://scripts/player_bases/base_production.gd")
+const PerkLook := preload("res://scripts/player_bases/base_perk_look.gd")
 const Blaze := preload("res://scripts/player_bases/base_blaze.gd")
 const WallGun := preload("res://scripts/player_bases/wall_gun.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
@@ -94,6 +97,9 @@ var _at := Vector3.ZERO
 var _yaw := 0.0
 var _bays: Dictionary = {}  # "0" -> {kind, tier}
 var _farm: Dictionary = {}  # "12" -> what grows there, see player_base_farm.gd
+var prod: Dictionary = {}  # Fuel, wood, parts and scrap on the bench, see base_production.gd
+var _perks: Dictionary = {}
+var _perks_at := Vector3.INF
 var _tend_wait := 0.0
 var _sky := {}
 var _sky_at := Vector3.INF
@@ -238,6 +244,8 @@ func read_row(told: Dictionary) -> void:
 	_yaw = told["yaw"]
 	_bays = told["bays"]
 	_farm = told["farm"]
+	prod = Prod.clean(told.get("prod"), _bays)
+	_perks_at = Vector3.INF
 	_surveyed = false
 
 
@@ -427,6 +435,7 @@ func _raise() -> void:
 			_root.add_child(piece)
 	_show_shelf()
 	_show_larder()
+	PerkLook.raise_all(self)
 	_lit.clear()
 	_battery.clear()
 	for vis: Node3D in _root.find_children("*", "GeometryInstance3D", true, false):
@@ -1202,6 +1211,8 @@ func _feel_wear(was: Dictionary) -> void:
 
 ## A sign over each machine that is out of order, and a mark on each for infected to go for.
 func _mark_bays() -> void:
+	if _root == null:
+		return
 	for each in _signs:
 		each.queue_free()
 	_signs.clear()
@@ -1220,6 +1231,14 @@ func _mark_bays() -> void:
 			var over := 1.9 if Rooms.has_shop(String(bay_of(i)["kind"])) else 2.5
 			var sign_at := Catalog.bay_offset(i) + Vector3.UP * (_tops[i] + over)
 			_signs.append(Tag.over(_root, "BROKEN", sign_at, preload("res://scripts/hud/ui_kit.gd").BAD))
+		elif String(bay_of(i)["kind"]) == "generator" and not shut_down and not fueled() and not solids_only:
+			var toward := Vector3(0.0, 0.0, 1.8).rotated(Vector3.UP, Catalog.bay_turn(i))
+			var sign_at := Catalog.bay_offset(i) + toward + Vector3.UP * (_tops[i] + 2.3)
+			var tag := Tag.over(_root, "STALLED", sign_at, preload("res://scripts/hud/ui_kit.gd").BAD)
+			tag.font_size = 72
+			tag.pixel_size = 0.007
+			tag.visibility_range_end = 28.0
+			_signs.append(tag)
 	for gun in _guns:
 		if stage_of("b%d" % gun.bay) == 2 and is_instance_valid(gun.head):
 			gun.head.rotation.x = 0.42
@@ -1243,6 +1262,8 @@ func _smoke(delta: float) -> void:
 	if pool == null or _player == null or _zone.to_local(_player.global_position).distance_to(_at) > HEARD:
 		return
 	for each in _signs:
+		if each is Label3D and (each as Label3D).text == "STALLED":
+			continue
 		pool.smoke(each.global_position - Vector3.UP * randf_range(0.9, 1.3), Vector3(randf_range(-0.3, 0.3), 0.9, randf_range(-0.3, 0.3)), Color("3A3633"), randf_range(0.12, 0.2), 1.6, 0.4)
 
 
@@ -1492,6 +1513,15 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 				look.area(["talent", piece.get_meta(&"talent"), self], (piece as Node3D).global_transform, Talents.BOXES[piece.get_meta(&"talent")])
 		for gun: WallGun in _guns_up.values():
 			look.area(["gun", gun, self], gun.global_transform, WallGun.BOX)
+		for piece: Node in _root.get_children():
+			if piece.has_meta(&"perk"):
+				var kind := String(piece.get_meta(&"perk"))
+				var box := AABB(Vector3(-1.0, 0.0, -0.6), Vector3(2.0, 1.6, 1.4))
+				if kind == "dock":
+					box = AABB(Vector3(-0.9, 0.0, 0.0), Vector3(1.8, 1.2, 22.0))
+				elif kind == "board":
+					box = AABB(Vector3(-0.4, 0.0, -0.2), Vector3(0.8, 1.6, 0.4))
+				look.area(["perk", kind, self], (piece as Node3D).global_transform, box)
 		if tier_of("floods") > 0:
 			for side in Works.SIDES:
 				# From the yard, and from the walkway above.
@@ -1540,8 +1570,28 @@ func _cull() -> void:
 				shop_lamp.visible = on and WorldStimuli.darkness > 0.2
 
 
+func perks() -> Dictionary:
+	if _perks_at != _at or _perks.is_empty():
+		_perks_at = _at
+		_perks = Perks.survey(_at)
+	return _perks
+
+
+func hour_now() -> float:
+	var sky: Variant = _zone.get("atmosphere") if _zone else null
+	return sky.time_of_day if is_instance_valid(sky) else 12.0
+
+
+func stood_prod() -> Dictionary:
+	return Prod.stand(prod, Prod.now(), Prod.sky_of(self, hour_now()))
+
+
+func fueled() -> bool:
+	return Prod.can_run(stood_prod(), Prod.sky_of(self, hour_now()))
+
+
 func powered() -> bool:
-	return not shut_down and works("generator")
+	return not shut_down and works("generator") and fueled()
 
 
 func lamps_on() -> bool:

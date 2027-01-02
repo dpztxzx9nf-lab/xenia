@@ -39,6 +39,9 @@ func follow(told: Dictionary) -> void:
 	_show_shelf()
 	_show_larder()
 	_show_wear(was)
+	if is_instance_valid(_root):
+		_glow()
+		_mark_bays()
 
 
 ## Two compounds cannot stand in each other, so one of them may have to wait.

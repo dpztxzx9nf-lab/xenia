@@ -2302,7 +2302,7 @@ func _tick_sleep(delta: float) -> void:
 func _stir() -> bool:
 	if arena_speed > 0.0:
 		return false
-	var what := WorldStimuli.rousing(global_position, _keenness())
+	var what := WorldStimuli.rousing(global_position, _keenness(), get_world_3d())
 	if what == null:
 		return false
 	var lured := what.priority >= WorldStimuli.LURES
@@ -2986,12 +2986,12 @@ func _follow_lure() -> void:
 		if not (_goes_by_wits() and wits.searching()):
 			_lure_left = 0.0
 		return
-	# After someone close by, it only turns aside for what is made to lure it. A shot further
-	# off still pulls one that has lost the person it was after, or never had them in reach.
+	# After someone it can still see, it only turns aside for what is made to lure it. A shot
+	# still pulls one that has lost them, or never had them in sight.
 	var least := 0
 	if _chasing:
-		least = WorldStimuli.PRIORITY[WorldStimuli.Kind.GUNSHOT] if player == null or global_position.distance_to(player.global_position) > PREY_NEAR else WorldStimuli.LURES
-	var found := WorldStimuli.strongest(global_position, least, nature.ears * (Wits.FED_EARS if feeding else 1.0))
+		least = WorldStimuli.LURES if player != null and _open_to(player) else WorldStimuli.PRIORITY[WorldStimuli.Kind.GUNSHOT]
+	var found := WorldStimuli.strongest(global_position, least, nature.ears * (Wits.FED_EARS if feeding else 1.0), get_world_3d())
 	if found == null:
 		if _chasing:
 			_lure_left = 0.0

@@ -152,8 +152,6 @@ func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
 		_unseen += step
 		if _unseen > FOLLOWS * me.nature.holds:
 			_look_for(last_seen, true)
-		else:
-			last_seen = quarry.global_position
 	else:
 		_smell(open)
 		if mood == Mood.IDLE:
@@ -404,9 +402,14 @@ func _clear(body: Node3D) -> float:
 	if gap >= reach:
 		return 0.0
 	var angle := (-me.global_basis.z).angle_to(out.slide(me.up_direction))
-	if angle > (HUNTING if after else ASIDE):
+	# Darkness and fog close the cone as well as the reach.
+	var gloom := maxf(WorldStimuli.darkness, 1.0 - WorldStimuli.sight)
+	var ahead := AHEAD * lerpf(1.0, 0.80, gloom)
+	var aside := ASIDE * lerpf(1.0, 0.72, gloom)
+	var hunting := HUNTING * lerpf(1.0, 0.88, gloom)
+	if angle > (hunting if after else aside):
 		return 0.0
-	if not after and angle > AHEAD:
+	if not after and angle > ahead:
 		reach *= ASIDE_SHARE
 		if gap >= reach:
 			return 0.0

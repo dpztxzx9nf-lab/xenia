@@ -33,17 +33,17 @@ const CUES := {
 ## Loudness in dB of the shot, of the echo after it and of the shot through a suppressor, then how
 ## heavy an echo it has. Faster guns sit lower, so that stacked shots stay under the limiter.
 const CLASSES := {
-	"pistol": {"shot": -5.0, "tail": -18.0, "echo": "light", "quiet": -12.0},
-	"rimfire": {"shot": -12.5, "tail": -27.0, "echo": "light", "quiet": -18.5},
-	"magnum": {"shot": -3.2, "tail": -15.0, "echo": "middle", "quiet": -10.5},
-	"revolver": {"shot": -3.2, "tail": -15.0, "echo": "middle"},  # Nothing quiets a gap at the cylinder.
-	"smg": {"shot": -6.6, "tail": -21.0, "echo": "light", "quiet": -13.5},
-	"rifle": {"shot": -5.4, "tail": -18.0, "echo": "middle", "quiet": -12.0},
-	"battle": {"shot": -4.6, "tail": -17.0, "echo": "middle", "quiet": -11.5},
-	"lmg": {"shot": -5.4, "tail": -18.5, "echo": "middle", "quiet": -12.5},
-	"shotgun": {"shot": -3.0, "tail": -14.0, "echo": "heavy", "quiet": -10.0},
-	"marksman": {"shot": -3.6, "tail": -13.5, "echo": "heavy", "quiet": -10.5},
-	"sniper": {"shot": -2.2, "tail": -11.5, "echo": "heavy", "quiet": -10.0},
+	"pistol": {"shot": -4.0, "tail": -17.2, "echo": "light", "quiet": -11.2},
+	"rimfire": {"shot": -11.4, "tail": -26.0, "echo": "light", "quiet": -17.6},
+	"magnum": {"shot": -2.4, "tail": -14.2, "echo": "middle", "quiet": -9.8},
+	"revolver": {"shot": -2.4, "tail": -14.2, "echo": "middle"},  # Nothing quiets a gap at the cylinder.
+	"smg": {"shot": -5.6, "tail": -20.0, "echo": "light", "quiet": -12.6},
+	"rifle": {"shot": -4.4, "tail": -17.0, "echo": "middle", "quiet": -11.2},
+	"battle": {"shot": -3.6, "tail": -16.0, "echo": "middle", "quiet": -10.6},
+	"lmg": {"shot": -4.4, "tail": -17.4, "echo": "middle", "quiet": -11.6},
+	"shotgun": {"shot": -2.2, "tail": -13.2, "echo": "heavy", "quiet": -9.2},
+	"marksman": {"shot": -2.8, "tail": -12.6, "echo": "heavy", "quiet": -9.8},
+	"sniper": {"shot": -1.6, "tail": -10.8, "echo": "heavy", "quiet": -9.2},
 }
 
 ## Roster id -> its class, and how high the shot sits within it.
@@ -157,7 +157,7 @@ func play_shot(kind: String, suppressed: bool = false, loud: bool = false, hush 
 	elif kind == "bow":
 		_play_part(kind, "bow_shot")
 	else:
-		_play_db("shot_" + kind, (-5.2 if kind == "crossbow" else -6.0) + randf_range(-0.35, 0.0), randf_range(0.975, 1.025))
+		_play_db("shot_" + kind, (-4.2 if kind == "crossbow" else (-3.6 if kind in ["m79", "mgl", "rpg"] else -5.0)) + randf_range(-0.35, 0.0), randf_range(0.975, 1.025))
 	for cue in WeaponHandling.cycle_cues(kind):
 		_waiting.append([float(cue[0]), cue[1]])
 

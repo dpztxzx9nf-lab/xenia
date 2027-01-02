@@ -610,6 +610,8 @@ func _tick_dive_recover(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 
 func _start_climb(ledge: Dictionary) -> void:
 	state = Move.VAULT if String(ledge["kind"]) == "vault" else Move.MANTLE
+	if body.get("survival") != null and body.get("in_match") != true and body.get("brawl"):
+		body.brawl.spend_climb(state == Move.VAULT)
 	parkour.begin(ledge, body.up_direction)
 	_consumed_jump = true
 	_slide_after_vault = false

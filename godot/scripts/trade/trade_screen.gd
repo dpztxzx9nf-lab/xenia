@@ -9,6 +9,7 @@ const Prefs := preload("res://scripts/hud_preferences.gd")
 const ModIcons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
 const Table := preload("res://scripts/trade/trade_table.gd")
 const Bag := preload("res://scripts/trade/trade_bag.gd")
+const Barter := preload("res://scripts/trade/barter.gd")
 const Goods := preload("res://scripts/trade/goods.gd")
 
 const SIZE := Vector2(1320.0, 730.0)
@@ -143,7 +144,7 @@ func refresh() -> void:
 	_dirty = false
 	if not _open:
 		return
-	_keys.text = "Values are in magazines of ammo, as everybody counts. " + Controller.either("Click moves one lot, Shift or the right button all of a kind.", "A moves one lot, X all of a kind.")
+	_keys.text = "Goods for goods. The mark says whether the trade is fair. " + Controller.either("Click moves one lot, Shift or the right button all of a kind.", "A moves one lot, X all of a kind.")
 	_say_wants()
 	_wants.text = (String(table.trader.standing.call()) + " " if table.trader.standing.is_valid() else "") + _said
 	var held := _focus_next
@@ -172,7 +173,7 @@ func _deal_mine() -> void:
 		var id: String = row["id"]
 		var wish := table.trader.want(id, Bag.category(id))
 		var tell := UP if wish > 1.0 else DOWN if wish < 1.0 else ""
-		_row(_have, "have " + id, row, left, _worth_words(table.pays(id) * mini(left, row["step"]), mini(left, row["step"])), tell, func(n: int) -> void: table.put(id, n), left, "")
+		_row(_have, "have " + id, row, left, "", tell, func(n: int) -> void: table.put(id, n), left, "")
 	if _have.get_child_count() == 0:
 		_have.add_child(Sheet.words("You have nothing left to offer", 15, Glass.SOFT, 500))
 
@@ -193,8 +194,7 @@ func _deal_theirs() -> void:
 		if String(row.get("page", SHELF)) != page or row["n"] <= 0:
 			continue
 		var id: String = row["id"]
-		var some := mini(row["n"], row["step"])
-		_row(_shelf, "want " + id, row, row["n"] if row["n"] > 1 else 1, _worth_words(table.asks(id) * some, some), "", func(n: int) -> void: table.want(id, n), row["n"], row["why"])
+		_row(_shelf, "want " + id, row, row["n"] if row["n"] > 1 else 1, "", "", func(n: int) -> void: table.want(id, n), row["n"], row["why"])
 
 
 func _deal_piles() -> void:
@@ -217,34 +217,24 @@ func _deal_piles() -> void:
 				each.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
-static func _worth_words(amount: float, some: int) -> String:
-	var mags := amount / Goods.MAGAZINE
-	var told := "%d" % roundi(mags) if mags >= 9.5 else ("%.1f" % mags).trim_suffix(".0")
-	return ("%d for " % some if some > 1 else "") + ("%s mags" % told if told != "1" else "1 mag")
-
-
 func _weigh() -> void:
-	_give_worth.text = _told(table.given())
-	_get_worth.text = _told(table.asked())
+	_give_worth.text = ""
+	_get_worth.text = ""
 	_bar.queue_redraw()
 	var hitch := table.hitch()
 	var short := not table.theirs.is_empty() and not table.is_fair()
 	if short:
-		_verdict.text = "Not enough"
+		_verdict.text = "Lopsided"
 		_verdict.add_theme_color_override("font_color", Glass.RED)
 	elif hitch != "":
 		_verdict.text = hitch
 		_verdict.add_theme_color_override("font_color", Glass.SOFT)
 	else:
-		_verdict.text = "Fair" if table.balance() < 1.25 or table.given() - table.asked() < 12.0 else "More than fair"
-		_verdict.add_theme_color_override("font_color", Glass.GREEN)
+		_verdict.text = Barter.lean(table.given(), table.asked(), true, table.saved())
+		_verdict.add_theme_color_override("font_color", Glass.GREEN if _verdict.text != "Lopsided" else Glass.GOLD)
 	_strike.disabled = hitch != ""
 	_fair.disabled = table.theirs.is_empty() or table.is_fair() and table.given() <= table.asked() + 0.01
 	_clear.disabled = table.mine.is_empty() and table.theirs.is_empty()
-
-
-static func _told(amount: float) -> String:
-	return "" if amount <= 0.0 else Goods.in_magazines(amount)
 
 
 func _draw_bar() -> void:

@@ -16,7 +16,6 @@ const SWAP := {
 }
 const HARDWARE := 10  # Hinges, bolts, wire and motors. One of these is worth so much,
 const SCRAP := 2  # and one scrap so much.
-const MAGAZINE := 10.0  # People count in magazines: everybody knows what one is good for.
 
 ## What turns up where: how likely each is. "pay" is what somebody gives for work, and that always
 ## has hardware in it.
@@ -145,13 +144,3 @@ static func joined(parts: Array) -> String:
 	if parts.size() < 2:
 		return parts[0] if parts.size() == 1 else ""
 	return "%s and %s" % [", ".join(parts.slice(0, -1)), parts[-1]]
-
-
-## How people say what something is worth: "about 12 magazines".
-static func in_magazines(amount: float) -> String:
-	var count := roundi(amount / MAGAZINE)
-	return "less than a magazine" if count < 1 else "about a magazine" if count == 1 else "about %s magazines" % _grouped(count)
-
-
-static func _grouped(amount: int) -> String:
-	return str(amount) if amount < 1000 else "%d,%03d" % [amount / 1000, amount % 1000]

@@ -54,7 +54,7 @@ static func choices(world: Node, player: Node) -> Array[Dictionary]:
 	return found
 
 
-## Both, or for what is only traded how many magazines more it would take, as people count.
+## Both, or for what is only traded how much more goods it would take.
 static func missing(goal: Dictionary, purse: Node) -> Vector2i:
 	if goal.is_empty():
 		return Vector2i.ZERO

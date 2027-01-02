@@ -43,9 +43,9 @@ func _deal_piles() -> void:
 	for id in table.mine:
 		var row: Dictionary = table.told(id, table.more_of(id))
 		if not row.is_empty():
-			_row(_give, "give " + id, row, table.mine[id], _worth_words(table.pays(id) * table.mine[id], 1), "", func(n: int) -> void: table.back(id, n), table.mine[id], "")
+			_row(_give, "give " + id, row, table.mine[id], "", "", func(n: int) -> void: table.back(id, n), table.mine[id], "")
 	for id in table.theirs:
-		_row(_get, "get " + id, table.trader.about.call(id), table.theirs[id], _worth_words(table.asks(id) * table.theirs[id], 1), "", func(_n: int) -> void: pass, table.theirs[id], "")
+		_row(_get, "get " + id, table.trader.about.call(id), table.theirs[id], "", "", func(_n: int) -> void: pass, table.theirs[id], "")
 	if table.mine.is_empty():
 		_give.add_child(_note("Nothing yet. Pick from what you have."))
 	if table.theirs.is_empty():
@@ -64,8 +64,8 @@ static func _note(words: String) -> Label:
 
 
 func _weigh() -> void:
-	_give_worth.text = _told(table.given())
-	_get_worth.text = _told(table.asked())
+	_give_worth.text = ""
+	_get_worth.text = ""
 	_bar.queue_redraw()
 	var hitch := table.hitch()
 	var tint := Glass.SOFT
@@ -76,7 +76,7 @@ func _weigh() -> void:
 		tint = Glass.GREEN
 	else:
 		_verdict.text = table.verdict()
-		tint = Glass.GREEN if _verdict.text == "Fair" else Glass.GOLD
+		tint = Glass.GREEN if _verdict.text == "Fair" or _verdict.text == "Good deal" else Glass.GOLD
 		if table.they_yes:
 			_verdict.text += ". %s agrees" % table.name_of_them
 	_verdict.add_theme_color_override("font_color", tint)

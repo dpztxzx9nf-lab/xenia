@@ -93,7 +93,7 @@ func _duel() -> void:
 	ok("nobody can agree in the moment it changes", s.ui._strike.disabled and s.table.wait > 0.0)
 	await wait_for(func() -> bool: return s.table.wait <= 0.0)
 	await ticks(3)
-	ok("it is said who gives more", "gives more" in s.ui._verdict.text, s.ui._verdict.text)
+	ok("it is said who gives more", s.ui._verdict.text.begins_with("Good deal") or s.ui._verdict.text.begins_with("Lopsided"), s.ui._verdict.text)
 	say({"do": "yes", "n": number(), "rev": rev()})
 	await ticks(15)
 	ok("their yes is shown", "agrees" in s.ui._verdict.text, s.ui._verdict.text)

@@ -19,6 +19,7 @@ func _ready() -> void:
 	ok("walking to the core opens the build hint", Hints.advance(Hints.CORE, true, false, false, false, Tiers.CAMP) == Hints.BUILD)
 	ok("a generator opens the raid hint", Hints.advance(Hints.BUILD, true, true, false, false, Tiers.CAMP) == Hints.RAID)
 	ok("calling the raid opens the raise hint", Hints.advance(Hints.RAID, true, true, true, false, Tiers.CAMP) == Hints.RAISE)
+	ok("another base's raid does not skip the Camp hints", Hints.advance(Hints.CORE, false, false, false, false, Tiers.CAMP) == Hints.CORE)
 	ok("raising the Camp finishes the hints", Hints.advance(Hints.RAISE, true, true, false, true, Tiers.OUTPOST) == Hints.DONE)
 	ok("each open step has words", Hints.words(Hints.CORE) != "" and Hints.words(Hints.DONE) == "")
 	print("DONE fails=", fails)

@@ -589,7 +589,8 @@ static func _boatyard(b: PoiBuilder) -> void:
 	b.push(0, 0.7, -1.4)
 	Props.hull_of(b, 9.0, 3.0, 1.7, P.TIMBER_LIGHT, P.TIMBER, false)
 	b.solid_box(Vector3(0, 0.6, -0.4), Vector3(2.5, 2.4, 7.4))
-	b.hang(&"crate", Vector3(0, 0.15, -0.4), 0.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
+	# Beside the hull, on the shed floor, clear of its solid box.
+	b.hang(&"crate", Vector3(3.3, -0.7, -0.4), 0.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
 	b.pop()
 	for z: float in [-4.4, -1.4, 1.6]:
 		b.block(Vector3(0, 0.34, z), Vector3(2.6, 0.68, 0.3), P.TIMBER_DARK)

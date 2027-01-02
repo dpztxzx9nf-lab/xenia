@@ -424,8 +424,9 @@ func _poi_ladders() -> void:
 	_pad_ladder(&"millbrook_open", &"millbrook", -90.0, -49.0, 0.0, Vector3(-1.95, 0.08, -5.6), 4.5, -90.0, 0.9, 0.08)
 	_pad_ladder(&"millbrook_hopper", &"millbrook", -90.0, -34.0, 0.0, Vector3(1.95, 0.08, 5.62), 4.55, 90.0, 0.9, 0.08)
 	_pad_ladder(&"millbrook_tank", &"millbrook", -90.0, -19.0, 0.0, Vector3(1.95, 0.08, 0.0), 3.66, 90.0, 0.95, 0.08)
-	_pad_ladder(&"water_harbor_quay", &"kelp_bay_port", 0.0, 0.0, 0.0, Vector3(-48.0, 0.2, 331.4), 3.6, 180.0, 0.7, 2.8)
-	_pad_ladder(&"water_cove_quay", &"gull_cove", 0.0, 0.0, 0.0, Vector3(18.0, 0.05, 149.4), 0.4, 180.0, 0.7, 1.6)
+	# The cove quay ladder starts in the sea, outside the seawall, and lands on the quay.
+	# Harbor already has its quay ladder from the marina.
+	_pad_ladder(&"water_cove_quay", &"gull_cove", 0.0, 0.0, 0.0, Vector3(18.0, -5.29, 150.9), 0.05, 0.0, 1.7, 0.0)
 
 
 func _pad_ladder(id: StringName, pad_id: StringName, x: float, z: float, yaw: float, foot: Vector3, top: float, face: float, over: float, drop: float, floor := 0.0) -> void:

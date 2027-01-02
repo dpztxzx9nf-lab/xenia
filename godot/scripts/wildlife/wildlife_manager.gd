@@ -51,18 +51,18 @@ const SLEEP := 290.0
 const BIRD_WAKE := 170.0
 const BIRD_SLEEP := 240.0
 const STRAY_WAKE := 150.0
-const MOST_DEER := 12
-const MOST_WOLVES := 5
+const MOST_DEER := 16
+const MOST_WOLVES := 7
 const MOST_INFECTED := 6
 const MOST_BEARS := 2
-const MOST_BOARS := 4
+const MOST_BOARS := 6
 const MOST_RABBITS := 6
 const MOST_GRAZERS := 18
 const MOST_HUNTERS := 4
-const MOST_FOWL := 14
+const MOST_FOWL := 18
 const MOST_SOARERS := 8
 const SMALL_WAKE := 95.0  # Nobody sees a rabbit further off than this.
-const MOST_FLOCKS := 14
+const MOST_FLOCKS := 18
 const REGROW := 900.0  # Seconds before a hunted herd is whole again.
 const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
 const LOOK_EVERY := 0.5
@@ -245,7 +245,9 @@ func advance(delta: float) -> void:
 			dog.tick(delta)
 	for flock in flocks:
 		for bird: Bird in flock["birds"]:
-			bird.tick(delta)
+			if is_instance_valid(bird) and not bird.dead:
+				bird.tick(delta)
+		flock["birds"] = (flock["birds"] as Array).filter(func(bird: Bird) -> bool: return is_instance_valid(bird))
 	_mind_cars()
 
 
@@ -458,7 +460,7 @@ func share_meal(by: Node3D, on: Node3D) -> void:
 
 
 func is_small(one: Variant) -> bool:
-	return one is Rabbit or one is Fowl
+	return one is Rabbit or one is Fowl or one is Bird
 
 
 ## The top of the river or the sea at a place, or INF.
@@ -701,6 +703,8 @@ func note_death(animal: Node3D) -> void:
 		startle_herd(animal, to_local(animal.hit_from))
 	for herd: Array[Node3D] in wild_herds():
 		herd.erase(animal)
+	for flock in flocks:
+		(flock["birds"] as Array).erase(animal)
 	carcasses.append(animal)
 	animal.set_meta(&"died_at", WorldStimuli.now())
 	if not is_small(animal):
@@ -994,7 +998,8 @@ func _raise_perch() -> void:
 	for i in range(flocks.size() - 1, -1, -1):
 		if (flocks[i]["at"] as Vector3).distance_to(here) > BIRD_SLEEP:
 			for bird: Bird in flocks[i]["birds"]:
-				bird.queue_free()
+				if is_instance_valid(bird):
+					bird.queue_free()
 			_perches.erase(flocks[i]["key"])
 			flocks.remove_at(i)
 	if not _loose or flocks.size() >= MOST_FLOCKS or snowed_in():
@@ -1035,12 +1040,13 @@ func _mind_flocks() -> void:
 		var at: Vector3 = flock["at"]
 		if is_instance_valid(flock["fence"]) and flock["fence"].broken:
 			for bird: Bird in flock["birds"]:
-				bird.homeless = true
-				bird.startle(at + Vector3(1, 0, 0), 0.01)
+				if is_instance_valid(bird):
+					bird.homeless = true
+					bird.startle(at + Vector3(1, 0, 0), 0.01)
 			continue
 		if i % 4 != _listening:
 			continue
-		if not (flock["birds"] as Array).any(func(bird: Bird) -> bool: return bird.mood == Bird.Mood.PERCHED):
+		if not (flock["birds"] as Array).any(func(bird: Bird) -> bool: return is_instance_valid(bird) and bird.mood == Bird.Mood.PERCHED):
 			continue
 		var noise := heard(to_global(at))
 		var from := Vector3.INF
@@ -1052,7 +1058,8 @@ func _mind_flocks() -> void:
 					from = who[0]
 		if from.is_finite():
 			for n in flock["birds"].size():
-				flock["birds"][n].startle(from, 0.02 + n * dice.randf_range(0.06, 0.2))
+				if is_instance_valid(flock["birds"][n]):
+					flock["birds"][n].startle(from, 0.02 + n * dice.randf_range(0.06, 0.2))
 
 
 # The key
@@ -1097,7 +1104,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				revive_dog(node)
 		&"dress":
-			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl else "Dress", node.called()], MEAT_TINT, hunt.about(node))
+			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl or node is Bird else "Dress", node.called()], MEAT_TINT, hunt.about(node))
 			if hunt.work(node, pressed, get_process_delta_time()):
 				dress(node)
 		&"stray":

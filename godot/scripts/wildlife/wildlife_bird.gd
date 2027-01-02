@@ -6,11 +6,15 @@ enum Mood { PERCHED, FLYING, GONE, LANDING }
 
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
+const Hunt := preload("res://scripts/wildlife/hunt.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 const SEEN_FROM := 200.0
 const CLIMB := 5.5
 const CRUISE := 11.0
 const FLY_TIME := 11.0
 const BEAT := 4.6  # Wing beats a second as it climbs.
+const GIRTH := 0.16
 
 var life: Node3D
 var mood := Mood.PERCHED
@@ -20,6 +24,23 @@ var wait := 0.0  # Before it reacts, so they do not all go in the same moment.
 var velocity := Vector3.ZERO
 ## Set once the fence or the pole it sat on is gone.
 var homeless := false
+var coat := "crow"
+var health := 0.18
+var full_health := 0.18
+var dead := false
+var dressed := false
+var eaten := 0.0
+var mine := false
+var shots := 0
+var torn := 0.0
+var bleed := 0.0
+var led_by := 0
+var slot := -1
+var held_by: Node3D
+var hit_from := Vector3.ZERO
+var where := Hunt.Where.NONE
+var went_in := Hunt.Where.NONE
+var _gone_for := 0.0
 
 var _still := MeshInstance3D.new()
 var _body := MeshInstance3D.new()
@@ -42,6 +63,7 @@ func setup(manager: Node3D, at: Vector3, yaw: float, caws: bool) -> void:
 
 
 func _ready() -> void:
+	add_to_group(&"wildlife")
 	_still.mesh = Builder.crow(&"perched")
 	_body.mesh = Builder.crow(&"body")
 	for part: MeshInstance3D in [_still, _body]:
@@ -86,6 +108,8 @@ func startle(from: Vector3, after: float) -> void:
 
 
 func tick(delta: float) -> void:
+	if dead:
+		return
 	_clock += delta
 	match mood:
 		Mood.PERCHED:
@@ -184,3 +208,80 @@ func _glide(delta: float, effort: float) -> void:
 ## How far up a wing is, for a check that it really beats.
 func wing_angle() -> float:
 	return _wings[0].rotation.z
+
+
+func called() -> String:
+	return "Crow"
+
+
+func aim_center() -> Vector3:
+	return global_position + Vector3.UP * (0.04 if dead else 0.12)
+
+
+func bulk() -> AABB:
+	return AABB(Vector3(-0.18, -0.04, -0.22), Vector3(0.36, 0.28 if not dead else 0.12, 0.44))
+
+
+func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
+	var mid := aim_center()
+	var gap := mid - from
+	var along := gap.dot(dir)
+	if along < 0.0:
+		return -1
+	var miss := (gap - dir * along).length()
+	if miss > GIRTH + radius * 0.08:
+		return -1
+	where = Hunt.Where.HEAD if miss < GIRTH * 0.45 else Hunt.Where.VITALS
+	return Zombie.Zone.HEAD if where == Hunt.Where.HEAD else Zombie.Zone.BODY
+
+
+func shot_there() -> void:
+	went_in = where
+
+
+func take_hit(amount: float, zone: int = 0) -> bool:
+	if dead or not is_finite(amount) or amount <= 0.0:
+		return false
+	health -= amount
+	shots += 1
+	torn += 0.35
+	WorldSfx.play_impact("flesh", aim_center())
+	if health <= 0.0:
+		die()
+		return true
+	startle(hit_from if hit_from != Vector3.ZERO else position, 0.05)
+	return false
+
+
+func die() -> void:
+	if dead:
+		return
+	dead = true
+	health = 0.0
+	remove_from_group(&"wildlife")
+	mood = Mood.GONE
+	_left = INF
+	visible = true
+	_show_sitting(true)
+	rotation.x = 1.2
+	position.y = Places.height_at(position.x, position.z) + 0.04
+	if life:
+		life.note_death(self)
+		if mine:
+			life.hunt.fell(self)
+
+
+func yields() -> Dictionary:
+	return {"venison": 0, "scrap": 2, "hide": "Bundle of Feathers", "pelt": "feathers", "meat": "Crow"}
+
+
+func is_bleeding() -> bool:
+	return false
+
+
+func flat_gap(at: Vector3) -> float:
+	return Vector2(at.x - position.x, at.z - position.z).length()
+
+
+func forward() -> Vector3:
+	return -global_basis.z

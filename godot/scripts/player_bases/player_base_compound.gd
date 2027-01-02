@@ -152,6 +152,7 @@ var _shown_wear: Dictionary = {}  # Part -> 1 or 2, as it was last drawn.
 var _marks: Dictionary[int, Mark] = {}  # bay -> what infected go for there
 var _signs: Array[Node3D] = []
 var _fume_wait := 0.0
+var _breach_told := -8.0  # Seconds. One WALL DOWN call covers a whole section going at once.
 
 
 func priced_hardware(kind: String, tier: int) -> int:
@@ -1310,14 +1311,36 @@ func _feel_wear(was: Dictionary) -> void:
 			continue
 		var at := _zone.to_global(part_spot(part)) + Vector3.UP * 1.1
 		var out := (Catalog.section_out(int(part)) if part.begins_with("w") else Vector3.BACK).rotated(Vector3.UP, _yaw)
+		var was_worn := float(was.get(part, 0.0))
 		if stage_of(part) == 2:
+			if was_worn >= 100.0:
+				continue  # Already down. Further hits do not throw the wall again.
 			Sounds.play("steel", at)
 			Sounds.play("plank", at)
 			FX.armor_shatter(_zone, at, -out)
 			FX.dust(_zone, at - Vector3.UP, 1.4)
+			if part.begins_with("w"):
+				FX.dust(_zone, at - Vector3.UP, 2.2)
+				_feel_breach(at)
 		else:
 			WorldSfx.play_impact("metal", at)
 			FX.armor_spark(_zone, at + out * 0.25, out)
+
+
+## The first time a wall section goes, the view and the owner's screen both feel it.
+func _feel_breach(at: Vector3) -> void:
+	if _player == null:
+		return
+	var dist := _player.global_position.distance_to(at)
+	var rig: Node = _player.get("camera_rig")
+	if rig and rig.has_method("add_shake") and not bool(Settings.get_value("reduced_flashes")):
+		var kick := clampf(0.7 / maxf(dist, 8.0), 0.016, 0.055) * float(Settings.get_value("shake"))
+		rig.add_shake(kick, randf_range(-kick, kick) * 0.4, 6.0)
+	var watch: Node = get("watch")
+	var now := Time.get_ticks_msec() * 0.001
+	if watch and watch.get("hud") and now - _breach_told > 2.4:
+		_breach_told = now
+		watch.hud.announce("WALL DOWN", "They are through.", "wave")
 
 
 ## A sign over each machine that is out of order, and a mark on each for infected to go for.

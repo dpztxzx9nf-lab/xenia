@@ -653,7 +653,9 @@ func _standing_spots() -> Array:
 func _tick_extract(delta: float) -> void:
 	if _extract == null:
 		return
-	_extract.tick(delta, _standing_spots())
+	_extract.tick(delta, _standing_spots() if _extract.any_live() else [])
+	if not _extract.has_waves():
+		return
 	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * maxi(_players.size() - 1, 0))
 	for wave: Dictionary in _extract.take_waves():
 		var at: Vector3 = wave["at"]

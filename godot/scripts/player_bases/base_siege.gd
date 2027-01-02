@@ -25,6 +25,7 @@ const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
 const Crew := preload("res://scripts/player_bases/base_crew.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 
 ## The order is sent to other players, so only ever add to the end.
 enum Phase { COMING, HERE, HELD, LOST }
@@ -52,6 +53,8 @@ const MOST := 40  # Of either, in what another game says. A crate lies for a qua
 const PUSH_SHIFT := 3
 const CALLED_SHIFT := 6
 const CREW_BIT := 9  # Set if it is a crew.
+const RANK_BIT := 10  # Set if this is a proving raid for the next compound rank.
+const SIDE_MOST := 2047
 const BY_ROAD := -3  # In place of the number of a horde.
 
 const PLANE_AFTER := 12.0
@@ -225,6 +228,7 @@ func call_rank_raid(whose: int) -> bool:
 	var night := floori(clock.call() / float(day.call()))
 	_begin(whose, night)
 	rows[whose]["rank"] = true
+	rows[whose]["rank_n"] = Tiers.clamp_rank(int(standing[whose].rank))
 	news = true
 	return true
 
@@ -283,6 +287,13 @@ func _tend_crews(standing: Dictionary, step: float, people: Array) -> void:
 
 func crew_at(whose: int) -> Crew:
 	return rows[whose].get("crew") if rows.has(whose) else null
+
+
+## Compound rank of a proving raid, or 0 for an ordinary night.
+func raid_rank(whose: int) -> int:
+	if not rows.has(whose) or rows[whose].get("rank") != true:
+		return 0
+	return Tiers.clamp_rank(int(rows[whose].get("rank_n", Tiers.CAMP)))
 
 
 ## Somebody at `spot` wants to pull the charge off their wall, to have the bag back, or to search the
@@ -344,17 +355,21 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 		return
 	var stir := stir_of(base)
 	row["size"] = size_for(base, hands.call(whose), attacks.host._packs, stir)
-	if row["size"] <= 0 and row.get("rank") == true:
-		row["size"] = LEAST
+	var opening := mini(row["size"], Hordes.MOST)
+	if row.get("rank") == true:
+		var rank_n := Tiers.clamp_rank(int(row.get("rank_n", base.rank)))
+		row["rank_n"] = rank_n
+		row["size"] = maxi(row["size"], Tiers.raid_size(rank_n))
+		opening = mini(Tiers.raid_open(rank_n), row["size"])
 	if row["size"] <= 0:
 		rows.erase(whose)  # It has gone dark just in time.
 		return
-	row["slot"] = hordes.send(whose, row["best"]["at"], core, mini(row["size"], Hordes.MOST), people)
+	row["slot"] = hordes.send(whose, row["best"]["at"], core, mini(opening, Hordes.MOST), people)
 	if row["slot"] < 0:
 		rows.erase(whose)  # The roads are full of them already.
 		return
 	Pull.take(attacks.host._packs, Pull.near(core, attacks.host._packs, stir), row["size"])
-	row["rest"] = maxi(0, row["size"] - Hordes.MOST)
+	row["rest"] = maxi(0, row["size"] - opening)
 	row["prize"] = prize_of(base)
 	row["side"] = row["best"]["side"]
 	row["left"] = row["size"]
@@ -439,7 +454,7 @@ func _press_on(whose: int, base: Node3D) -> void:
 		row["side"] = atan2(out.z, out.x)
 		row["push"] = mini(ceili(row["push"] / 3.0) * 3, 6)
 	var from := Tactics.sides(row["push"], row["side"])
-	var crowd := Tactics.crowd(many, base.nights_held, row["push"], row["rest"] <= 0, dice)
+	var crowd := Tactics.crowd(many, base.nights_held, row["push"], row["rest"] <= 0, dice, raid_rank(whose))
 	for i in from.size():
 		var part: Array = []
 		for n in crowd.size():
@@ -567,7 +582,7 @@ func pack() -> Dictionary:
 	for whose: int in rows:
 		var row := rows[whose]
 		if row["slot"] != -2:
-			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT | int(row.has("crew")) << CREW_BIT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
+			told.append([whose, row["phase"], row["night"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8) | mini(row["push"], 7) << PUSH_SHIFT | mini(row["called"], 7) << CALLED_SHIFT | int(row.has("crew")) << CREW_BIT | int(row.get("rank") == true) << RANK_BIT, row["left"], roundi(row["eta"]), row["size"], row["slot"] if _band(whose) != {} else -1])
 	return {"rows": told, "crates": crates.map(func(crate: Dictionary) -> Array: return [crate["id"], crate["whose"], snappedf(crate["at"].x, 0.01), snappedf(crate["at"].y, 0.01), snappedf(crate["at"].z, 0.01), snappedf(crate["age"], 0.1), int(crate["open"])] + crate["for"]), "crews": crews.map(func(crew: Crew) -> Array: return crew.pack()), "due": due.keys().map(func(whose: int) -> Array: return [whose, due[whose]])}
 
 
@@ -589,12 +604,16 @@ static func by_road(row: Array) -> bool:
 	return int(row[3]) >> CREW_BIT & 1 == 1
 
 
+static func proving(row: Array) -> bool:
+	return int(row[3]) >> RANK_BIT & 1 == 1
+
+
 static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return []
 	return (told as Array).slice(0, MOST).filter(func(each: Variant) -> bool:
 		return each is Array and each.size() == 8 and each.all(ClanPass.number) and int(each[1]) >= 0 and int(each[1]) < Phase.size()).map(func(each: Array) -> Array:
-			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, 1023), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
+			return [int(each[0]), int(each[1]), int(each[2]), clampi(int(each[3]), 0, SIDE_MOST), clampi(int(each[4]), 0, 99), clampi(int(each[5]), 0, 999), clampi(int(each[6]), 0, 99), clampi(int(each[7]), -1, Hordes.SLOTS - 1)])
 
 
 static func checked_due(told: Variant) -> Dictionary:
@@ -626,7 +645,7 @@ func adopt(told: Array, lying: Array, gone: float, by_truck: Array = []) -> void
 			_take_on_crew(each, standing[whose], by_truck, gone)
 			continue
 		_begin(whose, each[2])
-		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "called": called_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose])}, true)
+		rows[whose].merge({"phase": each[1], "size": each[6], "left": each[4], "side": side_of(each) / 8.0 * TAU, "push": push_of(each), "called": called_of(each), "eta": float(each[5]), "slot": hordes.own_again(whose, each[7]), "prize": prize_of(standing[whose]), "rank": proving(each), "rank_n": Tiers.clamp_rank(int(standing[whose].rank))}, true)
 		rows[whose]["rest"] = maxi(0, each[4] - attacks.at_walls(whose) - behind(whose))
 	# A truck that was left there outlasts its night.
 	for each: Array in Crew.checked(by_truck):

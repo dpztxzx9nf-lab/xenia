@@ -17,8 +17,8 @@ const DEFS := {
 		"optic": ["optic_reflex", Vector2(0.050, 0.1815)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
 	"mpx": {"type": "dot", "rear": Vector2(0.060, 0.2715), "front": Vector2(0.430, 0.2715), "eye": 0.110, "zoom": 1.25, "time": 0.17,
 		"optic": ["optic_tube", Vector2(0.060, 0.2355)], "glass": [Vector2(0.012, 0.0360), 0.0300, 0.0300, 0.0150], "mark": ["dot", 0.0040, Color(1.0, 0.06, 0.03)]},
-	"mp5": {"type": "iron", "rear": Vector2(-0.0055, 0.2160), "front": Vector2(0.3458, 0.2160), "eye": 0.072, "zoom": 1.25, "time": 0.17},
-	"aug": {"type": "dot", "rear": Vector2(0.040, 0.2212), "front": Vector2(0.430, 0.2212), "eye": 0.105, "zoom": 1.35, "time": 0.22,
+	"mp5": {"type": "iron", "rear": Vector2(-0.0055, 0.2160), "front": Vector2(0.3458, 0.2160), "eye": 0.072, "zoom": 1.25, "time": 0.16},
+	"aug": {"type": "dot", "rear": Vector2(0.040, 0.2212), "front": Vector2(0.430, 0.2212), "eye": 0.105, "zoom": 1.35, "time": 0.20,
 		"optic": ["optic_reflex", Vector2(0.030, 0.1887)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
 	"flamethrower": {"type": "iron", "rear": Vector2(-0.018, 0.1560), "front": Vector2(0.370, 0.1580), "eye": 0.100, "zoom": 1.15, "time": 0.25},
 	"tavor": {"type": "dot", "rear": Vector2(0.042, 0.2185), "front": Vector2(0.510, 0.2185), "eye": 0.105, "zoom": 1.38, "time": 0.22, "fit": 1.2,
@@ -43,8 +43,8 @@ const DEFS := {
 	"ksg": {"type": "dot", "rear": Vector2(0.020, 0.1885), "front": Vector2(0.400, 0.1885), "eye": 0.105, "zoom": 1.22, "time": 0.22,
 		"optic": ["optic_reflex", Vector2(0.010, 0.1560)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0060, Color(0.25, 1.0, 0.20)]},
 	# The ladder stands far out on the barrel, so the eye is well behind it.
-	"m79": {"type": "bead", "rear": Vector2(0.2922, 0.0985), "front": Vector2(0.4480, 0.0978), "eye": 0.360, "zoom": 1.20, "time": 0.25},
-	"mgl": {"type": "dot", "rear": Vector2(0.200, 0.2715), "front": Vector2(0.600, 0.2715), "eye": 0.215, "zoom": 1.25, "time": 0.31,
+	"m79": {"type": "bead", "rear": Vector2(0.2922, 0.0985), "front": Vector2(0.4480, 0.0978), "eye": 0.360, "zoom": 1.20, "time": 0.23},
+	"mgl": {"type": "dot", "rear": Vector2(0.200, 0.2715), "front": Vector2(0.600, 0.2715), "eye": 0.215, "zoom": 1.25, "time": 0.28,
 		"glass": [Vector2(0.2190, 0.2715), 0.0360, 0.0296, 0.0040], "mark": ["dot", 0.0060, Color(1.0, 0.06, 0.03)]},
 	"mossberg": {"type": "dot", "rear": Vector2(0.060, 0.0850), "front": Vector2(0.700, 0.0850), "eye": 0.105, "zoom": 1.18, "time": 0.23,
 		"glass": [Vector2(0.0610, 0.0850), 0.0212, 0.0128, 0.0030], "mark": ["dot", 0.0062, Color(0.25, 1.0, 0.20)]},
@@ -99,7 +99,7 @@ static func scoped(kind: String) -> bool:
 
 ## Every weapon's sights come up this much sooner than its own time says. One number, so the
 ## lighter guns stay quicker than the heavy ones by as much as ever.
-static var RAISE_PACE := 0.74
+static var RAISE_PACE := 0.68
 
 
 ## Seconds to bring the sights up.

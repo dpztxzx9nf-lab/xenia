@@ -5,8 +5,8 @@ extends RefCounted
 ## climb in orbit_camera.gd neither can move the aim. One damped spring drives them.
 const RATE := TAU * 8.2
 const DAMP := 0.76
-static var PER_KICK := 24.0  # Degrees of view for each radian that the gun climbs.
-const FOV_MOST := 2.4
+static var PER_KICK := 28.0  # Degrees of view for each radian that the gun climbs.
+const FOV_MOST := 2.6
 const BACK_PER_DEGREE := 0.016  # Metres. Always well inside the camera's own clearance.
 const REST := 0.0005
 const STEP := 1.0 / 240.0

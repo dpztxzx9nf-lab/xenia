@@ -78,6 +78,8 @@ const SPOTS: Array[Array] = [
 	[&"cinder_ridge", 34.0, 131.6, 84.0],
 	[&"cinder_ridge", -63.0, 136.4, 95.0],
 	[&"cinder_ridge", -12.6, -30.0, 20.0],
+	[&"cinder_ridge", 18.2, 11.4, 195.0],
+	[&"cinder_ridge", 86.4, -24.8, 330.0],
 	# People came here to look at it, once.
 	[&"silver_gulch", -146.0, 5.0, 84.0],
 	[&"silver_gulch", -92.0, -5.0, 95.0],

@@ -12,6 +12,22 @@ const MOST := 16
 const FIRST: Array[String] = ["Ash", "Red", "Hollow", "Pale", "Bent", "Scar", "Mute", "Rook", "Nell", "Hobb", "Wren", "Pike"]
 const LAST: Array[String] = ["Walker", "Howler", "Brute", "Lurker", "Runner", "Crawler"]
 const BEARS: Array[String] = ["bear_pelt", "grizzly_pelt", "blighted_bear_pelt", "cougar_pelt"]
+## Every hide and bundle a hunt can bring home. The wall takes them all, not only the bears.
+const HUNTS: Array[String] = [
+	"deer_hide", "wolf_pelt", "infected_pelt", "bear_pelt", "boar_hide", "rabbit_pelt",
+	"elk_hide", "moose_hide", "bison_robe", "pronghorn_hide", "bighorn_hide", "horse_hide",
+	"cowhide", "coyote_pelt", "fox_pelt", "cougar_pelt", "grizzly_pelt", "raccoon_pelt",
+	"feathers", "blighted_bear_pelt",
+]
+const HUNT_TITLES := {
+	"deer_hide": "Deer Hide", "wolf_pelt": "Wolf Pelt", "infected_pelt": "Infected Pelt",
+	"bear_pelt": "Black Bear Pelt", "boar_hide": "Boar Hide", "rabbit_pelt": "Rabbit Pelt",
+	"elk_hide": "Elk Hide", "moose_hide": "Moose Hide", "bison_robe": "Bison Robe",
+	"pronghorn_hide": "Pronghorn Hide", "bighorn_hide": "Bighorn Hide", "horse_hide": "Horse Hide",
+	"cowhide": "Cowhide", "coyote_pelt": "Coyote Pelt", "fox_pelt": "Fox Pelt",
+	"cougar_pelt": "Cougar Pelt", "grizzly_pelt": "Grizzly Pelt", "raccoon_pelt": "Raccoon Pelt",
+	"feathers": "Bundle of Feathers", "blighted_bear_pelt": "Blighted Bear Pelt",
+}
 
 static func named_kill(zombie: Node) -> String:
 	if zombie == null:

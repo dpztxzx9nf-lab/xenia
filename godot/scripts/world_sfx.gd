@@ -401,7 +401,7 @@ func play_melee_hit(kind: String, at: Vector3) -> void:
 			clip = "melee_hit_blade"
 		"riot_shield":
 			clip = "melee_hit_wood_bat"
-	play_3d(clip, at, -6.2, 28.0, 6.0)
+	play_3d(clip, at, -4.6, 30.0, 6.0)
 
 
 ## Sound takes its time. A hit far off is seen first and heard after.

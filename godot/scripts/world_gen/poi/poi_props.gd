@@ -5,8 +5,8 @@ extends RefCounted
 ## and `y` is the floor it stands on; left out, that is the ground under it. The footprint is
 ## given wide (x) by deep (z), in metres.
 ##
-## Nothing here opens or is searched, so none of it needs a place in no_fake_props: what could
-## be mistaken for a container stands open and empty. Small parts are all in Tier.DETAIL.
+## Wheelie bins, rain barrels, wagon beds and garden sheds leave a live crate or lid for
+## no_fake_props, so what looks usable can be searched. Small parts are all in Tier.DETAIL.
 ##
 ## Every prop but the fence, the track, the lamps and the jetty takes (b, x, z, yaw, y) first.
 ## PoiLife says where they stand in the places that are there already.
@@ -372,6 +372,7 @@ static func garden_shed(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN,
 		b.box(Vector3(side, 0.42, -0.6), Vector3(0.07, 0.8, 0.07), P.TIMBER_DARK)
 	b.turned([Vector2(0.09, 0), Vector2(0.13, 0.2), Vector2(0.15, 0.2), Vector2(0.15, 0.23), Vector2(0.11, 0.23), Vector2(0.1, 0.15), Vector2(0, 0.15)], 12, [P.BRICK, P.BRICK, P.BRICK, P.BRICK, P.BRICK, P.SOIL], Vector3(-0.7, 0.85, -0.7))
 	b.turned([Vector2(0.1, 0), Vector2(0.1, 0.18), Vector2(0.06, 0.2), Vector2(0, 0.2)], 12, [P.SKY], Vector3(-0.35, 0.85, -0.75))
+	b.hang(&"crate", Vector3(0.55, 0.05, 0.15), 18.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
 	for tool: Array in [[0.15, P.RED], [0.45, P.MUSTARD], [0.75, P.GREEN]]:
 		var tx: float = tool[0]
 		b.pipe(Vector3(tx, 1.05, -0.86), Vector3(tx, 1.95, -0.86), 0.016, P.TIMBER_LIGHT, 6)
@@ -399,24 +400,11 @@ static func garden_gate(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN,
 	_end(b)
 
 
-## A bin on wheels, tipped open and empty. 0.6 x 0.8, 1.1 tall. Solid.
+## A bin on wheels. 0.6 x 0.8, 1.1 tall. Searched once, then the lid stays open.
 static func wheelie_bin(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, tint := P.GREEN) -> void:
 	_begin(b, x, z, yaw, y)
-	var deep := tint.darkened(0.55)
-	b.hull(PoiBuilder.corners_of(Rect2(-0.22, -0.24, 0.44, 0.46), 0.06, Rect2(-0.28, -0.32, 0.56, 0.62), 0.98), tint, false, deep)
-	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(way * 0.28, 0.98, -0.01), Vector3(0.05, 0.07, 0.68), tint.darkened(0.1))
-		b.box(Vector3(0, 0.98, way * 0.31 - 0.01), Vector3(0.6, 0.07, 0.05), tint.darkened(0.1))
-		_wheel(b, Vector3(way * 0.25, 0.1, -0.26), 0.1, 0.06, P.STEEL_DARK)
-		b.box(Vector3(way * 0.12, 0.52, 0.283), Vector3(0.04, 0.62, 0.03), tint.darkened(0.12))
-	b.pipe(Vector3(-0.24, 0.98, -0.4), Vector3(0.24, 0.98, -0.4), 0.018, tint.darkened(0.25))
-	for side: float in [-0.2, 0.2]:
-		b.box(Vector3(side, 0.98, -0.36), Vector3(0.04, 0.05, 0.1), tint.darkened(0.25))
-	# The lid has fallen back and hangs behind.
-	b.push(0, 1.0, -0.43)
-	b.hull([Vector3(-0.3, 0, 0), Vector3(0.3, 0, 0), Vector3(0.3, 0, 0.03), Vector3(-0.3, 0, 0.03), Vector3(-0.28, -0.68, -0.13), Vector3(0.28, -0.68, -0.13), Vector3(0.28, -0.68, -0.07), Vector3(-0.28, -0.68, -0.07)], tint.darkened(0.18), false)
-	b.pop()
-	b.solid_box(Vector3(0, 0.5, -0.05), Vector3(0.56, 1.0, 0.72))
+	b.hang(&"wheelie_bin", Vector3.ZERO, 0.0, [[Vector3(0, 0.5, -0.05), Vector3(0.56, 1.0, 0.72)]], {"tint": tint})
+	b.box(Vector3(0, 0.02, 0), Vector3(0.56, 0.04, 0.72), tint)
 	_end(b)
 
 
@@ -969,6 +957,8 @@ static func farm_trailer(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN
 			for off: float in [-0.18, 0.18]:
 				b.box(Vector3(off, 0.2, 0), Vector3(0.02, 0.415, 0.435), P.CHARCOAL)
 			b.pop()
+	else:
+		b.hang(&"crate", Vector3(0, 0.84, -0.5), 0.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
 	_end(b)
 
 
@@ -1214,6 +1204,7 @@ static func wagon(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, cover
 					b.face(spots, Vector3(0, 1.4, middle), P.CREAM)
 					b.face(spots, Vector3(arch[n].x, arch[n].y - 1.3, 0) * 20.0, P.CREAM.darkened(0.12))
 		b.clad(cloth)
+	b.hang(&"crate", Vector3(0, 0.78, -0.3), 0.0, [[Vector3(0, 0.51, 0), Vector3(1.0, 1.02, 1.0)]])
 	_end(b)
 
 
@@ -1230,14 +1221,11 @@ static func hitching_rail(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NA
 	_end(b)
 
 
-## A staved barrel with no lid, holding rain. 0.75 across, 0.95 tall. Solid.
+## A staved barrel. 0.75 across, 0.95 tall. Searched once, then the lid stays tipped.
 static func rain_barrel(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN) -> void:
 	_begin(b, x, z, yaw, y)
-	b.turned([Vector2(0.27, 0), Vector2(0.33, 0.22), Vector2(0.355, 0.46), Vector2(0.33, 0.72), Vector2(0.285, 0.94), Vector2(0.255, 0.94), Vector2(0.275, 0.8), Vector2(0, 0.8)], 16, [OLD_WOOD, OLD_WOOD, OLD_WOOD, OLD_WOOD, P.TIMBER_LIGHT, P.TIMBER_DARK, Color("4c7f93")])
-	for hoop: Array in [[0.1, 0.302], [0.3, 0.345], [0.62, 0.347], [0.84, 0.31]]:
-		b.turned([Vector2(hoop[1], -0.028), Vector2((hoop[1] as float) + 0.008, 0), Vector2(hoop[1], 0.028)], 16, [P.STEEL_DARK], Vector3(0, hoop[0], 0))
-	b.solid_box(Vector3(0, 0.47, 0), Vector3(0.6, 0.94, 0.6))
-	b.tap(Vector3(0, 0.7, 0), 0.34)
+	b.hang(&"rain_barrel", Vector3.ZERO, 0.0, [[Vector3(0, 0.47, 0), Vector3(0.62, 0.94, 0.62)]])
+	b.box(Vector3(0, 0.02, 0), Vector3(0.62, 0.04, 0.62), OLD_WOOD)
 	_end(b)
 
 

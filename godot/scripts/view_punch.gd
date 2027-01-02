@@ -24,7 +24,7 @@ func strike(climb: float, held: float) -> void:
 
 ## A heavier, shorter punch for a melee connect. Still along the line of sight, so the aim stays put.
 func strike_impact(weight: float) -> void:
-	strike(0.011 * clampf(weight, 0.35, 1.5), 1.0)
+	strike(0.016 * clampf(weight, 0.35, 1.5), 1.0)
 
 
 func advance(delta: float) -> void:

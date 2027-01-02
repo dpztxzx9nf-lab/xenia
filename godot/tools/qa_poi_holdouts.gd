@@ -55,6 +55,8 @@ func _ready() -> void:
 
 func _check_rules() -> void:
 	ok("fourteen major POIs and five checkpoints have a holdout generator", hold.site_count() == 19 and Sites.SITES.size() == 8 and Sites.posts().size() == 5, hold.site_count())
+	var nests := hold.get_children().filter(func(node: Node) -> bool: return String(node.name).begins_with("HoldoutNest")).size()
+	ok("each major holdout has sandbags and a boarded barricade", nests == 14, nests)
 	ok("a holdout is three to five waves", hold.waves_total >= 3 and hold.waves_total <= 5, hold.waves_total)
 	ok("GL Compatibility is untouched", ProjectSettings.get_setting("rendering/renderer/rendering_method") == "gl_compatibility")
 	for i in hold.site_count():

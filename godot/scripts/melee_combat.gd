@@ -41,9 +41,9 @@ const KICK_DAMAGE := 0.35
 const KICK_FORCE := 1.6
 const KICK_LUNGE := 0.10
 
-const HITSTOP := Vector2(0.030, 0.050)
+const HITSTOP := Vector2(0.036, 0.050)
 ## Heavy connects: a grounded micro-freeze. Never Engine.time_scale, never the tree pause.
-const HEAVY_HITSTOP := Vector2(0.025, 0.045)
+const HEAVY_HITSTOP := Vector2(0.032, 0.045)
 
 const FLIGHT := 0.75  # Seconds that someone knocked away is followed.
 const SLAM_BEFORE := 0.45
@@ -337,7 +337,7 @@ func _heavy_connect(node: Node, along: Vector3) -> void:
 	_punch(0.020, 0.016 * side, 12.0)
 	var rig: Variant = _player.camera_rig
 	if rig != null and rig.get("_punch") != null and rig._punch.has_method("strike_impact"):
-		rig._punch.strike_impact(1.15)
+		rig._punch.strike_impact(1.35)
 	if node is Zombie and not node.dead:
 		if node.hit_dir.length_squared() < 0.001:
 			node.hit_dir = away

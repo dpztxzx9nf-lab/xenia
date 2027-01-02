@@ -65,6 +65,7 @@ func _check_kits() -> void:
 			ok("a server has them solid", false, id)
 	ok("the kits leave crates, drums, containers, ice chests, tents and toolboxes", counts.get(&"crate", 0) >= 25 and counts.get(&"drum", 0) >= 15 and counts.get(&"shipping", 0) >= 18
 		and counts.get(&"ice_chest", 0) >= 2 and counts.get(&"tent", 0) == 3 and counts.get(&"toolbox", 0) == 3, counts)
+	ok("wheelie bins and rain barrels are live containers", counts.get(&"wheelie_bin", 0) >= 3 and counts.get(&"rain_barrel", 0) >= 3, counts)
 	var crates: Array = n.containers.filter(func(one: Searchable) -> bool: return one.get("style") == &"crate")
 	ok("the blast hangar, the freighter and the overpass have theirs", [&"blast_hangar", &"freighter", &"overpass"].size() == 3 and crates.size() >= 7, crates.size())
 

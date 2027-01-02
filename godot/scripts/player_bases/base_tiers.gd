@@ -141,6 +141,21 @@ static func look_of(rank: int) -> String:
 	return LOOK[clamp_rank(rank) - 1]
 
 
+## What this rank just opened, for the moment it is raised.
+static func unlock_words(rank: int) -> String:
+	match clamp_rank(rank):
+		OUTPOST:
+			return "Scrap walls stand, and eight snap slots are open."
+		COMPOUND:
+			return "Concrete walls, a gate and twelve snap slots."
+		STRONGHOLD:
+			return "Watch posts, a radio tower and fourteen snap slots."
+		FORTRESS:
+			return "Reinforced walls, a vault hatch and every snap slot."
+		_:
+			return "A tent, a campfire and four snap slots."
+
+
 static func landmarks(rank: int) -> Array:
 	return (LANDMARKS[clamp_rank(rank) - 1] as Array).duplicate()
 

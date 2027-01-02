@@ -228,6 +228,7 @@ func _base(levers: bool) -> void:
 	if not p.player_bases.plant_core(spot):
 		print("COST no base: ", p.player_bases.last_error)
 		return
+	p.player_bases.rank = 5  # Older checks still fill every bay.
 	p.player_bases._yaw = 0.0
 	p.player_bases.walls_tier = 3
 	for i in Catalog.BAYS:

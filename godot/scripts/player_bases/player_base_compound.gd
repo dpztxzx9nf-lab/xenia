@@ -6,6 +6,7 @@ extends Node3D
 const Household := preload("res://scripts/survivors/household.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
@@ -58,6 +59,8 @@ var unlit := false  # The lamps, by somebody's own hand, while the generator may
 var stove_on := false  # Somebody has cooked not long ago, and it can still be smelled.
 var stir := -1.0  # How far word of this base has spread, in metres, see base_pull.gd. -1 if nobody says.
 var walls_tier := 0
+var rank := Tiers.CAMP  # Camp to Fortress. See base_tiers.gd.
+var raid_held := false  # A raid at this rank was held, so the next rank can be raised.
 var nights_held := 0  # Nights that this base came through.
 var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
 var flood := -1  # The side that the floodlight shines on, or -1.
@@ -147,6 +150,19 @@ func bay_of(i: int) -> Dictionary:
 	return _bays.get(str(i), {})
 
 
+## A slot this rank has opened, or one that already holds a station from an older save.
+func slot_open(i: int) -> bool:
+	return Tiers.bay_open(rank, i) or not bay_of(i).is_empty()
+
+
+func _open_bays() -> Array:
+	var found: Array = []
+	for i in Catalog.BAYS:
+		if slot_open(i):
+			found.append(i)
+	return found
+
+
 func tier_of(kind: String) -> int:
 	if kind == "walls":
 		return walls_tier
@@ -184,7 +200,7 @@ func snap_bay_for(kind: String) -> int:
 			if String(bay_of(i).get("kind", "")) == kind:
 				return i
 	for i: int in Catalog.order_for(kind):
-		if bay_of(i).is_empty() and Catalog.fits(kind, i) and not Catalog.hindered(kind, i, _bays):
+		if bay_of(i).is_empty() and slot_open(i) and Catalog.fits(kind, i) and not Catalog.hindered(kind, i, _bays):
 			return i
 	return -1
 
@@ -203,6 +219,8 @@ func read_row(told: Dictionary) -> void:
 	stove_on = told["stove"]
 	stir = told["stir"]
 	walls_tier = told["walls"]
+	rank = Tiers.from_save(told.get("rank"), Tiers.inferred(told.get("bays", {}), int(told["walls"])))
+	raid_held = told.get("raid_held") == true
 	nights_held = told["held"]
 	fitted = told["works"]
 	flood = told["flood"]
@@ -360,7 +378,8 @@ func _raise() -> void:
 	_core = Look.raise_core(trim, accent)
 	_core.position.y = _ground.span(Vector3.ZERO, Vector2(0.8, 0.8)).y
 	_root.add_child(_core)
-	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim, _lots()))
+	_root.add_child(Look.raise_rank(rank, trim, accent))
+	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim, _lots(), _open_bays()))
 	for i in Catalog.BAYS:
 		var held := bay_of(i)
 		if held.is_empty():
@@ -533,7 +552,7 @@ func _join() -> void:
 func _lots() -> Array[String]:
 	var found: Array[String] = []
 	for i in range(Catalog.RING, Catalog.BAYS):
-		found.append("-" if bay_of(i).is_empty() and Catalog.hindered("", i, _bays) else String(bay_of(i).get("kind", "")))
+		found.append("-" if bay_of(i).is_empty() and (Catalog.hindered("", i, _bays) or not slot_open(i)) else String(bay_of(i).get("kind", "")))
 	return found
 
 
@@ -1446,7 +1465,7 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 			if kind == "vault":
 				look.area(["station", i, self], frame, Look.machine_box(kind))
 		elif held.is_empty():
-			if Catalog.hindered("", i, _bays):
+			if Catalog.hindered("", i, _bays) or not slot_open(i):
 				continue
 			var half := Catalog.pad_half("", i)
 			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
@@ -1555,6 +1574,9 @@ func next_tier(kind: String, bay: int) -> int:
 		return step
 	if bay < 0 or bay >= Catalog.BAYS:
 		last_error = "Pick a bay"
+		return 0
+	if not slot_open(bay):
+		last_error = "This rank has not opened that slot"
 		return 0
 	var held := bay_of(bay)
 	if held.is_empty():

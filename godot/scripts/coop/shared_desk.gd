@@ -22,6 +22,7 @@ const Attacks := preload("res://scripts/player_bases/base_attack.gd")
 const Book := preload("res://scripts/coop/base_book.gd")
 const Raids := preload("res://scripts/coop/raid_desk.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 
 const SLACK := 1.4  # Poses arrive a moment late.
 const ROWS_AT_ONCE := 4  # Bases that somebody new is told of in one tick.
@@ -350,6 +351,11 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 		"relief":
 			if ClanPass.number(data.get("id")) and not rec["downed"]:
 				attacks.siege.open(int(data["id"]), _spot(rec), SLACK)
+		"rank_raid":
+			if rec.has("base") and not rec["downed"]:
+				var held: Dictionary = rec["base"]
+				if int(held.get("rank", Tiers.LAST)) < Tiers.LAST and held.get("raid_held") != true:
+					attacks.siege.call_rank_raid(id)
 		"ask":
 			if ClanPass.number(data.get("to")) and int(data["to"]) < 0:
 				_answer_for(int(data["to"]), rec, data)

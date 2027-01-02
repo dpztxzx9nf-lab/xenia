@@ -223,13 +223,15 @@ static func raise_yard(ground: Ground) -> MeshInstance3D:
 
 ## The pads of the ring, and the corners. `tops` is how high each stands, `garage` the bay that has
 ## the wide one, and `lots` what stands in each corner, "" for nothing yet.
-static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots: Array[String]) -> Node3D:
+static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots: Array[String], open: Array = []) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Bays"
 	var body := _body(root, "stone")
 	var spots: Array[Transform3D] = []
 	for i in Catalog.RING:
 		if i == garage:
+			continue
+		if not open.is_empty() and i not in open:
 			continue
 		var turn := Catalog.bay_turn(i)
 		var at := Catalog.bay_offset(i) + Vector3.UP * tops[i]
@@ -365,6 +367,102 @@ static func _draw_core(kit: Kit, trim: Color, accent: Color) -> void:
 	kit.tube(Vector3(0, 1.4, 0), Vector3(0, 1.45, 0), 0.63, accent, 12, -1.0, false)
 	kit.box(Vector3(0.2, 2.93, 0), Vector3.ONE * 0.07, accent, Basis.IDENTITY, 0.0)
 	kit.batch = "main"
+
+
+## What the compound rank puts round the core: a camp, then a radio mast, then a vault hatch.
+## Walls of that rank are raised with the rest of the perimeter.
+static func raise_rank(rank: int, trim: Color, accent: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RankLook"
+	if rank <= 2:
+		var camp := Node3D.new()
+		camp.name = "Camp"
+		root.add_child(camp)
+		_stand(camp, "camp|%s" % trim.to_html(), func(kit: Kit) -> void: _draw_camp(kit, trim))
+		var body := _body(camp, "wood")
+		_solid(body, Vector3(3.1, 2.15, 2.8), Vector3(-3.3, 1.05, 2.5))
+		_solid(body, Vector3(1.45, 1.05, 1.05), Vector3(-2.5, 0.52, -2.5))
+		var fire := OmniLight3D.new()
+		fire.name = "Campfire"
+		fire.light_color = Color("FFB15A")
+		fire.light_energy = 1.35
+		fire.omni_range = 8.0
+		fire.shadow_enabled = false
+		fire.position = Vector3(2.7, 0.55, 2.3)
+		camp.add_child(fire)
+	if rank >= 4:
+		var radio := Node3D.new()
+		radio.name = "RadioTower"
+		radio.position = Vector3(-4.4, 0.0, -3.6)
+		root.add_child(radio)
+		_stand(radio, "radio|%s|%s" % [trim.to_html(), accent.to_html()], func(kit: Kit) -> void: _draw_radio(kit, trim, accent))
+		var mast := _body(radio)
+		_solid(mast, Vector3(0.7, 10.2, 0.7), Vector3(0, 5.1, 0))
+	if rank >= 5:
+		var hatch := Node3D.new()
+		hatch.name = "VaultHatch"
+		hatch.position = Vector3(0.0, 0.0, 3.4)
+		root.add_child(hatch)
+		_stand(hatch, "hatch|%s" % trim.to_html(), func(kit: Kit) -> void: _draw_hatch(kit, trim))
+		var lid := _body(hatch, "stone")
+		_solid(lid, Vector3(2.9, 0.34, 2.9), Vector3(0, 0.17, 0))
+	return root
+
+
+static func _draw_camp(kit: Kit, trim: Color) -> void:
+	var canvas := _paint(CANVAS, Surface.Kind.PLAIN)
+	var wood := _paint(WOOD, Surface.Kind.AGED)
+	var dark := _paint(STEEL_DARK)
+	var hide := trim.darkened(0.15)
+	# Tent: two canvas slopes on a ridge pole, with a door flap.
+	kit.tube(Vector3(-3.3, 0.08, 1.2), Vector3(-3.3, 0.08, 3.8), 0.06, wood, 6)
+	kit.tube(Vector3(-3.3, 2.05, 2.5), Vector3(-3.3, 2.05, 2.5), 0.05, wood, 6)
+	kit.tube(Vector3(-4.7, 0.06, 2.5), Vector3(-3.3, 2.05, 2.5), 0.04, wood, 5)
+	kit.tube(Vector3(-1.9, 0.06, 2.5), Vector3(-3.3, 2.05, 2.5), 0.04, wood, 5)
+	kit.box(Vector3(-4.0, 1.02, 2.5), Vector3(0.1, 1.95, 2.55), canvas, Basis(Vector3.FORWARD, 0.62), 0.02)
+	kit.box(Vector3(-2.6, 1.02, 2.5), Vector3(0.1, 1.95, 2.55), canvas, Basis(Vector3.FORWARD, -0.62), 0.02)
+	kit.box(Vector3(-3.3, 0.88, 3.72), Vector3(0.9, 1.45, 0.05), hide, Basis.IDENTITY, 0.01)
+	# Campfire: stones, two logs, a low flame.
+	for n in 7:
+		var turn := TAU * n / 7.0
+		kit.box(Vector3(2.7 + cos(turn) * 0.55, 0.1, 2.3 + sin(turn) * 0.55), Vector3(0.24, 0.18, 0.18), _paint(CONCRETE, Surface.Kind.AGED), Basis(Vector3.UP, turn), 0.02)
+	kit.tube(Vector3(2.28, 0.14, 2.12), Vector3(3.12, 0.2, 2.48), 0.07, wood, 6)
+	kit.tube(Vector3(2.36, 0.16, 2.52), Vector3(3.08, 0.14, 2.1), 0.065, wood, 6)
+	kit.batch = "lit"
+	kit.box(Vector3(2.7, 0.38, 2.3), Vector3(0.32, 0.42, 0.32), Color("FF8A2A"), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(2.7, 0.68, 2.3), Vector3(0.18, 0.32, 0.18), Color("FFD27A"), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	# Stash crate: boards, iron straps, a lid that stays shut.
+	kit.box(Vector3(-2.5, 0.48, -2.5), Vector3(1.35, 0.92, 1.0), wood, Basis.IDENTITY, 0.03)
+	kit.box(Vector3(-2.5, 0.98, -2.5), Vector3(1.44, 0.1, 1.08), wood.darkened(0.12), Basis.IDENTITY, 0.02)
+	kit.box(Vector3(-2.5, 0.48, -2.02), Vector3(1.38, 0.1, 0.06), dark, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-2.5, 0.48, -2.98), Vector3(1.38, 0.1, 0.06), dark, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-1.88, 0.62, -2.5), Vector3(0.1, 0.12, 0.14), _paint(HAZARD), Basis.IDENTITY, 0.0)
+
+
+static func _draw_radio(kit: Kit, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	kit.tube(Vector3(0, 0, 0), Vector3(0, 0.22, 0), 0.55, _paint(CONCRETE, Surface.Kind.AGED), 10)
+	kit.tube(Vector3(0, 0.22, 0), Vector3(0, 9.8, 0), 0.11, steel, 8, 0.07)
+	for k in 4:
+		var y := 2.4 + k * 1.7
+		kit.box(Vector3(0, y, 0), Vector3(1.45 - k * 0.14, 0.06, 0.06), dark, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, y, 0), Vector3(0.06, 0.06, 1.45 - k * 0.14), dark, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0.34, 1.25, 0), Vector3(0.5, 0.65, 0.34), trim, Basis.IDENTITY, 0.02)
+	kit.batch = "lit"
+	kit.box(Vector3(0, 9.9, 0), Vector3.ONE * 0.16, accent, Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+
+
+static func _draw_hatch(kit: Kit, trim: Color) -> void:
+	var stone := _paint(CONCRETE, Surface.Kind.FORMED)
+	var steel := _paint(STEEL)
+	kit.box(Vector3(0, 0.08, 0), Vector3(3.05, 0.16, 3.05), stone, Basis.IDENTITY, 0.04)
+	kit.box(Vector3(0, 0.2, 0), Vector3(2.4, 0.12, 2.4), steel, Basis.IDENTITY, 0.03)
+	kit.box(Vector3(0, 0.28, 0), Vector3(0.7, 0.05, 0.14), trim, Basis.IDENTITY, 0.0)
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.92, 0.26, 0), Vector3(0.12, 0.08, 0.12), _paint(STEEL_DARK), Basis.IDENTITY, 0.0)
 
 
 ## A cot on duckboards.

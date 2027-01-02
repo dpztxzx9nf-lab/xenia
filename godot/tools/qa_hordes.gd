@@ -503,6 +503,7 @@ func _check_base() -> void:
 	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	ok("a base with a generator stands", bases.plant_core(spot) and bases.place_or_upgrade("generator", 0), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	var core := Hordes._flat(bases.core_at())
 	var slot := hordes.start(Vector3(core.x + 170.0, 0, core.y), 20, {"goal": core + Vector2(171, 0), "why": Hordes.Why.NOISE})
 	hordes._back_to_road(slot)

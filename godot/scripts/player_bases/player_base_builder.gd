@@ -7,6 +7,7 @@ extends CanvasLayer
 const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 
@@ -38,6 +39,10 @@ var _fighting := false  # When the repair button was last drawn.
 var _kinds: VBoxContainer
 var _bays: Plan
 var _works: VBoxContainer  # What nights that were held have taught.
+var _rank: Label
+var _rank_need: Label
+var _rank_go: Button
+var _rank_raid: Button
 var _when: Label
 var _stir: Label  # How far word of the base has spread,
 var _causes: Label  # and by what.
@@ -176,6 +181,7 @@ func refresh() -> void:
 	for i in Catalog.BAYS:
 		_bays.add_child(_bay_button(i))
 	_about.text = _next_words()
+	_show_rank()
 	var mine := keeper == host
 	_title.text = "Your base" if mine else "%s's base" % String(keeper.owner_id)
 	for each in _owner_only:
@@ -201,6 +207,48 @@ func refresh() -> void:
 
 
 ## Nothing is repaired in the middle of a wave, but between two of them it is.
+func _show_rank() -> void:
+	if _rank == null or keeper == null:
+		return
+	var now: int = int(keeper.rank)
+	_rank.text = "%s  ·  %d snap slots\n%s" % [Tiers.name_of(now), Tiers.slots(now), Tiers.look_of(now)]
+	var next := Tiers.next_rank(now)
+	if next == 0:
+		_rank_need.text = "Fortress is the last rank."
+		_rank_go.visible = false
+		_rank_raid.visible = false
+		return
+	var money: Vector2i = keeper.trade.within_reach() if keeper.trade != null else Vector2i.ZERO
+	var have_hw: int = money.x
+	var have_sc: int = money.y
+	var need_hw := Tiers.cost_hardware(next)
+	var need_sc := Tiers.cost_scrap(next)
+	var raid: bool = keeper.raid_held
+	_rank_need.text = "Next: %s. Materials %d/%d hardware, %d/%d scrap. Raid at %s: %s." % [
+		Tiers.name_of(next), have_hw, need_hw, have_sc, need_sc, Tiers.name_of(now), "held" if raid else "still to hold"]
+	_rank_go.visible = keeper.can_build()
+	_rank_go.disabled = not Tiers.ready(now, have_hw, have_sc, raid)
+	_rank_go.text = "Raise to %s" % Tiers.name_of(next)
+	_rank_raid.visible = keeper.can_build() and not raid
+	_rank_raid.disabled = false
+
+
+func _raise_rank() -> void:
+	if keeper.raise_rank():
+		refresh()
+	else:
+		_note.text = String(keeper.last_error)
+		_note.add_theme_color_override("font_color", BAD)
+
+
+func _call_raid() -> void:
+	if keeper.call_rank_raid():
+		close()
+	else:
+		_note.text = String(keeper.last_error)
+		_note.add_theme_color_override("font_color", BAD)
+
+
 func _show_mend() -> void:
 	var price: Vector2i = keeper.mend_price()
 	_fighting = host.watch.fighting(keeper)
@@ -347,6 +395,22 @@ func _build_plan() -> Control:
 	_bays = Plan.new()
 	_bays.custom_minimum_size = Vector2(PLAN, PLAN)
 	part.add_child(_bays)
+	_rank = _label("", 16, INK)
+	_rank.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rank.custom_minimum_size.x = PLAN
+	part.add_child(_rank)
+	_rank_need = _label("", 14, MUTED)
+	_rank_need.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rank_need.custom_minimum_size.x = PLAN
+	part.add_child(_rank_need)
+	var ranks := HBoxContainer.new()
+	ranks.add_theme_constant_override("separation", 8)
+	part.add_child(ranks)
+	_rank_raid = _action("Call the rank raid", _call_raid)
+	_rank_go = _action("Raise rank", _raise_rank)
+	for each: Button in [_rank_raid, _rank_go]:
+		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ranks.add_child(each)
 	_mend = _action("", _repair)
 	_mend.custom_minimum_size.y = 40
 	part.add_child(_mend)
@@ -507,7 +571,7 @@ func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
 	var btn := _action("", Callable())
 	btn.set_meta(MARK, "b%d" % i)
-	btn.visible = not held.is_empty() or not Catalog.hindered("", i, keeper._bays)
+	btn.visible = not held.is_empty() or (not Catalog.hindered("", i, keeper._bays) and keeper.slot_open(i))
 	var size := Vector2(74, 74) if Catalog.is_lot(i) else Vector2(62, 42) if i >= Catalog.PLOTS else Vector2(68, 46)
 	var scale_by := PLAN / (Catalog.COMPOUND * 2.0 + 3.0)
 	var off := Catalog.bay_offset(i) * scale_by

@@ -184,6 +184,8 @@ func tick(step: float, people: Array) -> bool:
 	for whose: int in rows.keys():
 		if not is_instance_valid(standing.get(whose)):
 			_call_off(whose)
+		elif rows[whose]["phase"] >= Phase.HELD:
+			_tend(whose, standing[whose], step, now)
 		elif rows[whose]["slot"] == -2:
 			_look(whose, standing[whose], people)
 		else:
@@ -211,6 +213,20 @@ func _due(whose: int, base: Node3D, now: float) -> bool:
 	if late < 0.0 or late > LATE or _seen.get(whose, -1) == night:
 		return false
 	return wanted(base) and not attacks.absent.call(whose) and stir_of(base) >= Pull.UNNOTICED
+
+
+## A rank-up raid, called from the core. The usual night warning follows once they set out.
+func call_rank_raid(whose: int) -> bool:
+	if on(whose) or rows.has(whose) or hordes == null:
+		return false
+	var standing: Dictionary = attacks.bases.call()
+	if not standing.has(whose):
+		return false
+	var night := floori(clock.call() / float(day.call()))
+	_begin(whose, night)
+	rows[whose]["rank"] = true
+	news = true
+	return true
 
 
 ## Also for checks, which cannot wait for the night.
@@ -296,6 +312,8 @@ func gun() -> Array:
 ## nobody is.
 func _look(whose: int, base: Node3D, people: Array) -> void:
 	var row := rows[whose]
+	if row["phase"] >= Phase.HELD:
+		return
 	var core: Vector3 = base.core_at()
 	var far: float = lead_of(base) * Hordes.PACE + attacks.APPEAR  # From where they are bodies they run.
 	var side: float = row["from"] + row["look"] * TAU / BEARINGS
@@ -326,6 +344,8 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 		return
 	var stir := stir_of(base)
 	row["size"] = size_for(base, hands.call(whose), attacks.host._packs, stir)
+	if row["size"] <= 0 and row.get("rank") == true:
+		row["size"] = LEAST
 	if row["size"] <= 0:
 		rows.erase(whose)  # It has gone dark just in time.
 		return
@@ -453,6 +473,7 @@ func _end(whose: int, how: Phase) -> void:
 	row["phase"] = how
 	row["secs"] = TOLD_FOR
 	row["left"] = 0
+	news = true
 
 
 ## The base is gone, or stands elsewhere now.

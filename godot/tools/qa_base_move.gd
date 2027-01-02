@@ -99,6 +99,7 @@ func _build() -> void:
 	new = fit[1]
 	await stand(old)
 	ok("a base stands", bases.plant_core(old), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	for key: String in BAYS:
 		bases._bays[key] = {"kind": BAYS[key][0], "tier": BAYS[key][1]}
 	bases.walls_tier = 2

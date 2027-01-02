@@ -82,6 +82,7 @@ func _ready() -> void:
 	p.player.look_yaw = 0.0
 	if not bases.plant_core(spot):
 		print("no place: ", bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	bases.banner = true
 	bases.clan_tag = "WOLF"

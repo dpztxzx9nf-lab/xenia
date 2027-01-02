@@ -114,6 +114,7 @@ func _raid() -> void:
 	put(at + Vector3(0, 0.2, 3.4))
 	await ticks(30)
 	bases.plant_core(at)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	for row: Array in [["walls", -1, 2], ["generator", 6, 2], ["home", 8, 2], ["bunkhouse", 10, 3]]:
 		bases._set_station(row[0], row[1], row[2])
@@ -176,6 +177,7 @@ func _home(day: bool, night: bool) -> void:
 	put(at + Vector3(0, 0.2, 3.4))
 	await ticks(30)
 	bases.plant_core(at)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	for row: Array in [["walls", -1, 2], ["gunsmith", 0, 2], ["turret", 1, 2], ["generator", 6, 2], ["vault", 5, 2], ["home", 8, 2], ["bunkhouse", 10, 3], ["garden", 12, 2]]:
 		bases._set_station(row[0], row[1], row[2])

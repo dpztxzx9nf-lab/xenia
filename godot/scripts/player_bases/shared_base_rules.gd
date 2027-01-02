@@ -13,6 +13,7 @@ const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
 
@@ -23,7 +24,7 @@ const MOST_FOLK := 12
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "rank", "raid"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -72,6 +73,8 @@ static func clean(raw: Variant) -> Dictionary:
 		"stir": clampf(float(raw["stir"]), -1.0, Pull.MOST_STIR) if ClanPass.number(raw.get("stir")) else -1.0,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
+		"rank": Tiers.from_save(raw.get("rank"), Tiers.inferred(bays, _whole(raw.get("walls"), Catalog.max_tier("walls")))),
+		"raid_held": raw.get("raid_held") == true,
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,

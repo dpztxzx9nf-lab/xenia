@@ -397,6 +397,7 @@ func _check_home() -> void:
 	await begin()
 	var base: Node3D = p.player_bases
 	var planted: bool = base.plant_core(w.here + Vector3(0, 0, 0)) or base.planted()
+	base.rank = 5  # Older checks still fill every bay.
 	ok("a base for the check", planted, base.last_error)
 	if not planted:
 		return

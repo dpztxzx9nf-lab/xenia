@@ -116,7 +116,7 @@ func accept(from: int, data: Dictionary) -> void:
 			if _trusted(from):
 				_hush = 0.0
 				_hear(data.get("rows"))
-		"siege", "relief", "meddle":
+		"siege", "relief", "meddle", "rank_raid":
 			night.accept(from, data)
 		"bites":
 			if _trusted(from) and data.get("rows") is Array:

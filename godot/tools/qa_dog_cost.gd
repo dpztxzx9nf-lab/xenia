@@ -74,6 +74,7 @@ func _farm() -> void:
 	if not bases.plant_core(spot):
 		print("COST no base: ", bases.last_error)
 		return
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._yaw = 0.0
 	bases.walls_tier = 3
 	await _measure("farm", spot + Vector3(0.5, 0, 11), _beds.bind(bases))

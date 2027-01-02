@@ -125,6 +125,10 @@ func accept(from: int, data: Dictionary) -> void:
 		if _watch._trusted(from):
 			_hear(data.get("rows"), data.get("crates"), data.get("crews"), data.get("due"))
 		return
+	if data["do"] == "rank_raid":
+		if _watch._runs():
+			siege.call_rank_raid(from if from != 0 else _watch._me())
+		return
 	# Somebody has the lid off, and this game says whether that counts.
 	var body: Variant = _host._world.remotes.get(from)
 	if _watch._runs() and ClanPass.number(data.get("id")) and is_instance_valid(body) and not body.is_down():
@@ -228,6 +232,7 @@ func _follow(row: Array) -> void:
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				_host.note_raid_held()
 				Career.note_dawn(NIGHT_XP)
 				_host.save_state()
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
@@ -271,6 +276,7 @@ func _follow_crew(row: Array, base: Node3D, was: int, place: String, mine: bool,
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				_host.note_raid_held()
 				_host.save_state()
 			var stays := show.rows().any(func(crew: Array) -> bool: return int(crew[1]) == whose and int(crew[2]) == Show.Crew.Stage.STAYS)
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), "Nobody is left to drive their truck. See what is in it" if stays else "The raiders drove off with nothing", "raid_held")

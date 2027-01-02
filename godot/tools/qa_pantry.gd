@@ -166,6 +166,7 @@ func _home() -> void:
 	await ticks(20)
 	p.player.look_yaw = 0.0
 	ok("a base is planted", bases.plant_core(spot), bases.last_error)
+	bases.rank = 5  # Older checks still fill every bay.
 	bases._bays["8"] = {"kind": "home", "tier": 1}
 	bases._raise()
 	await ticks(4)

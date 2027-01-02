@@ -23,6 +23,7 @@ const Book := preload("res://scripts/coop/base_book.gd")
 const Raids := preload("res://scripts/coop/raid_desk.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
+const ClanDesk := preload("res://scripts/clans/clan_desk.gd")
 
 const SLACK := 1.4  # Poses arrive a moment late.
 const ROWS_AT_ONCE := 4  # Bases that somebody new is told of in one tick.
@@ -46,6 +47,7 @@ var matches := Matches.new()
 var swaps := Swaps.new()
 var book := Book.new()
 var raids := Raids.new()
+var clans := ClanDesk.new()
 var _owed: Dictionary[int, Array] = {}  # Who -> the bases they have not been told of yet.
 
 
@@ -98,6 +100,9 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.swaps.where = made._fighter_spot
 	made.swaps.busy = made.matches.fighting
 	made.swaps.tell = func(id: int, words: Dictionary) -> void: made.tell_id(id, {"op": "ow_swap"}.merged(words))
+	made.clans.tell = func(id: int, words: Dictionary) -> void: made.tell_id(id, {"op": "ow_clan"}.merged(words))
+	made.clans.name_of = func(id: int) -> String: return String(server._by_id[id].get("name", "Survivor")) if server._by_id.has(id) else "Survivor"
+	made.clans.uid_of = func(id: int) -> String: return String(server._by_id[id].get("uid", "")) if server._by_id.has(id) else ""
 	made.add_child(made.walls)
 	return made
 
@@ -281,6 +286,11 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			raids.hit(rec, data)
 		"ow_swap":
 			swaps.handle(int(rec["id"]), data)
+		"ow_clan":
+			if rec.get("uid", "") == "" and data.has("k"):
+				rec["uid"] = ClanPass.uid_of(data["k"])
+			if rec.get("uid", "") != "":
+				clans.hear(int(rec["id"]), rec["uid"], String(rec.get("name", "Survivor")), data)
 		"ow_duel":
 			# Who they are to the others is known from their secret. Without one it is only a claim.
 			matches.handle(int(rec["id"]), data.merged({"u": rec["uid"]}, true) if rec.get("uid", "") != "" else data)

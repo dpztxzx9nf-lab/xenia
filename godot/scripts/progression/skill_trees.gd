@@ -241,6 +241,7 @@ static var current: SkillTrees
 static var even_fight := false
 ## What a tool wall takes off parts and tuning here and now. The base sets it, see base_talents.gd.
 static var bench_scale := 1.0
+static var lab_scale := 1.0  # Set by the compound while an Attachment Lab stands.
 ## What is sewn from hides does, see fur_lining.gd: how loud a step is, and more room in the backpack.
 static var soft_steps := 1.0
 static var sewn_slots := 0
@@ -359,7 +360,7 @@ static func station_cost(amount: int) -> int:
 ## What a weapon part or a step of tuning costs: the player's own hand, and the tool wall of the
 ## base they stand in.
 static func part_cost(amount: int) -> int:
-	return maxi(1, ceili(amount * modifier("part_cost_mult") * bench_scale)) if amount > 0 else 0
+	return maxi(1, ceili(amount * modifier("part_cost_mult") * bench_scale * lab_scale)) if amount > 0 else 0
 
 
 ## The spare rounds that fit for a gun.

@@ -7,7 +7,7 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 ## Hardware and Scrap to get to each tier of loot_rarity.gd.
 const PRICES: Array[Vector2i] = [Vector2i.ZERO, Vector2i(12, 20), Vector2i(30, 45), Vector2i(70, 90), Vector2i(150, 160)]
 ## The best that a bay of each tier can make.
-const MOST: Array[int] = [Rarity.Tier.COMMON, Rarity.Tier.RARE, Rarity.Tier.EPIC, Rarity.Tier.LEGENDARY]
+const MOST: Array[int] = [Rarity.Tier.COMMON, Rarity.Tier.RARE, Rarity.Tier.EPIC, Rarity.Tier.LEGENDARY, Rarity.Tier.LEGENDARY, Rarity.Tier.LEGENDARY]
 
 
 ## The tier that this gun would have next, or 0 when there is none.
@@ -23,7 +23,7 @@ static func price(tier: int) -> Vector2i:
 
 
 static func _cost(amount: int) -> int:
-	return maxi(1, ceili(amount * SkillTrees.modifier("tuning_cost_mult") * SkillTrees.bench_scale)) if amount > 0 else 0
+	return maxi(1, ceili(amount * SkillTrees.modifier("tuning_cost_mult") * SkillTrees.bench_scale * SkillTrees.lab_scale)) if amount > 0 else 0
 
 
 ## The best that this player can make of a gun at a bay of this tier.

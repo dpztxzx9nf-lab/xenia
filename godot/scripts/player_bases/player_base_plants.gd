@@ -81,6 +81,11 @@ static func draw_garden(kit: Kit, t: int) -> void:
 		_bed(kit, "garden", i)
 	if t > 2:
 		_drip(kit, "garden", 4)
+	if t > 3:
+		kit.box(Vector3(1.15, 0.16, 1.05), Vector3(0.42, 0.32, 0.36), _wood(OLD_WOOD), Basis.IDENTITY, 0.02)
+	if t > 4:
+		kit.tube(Vector3(-1.15, 0.0, 1.05), Vector3(-1.15, 0.7, 1.05), 0.04, _steel(), 6)
+		kit.box(Vector3(-1.15, 0.74, 1.05), Vector3(0.22, 0.08, 0.22), _steel(), Basis.IDENTITY, 0.0)
 	if t < 2:
 		# Where the other two would go: sacks of soil and a spade.
 		for k in 3:
@@ -138,7 +143,11 @@ static func draw_greenhouse(kit: Kit, t: int, trim: Color) -> void:
 # The water
 
 static func barrels(t: int) -> Array[Vector3]:
-	return [Vector3(-0.42, 0, -0.66), Vector3(0.42, 0, -0.66)] if t < 2 else [Vector3(-0.84, 0, -0.66), Vector3(0, 0, -0.66), Vector3(0.84, 0, -0.66)]
+	if t < 2:
+		return [Vector3(-0.42, 0, -0.66), Vector3(0.42, 0, -0.66)]
+	if t < 4:
+		return [Vector3(-0.84, 0, -0.66), Vector3(0, 0, -0.66), Vector3(0.84, 0, -0.66)]
+	return [Vector3(-0.84, 0, -0.66), Vector3(0, 0, -0.66), Vector3(0.84, 0, -0.66), Vector3(0.0, 0, 0.55)]
 
 
 static func draw_water(kit: Kit, t: int, trim: Color) -> void:

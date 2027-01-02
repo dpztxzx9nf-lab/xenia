@@ -17,7 +17,7 @@ const COLD: Array[String] = [
 	"fish_potatoes", "fish_stew", "grilled_fish",
 ]
 ## In pounds, for each tier of the home. The kitchen, and the fridge in it, come with the second.
-const ROOM := {PANTRY: [100.0, 160.0, 240.0], FRIDGE: [0.0, 120.0, 200.0]}
+const ROOM := {PANTRY: [100.0, 160.0, 240.0, 300.0, 360.0], FRIDGE: [0.0, 120.0, 200.0, 260.0, 320.0]}
 const MOST := 999
 
 
@@ -30,7 +30,7 @@ static func place_of(id: String) -> String:
 
 
 static func room(where: String, tier: int) -> float:
-	return ROOM[where][clampi(tier, 1, 3) - 1] if tier > 0 else 0.0
+	return ROOM[where][clampi(tier, 1, (ROOM[where] as Array).size()) - 1] if tier > 0 else 0.0
 
 
 static func pounds(stock: Dictionary, where: String) -> float:

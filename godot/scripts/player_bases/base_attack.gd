@@ -684,7 +684,7 @@ func _scale(base: Node3D, row: Dictionary, step: float) -> void:
 	for section in at:
 		var part := "w%d" % section
 		var there: Array = at[section]
-		if there.size() < Tactics.CROWD[base.walls_tier - 1] or base.stage_of(part) == 2 or not Tactics.can_land(base, section) or there.any(func(one: CharacterBody3D) -> bool: return one.climbing()):
+		if there.size() < Tactics.CROWD[clampi(base.walls_tier, 1, Tactics.CROWD.size()) - 1] or base.stage_of(part) == 2 or not Tactics.can_land(base, section) or there.any(func(one: CharacterBody3D) -> bool: return one.climbing()):
 			continue
 		press[section] = float(press.get(section, 0.0)) + step
 		if press[section] < Tactics.PRESS:

@@ -46,7 +46,13 @@ const SHELVES: Array[float] = [0.14, 0.6, 1.04, 1.48]
 const HATCH := Vector2(1.45, 2.45)  # The gap in the parapet for the ladder, from here to there.
 const LADDER_X := 1.95
 # The bunkhouse, in the same four walls
-const BUNKS: Array[Array] = [[Vector3(-1.2, 0, -1.8), 0.0, Vector3(-1.2, 0, -0.95)], [Vector3(1.05, 0, -1.8), 0.0, Vector3(0.9, 0, -0.95)], [Vector3(1.8, 0, 0.35), PI * 0.5, Vector3(0.95, 0, 0.35)]]
+const BUNKS: Array[Array] = [
+	[Vector3(-1.2, 0, -1.8), 0.0, Vector3(-1.2, 0, -0.95)],
+	[Vector3(1.05, 0, -1.8), 0.0, Vector3(0.9, 0, -0.95)],
+	[Vector3(1.8, 0, 0.35), PI * 0.5, Vector3(0.95, 0, 0.35)],
+	[Vector3(-1.8, 0, 0.35), -PI * 0.5, Vector3(-0.95, 0, 0.35)],
+	[Vector3(0.2, 0, 1.55), PI, Vector3(0.2, 0, 0.7)],
+]
 const BUNK_TOPS: Array[float] = [0.5, 1.52]
 const BENCH := Vector3(1.0, 0.46, 2.78)
 const BENCH_SEATS: Array[float] = [0.68, 1.36]
@@ -98,7 +104,7 @@ static func solids(kind: String, t: int, deck := 0.0) -> Dictionary:
 		for part in _home_walls():
 			walls.append([part[1], part[0], 0.0])
 		plain.append([Vector3(HALF * 2.0, 0.16, HALF * 2.0), Vector3(0, TALL + 0.08, 0), 0.0])
-		for k in t:
+		for k in mini(t, BUNKS.size()):
 			var long: bool = BUNKS[k][1] == 0.0
 			plain.append([Vector3(2.0 if long else 0.9, 1.6, 0.9 if long else 2.0), (BUNKS[k][0] as Vector3) + Vector3.UP * 0.8, 0.0])
 		plain.append([Vector3(1.5, 0.46, 0.4), Vector3(BENCH.x, 0.23, BENCH.z), 0.0])
@@ -388,7 +394,7 @@ static func draw_home(kit: Kit, t: int, trim: Color, accent: Color) -> void:
 ## Every bed of that tier: [where to stand beside it, the top of the mattress, which way it lies].
 static func beds(t: int) -> Array[Array]:
 	var found: Array[Array] = []
-	for k in t:
+	for k in mini(t, BUNKS.size()):
 		for high in BUNK_TOPS:
 			found.append([BUNKS[k][2], (BUNKS[k][0] as Vector3) + Vector3.UP * high, float(BUNKS[k][1])])
 	return found
@@ -432,7 +438,7 @@ static func draw_bunkhouse(kit: Kit, t: int, trim: Color, accent: Color) -> void
 	kit.box(Vector3(BENCH.x, BENCH.y - 0.03, BENCH.z), Vector3(1.5, 0.06, 0.38), wood.lightened(0.12), Basis.IDENTITY, 0.01)
 	for side: float in [-0.6, 0.6]:
 		kit.box(Vector3(BENCH.x + side, -0.47, BENCH.z), Vector3(0.09, 1.8, 0.32), wood, Basis.IDENTITY, 0.0)
-	for k in t:
+	for k in mini(t, BUNKS.size()):
 		kit.frame = Transform3D(Basis(Vector3.UP, BUNKS[k][1]), BUNKS[k][0])
 		_draw_double(kit, wood, trim, accent, k)
 	kit.frame = Transform3D.IDENTITY

@@ -154,6 +154,49 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	return true
 
 
+func move_bay(from: int, to: int) -> bool:
+	if not lets_me_in():
+		last_error = "No build permission"
+		return false
+	if not can_move_bay(from, to):
+		return false
+	host.ask(peer, "move", {"from": from, "to": to})
+	return true
+
+
+func set_branch(bay: int, branch: String) -> bool:
+	if not lets_me_in():
+		last_error = "No build permission"
+		return false
+	if not can_set_branch(bay, branch):
+		return false
+	var held := bay_of(bay)
+	var hardware := 0
+	var scrap := 0
+	if String(held.get("branch", "")) != "":
+		hardware = priced_hardware_respec(int(held["tier"]))
+		scrap = priced_scrap_respec(int(held["tier"]))
+		if not _pay(hardware, scrap):
+			return false
+	host.ask(peer, "branch", {"bay": bay, "branch": branch}, hardware, scrap)
+	return true
+
+
+func swap_scrap(scrap: int) -> bool:
+	last_error = ""
+	if not lets_me_in():
+		last_error = "No build permission"
+		return false
+	if branch_of("vault") != "trade_post" or not works("vault"):
+		last_error = "There is no Trade Post here"
+		return false
+	scrap = clampi(scrap, 1, 40)
+	if not _pay(0, scrap):
+		return false
+	host.ask(peer, "swap", {"scrap": scrap}, 0, scrap)
+	return true
+
+
 ## Pays now, as for building.
 func mend(part := "") -> bool:
 	last_error = ""

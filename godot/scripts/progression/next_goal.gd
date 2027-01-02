@@ -7,7 +7,7 @@ const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const Market := preload("res://scripts/black_market/market_catalog.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
-const NUMERALS: Array[String] = ["", "I", "II", "III"]
+const NUMERALS: Array[String] = ["", "I", "II", "III", "IV", "V"]
 
 
 ## {words, hardware, scrap}, and for what is only traded {words, worth}, or {} when there is nothing left to want.

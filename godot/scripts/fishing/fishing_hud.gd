@@ -4,7 +4,6 @@ extends CanvasLayer
 
 const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
-const Trade := preload("res://scripts/trade/goods.gd")
 const Catalog := preload("res://scripts/fishing/fish_catalog.gd")
 const Picture := preload("res://scripts/fishing/fish_picture.gd")
 const Fight := preload("res://scripts/fishing/fish_fight.gd")
@@ -67,12 +66,12 @@ func show_catch(id: String, kilos: float, sick: bool, legend: String, told: Dict
 		_lines.append(["Your biggest yet", 16, Glass.GOLD])
 	_lines.append([Catalog.name_of(id, sick, legend), 26, Glass.INK])
 	_lines.append([Catalog.size_words(id, kilos), 18, Glass.INK])
-	var use := "Not fit to eat. Trades for %s" % Trade.in_magazines(Catalog.worth(id, kilos, true))
+	var use := "Not fit to eat. Can still be traded"
 	if not sick:
 		var meals := Catalog.meals(kilos)
-		use = "Trades for %s" % Trade.in_magazines(Catalog.worth(id, kilos, false, legend))
+		use = "Can be traded"
 		if legend == "":
-			use = "%s, or %s" % ["1 meal" if meals == 1 else "%d meals" % meals, use.to_lower()]
+			use = "%s, or can be traded" % ("1 meal" if meals == 1 else "%d meals" % meals)
 	_lines.append([use, 16, Glass.SOFT])
 	if told.get("let_go", "") != "":
 		_lines.append(["Creel full. You let the %s go" % told["let_go"], 15, Glass.SOFT])

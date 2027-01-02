@@ -113,7 +113,7 @@ func _aim(goal: Dictionary, missing: Vector2i) -> void:
 		_say(_goal, "You can get: %s" % goal["words"])
 		return
 	if goal.has("worth"):
-		_say(_goal, "Next: %s, %s of goods short" % [goal["words"], Trade.in_magazines(missing.x * Trade.HARDWARE)])
+		_say(_goal, "Next: %s, still short on goods to trade" % goal["words"])
 		return
 	var parts := PackedStringArray()
 	if missing.x > 0:

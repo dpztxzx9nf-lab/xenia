@@ -225,7 +225,7 @@ func verdict() -> String:
 		return "%s gives you this" % name_of_them
 	if absf(give - get_back) <= SMALL or maxf(give, get_back) <= minf(give, get_back) * CLOSE:
 		return "Fair"
-	return "You give more" if give > get_back else "%s gives more" % name_of_them
+	return "Lopsided" if give > get_back else "Good deal"
 
 
 ## Both have said yes: out with what was mine, in with what was theirs, all at once.

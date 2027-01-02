@@ -97,7 +97,7 @@ func _tick_boards() -> void:
 		var words := ""
 		if not less.is_empty():
 			var gun: String = world.public_events.sale()["gun"]
-			words = "TODAY\n%s\n%d mags\nwas %d" % [Weapons.spec(gun)["label"].to_upper(), roundi(less["rare:" + gun] / Goods.MAGAZINE), roundi(full_price("rare:" + gun) / Goods.MAGAZINE)]
+			words = "TODAY\n%s\nfor less" % Weapons.spec(gun)["label"].to_upper()
 		stall.chalk(words)
 
 

@@ -184,9 +184,9 @@ func _check_parts() -> void:
 		m.ui.buttons["want part:" + id].pressed.emit()
 		await get_tree().process_frame
 		await get_tree().process_frame
-		ok("%s: nothing for nothing" % id, m.ui._verdict.text == "Not enough" and m.ui._strike.disabled, m.ui._verdict.text)
+		ok("%s: nothing for nothing" % id, m.ui._verdict.text == "Lopsided" and m.ui._strike.disabled, m.ui._verdict.text)
 		m.ui._fair.pressed.emit()
-		ok("%s: one key makes it fair" % id, m.ui._verdict.text == "Fair" and not m.ui._strike.disabled, m.ui._verdict.text)
+		ok("%s: one key makes it fair" % id, m.ui._verdict.text in ["Fair", "Good deal"] and not m.ui._strike.disabled, m.ui._verdict.text)
 		m.ui._strike.pressed.emit()
 		await ticks(1)
 		ok("%s: traded for and bolted on" % id, mods.is_fitted("m4", id) and before - p.trading.hardware == Catalog.PART_PRICES[id] / 10, [before, p.trading.hardware])

@@ -17,6 +17,8 @@ const HELD := "_held"
 const REACH := 6.0  # How near this player has to be for the others to be told what is on it.
 
 static var path := PATH
+## True while the file on disk could not be read and could not be moved aside.
+static var unread := false
 
 var shelf: Array[String] = []
 var held := ""  # The part that was in their hands when they left.
@@ -206,9 +208,17 @@ func _vehicles() -> Dictionary:
 
 static func _all() -> Dictionary:
 	if path == PATH and DisplayServer.get_name() == "headless" or not FileAccess.file_exists(path):
+		unread = false
 		return {}  # Without a screen it is a test or a server, never a player.
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return parsed if parsed is Dictionary else {}
+	if parsed is Dictionary:
+		unread = false
+		return parsed
+	# Never write over something that could not be read.
+	push_error("The vehicle-fittings save could not be read. It is kept as it was.")
+	var kept := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+	unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept)) != OK
+	return {}
 
 
 func save() -> void:
@@ -222,6 +232,9 @@ func save() -> void:
 	if held != "":
 		rows[HELD] = held
 	var all := _all()
+	if unread:
+		push_error("The vehicle-fittings save could not be read. It is kept as it was.")
+		return
 	all[_who] = rows
 	if not QuietSave.put(path, JSON.stringify(all, "\t")):
 		push_warning("Could not save the vehicle fittings")

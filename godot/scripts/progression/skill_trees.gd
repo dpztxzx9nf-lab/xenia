@@ -264,6 +264,8 @@ var chosen := ""  # The path the player wants to bring to a base. "" is whicheve
 var _qa_account := ""
 var _save_left := -1.0
 var _loading := false
+## True while the file on disk could not be read and could not be moved aside.
+var _unread := false
 var _mods: Dictionary = {}
 var _world: Node
 var _player: Node
@@ -753,6 +755,7 @@ func reload() -> void:
 	_loading = true
 	account = account_key()
 	_blank()
+	_unread = false
 	var data := _read_file(save_path())
 	if data.is_empty():
 		_read_old_saves()
@@ -766,6 +769,9 @@ func reload() -> void:
 
 func save() -> bool:
 	_save_left = -1.0
+	if _unread:
+		push_error("The skill save could not be read. It is kept as it was.")
+		return false
 	return QuietSave.put(save_path(account), JSON.stringify({
 		"v": 2,
 		"unlocked": unlocked,
@@ -780,11 +786,19 @@ func save() -> bool:
 	}))
 
 
-static func _read_file(path: String) -> Dictionary:
+func _read_file(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return parsed if parsed is Dictionary else {}
+	if parsed is Dictionary:
+		return parsed
+	# Never write over something that could not be read.
+	push_error("The skill save could not be read. It is kept as it was.")
+	var kept := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+	var moved := DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept)) == OK
+	if path == save_path() and not moved:
+		_unread = true
+	return {}
 
 
 ## The two trees from before they were one: the old K tree of this account, and the old O tree of this

@@ -51,6 +51,8 @@ const WORTH_IT := 0.15  # They add nothing for less than this,
 const FURTHER := 80.0  # and would rather walk so many metres more to something empty.
 
 var path := DEFAULT  # "" keeps nothing on disk.
+## True while the file on disk could not be read and could not be moved aside.
+var unread := false
 var dice := RandomNumberGenerator.new()
 ## Of every container that was ever opened: the part of a first haul that is in it, 0 if it is empty.
 var parts: Dictionary[int, float] = {}
@@ -388,11 +390,15 @@ func forget() -> void:
 
 func load_all(now: float) -> void:
 	forget()
+	unread = false
 	if path == "" or not FileAccess.file_exists(path):
 		return
 	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if kept is not Dictionary or kept.get("parts") is not Array:
-		push_warning("What is left in the world's containers could not be read. They are all full.")
+		# Never write over something that could not be read.
+		push_error("What is left in the world's containers could not be read. It is kept as it was.")
+		var kept_as := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+		unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept_as)) != OK
 		return
 	for row: Variant in (kept["parts"] as Array).slice(0, MOST):
 		if row is Array and row.size() == 2 and is_key(row[0]) and ClanPass.number(row[1]):
@@ -410,6 +416,9 @@ func load_all(now: float) -> void:
 
 func save() -> void:
 	if path == "" or not _changed:
+		return
+	if unread:
+		push_error("What is left in the world's containers could not be read. It is kept as it was.")
 		return
 	var told: Array = []
 	for key in parts:

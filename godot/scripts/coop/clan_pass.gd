@@ -12,6 +12,8 @@ const DEFAULT := "user://xenia_clan_pass.json"
 const LENGTH := 16
 
 static var path := DEFAULT
+## True while the file on disk could not be read and could not be moved aside.
+static var unread := false
 static var _secret := ""
 static var _from := ""
 
@@ -21,13 +23,21 @@ static func secret() -> String:
 		return _secret
 	_from = path
 	_secret = ""
+	unread = false
 	if FileAccess.file_exists(path):
 		var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if kept is Dictionary and kept.get("secret") is String and (kept["secret"] as String).length() >= 32:
 			_secret = kept["secret"]
+		else:
+			# A new secret would make this player somebody else. Keep the torn file.
+			push_error("The clan pass could not be read. It is kept as it was.")
+			var kept_as := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+			unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept_as)) != OK
 	if _secret == "":
 		_secret = Crypto.new().generate_random_bytes(24).hex_encode()
-		QuietSave.put(path, JSON.stringify({"secret": _secret}))
+		# A file that could not be moved stays as it was. This session still needs a secret.
+		if not unread:
+			QuietSave.put(path, JSON.stringify({"secret": _secret}))
 	return _secret
 
 

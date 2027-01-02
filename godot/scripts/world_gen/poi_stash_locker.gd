@@ -51,6 +51,8 @@ var stash: Array[Dictionary] = []
 var supplies: Dictionary = {"ammo": 0, "armor": 0, "meds": 0}
 static var first_path := STASH_PATH  # Tests put this elsewhere before the world is made.
 var stash_path := first_path
+## True while the file on disk could not be read and could not be moved aside.
+var _unread := false
 ## When set, used instead of Account so a check can sign a name in.
 var owner_name := ""
 ## What the prompt and the panel call it.
@@ -318,6 +320,9 @@ func secure_extract() -> int:
 
 func save_stash() -> void:
 	var blob := _read_file()
+	if _unread:
+		push_error("The stash save could not be read. It is kept as it was.")
+		return
 	blob[_slot_key()] = {"weapons": stash.duplicate(true), "supplies": supplies.duplicate()}
 	var file := FileAccess.open(stash_path, FileAccess.WRITE)
 	if file:
@@ -374,12 +379,24 @@ func _slot_key() -> String:
 
 func _read_file() -> Dictionary:
 	if not FileAccess.file_exists(stash_path):
+		_unread = false
 		return {}
 	var file := FileAccess.open(stash_path, FileAccess.READ)
 	if file == null:
+		_unread = true
+		push_error("The stash save could not be read. It is kept as it was.")
 		return {}
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+	var words := file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(words)
+	if typeof(parsed) == TYPE_DICTIONARY:
+		_unread = false
+		return parsed
+	# Never write over something that could not be read. The file is closed first, or Windows will not rename it.
+	push_error("The stash save could not be read. It is kept as it was.")
+	var kept := "%s.bad-%d" % [stash_path, int(Time.get_unix_time_from_system())]
+	_unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(stash_path), ProjectSettings.globalize_path(kept)) != OK
+	return {}
 
 
 func _powered(locker: Dictionary) -> bool:

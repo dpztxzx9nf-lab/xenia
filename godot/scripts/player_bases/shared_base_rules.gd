@@ -16,6 +16,7 @@ const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const Yard := preload("res://scripts/player_bases/base_yard.gd")
+const Frame := preload("res://scripts/player_bases/base_frame.gd")
 const Trophy := preload("res://scripts/player_bases/base_trophy.gd")
 const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
@@ -27,7 +28,7 @@ const MOST_FOLK := 12
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "rank", "raid", "move", "branch", "swap", "prod", "yard", "look"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "rank", "raid", "move", "branch", "swap", "prod", "yard", "frame", "look"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -68,6 +69,10 @@ static func clean(raw: Variant) -> Dictionary:
 	var hardware := _whole(raw.get("stash_hardware", old_cash(raw.get("stash_cash"))), MOST_STORED)
 	var scrap := _whole(raw.get("stash_scrap"), MOST_STORED)
 	var told: Array = raw["loose"] if raw.get("loose") is Array and (raw["loose"] as Array).size() == 2 else [0, 0]
+	var walls := _whole(raw.get("walls"), Catalog.max_tier("walls"))
+	var rank := Tiers.from_save(raw.get("rank"), Tiers.inferred(bays, walls))
+	var sifted := Frame.sift(raw.get("frame"), rank)
+	wear = Frame.remap_wear(wear, sifted["kept"])
 	return {
 		"wear": wear, "loose": [_whole(told[0] if raw.has("stash_hardware") else cash_lost(told[0]), hardware), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
@@ -76,13 +81,14 @@ static func clean(raw: Variant) -> Dictionary:
 		"unlit": raw.get("unlit") == true, "stove": raw.get("stove") == true,
 		"stir": clampf(float(raw["stir"]), -1.0, Pull.MOST_STIR) if ClanPass.number(raw.get("stir")) else -1.0,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
-		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
-		"rank": Tiers.from_save(raw.get("rank"), Tiers.inferred(bays, _whole(raw.get("walls"), Catalog.max_tier("walls")))),
+		"walls": walls,
+		"rank": rank,
 		"raid_held": raw.get("raid_held") == true,
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"gate_side": _whole(raw.get("gate_side"), 3), "wall_shape": _whole(raw.get("wall_shape"), 2),
-		"yard": Yard.clean(raw.get("yard")), "paint": _whole(raw.get("paint"), Yard.PAINT.size() - 1),
+		"yard": Yard.clean(raw.get("yard")), "frame": sifted["frame"],
+		"paint": _whole(raw.get("paint"), Yard.PAINT.size() - 1),
 		"yard_flag": raw.get("yard_flag") == true, "sign": Yard.clean_sign(raw.get("sign", "")),
 		"trophies": Trophy.clean(raw.get("trophies")),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,

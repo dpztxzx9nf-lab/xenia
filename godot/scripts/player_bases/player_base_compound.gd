@@ -25,6 +25,8 @@ const Blaze := preload("res://scripts/player_bases/base_blaze.gd")
 const WallGun := preload("res://scripts/player_bases/wall_gun.gd")
 const Yard := preload("res://scripts/player_bases/base_yard.gd")
 const YardLook := preload("res://scripts/player_bases/base_yard_look.gd")
+const Frame := preload("res://scripts/player_bases/base_frame.gd")
+const FrameLook := preload("res://scripts/player_bases/base_frame_look.gd")
 const Trophy := preload("res://scripts/player_bases/base_trophy.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
@@ -74,6 +76,7 @@ var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKI
 var gate_side := 0  # Which side the gate stands on. 0 is the old front.
 var wall_shape := 0  # 0 square, 1 chamfered corners, 2 gatehouse.
 var yard: Array = []  # Player-placed defenses, lights, signs and furniture.
+var frame: Array = []  # Snap-grid rooms. Empty keeps the old ring as it was.
 var paint_i := 0
 var yard_flag := false
 var sign_text := ""
@@ -252,6 +255,7 @@ func read_row(told: Dictionary) -> void:
 	gate_side = int(told.get("gate_side", 0))
 	wall_shape = int(told.get("wall_shape", 0))
 	yard = told.get("yard", [])
+	frame = told.get("frame", [])
 	paint_i = int(told.get("paint", 0))
 	yard_flag = told.get("yard_flag") == true
 	sign_text = String(told.get("sign", ""))
@@ -276,7 +280,7 @@ func read_row(told: Dictionary) -> void:
 
 ## How many survivors have somewhere to sleep.
 func beds() -> int:
-	return 1 + int(Catalog.tier_stat("bunkhouse", "beds", tier_of("bunkhouse")))
+	return 1 + int(Catalog.tier_stat("bunkhouse", "beds", tier_of("bunkhouse"))) + Frame.beds_of(frame)
 
 
 func core_at() -> Vector3:
@@ -364,6 +368,11 @@ func clear_out(zombies: Array) -> void:
 ## The middle of a bay's pad, on top of it.
 func bay_spot(i: int) -> Vector3:
 	_survey()
+	var moved := Frame.bay_spot(frame, i)
+	if moved.is_finite():
+		var at := _at + moved.rotated(Vector3.UP, _yaw)
+		at.y = Places.height_at(at.x, at.z) + moved.y
+		return at
 	return _at + (Catalog.bay_offset(i) + Vector3.UP * _tops[i]).rotated(Vector3.UP, _yaw)
 
 
@@ -428,8 +437,13 @@ func _raise() -> void:
 		if held.is_empty():
 			continue
 		var station := Look.raise_station(String(held["kind"]), int(held["tier"]), trim, accent, self, "b%d" % i, String(held.get("branch", "")))
-		station.position = Catalog.bay_offset(i) + Vector3.UP * _tops[i]
-		station.rotation.y = Catalog.bay_turn(i)
+		var moved := Frame.bay_spot(frame, i)
+		if moved.is_finite():
+			station.position = moved + Vector3.UP * _ground.height(moved.x, moved.z)
+			station.rotation.y = 0.0
+		else:
+			station.position = Catalog.bay_offset(i) + Vector3.UP * _tops[i]
+			station.rotation.y = Catalog.bay_turn(i)
 		station.set_meta("kind", String(held["kind"]))
 		station.set_meta("bay", i)
 		_root.add_child(station)
@@ -443,6 +457,8 @@ func _raise() -> void:
 		_root.add_child(YardLook.raise_shape(_ground, wall_shape, gate_side, trim, self))
 	if not yard.is_empty():
 		_root.add_child(YardLook.raise_all(_ground, yard, trim, accent, Yard.PAINT[clampi(paint_i, 0, Yard.PAINT.size() - 1)], self, lamps_on()))
+	if not frame.is_empty():
+		_root.add_child(FrameLook.raise_all(_ground, frame, self, lamps_on()))
 	if yard_flag and not solids_only:
 		var cloth := YardLook.raise_one("flag", trim, accent, Yard.PAINT[clampi(paint_i, 0, Yard.PAINT.size() - 1)], self, "", 0, true, "")
 		cloth.position = Vector3(3.2, _ground.height(3.2, -3.2), -3.2)
@@ -1122,6 +1138,11 @@ func part_hp(part: String) -> float:
 	if Yard.is_part(part):
 		var i := int(part.substr(1))
 		return Yard.hp_of(String(yard[i]["kind"])) if i >= 0 and i < yard.size() else 0.0
+	if Frame.is_part(part):
+		var n := int(part.substr(1))
+		if n < 0 or n >= frame.size():
+			return 0.0
+		return Frame.hp_of(String(frame[n]["kind"]), String(frame[n].get("mat", "wood")))
 	var held := bay_of(int(part))
 	return 0.0 if held.is_empty() else Catalog.STATION_HP[clampi(int(held["tier"]), 1, Catalog.STATION_HP.size()) - 1]
 
@@ -1145,6 +1166,14 @@ func part_spot(part: String) -> Vector3:
 		var at := _at + (slot[0] as Vector3).rotated(Vector3.UP, _yaw)
 		at.y = Places.height_at(at.x, at.z)
 		return at
+	if Frame.is_part(part):
+		var n := int(part.substr(1))
+		if n < 0 or n >= frame.size():
+			return _at
+		var spot: Array = Frame.spot_of(frame[n])
+		var at := _at + (spot[0] as Vector3).rotated(Vector3.UP, _yaw)
+		at.y = Places.height_at(at.x, at.z) + float(spot[0].y)
+		return at
 	if part.begins_with("b"):
 		return bay_spot(i)
 	var spot := _at + Catalog.section_offset(i).rotated(Vector3.UP, _yaw)
@@ -1159,6 +1188,15 @@ func gaps() -> Array[Array]:
 		for i in Catalog.SECTIONS:
 			if stage_of("w%d" % i) == 2 or i == gate_at() and not gate_locked:
 				found.append([part_spot("w%d" % i), Catalog.section_out(i).rotated(Vector3.UP, _yaw)])
+	for i in frame.size():
+		var row: Dictionary = frame[i]
+		var kind := String(row.get("kind", ""))
+		var broken := stage_of("f%d" % i) == 2
+		var doorway := kind == "door" and not broken
+		var open_gate: bool = kind == "gate" and row.get("on") == false and not broken
+		if broken and kind in Frame.EDGES or doorway or open_gate:
+			var spot: Array = Frame.spot_of(row)
+			found.append([part_spot("f%d" % i), Vector3(sin(float(spot[1])), 0.0, cos(float(spot[1]))).rotated(Vector3.UP, _yaw)])
 	return found
 
 
@@ -1179,7 +1217,7 @@ func is_absent() -> bool:
 ## What a player here did to it. Nobody breaks what is their own, but a yard light or a propane tank
 ## still answers a shot.
 func struck(part: String, amount: float, _blow: StringName) -> void:
-	if Yard.is_part(part):
+	if Yard.is_part(part) or Frame.is_part(part):
 		suffer([[part, amount]])
 
 
@@ -1198,6 +1236,15 @@ func yard_bars() -> Array[Array]:
 			continue
 		var slot: Array = Yard.slot_at(int(row["slot"]))
 		found.append([part_spot("y%d" % i), (slot[1] as float) + _yaw, "y%d" % i])
+	for i in frame.size():
+		var row: Dictionary = frame[i]
+		var kind := String(row.get("kind", ""))
+		if kind not in Frame.BARS or stage_of("f%d" % i) == 2:
+			continue
+		if kind == "gate" and row.get("on") == false:
+			continue
+		var spot: Array = Frame.spot_of(row)
+		found.append([part_spot("f%d" % i), float(spot[1]) + _yaw, "f%d" % i])
 	return found
 
 
@@ -1214,6 +1261,13 @@ func mend_price(part := "") -> Vector2i:
 			if n < 0 or n >= yard.size():
 				continue
 			var price := Yard.cost(String(yard[n]["kind"]))
+			sum += Vector2(price) * (float(wear.get(each, 0.0)) / 100.0 * Catalog.MEND)
+			continue
+		if Frame.is_part(each):
+			var n := int(each.substr(1))
+			if n < 0 or n >= frame.size():
+				continue
+			var price := Frame.cost(String(frame[n]["kind"]), String(frame[n].get("mat", "wood")))
 			sum += Vector2(price) * (float(wear.get(each, 0.0)) / 100.0 * Catalog.MEND)
 			continue
 		var held := {"kind": "walls", "tier": walls_tier} if each.begins_with("w") else bay_of(int(each))
@@ -1256,6 +1310,9 @@ func part_title(part: String) -> String:
 	if Yard.is_part(part):
 		var i := int(part.substr(1))
 		return String(Yard.spec(String(yard[i]["kind"])).get("short", "Yard piece")) if i >= 0 and i < yard.size() else "Yard piece"
+	if Frame.is_part(part):
+		var n := int(part.substr(1))
+		return String(Frame.spec(String(frame[n]["kind"])).get("short", "Frame piece")) if n >= 0 and n < frame.size() else "Frame piece"
 	return "Wall" if part.begins_with("w") else String(Catalog.spec(bay_of(int(part)).get("kind", "")).get("short", "Station"))
 
 
@@ -1284,6 +1341,7 @@ func _show_wear(was := {}) -> void:
 				part[key] = worn[key]
 		return part
 	var before: Dictionary = walls.call(_shown_wear)
+	var shown_was := _shown_wear.duplicate()
 	_shown_wear = now
 	var yard_changed := false
 	for i in yard.size():
@@ -1292,6 +1350,15 @@ func _show_wear(was := {}) -> void:
 			yard[i]["worn"] = worn
 			yard_changed = true
 	if yard_changed:
+		_raise()
+		return
+	var frame_changed := false
+	for i in frame.size():
+		if stage_of("f%d" % i) == 2 and int(shown_was.get("f%d" % i, 0)) != 2:
+			frame_changed = true
+		elif stage_of("f%d" % i) < 2 and int(was.get("f%d" % i, 0.0)) >= 100:
+			frame_changed = true
+	if frame_changed:
 		_raise()
 		return
 	if before != walls.call(now):
@@ -1592,34 +1659,38 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		var held := bay_of(i)
 		var kind := String(held.get("kind", ""))
 		var stage := stage_of("b%d" % i)
-		var frame := _root.global_transform * Transform3D(Basis(Vector3.UP, Catalog.bay_turn(i)), Catalog.bay_offset(i) + Vector3.UP * _tops[i])
+		var moved := Frame.bay_spot(frame, i)
+		var hold := Transform3D(Basis(Vector3.UP, Catalog.bay_turn(i)), Catalog.bay_offset(i) + Vector3.UP * _tops[i])
+		if moved.is_finite():
+			hold = Transform3D(Basis.IDENTITY, moved + Vector3.UP * _ground.height(moved.x, moved.z))
+		var stand := _root.global_transform * hold
 		if lets_in and not held.is_empty() and stage < 2:
-			look.area(["upgrade", i, self], frame, AABB(Vector3(1.15, 0.0, 0.95), Vector3(0.55, 1.4, 0.5)))
+			look.area(["upgrade", i, self], stand, AABB(Vector3(1.15, 0.0, 0.95), Vector3(0.55, 1.4, 0.5)))
 		if not lets_in:
 			if kind == "vault":
-				look.area(["station", i, self], frame, Look.machine_box(kind))
+				look.area(["station", i, self], stand, Look.machine_box(kind))
 		elif held.is_empty():
 			if Catalog.hindered("", i, _bays) or not slot_open(i):
 				continue
 			var half := Catalog.pad_half("", i)
-			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
+			look.area(["bay", i, self], stand, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
 		elif stage == 2:
-			look.area(["repair", "b%d" % i, self], frame, AABB(Vector3(-1.5, 0.0, -1.5), Vector3(3.0, 1.6, 3.0)))
+			look.area(["repair", "b%d" % i, self], stand, AABB(Vector3(-1.5, 0.0, -1.5), Vector3(3.0, 1.6, 3.0)))
 		elif kind == "home":
 			# What is in a room is used from in it.
-			var off := frame.affine_inverse() * _player.global_position
+			var off := stand.affine_inverse() * _player.global_position
 			if maxf(absf(off.x), absf(off.z)) > Rooms.HALF or off.y < -0.4 or off.y > 1.5:
 				continue
 			var uses := Rooms.fitting_boxes(int(held["tier"]))
 			for use: String in uses:
-				look.area(["home", use, self], frame, uses[use])
+				look.area(["home", use, self], stand, uses[use])
 		elif kind in Farm.KINDS:
 			var uses := Farm.uses(kind, int(held["tier"]))
 			for use: String in uses:
-				look.area(["farm", [i, use], self], frame, uses[use])
+				look.area(["farm", [i, use], self], stand, uses[use])
 		elif i < Catalog.RING:
 			# A tower has only its ladder.
-			look.area(["station", i, self], frame, Look.machine_box(kind))
+			look.area(["station", i, self], stand, Look.machine_box(kind))
 	if lets_in:
 		for piece: Node in _root.get_children():
 			if piece.has_meta(&"talent"):
@@ -1645,8 +1716,15 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		for i in yard.size():
 			var row: Dictionary = yard[i]
 			var slot: Array = Yard.slot_at(int(row["slot"]))
-			var frame := _root.global_transform * Transform3D(Basis(Vector3.UP, slot[1]), slot[0] + Vector3.UP * _ground.height(slot[0].x, slot[0].z))
-			look.area(["yard", i, self], frame, AABB(Vector3(-0.9, 0.0, -0.9), Vector3(1.8, 2.4, 1.8)))
+			var yard_at := _root.global_transform * Transform3D(Basis(Vector3.UP, slot[1]), slot[0] + Vector3.UP * _ground.height(slot[0].x, slot[0].z))
+			look.area(["yard", i, self], yard_at, AABB(Vector3(-0.9, 0.0, -0.9), Vector3(1.8, 2.4, 1.8)))
+		for i in frame.size():
+			var row: Dictionary = frame[i]
+			var spot: Array = Frame.spot_of(row)
+			var at: Vector3 = spot[0]
+			at.y += _ground.height(at.x, at.z)
+			var hold := _root.global_transform * Transform3D(Basis(Vector3.UP, float(spot[1])), at)
+			look.area(["frame", i, self], hold, AABB(Vector3(-1.0, 0.0, -1.0), Vector3(2.0, 2.5, 2.0)))
 	var trophy := _root.get_node_or_null(^"TrophyWall") as Node3D
 	if trophy:
 		look.area(["trophy", 0, self], trophy.global_transform, AABB(Vector3(-1.0, 0.0, -0.3), Vector3(2.0, 2.3, 0.6)))
@@ -1679,6 +1757,8 @@ func _cull() -> void:
 		return
 	var far := _zone.to_local(_player.global_position).distance_to(_at) > DRAWN_NEAR
 	_root.visible = not far
+	if not far:
+		FrameLook.lod(_root, _zone.to_local(_player.global_position).distance_to(_at))
 	var lamp := _core.get_node_or_null("CoreLamp") if _core else null
 	if lamp is OmniLight3D:
 		var near := _zone.to_local(_player.global_position).distance_to(_at) <= LIGHTS_NEAR

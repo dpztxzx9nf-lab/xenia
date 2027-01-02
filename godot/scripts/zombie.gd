@@ -1776,6 +1776,19 @@ func _gas_burst() -> void:
 	FX.dust(get_parent(), at + Vector3.UP * 0.4, 1.1)
 	if player != null and is_instance_valid(player) and player.has_method("take_damage") and global_position.distance_to(player.global_position) <= Variants.GAS:
 		_land_on(player, Variants.GAS_HARM)
+	if siege != null and siege.has_method("take_bite") and siege.has_method("part_spot"):
+		var nearest := ""
+		var gap := 4.2
+		for section in 28:
+			# Seven sections to a side of the compound wall.
+			var part := "w%d" % section
+			var wall: Vector3 = siege.part_spot(part)
+			var away := global_position.distance_to(wall)
+			if away < gap:
+				gap = away
+				nearest = part
+		if nearest != "":
+			siege.take_bite(nearest, 8.0)
 
 
 func _exit_tree() -> void:

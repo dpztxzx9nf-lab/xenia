@@ -115,6 +115,17 @@ func _ready() -> void:
 	ok("the yard survives a save", bases.yard.size() == kept, bases.yard.size())
 	ok("trophies survive a save", bases.trophies.size() >= 3)
 	ok("the gate side survives a save", bases.gate_side == 1)
+	var attacks = bases.watch.attacks
+	var spike := -1
+	for i in bases.yard.size():
+		if String(bases.yard[i].get("kind", "")) == "spikes":
+			spike = int(bases.yard[i]["slot"])
+			break
+	var trap: Vector3 = bases.core_at() + (Yard.slot_at(spike)[0] as Vector3).rotated(Vector3.UP, bases._yaw)
+	var out := (trap - bases.core_at()).slide(Vector3.UP).normalized()
+	var way: Vector3 = attacks._trap_way(bases, trap + out * 4.0, bases.core_at())
+	var beside: Vector3 = p.zone.to_local(way) if way.is_finite() else Vector3.INF
+	ok("infected step round spikes on the way in", spike >= 0 and way.is_finite() and attacks._flat(beside, trap) > 1.2 and attacks._flat(beside, trap) < 5.0, [spike, beside, trap])
 	bases.lift_yard(0)
 	ok("a piece can be taken up", bases.yard.size() == kept - 1)
 	if p:

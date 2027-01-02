@@ -9,7 +9,7 @@ const REACH := 500.0
 const LIFT := 0.004  # Off the wall. The shader adds a little more with distance.
 ## How far a mark reaches from its middle, and its look in the shader.
 const LOOKS := {
-	"metal": [0.050, 0.0], "wood": [0.066, 1.0], "concrete": [0.090, 2.0], "dirt": [0.105, 3.0], "grass": [0.105, 4.0],
+	"metal": [0.056, 0.0], "wood": [0.074, 1.0], "concrete": [0.098, 2.0], "dirt": [0.112, 3.0], "grass": [0.118, 4.0],
 }
 
 ## How many were ever laid. Tests read it.

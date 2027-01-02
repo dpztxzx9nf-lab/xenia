@@ -240,14 +240,14 @@ func _play_confirm(name: String) -> void:
 		return
 	var kind: int = HitFeedback.kind_of_cue(name)
 	var clip: AudioStreamWAV = HitFeedback.confirm_clip(kind)
-	var level := -11.5
+	var level := -10.2
 	match kind:
 		HitFeedback.Kind.HEAD:
-			level = -8.4
+			level = -7.2
 		HitFeedback.Kind.ARMOR, HitFeedback.Kind.CRACK:
-			level = -10.0
+			level = -8.8
 		HitFeedback.Kind.KILL:
-			level = -8.5
+			level = -6.8
 	_start(_next_voice(), clip, level, randf_range(0.98, 1.02))
 
 

@@ -14,6 +14,8 @@ var heard: Dictionary = {}  # peer -> last words
 
 func _ready() -> void:
 	Engine.max_fps = 0
+	Save.path = FILES[0]
+	ClanPass.path = FILES[1]
 	_clean_up()
 	Save.path = FILES[0]
 	ClanPass.path = FILES[1]
@@ -87,6 +89,19 @@ func _check_desk() -> void:
 	desk.left(2)
 	desk.hear(2, bo, "Bo", {"do": "hello", "clan": desk.clans[ann]})
 	ok("a reconnect still finds the clan", desk.of_uid.get(bo) == ann and desk.clans[ann]["members"].has(bo), desk.of_uid)
+	var again := _desk()
+	again.hear(2, bo, "Bo", {"do": "hello", "clan": desk.clans[ann]})
+	ok("a member who returns first still holds the clan", again.of_uid.get(bo) == ann and again.clans.has(ann), again.of_uid)
+	again.hear(1, ann, "Ann", {"do": "hello", "clan": desk.clans[ann]})
+	ok("the leader finds that same clan", again.of_uid.get(ann) == ann and again.clans[ann]["members"].has(bo), again.clans)
+	var lost := _desk()
+	var said: Array = []
+	lost.tell = func(peer: int, words: Dictionary) -> void:
+		heard[peer] = words
+		if peer == 2:
+			said.append(words)
+	lost.hear(2, bo, "Bo", {"do": "hello"})
+	ok("a member with no saved clan is not left waiting", lost.of_uid.get(bo, "") == "" and said.any(func(words: Dictionary) -> bool: return words.get("do") == "state" and words.get("waiting") != true), said)
 	desk.hear(2, bo, "Bo", {"do": "leave"})
 	ok("leave takes them off the roster", not desk.clans[ann]["members"].has(bo))
 	desk.hear(1, ann, "Ann", {"do": "leave"})

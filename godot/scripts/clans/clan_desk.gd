@@ -79,11 +79,16 @@ func pack_tags() -> Array:
 
 func _hello(peer: int, uid: String, data: Dictionary) -> void:
 	var kept := Rules.clean(data.get("clan"))
-	if not kept.is_empty() and kept["id"] == uid and not clans.has(uid):
+	if kept.is_empty() and clans.has(uid):
+		_disband(uid)
+	elif not kept.is_empty() and kept["id"] == uid and not clans.has(uid):
 		_take(kept)
 	elif not kept.is_empty() and of_uid.get(uid, "") == "" and clans.has(kept["id"]) and (clans[kept["id"]]["members"] as Dictionary).has(uid):
 		of_uid[uid] = kept["id"]
-	_mine(peer, uid)
+	elif not kept.is_empty() and kept["id"] != uid and not clans.has(kept["id"]) and (kept["members"] as Dictionary).has(uid):
+		# The leader is not back yet. Hold the roster the member still carries until they are.
+		_take(kept)
+	_mine(peer, uid, "", not kept.is_empty() and _clan_of(uid).is_empty() and not clans.has(kept["id"]))
 	_tell_tags()
 	_tell_stalls_to(peer)
 
@@ -299,10 +304,12 @@ func _hello_row(uid: String) -> Dictionary:
 	}
 
 
-func _mine(peer: int, uid: String, why := "") -> void:
+func _mine(peer: int, uid: String, why := "", waiting := false) -> void:
 	var words := _hello_row(uid)
 	if why != "":
 		words["why"] = why
+	if waiting:
+		words["waiting"] = true
 	_reply(peer, words)
 
 

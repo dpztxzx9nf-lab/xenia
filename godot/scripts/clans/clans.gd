@@ -35,6 +35,7 @@ var _crate: Node3D
 var _hello_wait := 0.0
 var _uids: Dictionary = {}  # peer -> uid, as hellos arrive on the relay
 var _owed := Vector2i.ZERO  # Hardware and scrap paid into the stash, until the desk answers.
+var _clan_miss := 0.0  # Seconds the desk has asked this game to wait for a clan that is not back yet.
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node:
@@ -191,6 +192,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func _process(delta: float) -> void:
 	_hello_wait -= delta
+	if _clan_miss > 0.0:
+		_clan_miss += delta
 	if _hello_wait <= 0.0:
 		_hello_wait = 8.0
 		_hello()
@@ -247,7 +250,15 @@ func _hear_state(data: Dictionary) -> void:
 	match data.get("do"):
 		"state":
 			why = String(data.get("why", ""))
-			clan = Rules.clean(data.get("clan"))
+			var incoming := Rules.clean(data.get("clan"))
+			# A member may arrive before the leader after a restart. Keep the saved clan until the desk can restore it.
+			if incoming.is_empty() and not clan.is_empty() and why == "" and data.get("waiting") == true and _clan_miss < 24.0:
+				if _clan_miss <= 0.0:
+					_clan_miss = 0.01
+				_hello_wait = 1.0
+				return
+			_clan_miss = 0.0
+			clan = incoming
 			invites = data["invites"] if data.get("invites") is Array else []
 			chat = data["chat"] if data.get("chat") is Array else []
 			if data.get("stalls") is Array:
@@ -274,6 +285,7 @@ func _hear_state(data: Dictionary) -> void:
 func _take_tags(rows: Variant) -> void:
 	if rows is not Array:
 		return
+	tags.clear()
 	for row: Variant in rows:
 		if row is Array and (row as Array).size() >= 2:
 			tags[int(row[0])] = ClanTag.clean_tag(str(row[1]))

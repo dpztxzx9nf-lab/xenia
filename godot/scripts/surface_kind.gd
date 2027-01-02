@@ -11,11 +11,11 @@ const FAMILIES := {
 }
 const Box := preload("res://scripts/audio/sound_box.gd")
 const IMPACTS := {
-	"metal": {"sound": "hit_metal", "db": -8.0, "reach": 52.0},
-	"wood": {"sound": "hit_wood", "db": -9.5, "reach": 36.0},
-	"concrete": {"sound": "hit_concrete", "db": -10.0, "reach": 38.0},
-	"flesh": {"sound": "hit_flesh", "db": -11.0, "reach": 32.0},
-	"dirt": {"sound": "hit_dirt", "db": -10.0, "reach": 30.0},
+	"metal": {"sound": "hit_metal", "db": -6.8, "reach": 54.0},
+	"wood": {"sound": "hit_wood", "db": -8.2, "reach": 38.0},
+	"concrete": {"sound": "hit_concrete", "db": -8.6, "reach": 40.0},
+	"flesh": {"sound": "hit_flesh", "db": -9.6, "reach": 34.0},
+	"dirt": {"sound": "hit_dirt", "db": -8.8, "reach": 32.0},
 }
 
 const META: Array[StringName] = [&"surface", &"surface_type", &"surface_material"]

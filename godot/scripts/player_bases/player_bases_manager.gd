@@ -635,8 +635,7 @@ func raise_rank() -> bool:
 		return false
 	_take_rank(next)
 	_award_build()
-	if prompt:
-		prompt.toast("%s stands" % Tiers.name_of(rank), GOOD)
+	_rank_stood()
 	return true
 
 
@@ -649,6 +648,7 @@ func take_paid_rank(hardware: int, scrap: int) -> bool:
 		last_error = "The rank cost has changed"
 		return false
 	_take_rank(next)
+	_rank_stood()
 	return true
 
 
@@ -658,6 +658,32 @@ func _take_rank(next: int) -> void:
 	walls_tier = maxi(walls_tier, Tiers.walls_of(rank))
 	_raise()
 	save_state()
+
+
+## Walls, landmarks, sound and a screen line for the rank that just went up.
+func _rank_stood() -> void:
+	note_tier("%s stands" % Tiers.name_of(rank))
+	if watch and watch.hud:
+		watch.hud.announce("%s STANDS" % Tiers.name_of(rank).to_upper(), Tiers.unlock_words(rank), "clear")
+	if watch:
+		watch._play("clear", self)
+	_pulse_core()
+	if prompt:
+		prompt.toast("%s stands. %s" % [Tiers.name_of(rank), Tiers.unlock_words(rank)], GOOD)
+
+
+func _pulse_core() -> void:
+	if _core == null:
+		return
+	var lamp: OmniLight3D = _core.get_node_or_null(^"CoreLamp")
+	if lamp == null:
+		return
+	var was := lamp.light_energy
+	lamp.light_energy = was * 2.4
+	get_tree().create_timer(1.6).timeout.connect(func() -> void:
+		if is_instance_valid(lamp):
+			lamp.light_energy = was
+	)
 
 
 func move_bay(from: int, to: int) -> bool:
@@ -3212,7 +3238,7 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		"rank":
 			var kept := last_error
 			if take_paid_rank(hardware, scrap):
-				prompt.toast("%s raised the base to %s" % [title, Tiers.name_of(rank)], GOOD)
+				prompt.toast("%s raised the base to %s. %s" % [title, Tiers.name_of(rank), Tiers.unlock_words(rank)], GOOD)
 				reply["ok"] = true
 			else:
 				reply["why"] = last_error if last_error != "" else "The rank could not be raised"

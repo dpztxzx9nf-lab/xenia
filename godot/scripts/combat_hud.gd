@@ -7,13 +7,15 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs = preload("res://scripts/hud_preferences.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const HEAD_TINT: Color = HitFeedback.TINTS[HitFeedback.Kind.HEAD]
+const KILL_TINT: Color = HitFeedback.TINTS[HitFeedback.Kind.KILL]
 const INK := Color("17141D")
 ## Damage numbers stand by the spot that was hit, and stay there as the view turns.
 const NUMBER_TIME := 0.85  # Seconds after the last hit it counts.
 const NUMBER_FADE := 0.30
-const NUMBER_POP := 0.12
-const NUMBER_SIZE := 25
-const NUMBER_HEAD := 30
+const NUMBER_POP := 0.14
+const NUMBER_SIZE := 26
+const NUMBER_HEAD := 32
+const NUMBER_KILL := 34
 const NUMBER_MOST := 8
 const NUMBER_ASIDE := Vector2(20, -14)  # Pixels off the spot, so the wound stays in view.
 const NUMBER_RISE := 26.0
@@ -113,6 +115,8 @@ func bearing_to(at: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	if _player.hit_kind == HitFeedback.Kind.KILL and _player.hit_marker > 0.0 and not _numbers.is_empty():
+		_numbers[-1].tint = KILL_TINT
 	for i in range(_numbers.size() - 1, -1, -1):
 		_numbers[i].age += delta
 		if _numbers[i].age >= NUMBER_TIME:
@@ -169,10 +173,10 @@ func _draw_numbers(quiet: bool) -> void:
 ## One number, `age` seconds after the last hit in it: it jumps, settles, and drifts up as it goes.
 static func paint_number(on: CanvasItem, spot: Vector2, text: String, tint: Color, age: float, quiet := false, aside := Vector2.ZERO) -> void:
 	var going := smoothstep(NUMBER_TIME - NUMBER_FADE, NUMBER_TIME, age)
-	var jump := 1.0 if quiet else 1.0 + 0.45 * pow(1.0 - minf(age / NUMBER_POP, 1.0), 2.0)
+	var jump := 1.0 if quiet else 1.0 + 0.55 * pow(1.0 - minf(age / NUMBER_POP, 1.0), 2.0)
 	var scaled := Prefs.hud_scale()
 	var at := spot + (NUMBER_ASIDE + aside) * scaled - Vector2(0, 0.0 if quiet else NUMBER_RISE * going)
-	var big := NUMBER_HEAD if tint == HEAD_TINT else NUMBER_SIZE
+	var big := NUMBER_KILL if tint == KILL_TINT else (NUMBER_HEAD if tint == HEAD_TINT else NUMBER_SIZE)
 	var face := Glass.font(800)
 	on.draw_set_transform(at, 0.0, Vector2.ONE * jump * scaled)
 	on.draw_string_outline(face, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 9 if Settings.get_value("high_contrast") else 6, Color(INK, 0.8 * (1.0 - going)))

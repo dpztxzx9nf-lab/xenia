@@ -198,7 +198,7 @@ static func hear_shot(zombies: Array, by: Node3D, quiet: bool, hush := 1.0) -> v
 		if not is_instance_valid(zombie) or zombie.dead:
 			continue
 		var gap: float = zombie.global_position.distance_to(by.global_position)
-		if gap <= reach or gap <= draws and not zombie.asleep:
+		if gap <= reach or gap <= draws and not zombie.asleep and zombie.variant != HOWLER:
 			zombie.hear_shot(by)
 
 

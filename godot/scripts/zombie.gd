@@ -789,7 +789,7 @@ func _pull_pack(by: Node3D) -> void:
 		return
 	_pack_heard = tick
 	for other in get_tree().get_nodes_in_group("zombies"):
-		if other == self or not is_instance_valid(other) or other.dead or other.replica:
+		if other == self or not is_instance_valid(other) or other.dead or other.replica or other.asleep:
 			continue
 		if other.global_position.distance_squared_to(global_position) > PACK_HEARS * PACK_HEARS:
 			continue
@@ -1985,7 +1985,9 @@ func _physics_process(delta: float) -> void:
 		_hoist -= delta
 		radial = VAULT_PACE if _vault_way != Vector3.ZERO else HOIST
 		if _vault_way != Vector3.ZERO:
-			tangent += _vault_way * 2.6
+			var along := tangent.dot(_vault_way)
+			if along < VAULT_PACE:
+				tangent += _vault_way * minf(VAULT_PACE - along, 8.0 * delta)
 		if _hoist <= 0.0:
 			_vault_way = Vector3.ZERO
 

@@ -61,21 +61,16 @@ static func crowd(many: int, nights: int, push: int, last: bool, dice: RandomNum
 		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
 	if last and rank >= 4:
 		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
-	if last and hard >= 3:
-		made.append([Zombie.Kind.WALKER, Variants.BLOATER])
 	if last and hard >= 6:
 		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
 	var quick := 0.12 + 0.03 * hard
 	var plated := 0.025 * hard
-	var swollen := 0.02 * maxi(hard - 2, 0)
 	while made.size() < many:
 		var roll := dice.randf()
 		if roll < quick:
 			made.append([Zombie.Kind.RUNNER, Variants.FRESH if dice.randf() < 0.5 else Variants.PLAIN])
 		elif roll < quick + plated:
 			made.append([Zombie.Kind.WALKER, Variants.ARMORED])
-		elif roll < quick + plated + swollen:
-			made.append([Zombie.Kind.WALKER, Variants.BLOATER])
 		elif roll > 0.94:
 			made.append([Zombie.Kind.WALKER, Variants.CRAWLER])
 		else:
@@ -111,4 +106,4 @@ static func can_land(base: Node3D, section: int) -> bool:
 
 
 static func climbs(zombie: CharacterBody3D) -> bool:
-	return zombie.kind < Zombie.Kind.BRUTE and not zombie.crawling and not zombie.climbing() and zombie.variant != Variants.HOWLER and zombie.variant != Variants.BLOATER and zombie._hands() > 1
+	return zombie.kind < Zombie.Kind.BRUTE and not zombie.crawling and not zombie.climbing() and zombie.variant != Variants.HOWLER and zombie._hands() > 1

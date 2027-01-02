@@ -665,7 +665,7 @@ func _rally(whose: int, row: Dictionary, step: float) -> void:
 			siege.called(whose)
 		zombie.set_meta(&"rallied", screams)
 	for zombie: CharacterBody3D in row["held"].values():
-		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE.get(zombie.kind, 2.15))) * (Tactics.RAGE_PACE if row["rage"] > 0.0 and zombie.kind < Zombie.Kind.BRUTE else 1.0)
+		zombie.chase_speed = PACE.get(zombie.kind, 2.15) * (Tactics.RAGE_PACE if row["rage"] > 0.0 and zombie.kind < Zombie.Kind.BRUTE else 1.0)
 
 
 ## Where enough of them lean on a section that still stands, one after the other goes over it.
@@ -910,7 +910,7 @@ func _pack_near(spot: Vector3) -> int:
 
 func _brief(base: Node3D, zombie: CharacterBody3D) -> void:
 	zombie.siege = base
-	zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE.get(zombie.kind, 2.15)))
+	zombie.chase_speed = PACE.get(zombie.kind, 2.15)
 	zombie.notice_range = NOTICE
 	zombie.lose_range = LOSE
 	zombie.home = zone.to_global(base.core_at())

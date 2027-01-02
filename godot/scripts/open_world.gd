@@ -1505,6 +1505,8 @@ func _count_kill(zone_hit: int = -1, variant: int = 0, zombie: Node3D = null) ->
 	if trading:
 		var night: bool = zone != null and zone.get("atmosphere") != null and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night()
 		trading.note_kill(variant, night)
+	if player_bases and zombie:
+		player_bases.note_kill(zombie)
 	player.confirm_kill.call_deferred()
 	if player.last_stand and Net.using_dedicated:
 		Net.send({"op": "rise"})

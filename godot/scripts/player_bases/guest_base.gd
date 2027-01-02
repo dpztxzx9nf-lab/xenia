@@ -48,7 +48,7 @@ func follow(told: Dictionary) -> void:
 func stand(yes: bool) -> void:
 	_planted = yes
 	_near = _gap() < (LET_GO if _near else BUILT_NEAR)
-	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays, fitted, Talents.PATHS.map(talent)])
+	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays, fitted, Talents.PATHS.map(talent), gate_side, wall_shape, yard, paint_i, yard_flag, sign_text, trophies])
 	if look == _drawn:
 		return
 	_drawn = look

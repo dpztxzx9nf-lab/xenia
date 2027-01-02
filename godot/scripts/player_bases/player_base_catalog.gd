@@ -401,7 +401,7 @@ static func is_part(told: Variant) -> bool:
 	if told is not String or (told as String).length() < 2 or not (told as String).substr(1).is_valid_int():
 		return false
 	var i := int((told as String).substr(1))
-	return told == "w%d" % i and i >= 0 and i < SECTIONS or told == "b%d" % i and i >= 0 and i < BAYS
+	return told == "w%d" % i and i >= 0 and i < SECTIONS or told == "b%d" % i and i >= 0 and i < BAYS or told == "y%d" % i and i >= 0 and i < 36
 
 
 ## Where a section of the wall is, on the flat, from the core.

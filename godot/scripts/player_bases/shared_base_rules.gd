@@ -14,6 +14,8 @@ const Larder := preload("res://scripts/player_bases/base_larder.gd")
 const Prod := preload("res://scripts/player_bases/base_production.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
+const Yard := preload("res://scripts/player_bases/base_yard.gd")
+const Trophy := preload("res://scripts/player_bases/base_trophy.gd")
 const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
 
@@ -24,7 +26,7 @@ const MOST_FOLK := 12
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "prod"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "prod", "yard", "look"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -59,7 +61,7 @@ static func clean(raw: Variant) -> Dictionary:
 	if raw.get("wear") is Dictionary:
 		for part: Variant in raw["wear"]:
 			var worn := _whole(raw["wear"][part], 100)
-			if Catalog.is_part(part) and worn > 0:
+			if (Catalog.is_part(part) or Yard.is_part(part)) and worn > 0:
 				wear[part] = worn
 	var hardware := _whole(raw.get("stash_hardware", old_cash(raw.get("stash_cash"))), MOST_STORED)
 	var scrap := _whole(raw.get("stash_scrap"), MOST_STORED)
@@ -75,6 +77,10 @@ static func clean(raw: Variant) -> Dictionary:
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
+		"gate_side": _whole(raw.get("gate_side"), 3), "wall_shape": _whole(raw.get("wall_shape"), 2),
+		"yard": Yard.clean(raw.get("yard")), "paint": _whole(raw.get("paint"), Yard.PAINT.size() - 1),
+		"yard_flag": raw.get("yard_flag") == true, "sign": Yard.clean_sign(raw.get("sign", "")),
+		"trophies": Trophy.clean(raw.get("trophies")),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
 		"folk": clean_folk(raw.get("folk")),

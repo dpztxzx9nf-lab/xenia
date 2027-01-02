@@ -24,6 +24,7 @@ const Siege := preload("res://scripts/player_bases/base_siege.gd")
 const Tactics := preload("res://scripts/player_bases/night_tactics.gd")
 const Works := preload("res://scripts/player_bases/base_works.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Yard := preload("res://scripts/player_bases/base_yard.gd")
 
 const HOME := 45.0  # Metres from the core that count as being at home.
 const LEAVE := 65.0
@@ -228,6 +229,10 @@ func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
 	var down := 0
 	for bay: int in base.live_turrets():
 		down += FELLED * int(base.bay_of(bay)["tier"])
+	if base.powered():
+		for row: Dictionary in base.yard:
+			if String(row.get("kind", "")) == "turret" and int(row.get("worn", 0)) < 100:
+				down += FELLED
 	var many := maxi(0, int(group["n"]) - down)
 	var left: float = many * RAVAGE
 	_beat(whose, base, _on_the_way(base, group["side"]), left)
@@ -243,6 +248,9 @@ func _on_the_way(base: Node3D, from: float) -> Array[String]:
 		var nearest: int = range(Catalog.SECTIONS).reduce(func(a: int, b: int) -> int:
 			return a if Catalog.section_offset(a).rotated(Vector3.UP, base._yaw).dot(side) >= Catalog.section_offset(b).rotated(Vector3.UP, base._yaw).dot(side) else b)
 		order.append("w%d" % nearest)
+	if base.has_method("yard_bars"):
+		for bar: Array in base.yard_bars():
+			order.append(String(bar[2]))
 	for kind: String in ["generator", "turret", "vault", "garage", "gunsmith", "armory", "home", "bunkhouse", "tower", "greenhouse", "water", "garden"]:
 		for bay in Catalog.BAYS:
 			if String(base.bay_of(bay).get("kind", "")) == kind and base.stage_of("b%d" % bay) < 2:
@@ -271,6 +279,10 @@ func _chew(whose: int, base: Node3D, group: Dictionary, step: float) -> void:
 	var guns := 0
 	for bay: int in base.live_turrets():
 		guns += int(base.bay_of(bay)["tier"])
+	if base.powered():
+		for row: Dictionary in base.yard:
+			if String(row.get("kind", "")) == "turret" and int(row.get("worn", 0)) < 100:
+				guns += 1
 	group["felled"] = float(group.get("felled", 0.0)) + guns * step / FELL_EVERY
 	while group["felled"] >= 1.0 and group["n"] > 0:
 		group["felled"] -= 1.0
@@ -447,7 +459,8 @@ func _wire(base: Node3D, zombie: CharacterBody3D, step: float) -> void:
 		return
 	var off: Vector3 = (zone.to_local(zombie.global_position) - (base.core_at() as Vector3)).rotated(Vector3.UP, -base._yaw)
 	var out := maxf(absf(off.x), absf(off.z))
-	if out < WIRE.x or out > WIRE.y or off.z > 0.0 and absf(off.x) < Catalog.WIRE_GAP:
+	var gate_off := off.rotated(Vector3.UP, -base.gate_side * PI * 0.5)
+	if out < WIRE.x or out > WIRE.y or gate_off.z > 0.0 and absf(gate_off.x) < Catalog.WIRE_GAP:
 		return
 	zombie.chase_speed = pace * WIRE_SLOWS[tier - 1]
 	var wait := float(zombie.get_meta(&"wire", 0.0)) - step
@@ -457,10 +470,39 @@ func _wire(base: Node3D, zombie: CharacterBody3D, step: float) -> void:
 	zombie.set_meta(&"wire", wait)
 
 
+## Spike strips, barbed wire and propane tanks that the owner put down. Layout decides who walks into them.
+func _yard_traps(base: Node3D, zombie: CharacterBody3D, step: float) -> void:
+	if base.yard.is_empty():
+		return
+	var off: Vector3 = (zone.to_local(zombie.global_position) - (base.core_at() as Vector3)).rotated(Vector3.UP, -base._yaw)
+	for i in base.yard.size():
+		var row: Dictionary = base.yard[i]
+		var kind := String(row.get("kind", ""))
+		if kind not in Yard.TRAPS or int(row.get("worn", 0)) >= 100:
+			continue
+		var slot: Array = Yard.slot_at(int(row["slot"]))
+		if off.distance_to(slot[0]) > (1.5 if kind != "propane" else 1.8):
+			continue
+		if kind == "propane":
+			zombie.set_meta(&"propane", float(zombie.get_meta(&"propane", 0.0)) + step)
+			if float(zombie.get_meta(&"propane", 0.0)) > 1.4:
+				wound.call(zombie, 4.5)
+				base.take_bite(Yard.part_of(i), 80.0)
+				zombie.set_meta(&"propane", 0.0)
+			continue
+		zombie.chase_speed *= 0.45 if kind == "wire" else 0.55
+		var wait := float(zombie.get_meta(&"trap", 0.0)) - step
+		if wait <= 0.0:
+			wait = 0.7
+			wound.call(zombie, 0.45 if kind == "spikes" else 0.35)
+			base.take_bite(Yard.part_of(i), 2.0)
+		zombie.set_meta(&"trap", wait)
+
+
 ## Whoever goes through the fire in the trench burns, and for a while after.
 func _sear(whose: int, base: Node3D, zombie: CharacterBody3D, step: float) -> void:
 	var side: int = base.burning_side() if not absent.call(whose) else -1
-	if side >= 0 and Works.in_ditch((zone.to_local(zombie.global_position) - (base.core_at() as Vector3)).rotated(Vector3.UP, -base._yaw), side):
+	if side >= 0 and Works.in_ditch((zone.to_local(zombie.global_position) - (base.core_at() as Vector3)).rotated(Vector3.UP, -base._yaw), side, base.gate_side):
 		zombie.set_meta(&"sears", Works.AFTER)
 	var left := float(zombie.get_meta(&"sears", 0.0))
 	if left <= 0.0:
@@ -575,6 +617,10 @@ func aim(zombie: CharacterBody3D, people: Array[Node3D]) -> Node3D:
 			zombie.way_by = _at_gate(base)
 		if not zombie.way_by.is_finite():
 			zombie.way_by = _weak_spot(base, spot, inside)
+	var goal: Vector3 = zone.to_local(zombie.way_by) if zombie.way_by.is_finite() else (zone.to_local(best.global_position) if best else spot)
+	var around := _yard_way(base, spot, goal)
+	if around.is_finite():
+		zombie.way_by = around
 	return best
 
 
@@ -595,7 +641,7 @@ func _stand_off(base: Node3D, zombie: CharacterBody3D, spot: Vector3, about: Nod
 
 ## The heavy ones go at the gate. Just behind it, so that they beat at it on their way.
 func _at_gate(base: Node3D) -> Vector3:
-	var at: Vector3 = base.part_spot("w%d" % Catalog.GATE) - Catalog.section_out(Catalog.GATE).rotated(Vector3.UP, base._yaw) * THROUGH
+	var at: Vector3 = base.part_spot("w%d" % base.gate_at()) - Catalog.section_out(base.gate_at()).rotated(Vector3.UP, base._yaw) * THROUGH
 	at.y = Places.height_at(at.x, at.z)
 	return zone.to_global(at)
 
@@ -707,6 +753,38 @@ func _way_through(spot: Vector3, inside: bool, gaps: Array) -> Vector3:
 	return zone.to_global(to)
 
 
+## A standing yard panel in the way: walk to the nearer end of it, or beat at it if it is close.
+func _yard_way(base: Node3D, spot: Vector3, goal: Vector3) -> Vector3:
+	if not base.has_method("yard_bars"):
+		return Vector3.INF
+	var walk := goal - spot
+	walk.y = 0.0
+	if walk.length() < 0.4:
+		return Vector3.INF
+	var along := walk.normalized()
+	for bar: Array in base.yard_bars():
+		var at: Vector3 = bar[0]
+		var face := Vector3(sin(float(bar[1])), 0.0, cos(float(bar[1])))
+		var side := face.cross(Vector3.UP)
+		var off := at - spot
+		off.y = 0.0
+		var hit := off.dot(along)
+		if hit < 0.4 or hit > walk.length() + 0.6:
+			continue
+		if absf(off.dot(side)) > 1.9:
+			continue
+		if _flat(spot, at) < 1.6:
+			var stand := at - along * 1.1
+			stand.y = Places.height_at(stand.x, stand.z)
+			return zone.to_global(stand)
+		var left: Vector3 = at + side * 2.3
+		var right: Vector3 = at - side * 2.3
+		var pick: Vector3 = left if _flat(spot, left) + _flat(left, goal) <= _flat(spot, right) + _flat(right, goal) else right
+		pick.y = Places.height_at(pick.x, pick.z)
+		return zone.to_global(pick)
+	return Vector3.INF
+
+
 func _tend(whose: int, base: Node3D, step: float) -> void:
 	var row := rows[whose]
 	row["secs"] = maxf(0.0, row["secs"] - step)
@@ -742,6 +820,7 @@ func _tend(whose: int, base: Node3D, step: float) -> void:
 	for zombie: CharacterBody3D in row["held"].values():
 		_wire(base, zombie, step)
 		_sear(whose, base, zombie, step)
+		_yard_traps(base, zombie, step)
 	_scale(base, row, step)
 	var near := INF
 	for zombie: CharacterBody3D in row["held"].values():

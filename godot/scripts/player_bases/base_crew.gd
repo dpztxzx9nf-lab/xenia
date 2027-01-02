@@ -467,11 +467,11 @@ func _pick_section(base: Node3D, people: Array) -> int:
 	var best := -1
 	var least := INF
 	for i in Catalog.SECTIONS:
-		if _shunned.has(i) and _shunned.size() < Catalog.SECTIONS or i != Catalog.GATE and not Tactics.can_land(base, i):
+		if _shunned.has(i) and _shunned.size() < Catalog.SECTIONS or i != base.gate_at() and not Tactics.can_land(base, i):
 			continue
 		var at: Vector3 = base.part_spot("w%d" % i)
 		var bad := _flat(at, stop) - float(base.wear.get("w%d" % i, 0.0)) * 0.15
-		if i == Catalog.GATE:
+		if i == base.gate_at():
 			bad -= 9.0
 		if base.burning_side() == i / 7:
 			bad += 30.0
@@ -666,6 +666,24 @@ func _walk(base: Node3D, who: Node3D, at: Vector3, to: Vector3, pace: float, nea
 			var off: Vector3 = at - best[0]
 			var lined := absf(off.dot(out.cross(Vector3.UP))) < 0.8 and off.dot(out) < 3.2
 			to = _on_ground(best[0] + out * (-1.7 if lined else 1.9))
+	if base.has_method("yard_bars"):
+		var walk := to - at
+		walk.y = 0.0
+		if walk.length() > 0.4:
+			var along := walk.normalized()
+			for bar: Array in base.yard_bars():
+				var bar_at: Vector3 = bar[0]
+				var face := Vector3(sin(float(bar[1])), 0.0, cos(float(bar[1])))
+				var side := face.cross(Vector3.UP)
+				var off := bar_at - at
+				off.y = 0.0
+				var hit := off.dot(along)
+				if hit < 0.4 or hit > walk.length() + 0.6 or absf(off.dot(side)) > 1.9:
+					continue
+				var left: Vector3 = bar_at + side * 2.3
+				var right: Vector3 = bar_at - side * 2.3
+				to = _on_ground(left if _flat(at, left) + _flat(left, to) <= _flat(at, right) + _flat(right, to) else right)
+				break
 	who._go = zone().to_global(to)
 	return false
 

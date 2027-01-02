@@ -17,7 +17,7 @@ func follow(told: Dictionary) -> void:
 	row = told
 	read_row(told)
 	_planted = true
-	var build := [_at, _yaw, _bays, walls_tier, rank, gate_locked, fitted, Talents.PATHS.map(talent)]
+	var build := [_at, _yaw, _bays, walls_tier, rank, gate_locked, fitted, Talents.PATHS.map(talent), gate_side, wall_shape, yard]
 	if build != _built:
 		_built = build
 		_raise()

@@ -47,8 +47,8 @@ static func turned(side: int) -> Basis:
 	return Basis(Vector3.UP, side * PI * 0.5)
 
 
-static func has_deck(section: int) -> bool:
-	return section >= COUNT or section not in BARE
+static func has_deck(section: int, gate_side := 0) -> bool:
+	return section / COUNT != gate_side or section % COUNT not in BARE
 
 
 ## How high the planks are at each joint of a side, in the base's own space: eight of them.
@@ -71,7 +71,7 @@ static func deck_at(ground: Ground, tier: int, side: int, x: float) -> float:
 
 
 ## `worn` as for the walls: where a section is down its planks went with it.
-static func raise_deck(ground: Ground, tier: int, trim: Color, worn: Dictionary) -> Node3D:
+static func raise_deck(ground: Ground, tier: int, trim: Color, worn: Dictionary, gate_side := 0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Walkway"
 	var spots: Array[Transform3D] = []
@@ -82,7 +82,7 @@ static func raise_deck(ground: Ground, tier: int, trim: Color, worn: Dictionary)
 		var turn := turned(side)
 		for k in COUNT:
 			var section := side * COUNT + k
-			if not has_deck(section) or worn.get(section, 0) == 2:
+			if not has_deck(section, gate_side) or worn.get(section, 0) == 2:
 				continue
 			var from := turn * Vector3(-Catalog.COMPOUND + k * Look.PANEL, joints[k], middle)
 			var to := turn * Vector3(-Catalog.COMPOUND + (k + 1) * Look.PANEL, joints[k + 1], middle)
@@ -242,13 +242,13 @@ static func show_flood(floods: Node3D, side: int) -> void:
 # The trench
 
 ## A line all round but for the way to the gate: where each piece lies, by side.
-static func ditch_spots(ground: Ground, side: int, step: float) -> Array[Transform3D]:
+static func ditch_spots(ground: Ground, side: int, step: float, gate_side := 0) -> Array[Transform3D]:
 	var spots: Array[Transform3D] = []
 	var count := roundi(DITCH * 2.0 / step)
 	var long := DITCH * 2.0 / count
 	for k in count:
 		var x := -DITCH + (k + 0.5) * long
-		if side == 0 and absf(x) - long * 0.5 < Catalog.WIRE_GAP - 0.1:
+		if side == gate_side and absf(x) - long * 0.5 < Catalog.WIRE_GAP - 0.1:
 			continue
 		var from := turned(side) * Vector3(x - long * 0.5, 0, DITCH)
 		var to := turned(side) * Vector3(x + long * 0.5, 0, DITCH)
@@ -258,13 +258,13 @@ static func ditch_spots(ground: Ground, side: int, step: float) -> Array[Transfo
 	return spots
 
 
-static func raise_ditch(ground: Ground, trim: Color) -> Node3D:
+static func raise_ditch(ground: Ground, trim: Color, gate_side := 0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Trench"
 	var step := DITCH * 2.0 / 19.0
 	var spots: Array[Transform3D] = []
 	for side in SIDES:
-		spots.append_array(ditch_spots(ground, side, step))
+		spots.append_array(ditch_spots(ground, side, step, gate_side))
 		var lever := Node3D.new()
 		lever.name = "Lever%d" % side
 		lever.transform = Transform3D(turned(side), lever_spot(ground, side))
@@ -303,6 +303,6 @@ static func _draw_lever(kit: Kit, trim: Color) -> void:
 
 
 ## Whether a place, in the base's own space, is in the part of the trench on this side.
-static func in_ditch(off: Vector3, side: int) -> bool:
+static func in_ditch(off: Vector3, side: int, gate_side := 0) -> bool:
 	var at := turned(side).inverse() * off
-	return absf(at.z - DITCH) < DITCH_WIDE * 0.5 + 0.2 and absf(at.x) < DITCH + 0.5 and (side != 0 or absf(at.x) > Catalog.WIRE_GAP)
+	return absf(at.z - DITCH) < DITCH_WIDE * 0.5 + 0.2 and absf(at.x) < DITCH + 0.5 and (side != gate_side or absf(at.x) > Catalog.WIRE_GAP)

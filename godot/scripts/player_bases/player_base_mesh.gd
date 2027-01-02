@@ -1115,7 +1115,7 @@ static func _tire(kit: Kit, at: Vector3) -> void:
 ## panels next to it. `was_locked` is how the gate stood before, for it to move from there.
 ## `worn` says which sections are battered (1) or broken down (2) in the base `keeper`. Where one is
 ## down there is a gap between the posts, and what is left of it on the ground.
-static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, locked: bool, was_locked: bool, worn := {}, keeper: Node3D = null) -> Node3D:
+static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, locked: bool, was_locked: bool, worn := {}, keeper: Node3D = null, gate_side := 0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Perimeter"
 	var t := clampi(tier, 1, 5)
@@ -1133,7 +1133,7 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 		for k in count:
 			var at := basis * Vector3(-half + (k + 0.5) * PANEL, 0, half)
 			tops.append(ground.span(at, Vector2(PANEL * 0.5, thick * 0.5), turn).y)
-			if side * count + k == Catalog.GATE:
+			if side == gate_side and k == Catalog.GATE:
 				gate_floor = tops[k]
 				continue
 			var state: int = worn.get(side * count + k, 0)
@@ -1151,7 +1151,7 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 			else:
 				var before := Basis(Vector3.UP, turn - PI * 0.5) * Vector3(half - PANEL * 0.5, 0, half)
 				at.y = maxf(at.y, ground.span(before, Vector2(PANEL * 0.5, thick * 0.5), turn - PI * 0.5).y)
-			if side == 0 and (k == Catalog.GATE or k == Catalog.GATE + 1):
+			if side == gate_side and (k == Catalog.GATE or k == Catalog.GATE + 1):
 				continue
 			posts.append(Transform3D(basis, at))
 			# Blows at a post go to a section beside it that still stands.
@@ -1174,11 +1174,13 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 		_row(root, "postlamp|%d|%s" % [t, accent.to_html()], func(kit: Kit) -> void: _draw_post_lamp(kit, tall, accent), lamps, false)
 	var gate := Node3D.new()
 	gate.name = "Gate"
-	gate.position = Vector3(0, gate_floor, half)
+	var turn := gate_side * PI * 0.5
+	gate.transform = Transform3D(Basis(Vector3.UP, turn), Vector3(0, gate_floor, half).rotated(Vector3.UP, turn))
 	root.add_child(gate)
 	_stand(gate, "gate|%s|%s|%s" % [coat, accent.to_html(), locked], func(kit: Kit) -> void: _draw_gate_posts(kit, t, trim, accent if locked else FREE))
-	var gate_state: int = worn.get(Catalog.GATE, 0)
-	var frame := _body(gate, "metal", keeper, "w%d" % Catalog.GATE)
+	var gate_key := gate_side * count + Catalog.GATE
+	var gate_state: int = worn.get(gate_key, 0)
+	var frame := _body(gate, "metal", keeper, "w%d" % gate_key)
 	for side: float in [-1.0, 1.0]:
 		_solid(frame, Vector3(PANEL * 0.5 - LEAF + 0.1, tall + 0.4 + DEEP, 0.46), Vector3(side * (LEAF + (PANEL * 0.5 - LEAF + 0.1) * 0.5), (tall + 0.4 - DEEP) * 0.5, 0))
 		var leaf := Node3D.new()
@@ -1191,7 +1193,8 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 		gate.add_child(leaf)
 		if gate_state == 2:
 			# Torn off the rail, flat on the ground inside.
-			leaf.position = Vector3(side * LEAF * 0.62, ground.height(side * LEAF * 0.62, half - 1.5) - gate_floor + 0.1, -0.35 - 0.3 * side)
+			var fallen := Basis(Vector3.UP, gate_side * PI * 0.5) * Vector3(side * LEAF * 0.62, 0.0, half - 1.5)
+			leaf.position = Vector3(side * LEAF * 0.62, ground.height(fallen.x, fallen.z) - gate_floor + 0.1, -0.35 - 0.3 * side)
 			leaf.rotation = Vector3(-PI * 0.5 + 0.03, 0.16 * side, 0)
 		elif gate_state == 1:
 			leaf.rotation.z = 0.035 * side
@@ -1204,7 +1207,7 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 
 
 ## Coils of razor wire on pickets round the wall, one row or two, with the way to the gate left open.
-static func raise_wire(ground: Ground, tier: int) -> Node3D:
+static func raise_wire(ground: Ground, tier: int, gate_side := 0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Wire"
 	var half := Catalog.COMPOUND + Catalog.WIRE_OUT
@@ -1215,7 +1218,7 @@ static func raise_wire(ground: Ground, tier: int) -> Node3D:
 		var turn := Basis(Vector3.UP, side * PI * 0.5)
 		for k in count:
 			var x := -half + (k + 0.5) * long
-			if side == 0 and absf(x) - long * 0.5 < Catalog.WIRE_GAP - 0.1:
+			if side == gate_side and absf(x) - long * 0.5 < Catalog.WIRE_GAP - 0.1:
 				continue
 			var from := turn * Vector3(x - long * 0.5, 0, half)
 			var to := turn * Vector3(x + long * 0.5, 0, half)

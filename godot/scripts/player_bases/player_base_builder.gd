@@ -467,12 +467,21 @@ func _build_looks() -> Control:
 	for each: Button in [
 		_action("Trim color", func() -> void: keeper.cycle_trim(); refresh()),
 		_action("Accent light", func() -> void: keeper.cycle_accent(); refresh()),
+		_action("Paint", func() -> void: _yard_look("paint"); refresh()),
 		_action("Clan banner", func() -> void: keeper.toggle_banner(); refresh()),
+		_action("Yard flag", func() -> void: _yard_look("flag"); refresh()),
+		_action("Yard sign", func() -> void: _yard_look("sign"); refresh()),
+		_action("Gate side", func() -> void: _yard_look("gate"); refresh()),
+		_action("Wall shape", func() -> void: _yard_look("shape"); refresh()),
 		_action("Move base", func() -> void: close(); host.start_placing()),
 	]:
 		part.add_child(each)
 		_owner_only.append(each)
 	part.add_child(_action("Lock or unlock gate", func() -> void: keeper.toggle_gate(); refresh()))
+	part.add_child(_label("Yard", 15, MUTED))
+	var yard_kinds: Array[String] = ["turret", "spikes", "wire", "propane", "flood", "wall", "corner", "sign", "flag", "lamp", "bench", "crate", "table", "cot"]
+	for kind: String in yard_kinds:
+		part.add_child(_action(String({"turret": "Yard turret", "spikes": "Spike strip", "wire": "Barbed wire", "propane": "Propane trap", "flood": "Floodlight", "wall": "Wall panel", "corner": "Corner brace", "sign": "Sign", "flag": "Flag", "lamp": "Lamp", "bench": "Bench", "crate": "Crate", "table": "Table", "cot": "Cot"}[kind]), func() -> void: close(); host.start_yard(kind)))
 	_guest = _column(6)
 	part.add_child(_guest)
 	_guest.add_child(_action("Leave this clan", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
@@ -675,6 +684,35 @@ func _repair() -> void:
 	refresh()
 	_note.text = ("Everything is repaired." if keeper == host else "Asked for the repairs.") if ok else String(keeper.last_error)
 	_note.add_theme_color_override("font_color", Glass.GREEN if ok else BAD)
+
+
+func _yard_look(what: String) -> void:
+	if keeper == host:
+		match what:
+			"paint":
+				host.cycle_paint()
+			"flag":
+				host.toggle_yard_flag()
+			"sign":
+				host.cycle_sign()
+			"gate":
+				host.cycle_gate_side()
+			"shape":
+				host.cycle_wall_shape()
+		return
+	match what:
+		"paint":
+			host.ask(keeper.peer, "look", {"paint": (int(keeper.paint_i) + 1) % 6})
+		"flag":
+			host.ask(keeper.peer, "look", {"yard_flag": not keeper.yard_flag})
+		"sign":
+			var words: Array[String] = ["", "HOME", "KEEP OUT", "CLAN"]
+			var i := words.find(String(keeper.sign_text))
+			host.ask(keeper.peer, "look", {"sign": words[(i + 1) % words.size()]})
+		"gate":
+			host.ask(keeper.peer, "look", {"gate_side": (int(keeper.gate_side) + 1) % 4})
+		"shape":
+			host.ask(keeper.peer, "look", {"wall_shape": (int(keeper.wall_shape) + 1) % 3})
 
 
 func _action(label: String, cb: Callable) -> Button:

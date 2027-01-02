@@ -234,6 +234,7 @@ func _follow(row: Array) -> void:
 				_host.nights_held += 1
 				_host.note_raid_held()
 				Career.note_dawn(NIGHT_XP)
+				_host.note_night()
 				_host.save_state()
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
 			if home and _near(base):
@@ -277,6 +278,7 @@ func _follow_crew(row: Array, base: Node3D, was: int, place: String, mine: bool,
 			if mine:
 				_host.nights_held += 1
 				_host.note_raid_held()
+				_host.note_night()
 				_host.save_state()
 			var stays := show.rows().any(func(crew: Array) -> bool: return int(crew[1]) == whose and int(crew[2]) == Show.Crew.Stage.STAYS)
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), "Nobody is left to drive their truck. See what is in it" if stays else "The raiders drove off with nothing", "raid_held")
@@ -397,7 +399,7 @@ func _crew_row(row: Array) -> Dictionary:
 func _crew_words(row: Array) -> String:
 	var crew := _crew_row(row)
 	if int(crew.get(8, -1)) >= 0:
-		return "CHARGE ON THE %s" % ("GATE" if int(crew[8]) == Catalog.GATE else "WALL")
+		return "CHARGE ON THE %s" % ("GATE" if int(crew[8]) == (_host.gate_at() if _host else Catalog.GATE) else "WALL")
 	if int(crew.get(11, 0)) != 0:
 		return "THEY HAVE THE BAG" if int(crew[11]) > 0 else "THE BAG IS ON THE GROUND"
 	return "%d %s LEFT" % [row[4], "RAIDER" if row[4] == 1 else "RAIDERS"]

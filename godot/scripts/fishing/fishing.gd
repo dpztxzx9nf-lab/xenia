@@ -822,6 +822,8 @@ func _reward(id: String, kilos: float, told: Dictionary) -> void:
 		creel.save()
 	if _hooked["legend"] != "" or Catalog.is_trophy(id, kilos):
 		_tell_all("You", id, kilos, _hooked["legend"])
+		if world.get("player_bases"):
+			world.player_bases.note_find(Catalog.name_of(id, false, _hooked["legend"]) if _hooked["legend"] != "" else "Trophy %s" % Catalog.name_of(id))
 
 
 func _tell_all(who: String, id: String, kilos: float, legend: String) -> void:

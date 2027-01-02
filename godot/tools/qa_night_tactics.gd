@@ -65,6 +65,9 @@ func _check_numbers() -> void:
 	var hard := Tactics.crowd(11, 10, 2, true, dice)
 	ok("the first night brings nothing heavy", first.size() == 11 and first.all(func(who: Array) -> bool: return who[0] != Zombie.Kind.BRUTE and who[1] != Variants.HOWLER), first)
 	ok("later ones do", hard.size() == 11 and hard.any(func(who: Array) -> bool: return who[0] == Zombie.Kind.BRUTE) and hard.any(func(who: Array) -> bool: return who[1] == Variants.HOWLER), hard)
+	var proving := Tactics.crowd(11, 0, 2, true, dice, 5)
+	ok("a Fortress proving raid ends with a heavy infected", proving.size() == 11 and proving.any(func(who: Array) -> bool: return who[0] == Zombie.Kind.BRUTE), proving)
+	ok("what another game says of a proving raid keeps the rank bit", Siege.proving([0, 0, 0, 5 | 1 << Siege.RANK_BIT]) and not Siege.proving([0, 0, 0, 5]))
 	ok("each section is found again from where one stands in front of it", range(Catalog.SECTIONS).all(func(i: int) -> bool: return Tactics.section_at(Catalog.section_offset(i) + Catalog.section_out(i) * 1.2) == i), range(Catalog.SECTIONS).map(func(i: int) -> int: return Tactics.section_at(Catalog.section_offset(i) + Catalog.section_out(i) * 1.2)))
 	ok("what another game says of the pushes is told apart from the side", Siege.side_of([0, 0, 0, 5 | 2 << 3]) == 5 and Siege.push_of([0, 0, 0, 5 | 2 << 3 | 6 << 6]) == 2 and Siege.called_of([0, 0, 0, 5 | 2 << 3 | 6 << 6]) == 6)
 

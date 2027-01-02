@@ -95,7 +95,7 @@ func offer(key: String, words: String, more := "") -> void:
 		prompt.offer(key, words, GOLD, more)
 
 
-func announce(big: String, small: String, kind := "wave") -> void:
+func announce(big: String, small: String, kind := "wave", stay := 2.4) -> void:
 	last_banner = big
 	_big.text = big
 	_small.text = small
@@ -104,7 +104,7 @@ func announce(big: String, small: String, kind := "wave") -> void:
 	if _fade:
 		_fade.kill()
 	_fade = create_tween()
-	_fade.tween_interval(2.4)
+	_fade.tween_interval(stay)
 	_fade.tween_property(_banner, "modulate:a", 0.0, 0.45)
 
 

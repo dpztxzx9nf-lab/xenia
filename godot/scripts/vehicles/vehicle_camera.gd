@@ -17,6 +17,8 @@ const SPEED_FOV_NEW := 14.0
 const BOOST_FOV := 7.0
 const KICK_FOV := 4.0  # On top of that, for the moment the boost cuts in.
 const CATCH_FOV := 2.6
+const ESCAPE_FOV := 5.0  # Extra view while a gunner is up and the vehicle is running.
+const ESCAPE_BACK := 0.14  # Share further back in the chase, so the gunner and the road behind both read.
 ## The chase view
 const TURN_WITH := 6.5  # How quickly it swings round behind the vehicle.
 const TURN_ADRIFT := 3.4  # And while the tail is out.
@@ -458,7 +460,8 @@ func finish_frame() -> void:
 	_catch = lerpf(_catch, 0.0, 1.0 - exp(-delta * 11.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
 	var aiming: bool = not driving and player != null and player.has_method("is_aiming") and (Input.is_action_pressed("weapon_aim") and controls_free() if at_gun else player.is_aiming())
-	var want := clampf(wide + SPEED_FOV_NEW * smoothstep(0.22, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
+	var fleeing := buggy.gunner() != null and pace > 0.35
+	var want := clampf(wide + SPEED_FOV_NEW * smoothstep(0.22, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick + (ESCAPE_FOV * smoothstep(0.35, 1.0, pace) if fleeing else 0.0), 5.0, 130.0)
 	if aiming:
 		want *= 0.72
 	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov or aiming else 3.0)))
@@ -569,7 +572,8 @@ func _follow(delta: float) -> void:
 	var away: Vector2 = buggy.profile["chase"]
 	var goal_aside := clampf(-float(buggy.slip) * STEP_OUT, -STEP_MOST, STEP_MOST) * _slide
 	_aside = lerpf(_aside, goal_aside, 1.0 - exp(-delta * 4.0))
-	var back: float = away.x * (1.0 + SPEED_BACK * fast + 0.05 * _kick) + clampf(-_shove.z * PULL_BACK, -0.45, 0.65) * car
+	var fleeing := buggy.gunner() != null and fast > 0.2
+	var back: float = away.x * (1.0 + SPEED_BACK * fast + 0.05 * _kick + (ESCAPE_BACK * fast if fleeing else 0.0)) + clampf(-_shove.z * PULL_BACK, -0.45, 0.65) * car
 	var pivot := here + up * (away.y - SPEED_LOW * fast * car)
 	var goal: Vector3 = pivot - facing * back + up * (0.25 + _heave + _dip) + nose.cross(up) * _aside
 	_sweep.transform = Transform3D(Basis.IDENTITY, pivot)

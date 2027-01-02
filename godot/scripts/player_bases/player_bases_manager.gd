@@ -582,21 +582,29 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	return true
 
 
-## Raise the compound one rank, if the materials are there and a raid at this rank was held.
-func raise_rank() -> bool:
+## Whether this compound can rise one rank. Materials are checked by whoever pays.
+func _rank_ready() -> int:
 	last_error = ""
 	if not _planted:
 		last_error = "Plant a Base Core first"
-		return false
+		return 0
 	if not can_build():
 		last_error = "No build permission"
-		return false
+		return 0
 	var next := Tiers.next_rank(rank)
 	if next == 0:
 		last_error = "This is a Fortress"
-		return false
+		return 0
 	if Tiers.needs_raid(next) and not raid_held:
 		last_error = "Hold a raid at %s first" % Tiers.name_of(rank)
+		return 0
+	return next
+
+
+## Raise the compound one rank, if the materials are there and a raid at this rank was held.
+func raise_rank() -> bool:
+	var next := _rank_ready()
+	if next == 0:
 		return false
 	if not _pay(Tiers.cost_hardware(next), Tiers.cost_scrap(next)):
 		return false
@@ -604,6 +612,18 @@ func raise_rank() -> bool:
 	_award_build()
 	if prompt:
 		prompt.toast("%s stands" % Tiers.name_of(rank), GOOD)
+	return true
+
+
+## A clanmate already paid on their own game. Raise without charging this owner again.
+func take_paid_rank(hardware: int, scrap: int) -> bool:
+	var next := _rank_ready()
+	if next == 0:
+		return false
+	if hardware != Tiers.cost_hardware(next) or scrap != Tiers.cost_scrap(next):
+		last_error = "The rank cost has changed"
+		return false
+	_take_rank(next)
 	return true
 
 
@@ -2655,7 +2675,7 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["ok"] = true
 		"rank":
 			var kept := last_error
-			if raise_rank():
+			if take_paid_rank(hardware, scrap):
 				prompt.toast("%s raised the base to %s" % [title, Tiers.name_of(rank)], GOOD)
 				reply["ok"] = true
 			else:

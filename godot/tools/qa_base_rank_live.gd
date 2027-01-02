@@ -94,7 +94,9 @@ func _ready() -> void:
 	ok("Outpost opens the ring", bases.slot_open(4) and not bases.slot_open(8))
 	ok("the vault can snap in now", bases.place_or_upgrade("vault", 4), bases.last_error)
 	bases.raid_held = true
-	ok("Compound follows the same rule", bases.raise_rank() and bases.rank == Tiers.COMPOUND, bases.last_error)
+	ok("a clanmate rank with the wrong cost is refused", not bases.take_paid_rank(0, 0) and bases.rank == Tiers.OUTPOST, bases.last_error)
+	ok("a paid clanmate rank does not charge the owner again", bases.take_paid_rank(Tiers.cost_hardware(Tiers.COMPOUND), Tiers.cost_scrap(Tiers.COMPOUND)) and bases.rank == Tiers.COMPOUND, bases.last_error)
+	ok("Compound follows the same rule", bases.rank == Tiers.COMPOUND, bases.last_error)
 	ok("Compound walls are concrete tier", bases.walls_tier >= 2, bases.walls_tier)
 	bases.raid_held = true
 	ok("Stronghold raises", bases.raise_rank() and bases.rank == Tiers.STRONGHOLD, bases.last_error)

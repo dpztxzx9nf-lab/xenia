@@ -2596,11 +2596,13 @@ func report_hit(kind: HitFeedback.Kind) -> void:
 ## Distinct headshot feedback: a short camera hitch.
 func headshot_felt() -> void:
 	if camera_rig and camera_rig.has_method("add_shake"):
-		camera_rig.add_shake(0.014, 0.006, 16.0)
+		camera_rig.add_shake(0.016, 0.007, 16.0)
 
 
 func confirm_kill() -> void:
 	report_hit(HitFeedback.Kind.KILL)
+	if camera_rig and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(0.020, 0.010, 14.0)
 
 
 ## A plate or helmet came apart. Only the player who just shot that body is told.

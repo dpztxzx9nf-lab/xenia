@@ -75,7 +75,9 @@ func _ready() -> void:
 	ok("rank-up without a held raid is refused", not bases.raise_rank() and bases.last_error.contains("raid"), bases.last_error)
 	ok("a rank raid can be called", bases.call_rank_raid(), bases.last_error)
 	ok("the horde is on its way", await until(func() -> bool: return bases.watch.night.siege.rows.has(0) and int(bases.watch.night.siege.rows[0]["slot"]) != -2, 800), bases.watch.night.siege.rows)
+	ok("the proving raid is marked and sized for Camp", bases.watch.night.siege.rows[0].get("rank") == true and int(bases.watch.night.siege.rows[0]["size"]) >= Tiers.raid_size(Tiers.CAMP) and int(bases.watch.night.siege.rows[0]["rest"]) > 0, bases.watch.night.siege.rows[0])
 	ok("the radio warns of the raid", await until(func() -> bool: return bases.watch.night.rows.size() > 0, 200), [bases.watch.night.rows, News.rows()])
+	ok("the warning is a proving raid", bases.watch.night.rows.size() > 0 and Siege.proving(bases.watch.night.rows[0]), bases.watch.night.rows)
 	bases.stash_hardware = 200
 	bases.stash_scrap = 80
 	bases.watch.night.siege._end(0, Siege.Phase.LOST)

@@ -22,7 +22,7 @@ class Ear extends Node:
 	func play_cue(cue: String) -> void:
 		cues.append(cue)
 
-	func play_shot(_kind: String, _quiet := false, _loud := false) -> void:
+	func play_shot(_kind: String, _quiet := false, _loud := false, _hush := 1.0) -> void:
 		pass
 
 	func ready_weapon(_kind: String) -> void:

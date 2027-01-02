@@ -46,13 +46,20 @@ static func next_push(left: int, room: int) -> int:
 
 
 ## [kind, variant] of each of them. `last` is for the final push of the night.
-static func crowd(many: int, nights: int, push: int, last: bool, dice: RandomNumberGenerator) -> Array:
+## `rank` is the compound rank of a proving raid, or 0 for an ordinary night.
+static func crowd(many: int, nights: int, push: int, last: bool, dice: RandomNumberGenerator, rank := 0) -> Array:
 	var hard := mini(nights, 12)
 	var made: Array = []
 	if last and hard >= 2:
 		for i in mini(1 + (hard - 2) / 4, 3):
 			made.append([Zombie.Kind.BRUTE, Variants.PLAIN])
+	if last and rank >= 3:
+		made.append([Zombie.Kind.BRUTE, Variants.PLAIN])
+	if last and rank >= 5:
+		made.append([Zombie.Kind.BRUTE, Variants.ARMORED])
 	if push > 0 and hard >= 1:
+		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
+	if last and rank >= 4:
 		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
 	var quick := 0.12 + 0.025 * hard
 	var plated := 0.02 * hard

@@ -74,6 +74,8 @@ const FLANK_BLIND := 1.75  # Further than this from where the prey looks, it goe
 const FLANK_STARED := 0.45  # Looked at this directly on its way in, it breaks off again.
 const FLANK_AGAIN := 9.0  # Only from further out than this, and so many times.
 const FLANK_ROUNDS := 2
+const PACK_FLANK := 8.0  # Metres to another of its kind before a walker peels off with the pack.
+const PACK_HEARS := 11.0  # And how far a shot that one of them heard still pulls the rest.
 # A sleeper that someone walked up to does not stagger after them. It springs.
 const AMBUSH_RANGE := 16.0
 const AMBUSH_SPEED := 5.4
@@ -343,6 +345,7 @@ var _frost_pace := 1.0
 var _snow_sight := 1.0  # What a blizzard leaves of its sight, asked for along with the frost.
 var _flank_done := false
 var _flank_rounds := 0
+var _pack_heard := -1
 var _reeling := false  # Winded by a sprint, not by a missed leap.
 var _ambush_left := 0.0
 var _stuck := 0.0
@@ -766,9 +769,57 @@ func hear_shot(by: Node3D) -> void:
 	elif variant == Variants.HOWLER and not is_called():
 		_call_to(by, 10.0)
 		_howl_due = _howl_wait <= 0.0
+	elif _in_open_world() and is_instance_valid(by) and siege == null:
+		# Those who were standing about go to whoever fired. One already on somebody close by stays.
+		if not _chasing or player == null or global_position.distance_to(player.global_position) > PREY_NEAR:
+			provoke(by)
+			_pull_pack(by)
 
 
 ## Another one is screaming about someone.
+## One of a pack that heard a shot pulls those beside it who were just out of earshot.
+func _pull_pack(by: Node3D) -> void:
+	if not is_instance_valid(by):
+		return
+	var tick := Engine.get_physics_frames()
+	if tick == _pack_heard:
+		return
+	_pack_heard = tick
+	for other in get_tree().get_nodes_in_group("zombies"):
+		if other == self or not is_instance_valid(other) or other.dead or other.replica:
+			continue
+		if other.global_position.distance_squared_to(global_position) > PACK_HEARS * PACK_HEARS:
+			continue
+		if other._chasing and other.player != null and other.global_position.distance_to(other.player.global_position) <= PREY_NEAR:
+			continue
+		if other.siege != null:
+			continue
+		other.provoke(by)
+
+
+func _wants_flank() -> bool:
+	if variant == Variants.FLANKER:
+		return true
+	if kind >= Kind.BRUTE or variant == Variants.HOWLER or variant == Variants.FRESH:
+		return false
+	# One in three of a pack, and only while others of its kind are with it.
+	if posmod(arena_id if arena_id >= 0 else get_instance_id(), 3) != 0:
+		return false
+	return _company_near()
+
+
+func _company_near() -> bool:
+	_refresh_crowd()
+	var here := global_position
+	for i in _crowd.size():
+		var other: Variant = _crowd[i]
+		if other == self or not is_instance_valid(other) or other.dead:
+			continue
+		if here.distance_squared_to(_crowd_at[i]) < PACK_FLANK * PACK_FLANK:
+			return true
+	return false
+
+
 func hear_howl(by: Node3D) -> void:
 	if dead:
 		return
@@ -2012,7 +2063,7 @@ func _physics_process(delta: float) -> void:
 	var goes := speed > 0.0 or beside and _rising <= 0.0
 	speed *= _headway(wish, up)
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
-	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0 or wits != null and wits.marches()):
+	if _chasing or _lure_left > 0.0 or home_range <= 0.0 or wits != null and wits.marches() or arena_id >= 0:
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	if balance.reels() and not _lunging():
@@ -2434,7 +2485,7 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 
 func _next_waypoint(delta: float, lure := Vector3.INF) -> Vector3:
 	var goal := lure if lure.is_finite() else _goal()
-	if not lure.is_finite() and siege == null and variant == Variants.FLANKER and not crawling and _in_open_world():
+	if not lure.is_finite() and siege == null and _wants_flank() and not crawling and _in_open_world():
 		goal = _flank_goal()
 		if not _flank_done:
 			_watch_flank(delta)
@@ -2471,17 +2522,22 @@ static var _crowd_at := PackedVector3Array()
 static var _crowd_tick := -1
 
 
+func _refresh_crowd() -> void:
+	var tick := Engine.get_physics_frames()
+	if tick == _crowd_tick:
+		return
+	# Once for everybody. Each of thirty asking thirty others where they are took longer than walking.
+	_crowd_tick = tick
+	_crowd = get_tree().get_nodes_in_group("zombies")
+	_crowd_at.resize(_crowd.size())
+	for i in _crowd.size():
+		_crowd_at[i] = (_crowd[i] as Node3D).global_position
+
+
 # Keep the horde from walking inside each other.
 func _spacing(up: Vector3) -> Vector3:
 	var push := Vector3.ZERO
-	var tick := Engine.get_physics_frames()
-	if tick != _crowd_tick:
-		# Once for everybody. Each of thirty asking thirty others where they are took longer than walking.
-		_crowd_tick = tick
-		_crowd = get_tree().get_nodes_in_group("zombies")
-		_crowd_at.resize(_crowd.size())
-		for i in _crowd.size():
-			_crowd_at[i] = (_crowd[i] as Node3D).global_position
+	_refresh_crowd()
 	var here := global_position
 	for i in _crowd_at.size():
 		if here.distance_squared_to(_crowd_at[i]) > 0.72:
@@ -2904,8 +2960,12 @@ func _follow_lure() -> void:
 		if not (_goes_by_wits() and wits.searching()):
 			_lure_left = 0.0
 		return
-	# After someone, it only turns aside for what is made to lure it.
-	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0, nature.ears * (Wits.FED_EARS if feeding else 1.0))
+	# After someone close by, it only turns aside for what is made to lure it. A shot further
+	# off still pulls one that has lost the person it was after, or never had them in reach.
+	var least := 0
+	if _chasing:
+		least = WorldStimuli.PRIORITY[WorldStimuli.Kind.GUNSHOT] if player == null or global_position.distance_to(player.global_position) > PREY_NEAR else WorldStimuli.LURES
+	var found := WorldStimuli.strongest(global_position, least, nature.ears * (Wits.FED_EARS if feeding else 1.0))
 	if found == null:
 		if _chasing:
 			_lure_left = 0.0

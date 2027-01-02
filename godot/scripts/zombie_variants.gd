@@ -104,6 +104,7 @@ const WAKE_RUN := 7.0
 # How far a shot is heard by those lying still and by howlers.
 const LOUD_SHOT := 32.0
 const QUIET_SHOT := 6.0
+const SHOT_DRAWS := 52.0  # A loud shot still turns those on their feet who stand further off.
 const MOST_ASLEEP := 5
 # A weapon light held on a sleeper wakes it: how far, how close to the middle of the beam.
 const LAMP_RANGE := 14.0
@@ -188,11 +189,16 @@ static func first_state(variant: int) -> int:
 	return int(variant == CRAWLER) | variant << VARIANT_SHIFT | (ASLEEP if variant == LURKER else 0)
 
 
-## Tell every zombie in earshot about a shot. Only sleepers and howlers act on it.
+## Tell every zombie in earshot about a shot. Sleepers and howlers act on the close one.
+## Those already on their feet also come from further off, so a fight draws a horde.
 static func hear_shot(zombies: Array, by: Node3D, quiet: bool, hush := 1.0) -> void:
 	var reach := (QUIET_SHOT if quiet else LOUD_SHOT) * WorldStimuli.shot_scale() * hush
+	var draws := (QUIET_SHOT if quiet else SHOT_DRAWS) * WorldStimuli.shot_scale() * hush
 	for zombie: Node3D in zombies:
-		if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(by.global_position) <= reach:
+		if not is_instance_valid(zombie) or zombie.dead:
+			continue
+		var gap: float = zombie.global_position.distance_to(by.global_position)
+		if gap <= reach or gap <= draws and not zombie.asleep:
 			zombie.hear_shot(by)
 
 

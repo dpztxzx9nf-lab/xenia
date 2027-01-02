@@ -365,7 +365,7 @@ func join(whose: int, index: int, many: int, cause: int) -> int:
 			if more > 0:
 				var way: Vector3 = horde["at"] - base.core_at()
 				draw.packs = host._packs
-				send(whose, base, atan2(way.z, way.x), Tactics.crowd(more, base.nights_held, 0, false, siege.dice), Vector2(way.x, way.z).length())
+				send(whose, base, atan2(way.z, way.x), Tactics.crowd(more, base.nights_held, 0, false, siege.dice, siege.raid_rank(whose)), Vector2(way.x, way.z).length())
 		host._packs[home_pack]["left"] += went.size()
 		return went.size()
 	var off: Vector3 = horde["at"] - base.core_at()
@@ -374,7 +374,7 @@ func join(whose: int, index: int, many: int, cause: int) -> int:
 		# The first of them, and the others hang back.
 		var first := Tactics.next_push(horde["count"], many)
 		siege.hold_back(whose, int(horde["count"]) - first)
-		send(whose, base, atan2(off.z, off.x), Tactics.crowd(first, base.nights_held, 0, false, siege.dice), Vector2(off.x, off.z).length())
+		send(whose, base, atan2(off.z, off.x), Tactics.crowd(first, base.nights_held, 0, false, siege.dice, siege.raid_rank(whose)), Vector2(off.x, off.z).length())
 		return horde["count"]
 	draw.groups.append({"whose": whose, "pack": home_pack, "cause": cause, "n": many, "took": many, "gap": Vector2(off.x, off.z).length(), "side": atan2(off.z, off.x), "lost": 0.0})
 	return many

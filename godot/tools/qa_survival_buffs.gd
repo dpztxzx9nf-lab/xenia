@@ -204,6 +204,11 @@ func _check_hard_fall() -> void:
 	kit.on_land(14.0)
 	kit.tick(Kit.FALL_SLOW + 0.05)
 	ok("the hard-fall slow also recovers on its own", kit.fall_left <= 0.0)
+	kit.played = Kit.EASY_FOR
+	player.health = player.max_health
+	kit.on_land(14.0)
+	ok("after the first stretch a hard landing hurts", player.health < player.max_health - 2.0, player.health)
+	player.health = player.max_health
 
 
 func _around(air: float, rain := 0.0) -> void:

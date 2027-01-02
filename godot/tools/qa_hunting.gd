@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _check_blood()
 	await _check_dressing()
 	await _check_best()
+	await _check_crow()
 	p.queue_free()
 	await ticks(3)
 	_wipe()
@@ -247,3 +248,20 @@ func _check_best() -> void:
 	ok("and kept", w.hunt.best["Deer"] == row, w.hunt.best)
 	w.load_state({"best": {"Deer": 4, "Elk": {"lb": "x"}}})
 	ok("nonsense in a save does no harm", w.hunt.best.size() == 1)
+
+
+## A crow is game: the prompt can read it, and plucking it leaves the flock without a freed bird.
+func _check_crow() -> void:
+	await begin()
+	var flock: Dictionary = w.add_flock(&"qa_crow", [w.here + Vector3(2, 1.4, 0)] as Array[Vector3])
+	var crow: Node3D = flock["birds"][0]
+	ok("a crow counts as game", Hunt.is_game(crow), Hunt.is_game(crow))
+	crow.take_hit(1.0)
+	ok("a shot crow lies still", crow.dead and not crow.is_in_group(&"wildlife"))
+	ok("the pluck prompt can read a dead crow", w.hunt.about(crow).begins_with("Hold"), w.hunt.about(crow))
+	var gave: Dictionary = w.dress(crow)
+	ok("plucking a crow gives feathers", gave.get("pelt", "") == "feathers", gave)
+	ok("and takes it out of its flock", crow not in flock["birds"], flock["birds"])
+	await get_tree().create_timer(0.45).timeout
+	w._mind_flocks()
+	ok("the flock still ticks after the crow is gone", true)

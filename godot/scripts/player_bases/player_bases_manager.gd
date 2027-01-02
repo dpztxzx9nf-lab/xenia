@@ -1153,10 +1153,9 @@ func note_kill(zombie: Node) -> void:
 
 
 func note_pelt(pelt: String) -> void:
-	if not _planted or pelt not in Trophy.BEARS:
+	if not _planted or pelt not in Trophy.HUNTS:
 		return
-	var names := {"bear_pelt": "Black Bear Pelt", "grizzly_pelt": "Grizzly Pelt", "blighted_bear_pelt": "Blighted Bear Pelt", "cougar_pelt": "Cougar Pelt"}
-	var title := String(names.get(pelt, pelt))
+	var title := String(Trophy.HUNT_TITLES.get(pelt, pelt))
 	trophies = Trophy.add(trophies, "pelt", title)
 	_raise()
 	save_state()

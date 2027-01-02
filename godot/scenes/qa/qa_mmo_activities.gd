@@ -91,7 +91,11 @@ func shoot(at: Vector3, with := "m4") -> void:
 	p.player._ensure_ammo(with)
 	p.player._ammo[with]["mag"] = 5
 	p.player._shoot(steady(with))
-	await get_tree().process_frame
+	# Far steel is still in the air after a couple of frames. Wait until the round lands.
+	var waited := 0
+	while p.player.rounds.count() > 0 and waited < 180:
+		waited += 1
+		await get_tree().physics_frame
 	await get_tree().process_frame
 
 
@@ -204,7 +208,9 @@ func _check_lever() -> void:
 	await stand_in_bay(4.0)
 	await shoot(gun.target_body(1).global_position)
 	ok("a target is down before the lever", not gun.target_up(1) and extra.shots == 1, extra.shots)
-	ok("the lever is offered at the firing line", arenas._offer_at(here(), "E").get("act", "") == "reset", arenas._offer_at(here(), "E"))
+	await turn_to(p.zone.to_global(extra.lever_at() + Vector3.UP * 0.95))
+	await ticks(2)
+	ok("the lever is offered at the firing line", arenas._offer_at("E").get("act", "") == "reset", arenas._offer_at("E"))
 	Input.action_press("interact")
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -233,7 +239,8 @@ func carry(who: Node3D, trial: TimeTrial, path: Array[Vector3], stride: float) -
 
 func _check_sprint() -> void:
 	var trial: TimeTrial = arenas.parkour
-	var cash: int = p.trading.cash
+	var hardware: int = p.trading.hardware
+	var scrap: int = p.trading.scrap
 	put(on(trial, Vector3(0, 0.2, 3)))
 	await ticks(20)
 	p.player.set_physics_process(false)
@@ -258,7 +265,7 @@ func _check_sprint() -> void:
 	ok("the finish arch logs the time", trial.phase == TimeTrial.Phase.DONE and trial.best > 0.0 and is_equal_approx(trial.best, trial.last_time), trial.best)
 	ok("the board at the finish shows it", trial.board_text().contains("BEST  " + trial._clock_text(trial.best)), trial.board_text())
 	await ticks(4)
-	ok("it pays once", p.trading.cash == cash + trial.last_cash and trial.last_cash > 0, p.trading.cash - cash)
+	ok("it pays once", p.trading.hardware == hardware + trial.last_hardware and p.trading.scrap == scrap + trial.last_scrap and trial.last_hardware + trial.last_scrap > 0, [p.trading.hardware - hardware, p.trading.scrap - scrap])
 	_check_saved(trial)
 	p.player.set_physics_process(true)
 

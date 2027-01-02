@@ -32,6 +32,11 @@ func _wipe() -> void:
 	for path: String in [SAVE, SKILL_SAVE]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var folder := DirAccess.open("user://")
+	if folder:
+		for name: String in folder.get_files():
+			if name.begins_with("qa_player_bases.json.bad-"):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
 
 
 func _ready() -> void:
@@ -236,6 +241,29 @@ func _check_persist() -> void:
 	ok("layout restores walls and bays", bases.walls_tier == before_walls and bases._bays.size() == before_bays.size(), [bases.walls_tier, bases._bays])
 	ok("vault stash survives the round trip", bases.stash_hardware == 75 and bases.stash_scrap == 22, [bases.stash_hardware, bases.stash_scrap])
 	ok("clan share survives the round trip", bases.clan_tag == "WOLF" and bases.shared and bases.banner)
+	_check_unreadable()
+
+
+## A torn file is moved aside. The next save must not write over those words.
+func _check_unreadable() -> void:
+	bases.save_state()
+	var torn := "{not a base"
+	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	file.store_string(torn)
+	file.close()
+	bases.load_state()
+	bases.save_state()
+	var kept := ""
+	var folder := DirAccess.open("user://")
+	if folder:
+		for name: String in folder.get_files():
+			if name.begins_with("qa_player_bases.json.bad-"):
+				kept = name
+	ok("a save that cannot be read is kept", kept != "" and FileAccess.get_file_as_string("user://" + kept) == torn, kept)
+	ok("and the torn words are not written back", not FileAccess.file_exists(SAVE) or FileAccess.get_file_as_string(SAVE) != torn)
+	if kept != "":
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + kept))
+	bases.load_state()
 
 
 func _check_customize() -> void:

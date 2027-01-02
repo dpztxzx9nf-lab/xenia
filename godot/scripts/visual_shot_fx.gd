@@ -21,10 +21,10 @@ const BRASS_REACH:=22.0 # Metres from the camera. No case can be made out furthe
 var sheds:=true
 var _cases:Array[Dictionary]=[] # Shots whose action has not opened yet.
 # Smoke goes on curling from the barrel for a moment once the firing stops.
-const WARM_SHOT:=0.24
-const WARM_FADE:=0.65 # Seconds from as warm as it gets to cold.
-const WISP_AFTER:=0.10
-const WISP_EVERY:=0.075
+const WARM_SHOT:=0.28
+const WARM_FADE:=0.72 # Seconds from as warm as it gets to cold.
+const WISP_AFTER:=0.09
+const WISP_EVERY:=0.070
 const WISP_REACH:=26.0
 var warmth:=0.0
 var wisps:=0
@@ -87,7 +87,7 @@ func _process(delta:float)->void:
 		if sample.shown and float(event.size)>0.0:
 			flash_token=sample.token
 			flash_view=sample.view
-			flash.burst(start,sample.direction,clampf(float(event.size)*0.74,0.04,0.23))
+			flash.burst(start,sample.direction,clampf(float(event.size)*0.82,0.045,0.26))
 			FX.muzzle_smoke(self,start,sample.direction,event.token,bool(sample.get("aiming",false)),float(event.size)/0.16)
 			warmth=minf(1.0,warmth+WARM_SHOT*clampf(float(event.size)/0.16,0.3,1.6))
 			_since_shot=0.0

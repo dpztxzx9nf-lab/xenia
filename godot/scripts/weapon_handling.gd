@@ -336,11 +336,11 @@ static func jolt(cue: String) -> Vector3:
 
 
 const JOLTS := {
-	"mag_out": Vector3(0.002, -0.005, 0.0), "mag_in": Vector3(-0.004, 0.012, 0.0),
-	"charge_back": Vector3(0.002, 0.0, 0.009), "charge_forward": Vector3(-0.003, 0.002, -0.012),
-	"bolt_open": Vector3(0.004, 0.003, 0.006), "bolt_close": Vector3(-0.005, -0.002, -0.010),
-	"pump_back": Vector3(0.002, -0.003, 0.012), "pump_forward": Vector3(-0.003, 0.003, -0.014),
-	"shell_in": Vector3(0.001, 0.006, 0.0), "round_in": Vector3(0.001, -0.005, 0.0),
+	"mag_out": Vector3(0.003, -0.007, 0.0), "mag_in": Vector3(-0.006, 0.016, 0.0),
+	"charge_back": Vector3(0.003, 0.0, 0.012), "charge_forward": Vector3(-0.004, 0.003, -0.016),
+	"bolt_open": Vector3(0.005, 0.004, 0.008), "bolt_close": Vector3(-0.007, -0.003, -0.013),
+	"pump_back": Vector3(0.003, -0.004, 0.015), "pump_forward": Vector3(-0.004, 0.004, -0.018),
+	"shell_in": Vector3(0.002, 0.008, 0.0), "round_in": Vector3(0.002, -0.007, 0.0),
 	"cover_open": Vector3(0.003, 0.004, 0.0), "cover_close": Vector3(0.0, -0.009, 0.0), "belt": Vector3(-0.002, -0.003, 0.0),
 	"cylinder_open": Vector3(-0.005, 0.0, 0.0), "cylinder_eject": Vector3(0.0, 0.004, 0.006), "cylinder_close": Vector3(0.006, 0.002, 0.0), "cylinder_load": Vector3(0.0, 0.0, -0.005),
 	"crossbow_latch": Vector3(0.0, 0.0, 0.009), "crossbow_seat": Vector3(0.0, 0.0, 0.004), "rocket_lock": Vector3(0.003, 0.0, 0.008),
@@ -363,4 +363,4 @@ static func sample(track: Array, at: float, fallback: float = 0.0) -> float:
 static func reload_weight(phase: float, seconds: float = 2.0) -> float:
 	if phase < 0.0:
 		return 0.0
-	return smoothstep(0.0, minf(0.13, 0.36 / seconds), phase) * (1.0 - smoothstep(maxf(0.84, 1.0 - 0.52 / seconds), 1.0, phase))
+	return smoothstep(0.0, minf(0.10, 0.28 / seconds), phase) * (1.0 - smoothstep(maxf(0.88, 1.0 - 0.40 / seconds), 1.0, phase))

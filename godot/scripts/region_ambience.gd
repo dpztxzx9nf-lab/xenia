@@ -32,9 +32,10 @@ const BEDS := {
 ## "from" names places in world_regions.gd, and the nearest one within "reach" is used.
 ## Without it the sound comes from somewhere around the player. "size" is how far it carries.
 const ACCENTS: Array[Dictionary] = [
-	{"region": Regions.HOME_ID, "clip": "town_creak", "every": Vector2(16, 38), "from": ["town", "gas", "barn"], "reach": 110.0, "high": 3.0, "size": 14.0, "db": -17.0},
-	{"region": Regions.DESERT_ID, "clip": "vane_ring", "every": Vector2(8, 19), "from": ["desert_hangar", "desert_tower"], "reach": 150.0, "high": 12.0, "size": 20.0, "db": -15.0},
-	{"region": Regions.HARBOR_ID, "clip": "hull_creak", "every": Vector2(10, 24), "from": ["freighter", "container_port", "shed_4"], "reach": 170.0, "high": 4.0, "size": 24.0, "db": -14.0},
+	{"region": Regions.HOME_ID, "clip": "town_creak", "every": Vector2(16, 38), "from": ["town", "gas", "barn", "millbrook"], "reach": 140.0, "high": 3.0, "size": 14.0, "db": -17.0},
+	{"region": Regions.PASS_ID, "clip": "town_creak", "every": Vector2(18, 42), "from": ["timber", "lookout", "cinder"], "reach": 160.0, "high": 4.0, "size": 16.0, "db": -18.0},
+	{"region": Regions.DESERT_ID, "clip": "vane_ring", "every": Vector2(8, 19), "from": ["desert_hangar", "desert_tower", "gulch"], "reach": 170.0, "high": 12.0, "size": 20.0, "db": -15.0},
+	{"region": Regions.HARBOR_ID, "clip": "hull_creak", "every": Vector2(10, 24), "from": ["freighter", "container_port", "shed_4", "city", "maple", "cove"], "reach": 190.0, "high": 4.0, "size": 24.0, "db": -14.0},
 	{"region": Regions.HARBOR_ID, "clip": "foghorn", "every": Vector2(48, 95), "from": ["lighthouse"], "reach": 1200.0, "high": 20.0, "size": 260.0, "db": -23.0},
 	{"region": Regions.HARBOR_ID, "clip": "gulls", "every": Vector2(13, 34), "from": [], "reach": 0.0, "high": 15.0, "size": 18.0, "db": -19.0},
 ]

@@ -230,7 +230,7 @@ func _weigh() -> void:
 		_verdict.text = hitch
 		_verdict.add_theme_color_override("font_color", Glass.SOFT)
 	else:
-		_verdict.text = Barter.lean(table.given(), table.asked(), true)
+		_verdict.text = Barter.lean(table.given(), table.asked(), true, table.saved())
 		_verdict.add_theme_color_override("font_color", Glass.GREEN if _verdict.text != "Lopsided" else Glass.GOLD)
 	_strike.disabled = hitch != ""
 	_fair.disabled = table.theirs.is_empty() or table.is_fair() and table.given() <= table.asked() + 0.01

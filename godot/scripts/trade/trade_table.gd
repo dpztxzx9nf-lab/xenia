@@ -34,15 +34,7 @@ func pays(id: String) -> float:
 
 ## What they ask for one of these.
 func asks(id: String) -> float:
-	if trader.about.is_valid():
-		var own: Dictionary = trader.about.call(id)
-		if own.has("worth"):
-			return float(own["worth"]) * trader.asks()
-	var row := Bag.describe(id)
-	var cheap := Trader.CHEAP if trader.want(id, Bag.category(id)) < 1.0 else 1.0
-	# A friend pays less, but never so little that they could sell it straight back.
-	var times := maxf(Trader.KEEP * cheap * trader.asks(), trader.want(id, Bag.category(id)) * NO_GAIN)
-	return float(row.get("worth", 0.0)) * times * Bag.season(id)
+	return _price(id, trader.asks())
 
 
 func given() -> float:
@@ -57,6 +49,29 @@ func asked() -> float:
 	for id in theirs:
 		sum += asks(id) * theirs[id]
 	return sum
+
+
+## What a stranger would be asked for the same pile. What a friend saves is the difference.
+func list_asked() -> float:
+	var sum := 0.0
+	for id in theirs:
+		sum += _price(id, 1.0) * theirs[id]
+	return sum
+
+
+func saved() -> float:
+	return maxf(0.0, list_asked() - asked())
+
+
+func _price(id: String, deal: float) -> float:
+	if trader.about.is_valid():
+		var own: Dictionary = trader.about.call(id)
+		if own.has("worth"):
+			return float(own["worth"]) * deal
+	var row := Bag.describe(id)
+	var cheap := Trader.CHEAP if trader.want(id, Bag.category(id)) < 1.0 else 1.0
+	var times := maxf(Trader.KEEP * cheap * deal, trader.want(id, Bag.category(id)) * NO_GAIN)
+	return float(row.get("worth", 0.0)) * times * Bag.season(id)
 
 
 ## How full the pile is next to what it has to be, 1 when it is fair.

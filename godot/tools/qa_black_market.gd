@@ -17,6 +17,7 @@ const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
 const Standing := preload("res://scripts/settlements/standing.gd")
 const Regulars := preload("res://scripts/trade/regulars.gd")
+const Barter := preload("res://scripts/trade/barter.gd")
 const Bag := Market.Bag
 const Stalls := Market.Stalls
 const ACCOUNT := "qa_black_market"
@@ -186,7 +187,7 @@ func _check_parts() -> void:
 		await get_tree().process_frame
 		ok("%s: nothing for nothing" % id, m.ui._verdict.text == "Lopsided" and m.ui._strike.disabled, m.ui._verdict.text)
 		m.ui._fair.pressed.emit()
-		ok("%s: one key makes it fair" % id, m.ui._verdict.text in ["Fair", "Good deal"] and not m.ui._strike.disabled, m.ui._verdict.text)
+		ok("%s: one key makes it fair" % id, m.ui._verdict.text == "Fair" and not m.ui._strike.disabled, m.ui._verdict.text)
 		m.ui._strike.pressed.emit()
 		await ticks(1)
 		ok("%s: traded for and bolted on" % id, mods.is_fitted("m4", id) and before - p.trading.hardware == Catalog.PART_PRICES[id] / 10, [before, p.trading.hardware])
@@ -352,6 +353,19 @@ func _check_trust() -> void:
 	Standing.did(who, &"stood", 20.0)
 	t = table()
 	ok("somebody they know pays less", t.asks("good:soap") < asked * 0.95, [t.asks("good:soap"), asked])
+	if not m.ui.is_open():
+		await press()
+	t = table()
+	t.clear()
+	var pick := ""
+	for each: Dictionary in t.shelf():
+		if String(each.get("why", "")) == "" and int(each.get("n", 0)) > 0 and Bag.category(each["id"]) != "":
+			pick = each["id"]
+			break
+	t.want(pick, 1)
+	var friend_fair: bool = t.make_fair()
+	await ticks(2)
+	ok("and a fair trade with them is a good deal", pick != "" and friend_fair and t.asked() > 0.0 and Barter.lean(t.given(), t.asked(), true, t.saved()) == "Good deal" and m.ui.is_open() and m.ui._verdict.text == "Good deal", [pick, t.given(), t.asked(), t.saved(), m.ui._verdict.text if m.ui.is_open() else "shut"])
 	ok("and sees what is under the counter, but not all of it for sale", row("pack:noisemaker")["page"] == Catalog.UNDER and row("pack:noisemaker")["why"] == "" and row("gun:bolt")["why"] != "", [row("pack:noisemaker"), row("gun:bolt")])
 	Standing.did(who, &"stood", 60.0)
 	ok("family gets all of it", row("gun:bolt")["why"] == "" and Regulars.level(stall.title) == Regulars.Level.FAMILY)

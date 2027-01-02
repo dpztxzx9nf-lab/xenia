@@ -110,8 +110,10 @@ func infected(z: float, x := 0.0) -> CharacterBody3D:
 	return made
 
 
-func _hit(z: Node, amount: float, zone: int) -> void:
-	p.player._mark_hit(zone, p.player._hurt_combat_target(z, amount, zone))
+func _hit(z: Node, amount: float, zone: int) -> float:
+	var dealt: float = p.player._hurt_combat_target(z, amount, zone)
+	p.player._mark_hit(zone, dealt)
+	return dealt
 
 
 func _check_numbers() -> void:
@@ -119,11 +121,10 @@ func _check_numbers() -> void:
 	var b := infected(-6.0, 1.5)
 	await ticks(12)
 	hud._numbers.clear()
-	_hit(a, 0.3, Zombie.Zone.BODY)
-	_hit(a, 0.3, Zombie.Zone.BODY)
-	ok("hits on one body add up", hud._numbers.size() == 1 and hud._numbers[0].text == "60", hud._numbers)
-	_hit(b, 0.2, Zombie.Zone.BODY)
-	ok("another body has its own", hud._numbers.size() == 2 and hud._numbers[1].text == "20", hud._numbers.map(func(one: Dictionary) -> String: return one.text))
+	var piled := _hit(a, 0.3, Zombie.Zone.BODY) + _hit(a, 0.3, Zombie.Zone.BODY)
+	ok("hits on one body add up", hud._numbers.size() == 1 and hud._numbers[0].text == Weapons.damage_words(piled), hud._numbers)
+	var other := _hit(b, 0.2, Zombie.Zone.BODY)
+	ok("another body has its own", hud._numbers.size() == 2 and hud._numbers[1].text == Weapons.damage_words(other), hud._numbers.map(func(one: Dictionary) -> String: return one.text))
 	hud._numbers.clear()
 	# One swing that reaches both, as a blade does.
 	p.player._hurt_combat_target(a, 0.4, Zombie.Zone.MELEE)

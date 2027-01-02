@@ -117,6 +117,9 @@ var _flood: OmniLight3D
 var _hum: AudioStreamPlayer3D
 var _voice: AudioStreamPlayer3D
 var dice := RandomNumberGenerator.new()
+var _rule_spots: Array = []
+var _rule_people: Dictionary = {}
+var _idle_wait := 0.0
 
 
 static func boot(owner_play: Node, world: Node3D, who: Node3D) -> Node3D:
@@ -187,10 +190,20 @@ func _process(delta: float) -> void:
 			_begin_wave(wave + 1)
 	if phase != Phase.IDLE and not _following:
 		_check_leave()
-	_tick_team(delta)
+	# Far from every generator, with none running, the racks, stores and lamp can wait a moment.
+	var busy := running() or _following or not jobs.is_empty() or not rules.doors.rows.is_empty() or carrying() or _prying >= 0
+	if busy:
+		_idle_wait = 0.0
+		_tick_team(delta)
+		_paint()
+	else:
+		_idle_wait -= delta
+		if _idle_wait <= 0.0:
+			_idle_wait = 0.2
+			_tick_team(0.2)
+			_paint()
 	_tell_standing(delta)
 	_tell_rests(delta)
-	_paint()
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
@@ -284,7 +297,9 @@ func start(i: int, here: Vector3) -> bool:
 	if not Net.is_online():
 		_start_alone(i)
 	elif _runs_world():
-		if not rules.start(i, here):
+		# The first wave is sized by who is near, so those places are gathered even if the last look was idle.
+		var spots: Array = host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))
+		if not rules.start(i, here, 0.0, spots):
 			return false
 		_spread()
 	elif _asked < 0:
@@ -611,7 +626,8 @@ func accept(from: int, data: Dictionary) -> void:
 			if not _runs_world() or not ClanPass.number(data.get("i")):
 				return
 			var body: Variant = host.remotes.get(from)
-			if is_instance_valid(body) and not body.is_down() and rules.start(int(data["i"]), zone.to_local(body.global_position), 1.4):
+			var spots: Array = host._bodies().map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
+			if is_instance_valid(body) and not body.is_down() and rules.start(int(data["i"]), zone.to_local(body.global_position), 1.4, spots):
 				_spread()
 		"job", "pry":
 			if not _runs_world() or not ClanPass.number(data.get("i")):
@@ -702,7 +718,11 @@ func _tick_shared(delta: float) -> void:
 	if _runs_world():
 		_knows = true
 		rules.between = 0.25 if fast else BETWEEN
-		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position)), _people()):
+		# Far from every holdout the places of the players are not needed, so they are not gathered.
+		if rules.needs_spots(delta):
+			_rule_spots = host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))
+			_rule_people = _people()
+		if rules.tick(delta, _rule_spots, _rule_people):
 			_spread()
 	elif me != 0 and not _knows and not _heard.is_empty():
 		_hush -= delta

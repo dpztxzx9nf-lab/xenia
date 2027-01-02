@@ -57,25 +57,36 @@ func _check_vest() -> void:
 	ok("fired, the M4 does not", m4 > 0.0 and m4 < float(Weapons.spec("m4")["damage"]) * 0.8, m4)
 
 
-## Really fired, at the chest.
+## Really fired, at the chest. Spread can carry one round off the vest, so a miss of the vest is shot again.
 func _shoot(kind: String) -> float:
 	await field()
 	await take(kind)
 	var zombie := dummy(5.0, 0, Variants.ARMORED)
 	await ticks(4)
-	zombie.health = 60.0
 	Input.action_press("weapon_aim")
 	await ticks(40)
 	face(Vector3.RIGHT)
 	p.player.camera_rig.pitch = -0.09
 	await ticks(3)
-	Input.action_press("attack")
-	await ticks(2)
-	Input.action_release("attack")
-	await ticks(6)
+	var dealt := -1.0
+	for _shot in 8:
+		if not is_instance_valid(zombie):
+			break
+		zombie.health = 60.0
+		Input.action_press("attack")
+		await ticks(2)
+		Input.action_release("attack")
+		await ticks(6)
+		if not is_instance_valid(zombie):
+			dealt = -1.0
+			break
+		dealt = 60.0 - zombie.health
+		if p.player._picked_zone == Zombie.Zone.VEST:
+			break
+		await ticks(8)
 	Input.action_release("weapon_aim")
 	await ticks(20)
-	return 60.0 - zombie.health if is_instance_valid(zombie) else -1.0
+	return dealt
 
 
 func _check_noise() -> void:

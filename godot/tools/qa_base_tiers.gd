@@ -43,5 +43,8 @@ func _ready() -> void:
 	ok("a proving raid opens with a smaller wave", Tiers.raid_open(Tiers.CAMP) < Tiers.raid_size(Tiers.CAMP) and Tiers.raid_open(Tiers.FORTRESS) < Tiers.raid_size(Tiers.FORTRESS))
 	ok("higher proving raids end with a heavy infected", not Tiers.raid_boss(Tiers.CAMP) and not Tiers.raid_boss(Tiers.OUTPOST) and Tiers.raid_boss(Tiers.COMPOUND) and Tiers.raid_boss(Tiers.FORTRESS))
 	ok("each raise names what opened", "eight snap slots" in Tiers.unlock_words(Tiers.OUTPOST) and "vault hatch" in Tiers.unlock_words(Tiers.FORTRESS))
+	ok("the next goal names what is still missing", "more hardware" in Tiers.goal_words(Tiers.CAMP, 0, 0, false) and "proving raid" in Tiers.goal_words(Tiers.CAMP, 99, 99, false))
+	ok("a ready Camp says the Outpost can be raised", Tiers.goal_words(Tiers.CAMP, Tiers.cost_hardware(Tiers.OUTPOST), Tiers.cost_scrap(Tiers.OUTPOST), true) == "Ready to raise Outpost.")
+	ok("the first rank is a short grind", Tiers.cost_hardware(Tiers.OUTPOST) <= 12 and Tiers.cost_scrap(Tiers.OUTPOST) <= 28)
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))

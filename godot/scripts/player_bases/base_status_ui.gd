@@ -8,6 +8,7 @@ const Perks := preload("res://scripts/player_bases/base_perks.gd")
 const Prod := preload("res://scripts/player_bases/base_production.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Tiers := preload("res://scripts/player_bases/base_tiers.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 
@@ -112,6 +113,8 @@ func refresh() -> void:
 	for child in _lines.get_children():
 		_lines.remove_child(child)
 		child.queue_free()
+	var money: Vector2i = base.trade.within_reach() if base.get("trade") != null else Vector2i.ZERO
+	_add("%s  ·  %d snap slots" % [Tiers.name_of(int(base.rank)), Tiers.slots(int(base.rank))], Tiers.goal_words(int(base.rank), money.x, money.y, base.raid_held == true), UiKit.AMBER)
 	_add("Generator", _gen_words(base, row, sky, rates), _gen_tint(base, row, sky))
 	_add("Fuel tank", "%d of %d" % [roundi(row["fuel"]), roundi(Prod.holds(maxi(int(sky["gen"]), 1)))], UiKit.AMBER if float(row["fuel"]) < Prod.holds(maxi(int(sky["gen"]), 1)) * Prod.LOW else UiKit.INK)
 	_add("Greenhouse", _grow_words(base, "greenhouse"), UiKit.INK)

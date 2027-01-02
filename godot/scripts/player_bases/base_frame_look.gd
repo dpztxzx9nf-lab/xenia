@@ -111,10 +111,10 @@ static func _draw_shell(kit: Kit, row: Dictionary, at: Vector3, turn: Basis) -> 
 		"roof":
 			kit.box(at + Vector3(0, Frame.STORY - 0.08, 0), Vector3(wide + 0.12, 0.14, wide + 0.12), tint, Basis.IDENTITY, 0.02)
 		"stair":
-			for step in 8:
-				var rise := Frame.STORY * float(step + 1) / 8.0
-				var along := -wide * 0.5 + (float(step) + 0.5) * wide / 8.0
-				kit.box(at + turn * Vector3(0, rise * 0.5, along), Vector3(1.15, rise, wide / 8.0 + 0.02), tint, turn, 0.01)
+			for step in Frame.STEPS:
+				var top := Frame.FLOOR_TOP + Frame.STORY * float(step + 1) / float(Frame.STEPS)
+				var along := -wide * 0.5 + (float(step) + 0.5) * wide / float(Frame.STEPS)
+				kit.box(at + turn * Vector3(0, top * 0.5, along), Vector3(1.15, top, wide / float(Frame.STEPS) + 0.02), tint, turn, 0.01)
 		"wall":
 			kit.box(at + Vector3(0, tall * 0.5, 0), Vector3(wide, tall, thick), tint, turn, 0.02)
 			_posts(kit, at, turn, tall)
@@ -190,7 +190,10 @@ static func _solid(piece: Node3D, row: Dictionary, keeper: Node3D, key: String, 
 		"roof":
 			Look._solid(body, Vector3(Frame.CELL, 0.14, Frame.CELL), Vector3(0, Frame.STORY - 0.08, 0))
 		"stair":
-			Look._solid(body, Vector3(1.15, 0.16, Frame.CELL), Vector3(0, Frame.STORY * 0.5, 0), 0.0, -0.72)
+			for step in Frame.STEPS:
+				var top := Frame.FLOOR_TOP + Frame.STORY * float(step + 1) / float(Frame.STEPS)
+				var along := -Frame.CELL * 0.5 + (float(step) + 0.5) * Frame.CELL / float(Frame.STEPS)
+				Look._solid(body, Vector3(1.15, top, Frame.CELL / float(Frame.STEPS) + 0.02), Vector3(0, top * 0.5, along))
 		"wall":
 			Look._solid(body, Vector3(Frame.CELL, Frame.WALL_TALL, Frame.WALL_THICK), Vector3(0, Frame.WALL_TALL * 0.5, 0))
 		"door":

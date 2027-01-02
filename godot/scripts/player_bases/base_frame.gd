@@ -16,6 +16,8 @@ const STORY := 2.6
 const MOST := 180
 const WALL_TALL := 2.45
 const WALL_THICK := 0.16
+const FLOOR_TOP := 0.12  # Walking surface of a floor panel.
+const STEPS := 10  # Risers a player can step, from one floor to the next.
 
 const SHELL: Array[String] = ["wall", "floor", "door", "window", "stair", "roof", "gate", "port"]
 const INSIDE: Array[String] = ["store", "bench", "bed", "lamp", "bay"]
@@ -136,10 +138,28 @@ static func cell_ok(x: int, z: int, y: int, rank: int) -> bool:
 	return x >= -HALF and x < HALF and z >= -HALF and z < HALF and y >= 0 and y < stories(rank)
 
 
+## One key for a physical edge. Opposite cells name the same wall line.
+## Axis 0 is a line of constant z. Axis 1 is a line of constant x.
+static func edge_of(row: Dictionary) -> Array:
+	var x := int(row.get("x", 0))
+	var z := int(row.get("z", 0))
+	var y := int(row.get("y", 0))
+	match int(row.get("turn", 0)):
+		0:
+			return [x, z + 1, y, 0]
+		1:
+			return [z, x + 1, y, 1]
+		2:
+			return [x, z, y, 0]
+		_:
+			return [z, x, y, 1]
+
+
 static func key_of(row: Dictionary) -> String:
 	var kind := String(row.get("kind", ""))
 	if is_edge(kind):
-		return "e:%d:%d:%d:%d" % [int(row["x"]), int(row["z"]), int(row["y"]), int(row["turn"])]
+		var edge: Array = edge_of(row)
+		return "e:%d:%d:%d:%d" % [int(edge[0]), int(edge[1]), int(edge[2]), int(edge[3])]
 	return "c:%s:%d:%d:%d" % [kind if kind != "bay" else "bay%d" % int(row.get("bay", -1)), int(row["x"]), int(row["z"]), int(row["y"])]
 
 
@@ -285,9 +305,18 @@ static func beds_of(frame: Array) -> int:
 
 
 static func clean(raw: Variant, rank := Tiers.LAST) -> Array:
+	return sift(raw, rank)["frame"]
+
+
+## Pieces that survive cleaning, in the order they were saved, and the saved index of each.
+## Wear keys are `fN` for that saved index, so a caller remaps them with `kept`.
+static func sift(raw: Variant, rank := Tiers.LAST) -> Dictionary:
 	var pending: Array = []
 	if raw is Array:
+		var at := 0
 		for each: Variant in raw:
+			var index := at
+			at += 1
 			if pending.size() >= MOST or each is not Dictionary:
 				continue
 			var kind := String(each.get("kind", ""))
@@ -305,27 +334,44 @@ static func clean(raw: Variant, rank := Tiers.LAST) -> Array:
 			}
 			if kind == "bay":
 				row["bay"] = int(each["bay"]) if ClanPass.number(each.get("bay")) else -1
-			pending.append(row)
-	# Floors and stairs first, lowest story first, so an upper room is not dropped
-	# only because it was written before the floor under it.
-	pending.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ay := int(a["y"])
-		var by := int(b["y"])
-		if ay != by:
-			return ay < by
-		return _order(String(a["kind"])) < _order(String(b["kind"])))
+			pending.append({"row": row, "at": index})
+	# Keep saved order. Accept a piece once its support is already kept, and repeat
+	# so an upper room written before its floor is not dropped.
+	var ok: Array = []
+	ok.resize(pending.size())
+	ok.fill(false)
+	var grew := true
+	while grew:
+		grew = false
+		var have: Array = []
+		for i in pending.size():
+			if ok[i]:
+				have.append(pending[i]["row"])
+		for i in pending.size():
+			if ok[i]:
+				continue
+			if refuse(have, pending[i]["row"], rank) == "":
+				ok[i] = true
+				grew = true
+				have.append(pending[i]["row"])
 	var found: Array = []
-	for row: Dictionary in pending:
-		if refuse(found, row, rank) == "":
-			found.append(row)
-	return found
+	var kept: Array = []
+	for i in pending.size():
+		if ok[i]:
+			found.append(pending[i]["row"])
+			kept.append(int(pending[i]["at"]))
+	return {"frame": found, "kept": kept}
 
 
-static func _order(kind: String) -> int:
-	if kind == "floor":
-		return 0
-	if kind == "stair":
-		return 1
-	if kind in EDGES:
-		return 2
-	return 3
+## Move `fN` wear onto the pieces that cleaning kept. Other parts stay as they are.
+static func remap_wear(wear: Dictionary, kept: Array) -> Dictionary:
+	var out := {}
+	for part: Variant in wear:
+		var key := String(part)
+		if is_part(key):
+			var neu := kept.find(int(key.substr(1)))
+			if neu >= 0:
+				out[part_of(neu)] = wear[part]
+		else:
+			out[key] = wear[part]
+	return out

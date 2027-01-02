@@ -1579,7 +1579,9 @@ func load_state() -> void:
 					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
 	rank = Tiers.from_save(data.get("rank"), Tiers.inferred(_bays, walls_tier)) if data.has("rank") else Tiers.inferred(_bays, walls_tier)
-	frame = Frame.clean(data.get("frame"), rank)
+	var sifted := Frame.sift(data.get("frame"), rank)
+	frame = sifted["frame"]
+	wear = Frame.remap_wear(wear, sifted["kept"])
 	hints_step = Hints.from_save(data.get("hints"), _planted, rank, tier_of("generator") > 0)
 	prod = Prod.clean(data.get("prod"), _bays)
 	if data.get("prod") == null and tier_of("generator") > 0:
@@ -3026,7 +3028,7 @@ func _offer_frame(base: Node3D, i: int, key: String, pressed: bool) -> void:
 		prompt.say(title, LootHud.GOLD, "")
 		return
 	prompt.offer(key, "Take up %s" % title, LootHud.GOLD, "Hold to take it up")
-	if pressed and _hold(pressed) == &"held":
+	if _hold(pressed) == &"held":
 		if base == self:
 			lift_frame(i)
 		else:

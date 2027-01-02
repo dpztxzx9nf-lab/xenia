@@ -71,6 +71,8 @@ static func clean(raw: Variant) -> Dictionary:
 	var told: Array = raw["loose"] if raw.get("loose") is Array and (raw["loose"] as Array).size() == 2 else [0, 0]
 	var walls := _whole(raw.get("walls"), Catalog.max_tier("walls"))
 	var rank := Tiers.from_save(raw.get("rank"), Tiers.inferred(bays, walls))
+	var sifted := Frame.sift(raw.get("frame"), rank)
+	wear = Frame.remap_wear(wear, sifted["kept"])
 	return {
 		"wear": wear, "loose": [_whole(told[0] if raw.has("stash_hardware") else cash_lost(told[0]), hardware), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
@@ -85,7 +87,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"gate_side": _whole(raw.get("gate_side"), 3), "wall_shape": _whole(raw.get("wall_shape"), 2),
-		"yard": Yard.clean(raw.get("yard")), "frame": Frame.clean(raw.get("frame"), rank),
+		"yard": Yard.clean(raw.get("yard")), "frame": sifted["frame"],
 		"paint": _whole(raw.get("paint"), Yard.PAINT.size() - 1),
 		"yard_flag": raw.get("yard_flag") == true, "sign": Yard.clean_sign(raw.get("sign", "")),
 		"trophies": Trophy.clean(raw.get("trophies")),

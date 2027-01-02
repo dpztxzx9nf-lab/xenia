@@ -224,8 +224,8 @@ func _show_rank() -> void:
 	var need_hw := Tiers.cost_hardware(next)
 	var need_sc := Tiers.cost_scrap(next)
 	var raid: bool = keeper.raid_held
-	_rank_need.text = "Next: %s. Materials %d/%d hardware, %d/%d scrap. Raid at %s: %s." % [
-		Tiers.name_of(next), have_hw, need_hw, have_sc, need_sc, Tiers.name_of(now), "held" if raid else "still to hold"]
+	_rank_need.text = "%s  Materials %d/%d hardware, %d/%d scrap. Raid at %s: %s." % [
+		Tiers.goal_words(now, have_hw, have_sc, raid), have_hw, need_hw, have_sc, need_sc, Tiers.name_of(now), "held" if raid else "still to hold"]
 	_rank_go.visible = keeper.can_build()
 	_rank_go.disabled = not Tiers.ready(now, have_hw, have_sc, raid)
 	_rank_go.text = "Raise to %s" % Tiers.name_of(next)

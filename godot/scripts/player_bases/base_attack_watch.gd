@@ -267,7 +267,9 @@ func _tell() -> void:
 	var base: Node3D = _standing().get(_watching) if not row.is_empty() else null
 	if base == null:
 		_phase = -1
-		hud.follow("", "")
+		# The night watch owns this line while a raid or the idle rank goal is up.
+		if night == null or not night.holding_hud():
+			hud.follow("", "")
 		if not rows.is_empty():
 			_keep_up()
 		return
@@ -276,7 +278,8 @@ func _tell() -> void:
 		return  # See base_siege_watch.gd.
 	var title := "YOUR BASE" if base == _host else "%s'S BASE" % String(base.owner_id).to_upper()
 	if row[1] >= Attacks.Phase.HELD or away > Attacks.LEAVE * 2.0:
-		hud.follow("", "")
+		if night == null or not night.holding_hud():
+			hud.follow("", "")
 	elif away > Attacks.HOME and base == _host:
 		hud.follow(title, "GO BACK AND DEFEND IT  ·  %d m" % roundi(away), true)
 	elif row[1] == Attacks.Phase.WARN:

@@ -452,6 +452,18 @@ func take_carried(amount: int) -> Dictionary[String, int]:
 	return Materials.take_total(materials, amount)
 
 
+## The same pieces, when a kit or a vault has to give them back as they were.
+func take_materials(heap: Dictionary) -> bool:
+	var need := Materials.clean(heap)
+	if need.is_empty():
+		return true
+	if not Materials.can_pay(materials, need):
+		return false
+	Materials.take(materials, need)
+	save()
+	return true
+
+
 func add_heap(heap: Dictionary) -> void:
 	Materials.add(materials, heap)
 	save()

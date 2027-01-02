@@ -138,7 +138,7 @@ static func done(id: String, world: Node, player: Node) -> bool:
 		return false
 	if id == TAPE_ON:
 		return _tape_on(logistics, player, pack)
-	if scrap_for(id) > 0 and not wallet.spend_scrap(scrap_for(id)):
+	if scrap_for(id) > 0 and (not wallet.can_afford(0, scrap_for(id)) or not wallet.spend_scrap(scrap_for(id))):
 		return false
 	var anew := _renews(id, player)
 	for item: String in RECIPES[id]["needs"]:

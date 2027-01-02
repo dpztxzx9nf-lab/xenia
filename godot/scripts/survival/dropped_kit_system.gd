@@ -249,6 +249,7 @@ func drop_on_death(leaving := false) -> String:
 	var carried := _purse()
 	kit["hardware"] = carried.hardware if carried else 0
 	kit["scrap"] = carried.scrap if carried else 0
+	kit["materials"] = carried.materials.duplicate() if carried else {}
 	kit["goods"] = carried.goods.duplicate() if carried else {}
 	if not _kit_worth_dropping(kit):
 		_strip_kit(kit)
@@ -522,6 +523,7 @@ func snapshot_kit() -> Dictionary:
 		"hardware": 0,
 		"goods": {},
 		"scrap": 0,
+		"materials": {},
 	}
 	if player == null:
 		return kit
@@ -530,6 +532,7 @@ func snapshot_kit() -> Dictionary:
 		kit["hardware"] = purse.hardware
 		kit["goods"] = purse.goods.duplicate()
 		kit["scrap"] = purse.scrap
+		kit["materials"] = purse.materials.duplicate()
 	for kind: String in player.owned_weapons:
 		if kind == "" or kind == STARTER:
 			continue
@@ -612,7 +615,12 @@ func _strip_kit(kit: Dictionary) -> void:
 	player.world_shield = 0.0
 	var purse := _purse()
 	if purse:
-		purse.hand_over(mini(int(kit.get("hardware", 0)), purse.hardware), mini(int(kit.get("scrap", 0)), purse.scrap))
+		purse.hand_over(mini(int(kit.get("hardware", 0)), purse.hardware), 0)
+		var held := Materials.clean(kit.get("materials"))
+		if held.is_empty():
+			purse.hand_over(0, mini(int(kit.get("scrap", 0)), purse.scrap))
+		elif not purse.take_materials(held):
+			purse.hand_over(0, mini(int(kit.get("scrap", 0)), purse.scrap))
 		var fell := Goods.clean(kit.get("goods"))
 		for id: String in fell:
 			purse.take_goods(id, mini(fell[id], purse.goods.get(id, 0)))
@@ -681,7 +689,11 @@ func _grant_kit(kit: Variant) -> void:
 	var purse := _purse()
 	if purse:
 		purse.add_hardware(clampi(int(kit.get("hardware", 0)), 0, MOST_MONEY), "Kit")
-		purse.add_scrap(clampi(int(kit.get("scrap", 0)), 0, MOST_MONEY), "Kit")
+		var held := Materials.clean(kit.get("materials"), MOST_MONEY)
+		if held.is_empty():
+			purse.add_scrap(clampi(int(kit.get("scrap", 0)), 0, MOST_MONEY), "Kit")
+		else:
+			purse.add_heap(held)
 		var found := Goods.clean(kit.get("goods"), MOST_MONEY)
 		# It fell while there was still cash.
 		var old := Goods.for_money(clampi(int(kit.get("cash", 0)), 0, MOST_MONEY))
@@ -702,7 +714,10 @@ static func money_words(kit: Variant) -> String:
 	var parts := PackedStringArray()
 	if int(kit.get("hardware", 0)) > 0:
 		parts.append("%d hardware" % int(kit["hardware"]))
-	if int(kit.get("scrap", 0)) > 0:
+	var held := Materials.clean(kit.get("materials"))
+	if not held.is_empty():
+		parts.append(Materials.words(held))
+	elif int(kit.get("scrap", 0)) > 0:
 		parts.append(Materials.cost_words(int(kit["scrap"])))
 	var goods := MoneyKey.count(Goods.clean(kit.get("goods")))
 	if goods > 0:

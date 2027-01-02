@@ -621,6 +621,10 @@ func aim(zombie: CharacterBody3D, people: Array[Node3D]) -> Node3D:
 	var around := _yard_way(base, spot, goal)
 	if around.is_finite():
 		zombie.way_by = around
+	elif least > GRABS:
+		var clear := _trap_way(base, spot, goal)
+		if clear.is_finite():
+			zombie.way_by = clear
 	return best
 
 
@@ -779,6 +783,37 @@ func _yard_way(base: Node3D, spot: Vector3, goal: Vector3) -> Vector3:
 			return zone.to_global(stand)
 		var left: Vector3 = at + side * 2.3
 		var right: Vector3 = at - side * 2.3
+		var pick: Vector3 = left if _flat(spot, left) + _flat(left, goal) <= _flat(spot, right) + _flat(right, goal) else right
+		pick.y = Places.height_at(pick.x, pick.z)
+		return zone.to_global(pick)
+	return Vector3.INF
+
+
+## Spikes, wire and propane on the way: step round them unless somebody is already close.
+func _trap_way(base: Node3D, spot: Vector3, goal: Vector3) -> Vector3:
+	if base.yard.is_empty():
+		return Vector3.INF
+	var walk := goal - spot
+	walk.y = 0.0
+	if walk.length() < 0.6:
+		return Vector3.INF
+	var along := walk.normalized()
+	var side := along.cross(Vector3.UP)
+	for i in base.yard.size():
+		var row: Dictionary = base.yard[i]
+		var kind := String(row.get("kind", ""))
+		if kind not in Yard.TRAPS or int(row.get("worn", 0)) >= 100:
+			continue
+		var trap: Vector3 = (base.core_at() as Vector3) + (Yard.slot_at(int(row["slot"]))[0] as Vector3).rotated(Vector3.UP, base._yaw)
+		var to := trap - spot
+		to.y = 0.0
+		var hit := to.dot(along)
+		if hit < 0.4 or hit > walk.length() + 0.4:
+			continue
+		if absf(to.dot(side)) > 1.35:
+			continue
+		var left: Vector3 = trap + side * 2.1
+		var right: Vector3 = trap - side * 2.1
 		var pick: Vector3 = left if _flat(spot, left) + _flat(left, goal) <= _flat(spot, right) + _flat(right, goal) else right
 		pick.y = Places.height_at(pick.x, pick.z)
 		return zone.to_global(pick)

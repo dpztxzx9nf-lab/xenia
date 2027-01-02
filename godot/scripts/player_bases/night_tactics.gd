@@ -61,8 +61,10 @@ static func crowd(many: int, nights: int, push: int, last: bool, dice: RandomNum
 		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
 	if last and rank >= 4:
 		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
-	var quick := 0.12 + 0.025 * hard
-	var plated := 0.02 * hard
+	if last and hard >= 6:
+		made.append([Zombie.Kind.WALKER, Variants.HOWLER])
+	var quick := 0.12 + 0.03 * hard
+	var plated := 0.025 * hard
 	while made.size() < many:
 		var roll := dice.randf()
 		if roll < quick:

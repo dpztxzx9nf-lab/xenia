@@ -362,6 +362,21 @@ func held_word() -> int:
 	return 0 if not burden.busy() else 2 if _hands_spent else 1
 
 
+## The gas goes into a generator instead of into bottles. The empty tank stays in hand.
+func empty_held() -> bool:
+	if not burden.busy() or _hands_spent:
+		return false
+	_hands_spent = true
+	if is_instance_valid(_hands):
+		_hands.queue_free()
+	_hands = Shapes.in_hands(true)
+	add_child(_hands)
+	_hands.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	burden.take(_hands, Shapes.GRIPS, PACE, Shapes.in_hands.bind(true))
+	_world.props._play("hiss", _player.global_position + Vector3.UP * 0.6)
+	return true
+
+
 func put_down() -> void:
 	if not burden.busy():
 		return

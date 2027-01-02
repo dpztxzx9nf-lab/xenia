@@ -2773,12 +2773,12 @@ func throw_case(kind: String, at: Vector3, along: Vector3, drift: Vector3, who: 
 	shell.thrower = (who as CollisionObject3D).get_rid() if who is CollisionObject3D else RID()
 	# Over the shoulder a case is a few pixels long, so there it is drawn a little larger.
 	var near: bool = who == self and camera_rig != null and camera_rig.has_method("in_eye_view") and camera_rig.in_eye_view()
-	shell.shape(float(port[1]), float(port[2]), bool(port[3]), 1.0 if near else CASE_FAR_SIZE)
+	shell.shape(float(port[1]), float(port[2]), bool(port[3]), 1.14 if near else CASE_FAR_SIZE)
 	var up := Boot.surface_up(at)
 	var barrel := along.normalized()
 	var right := barrel.cross(up)
 	right = right.normalized() if right.length() > 0.001 else global_transform.basis.x
-	var push: Vector3 = right * randf_range(1.9, 2.8) + up * randf_range(1.3, 2.1) - barrel * randf_range(0.2, 0.8)
+	var push: Vector3 = right * randf_range(2.2, 3.2) + up * randf_range(1.5, 2.4) - barrel * randf_range(0.25, 0.9)
 	if nth >= 0:
 		var turn := TAU * nth / 6.0
 		at += right * cos(turn) * 0.012 + up * sin(turn) * 0.012

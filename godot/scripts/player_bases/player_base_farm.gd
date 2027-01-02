@@ -50,10 +50,19 @@ const YEAR := 17280.0 * 4.0
 const LOOKS_AHEAD := 2400.0  # Seconds for which frost is foretold.
 
 const KINDS: Array[String] = ["garden", "greenhouse", "water"]
-const BEDS: Array[int] = [2, 4, 4]
+const BEDS: Array[int] = [2, 4, 4, 4, 4]
 const WET := {"garden": 20.0, "greenhouse": 45.0}  # Minutes that one watering lasts.
 const PACE := {"garden": 1.0, "greenhouse": 1.6}
-const HOLDS: Array[float] = [12.0, 24.0, 40.0]  # Drinks in the barrels.
+
+
+static func pace_of(kind: String, tier: int) -> float:
+	var pace := float(PACE.get(kind, 1.0))
+	if tier >= 4:
+		pace *= 1.12
+	if tier >= 5:
+		pace *= 1.12
+	return pace
+const HOLDS: Array[float] = [12.0, 24.0, 40.0, 56.0, 72.0]  # Drinks in the barrels.
 const PUMPS := 150.0  # Seconds in which the pump of the last tier fills them.
 const RAIN_FILLS := 240.0  # And a good rain.
 const WEATHER_FILLS := 10800.0  # And whatever weather there was while nobody looked.
@@ -67,11 +76,11 @@ static func now() -> int:
 
 
 static func beds_of(kind: String, tier: int) -> int:
-	return BEDS[clampi(tier, 1, 3) - 1] if kind in ["garden", "greenhouse"] else 0
+	return BEDS[clampi(tier, 1, BEDS.size()) - 1] if kind in ["garden", "greenhouse"] else 0
 
 
 static func holds(tier: int) -> float:
-	return HOLDS[clampi(tier, 1, 3) - 1]
+	return HOLDS[clampi(tier, 1, HOLDS.size()) - 1]
 
 
 ## Nothing told or saved is believed before it has been through here.
@@ -148,7 +157,7 @@ static func stand(row: Dictionary, held: Dictionary, clock: int, sky := {}) -> D
 			var bed: Array = beds[i]
 			if bed[0] >= 0:
 				if bed[1] < 1.0:
-					bed[1] = minf(bed[1] + minf(step, bed[2] / dries) * suits(bed[0], air) / seconds_of(kind, bed[0]), 1.0)
+					bed[1] = minf(bed[1] + minf(step, bed[2] / dries) * suits(bed[0], air) / seconds_of(kind, bed[0], tier), 1.0)
 				if tender(bed):
 					nip[i] = minf(nip[i] + step * _bites(air) / NIPS, 1.0)
 			bed[2] = maxf(bed[2] - step * dries, 0.0)
@@ -240,8 +249,8 @@ static func wants_cloth(row: Dictionary, sky: Dictionary) -> bool:
 
 
 ## Seconds from seed to harvest in wet soil.
-static func seconds_of(kind: String, crop: int) -> float:
-	return float(GROWS[CROPS[crop]]) * 60.0 / float(PACE[kind])
+static func seconds_of(kind: String, crop: int, tier := 1) -> float:
+	return float(GROWS[CROPS[crop]]) * 60.0 / pace_of(kind, tier)
 
 
 ## Rain on all of it for so many seconds.

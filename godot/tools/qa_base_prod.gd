@@ -114,7 +114,7 @@ func _check_stand() -> void:
 	ok("production goes through the shared rules", cleaned.get("prod") is Dictionary and float(cleaned["prod"]["fuel"]) == 9.0, cleaned.get("prod"))
 	ok("prod is something the clan may ask", "prod" in Rules.ASKS)
 	var desk := FileAccess.get_file_as_string("res://scripts/coop/shared_desk.gd")
-	ok("the dedicated server forwards production asks", desk.contains("\"food\", \"prod\""), desk.contains("prod"))
+	ok("the dedicated server forwards production asks", desk.contains("\"branch\", \"prod\""), desk.contains("prod"))
 	ok("and it returns wood taken from a clan pile", desk.contains("\"food\", \"wood\""))
 	var kept := Prod.clean({"at": 1_000, "fuel": 0.0, "wood": 8.0, "parts": 3.0, "scrap": 12.0}, bays)
 	ok("an empty generator tank does not wipe wood, parts or scrap", float(kept["wood"]) == 8.0 and float(kept["parts"]) == 3.0 and float(kept["scrap"]) == 12.0, kept)

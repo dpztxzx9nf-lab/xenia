@@ -504,11 +504,11 @@ static func _draw_banner(kit: Kit, trim: Color, accent: Color) -> void:
 
 # The stations
 
-static func raise_station(kind: String, tier: int, trim: Color, accent: Color, keeper: Node3D = null, part := "") -> Node3D:
+static func raise_station(kind: String, tier: int, trim: Color, accent: Color, keeper: Node3D = null, part := "", branch := "") -> Node3D:
 	var root := Node3D.new()
 	root.name = kind.capitalize()
-	var t := clampi(tier, 1, 3)
-	var key := "%s|%d|%s|%s" % [kind, t, trim.to_html(), accent.to_html()]
+	var t := clampi(tier, 1, 5)
+	var key := "%s|%d|%s|%s|%s" % [kind, t, trim.to_html(), accent.to_html(), branch]
 	var body := _body(root, "metal", keeper, part)
 	if Rooms.has_shop(kind):
 		_stand(root, "shop|" + key, func(kit: Kit) -> void: Rooms.draw_shop(kit, kind, t, trim, accent))
@@ -617,7 +617,78 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 			_solid(body, Vector3(1.0, 1.0, 0.5), Vector3(1.25, 0.5, -2.3))
 		_:
 			_solid(body, Vector3(1.2, 1.2, 1.2), Vector3(0, 0.6, 0))
+	if t > 3 or branch != "":
+		_stand(root, "rise|" + key, func(kit: Kit) -> void: _draw_rise(kit, kind, t, branch, trim, accent))
+	_stand(root, "board|" + key, func(kit: Kit) -> void: _draw_board(kit, t, branch, trim, accent))
+	_solid(body, Vector3(0.42, 1.15, 0.08), Vector3(1.42, 0.72, 1.18))
 	return root
+
+
+## Extra real kit that comes with the later levels, and with a chosen branch.
+static func _draw_rise(kit: Kit, kind: String, t: int, branch: String, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	if t > 3:
+		kit.box(Vector3(-1.15, 0.18, 1.05), Vector3(0.55, 0.36, 0.4), dark, Basis.IDENTITY, 0.02)
+		kit.box(Vector3(-1.15, 0.4, 1.05), Vector3(0.5, 0.08, 0.36), steel, Basis.IDENTITY, 0.0)
+	if t > 4:
+		kit.box(Vector3(1.15, 0.22, -1.05), Vector3(0.48, 0.44, 0.38), _paint(OLIVE), Basis.IDENTITY, 0.02)
+		kit.batch = "lit"
+		kit.box(Vector3(1.15, 0.46, -1.05), Vector3(0.28, 0.04, 0.08), accent, Basis.IDENTITY, 0.0)
+		kit.batch = "main"
+	match branch:
+		"solar":
+			for k in 3:
+				kit.box(Vector3(-0.7 + k * 0.7, 2.55, -0.15), Vector3(0.62, 0.04, 1.15), Color("1C3A5A"), Basis(Vector3.RIGHT, -0.45), 0.0)
+				kit.box(Vector3(-0.7 + k * 0.7, 2.28, 0.28), Vector3(0.06, 0.5, 0.06), steel, Basis.IDENTITY, 0.0)
+		"fuel":
+			kit.tube(Vector3(-1.05, 0.0, -0.85), Vector3(-1.05, 1.35, -0.85), 0.28, _paint(RED), 12)
+			kit.tube(Vector3(-1.05, 1.35, -0.85), Vector3(-1.05, 1.48, -0.85), 0.3, dark, 12)
+			kit.box(Vector3(-1.05, 0.7, -0.55), Vector3(0.08, 0.08, 0.4), steel, Basis.IDENTITY, 0.0)
+		"ammo_press":
+			kit.box(Vector3(0.95, 1.05, 0.15), Vector3(0.42, 0.08, 0.5), dark, Basis.IDENTITY, 0.0)
+			for x: float in [0.8, 1.1]:
+				kit.tube(Vector3(x, 1.08, 0.05), Vector3(x, 1.62, 0.05), 0.028, steel, 6)
+			kit.box(Vector3(0.95, 1.62, 0.05), Vector3(0.4, 0.12, 0.24), _paint(OLIVE), Basis.IDENTITY, 0.02)
+			for k in 3:
+				kit.box(Vector3(-0.9 + k * 0.28, 1.08, 0.28), Vector3(0.22, 0.12, 0.16), _paint(HAZARD), Basis.IDENTITY, 0.0)
+		"attachment_lab":
+			kit.box(Vector3(-0.95, 1.55, -0.58), Vector3(0.7, 0.7, 0.06), steel, Basis.IDENTITY, 0.0)
+			for k in 4:
+				kit.box(Vector3(-1.15 + k * 0.14, 1.55, -0.54), Vector3(0.08, 0.28, 0.04), dark, Basis.IDENTITY, 0.0)
+			kit.box(Vector3(0.9, 1.08, 0.22), Vector3(0.5, 0.16, 0.28), _paint(PALE), Basis.IDENTITY, 0.02)
+		"vehicle_shop":
+			kit.box(Vector3(0, 2.55, -0.4), Vector3(2.6, 0.12, 0.18), steel, Basis.IDENTITY, 0.02)
+			kit.tube(Vector3(0, 2.5, -0.4), Vector3(0, 1.7, -0.4), 0.03, dark, 6)
+			kit.box(Vector3(0, 1.62, -0.4), Vector3(0.28, 0.16, 0.22), _paint(HAZARD), Basis.IDENTITY, 0.02)
+		"fuel_depot":
+			for x: float in [-1.55, 1.55]:
+				kit.tube(Vector3(x, 0.0, -1.7), Vector3(x, 1.55, -1.7), 0.32, _paint(RED), 12)
+				kit.tube(Vector3(x, 1.55, -1.7), Vector3(x, 1.68, -1.7), 0.34, dark, 12)
+		"vault":
+			kit.box(Vector3(0, 2.15, -0.55), Vector3(1.7, 0.18, 1.2), steel, Basis.IDENTITY, 0.03)
+			kit.box(Vector3(0, 1.05, -0.68), Vector3(1.86, 1.9, 0.08), dark, Basis.IDENTITY, 0.0)
+		"trade_post":
+			kit.box(Vector3(0, 0.92, 0.85), Vector3(1.7, 0.08, 0.55), _paint(WOOD, Surface.Kind.WOOD), Basis.IDENTITY, 0.02)
+			kit.box(Vector3(-0.55, 0.46, 0.85), Vector3(0.1, 0.92, 0.1), steel, Basis.IDENTITY, 0.0)
+			kit.box(Vector3(0.55, 0.46, 0.85), Vector3(0.1, 0.92, 0.1), steel, Basis.IDENTITY, 0.0)
+			kit.box(Vector3(0.35, 1.05, 0.85), Vector3(0.28, 0.18, 0.22), _paint(HAZARD), Basis.IDENTITY, 0.02)
+			kit.box(Vector3(-0.3, 1.08, 0.85), Vector3(0.34, 0.22, 0.26), _paint(OLIVE), Basis.IDENTITY, 0.02)
+
+
+## The board at the bay that opens its upgrade sheet. A steel plate, a lamp, and the level.
+static func _draw_board(kit: Kit, t: int, branch: String, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	kit.box(Vector3(1.42, 0.55, 1.18), Vector3(0.06, 1.1, 0.06), dark, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(1.42, 1.05, 1.18), Vector3(0.42, 0.55, 0.05), steel, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(1.42, 1.05, 1.21), Vector3(0.36, 0.48, 0.02), trim.darkened(0.25), Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	for k in t:
+		kit.box(Vector3(1.28 + k * 0.07, 1.18, 1.225), Vector3(0.05, 0.08, 0.01), accent, Basis.IDENTITY, 0.0)
+	if branch != "":
+		kit.box(Vector3(1.42, 0.9, 1.225), Vector3(0.28, 0.06, 0.01), accent.lightened(0.2), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
 
 
 ## What a farm piece looks like only changes with this.
@@ -805,10 +876,12 @@ static func _draw_vault(kit: Kit, t: int, trim: Color, accent: Color) -> void:
 	for y: float in [0.42, tall - 0.4]:
 		kit.tube(Vector3(-0.68, y - 0.12, 0.7), Vector3(-0.68, y + 0.12, 0.7), 0.055, dark, 8)
 	# A bank of lockboxes on the roof for every tier after the first.
-	for k in t - 1:
+	for k in mini(t - 1, 3):
 		kit.box(Vector3(-0.42 + k * 0.84, tall + 0.14, 0), Vector3(0.76, 0.3, 0.84), steel, Basis.IDENTITY, 0.03)
 		for n in 3:
 			kit.box(Vector3(-0.66 + k * 0.84 + n * 0.24, tall + 0.14, 0.43), Vector3(0.2, 0.2, 0.02), coat, Basis.IDENTITY, 0.0)
+	if t > 4:
+		kit.box(Vector3(0, tall + 0.46, 0), Vector3(1.5, 0.28, 0.8), steel, Basis.IDENTITY, 0.03)
 
 
 static func _draw_vault_door(kit: Kit, t: int, trim: Color, accent: Color) -> void:
@@ -947,7 +1020,7 @@ static func _tire(kit: Kit, at: Vector3) -> void:
 static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, locked: bool, was_locked: bool, worn := {}, keeper: Node3D = null) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Perimeter"
-	var t := clampi(tier, 1, 3)
+	var t := clampi(tier, 1, 5)
 	var tall := wall_height(t)
 	var thick := wall_thickness(t)
 	var half := Catalog.COMPOUND
@@ -1156,12 +1229,19 @@ static func _draw_panel(kit: Kit, t: int, trim: Color) -> void:
 				for y: float in [foot + 0.24, tall - 0.26]:
 					for off: float in [-0.46, 0.46]:
 						_bolt(kit, Vector3(x + off, y, face * thick * 0.48), steel, Vector3(0, 0, face))
-		if t == 3:
+		if t >= 3:
 			for y: float in [foot + 0.55, tall - 0.6]:
 				for face: float in [-1.0, 1.0]:
 					kit.box(Vector3(0, y, face * thick * 0.5), Vector3(PANEL - 0.2, 0.16, 0.1), steel, Basis.IDENTITY, 0.0)
 			for k in 8:
 				kit.box(Vector3(-1.75 + k * 0.5, tall + 0.17, 0.1), Vector3(0.07, 0.42, 0.05), steel, Basis(Vector3.RIGHT, 0.5), 0.0)
+		if t >= 4:
+			for face: float in [-1.0, 1.0]:
+				kit.box(Vector3(0, mid, face * thick * 0.55), Vector3(PANEL - 0.3, 0.12, 0.08), steel, Basis.IDENTITY, 0.0)
+		if t >= 5:
+			kit.box(Vector3(0, tall + 0.08, 0), Vector3(PANEL - 0.1, 0.1, thick + 0.1), dark, Basis.IDENTITY, 0.02)
+			for k in 10:
+				kit.box(Vector3(-1.8 + k * 0.4, tall + 0.28, 0.08), Vector3(0.06, 0.36, 0.05), steel, Basis(Vector3.RIGHT, 0.45), 0.0)
 	kit.box(Vector3(0, tall - 0.03, 0), Vector3(PANEL, 0.12, thick + 0.06), steel, Basis.IDENTITY, 0.03)
 	# Braces on the inside.
 	for side: float in [-1.0, 1.0]:

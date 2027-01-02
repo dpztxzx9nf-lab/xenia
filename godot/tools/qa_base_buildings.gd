@@ -86,7 +86,7 @@ func _rules() -> void:
 	var row := Rules.clean({"uid": "0123456789abcdef", "at": [0, 0, 0], "yaw": 0.0, "bays": {
 		"0": {"kind": "home", "tier": 1}, "1": {"kind": "vault", "tier": 9}, "2": {"kind": "vault", "tier": 1}, "3": {"kind": "turret", "tier": 1},
 		"4": {"kind": "turret", "tier": 1}, "5": {"kind": "turret", "tier": 1}, "6": {"kind": "turret", "tier": 1}, "8": {"kind": "home", "tier": 2}}})
-	ok("others only believe a base that can be built", row["bays"].keys() == ["1", "3", "4", "5", "8"] and row["bays"]["1"]["tier"] == 3, row["bays"])
+	ok("others only believe a base that can be built", row["bays"].keys() == ["1", "3", "4", "5", "8"] and row["bays"]["1"]["tier"] == 5, row["bays"])
 	ok("the server puts people into the bed of the home", Rules.bunk_of(row).distance_to(Vector3(-Catalog.LOT, Rules.bunk_of(row).y, -Catalog.LOT)) < 2.0, Rules.bunk_of(row))
 
 

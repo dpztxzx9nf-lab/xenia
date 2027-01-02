@@ -14,6 +14,7 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Guest := preload("res://scripts/player_bases/guest_base.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
+const BayUpgrade := preload("res://scripts/player_bases/bay_upgrade.gd")
 const LarderUi := preload("res://scripts/player_bases/larder_ui.gd")
 const Watch := preload("res://scripts/player_bases/base_attack_watch.gd")
 const CarParts := preload("res://scripts/vehicle_gear/car_parts.gd")
@@ -68,6 +69,7 @@ var _cooked := 0.0  # Seconds that it still smells.
 var household := Household.new(self)
 var _map_known := 0  # How much of the map there was when this base was saved: see new_ground.gd.
 var builder: Builder
+var upgrade: BayUpgrade
 var larder_ui: LarderUi
 var status_ui: StatusUi
 var overlay: Overlay
@@ -149,6 +151,9 @@ func _ready() -> void:
 	builder = Builder.new()
 	builder.setup(self)
 	add_child(builder)
+	upgrade = BayUpgrade.new()
+	upgrade.setup(self)
+	add_child(upgrade)
 	larder_ui = LarderUi.new()
 	larder_ui.setup(self)
 	add_child(larder_ui)
@@ -199,6 +204,7 @@ func _off_new_ground() -> void:
 
 func _exit_tree() -> void:
 	SkillTrees.bench_scale = 1.0
+	SkillTrees.lab_scale = 1.0
 	save_state()
 	super()
 	Look.clear()
@@ -227,6 +233,7 @@ func _process(delta: float) -> void:
 	watch.tick(delta)
 	if _planted:
 		household.tick(delta)
+	_mind_lab()
 
 
 ## Whether a place in world metres is inside anybody's walls.
@@ -273,7 +280,7 @@ func _gives_up() -> bool:
 
 
 func ui_open() -> bool:
-	return (garage != null and garage.is_open()) or (builder != null and builder.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (status_ui != null and status_ui.is_open()) or (overlay != null and overlay.is_open()) or (mod_bench != null and mod_bench.is_open())
+	return (garage != null and garage.is_open()) or (builder != null and builder.ui_open()) or (upgrade != null and upgrade.ui_open()) or (larder_ui != null and larder_ui.is_open()) or (status_ui != null and status_ui.is_open()) or (overlay != null and overlay.is_open()) or (mod_bench != null and mod_bench.is_open())
 
 
 func offered() -> String:
@@ -589,6 +596,96 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	return true
 
 
+func move_bay(from: int, to: int) -> bool:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return false
+	if not can_build():
+		last_error = "No build permission"
+		return false
+	if not can_move_bay(from, to):
+		return false
+	_shift_bay(from, to)
+	return true
+
+
+func set_branch(bay: int, branch: String) -> bool:
+	last_error = ""
+	if not can_build():
+		last_error = "No build permission"
+		return false
+	if not can_set_branch(bay, branch):
+		return false
+	var held: Dictionary = _bays[str(bay)]
+	var had := String(held.get("branch", ""))
+	if had != "":
+		var hardware := priced_hardware_respec(int(held["tier"]))
+		var scrap := priced_scrap_respec(int(held["tier"]))
+		if not _pay(hardware, scrap):
+			return false
+	held["branch"] = branch
+	_bays[str(bay)] = held
+	_fit_vault()
+	_shut_vault()
+	_raise()
+	save_state()
+	return true
+
+
+## What no longer fits after a store shrinks goes back to the owner.
+func _fit_vault() -> void:
+	if trade == null:
+		return
+	var extra_h := maxi(0, stash_hardware - vault_shelf())
+	var extra_s := maxi(0, stash_scrap - vault_room())
+	if extra_h > 0:
+		stash_hardware -= extra_h
+		trade.add_hardware(extra_h, "Store", true)
+	if extra_s > 0:
+		stash_scrap -= extra_s
+		trade.add_scrap(extra_s, "Store", true)
+
+
+## Trade Post: scrap into hardware, at a posted rate.
+func swap_scrap(scrap: int) -> bool:
+	last_error = ""
+	if branch_of("vault") != "trade_post" or not works("vault"):
+		last_error = "Build a Trade Post first"
+		return false
+	scrap = clampi(scrap, 1, 40)
+	var hardware := maxi(1, scrap / 8)
+	if trade == null or trade.within_reach().y < scrap:
+		last_error = "Need %d scrap" % scrap
+		return false
+	if not trade.pay(0, scrap):
+		last_error = "Need %d scrap" % scrap
+		return false
+	if stash_hardware + hardware <= vault_shelf():
+		stash_hardware += hardware
+		save_state()
+	else:
+		trade.add_hardware(hardware, "Trade Post", true)
+	return true
+
+
+func _shift_bay(from: int, to: int) -> void:
+	var held: Dictionary = (_bays[str(from)] as Dictionary).duplicate()
+	_bays.erase(str(from))
+	_bays[str(to)] = held
+	if _farm.has(str(from)):
+		_farm[str(to)] = _farm[str(from)]
+		_farm.erase(str(from))
+	var worn := "b%d" % from
+	if wear.has(worn):
+		wear["b%d" % to] = wear[worn]
+		wear.erase(worn)
+	if String(held.get("kind", "")) == "garage":
+		let_down_parked(_garage_pad())
+	_raise()
+	save_state()
+
+
 func _set_station(kind: String, bay: int, tier: int) -> void:
 	if kind == "walls":
 		walls_tier = tier
@@ -597,9 +694,12 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 	else:
 		var key := str(bay)
 		var fresh := {"kind": kind, "tier": tier}
+		var had := bay_of(bay)
+		if String(had.get("kind", "")) == kind and String(had.get("branch", "")) != "":
+			fresh["branch"] = String(had["branch"])
 		if kind in Farm.KINDS:
 			# How it stands until now, by what was there, so the new parts begin to work from here on.
-			_farm[key] = Farm.stand(_farm.get(key, {}), bay_of(bay) if bay_of(bay).get("kind") == kind else fresh, Farm.now(), farm_sky())
+			_farm[key] = Farm.stand(_farm.get(key, {}), had if had.get("kind") == kind else fresh, Farm.now(), farm_sky())
 		_bays[key] = fresh
 		if kind == "generator":
 			if prod is not Dictionary or prod.is_empty():
@@ -724,11 +824,13 @@ func suffer(rows: Array, by := "") -> void:
 	_show_wear(was)
 	if builder.ui_open() and builder.keeper == self:
 		builder.refresh()
+	if upgrade and upgrade.ui_open() and upgrade.keeper == self:
+		upgrade.refresh()
 
 
 func _station_hp(bay: int) -> float:
 	var held := bay_of(bay)
-	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
+	return 0.0 if held.is_empty() else Catalog.STATION_HP[clampi(int(held["tier"]), 1, Catalog.STATION_HP.size()) - 1]
 
 
 func _tell_broken(part: String, by := "") -> void:
@@ -914,7 +1016,7 @@ func load_state() -> void:
 	trim_i = clampi(int(data.get("trim", 0)), 0, Catalog.TRIM.size() - 1)
 	accent_i = clampi(int(data.get("accent", 0)), 0, Catalog.ACCENT.size() - 1)
 	gate_locked = bool(data.get("gate_locked", true))
-	walls_tier = clampi(int(data.get("walls", 0)), 0, 3)
+	walls_tier = clampi(int(data.get("walls", 0)), 0, Catalog.max_tier("walls"))
 	nights_held = maxi(0, int(data.get("held", 0)))
 	fitted = Rules.clean_works(data.get("works"))
 	_planted = bool(data.get("planted", false))
@@ -964,8 +1066,10 @@ func load_state() -> void:
 	if raw is Dictionary:
 		for key: Variant in raw:
 			var row: Variant = raw[key]
-			if row is Dictionary and Catalog.KINDS.has(String(row.get("kind", ""))):
-				_bays[str(key)] = {"kind": String(row["kind"]), "tier": clampi(int(row.get("tier", 1)), 1, 3)}
+			if str(key).is_valid_int():
+				var cleaned := Catalog.clean_bay(row, int(str(key)))
+				if not cleaned.is_empty():
+					_bays[str(key)] = cleaned
 	_farm = Farm.clean(data.get("farm"), _bays)
 	prod = Prod.clean(data.get("prod"), _bays)
 	if data.get("prod") == null and tier_of("generator") > 0:
@@ -1019,6 +1123,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		# On a controller the interact button is also "up", which moves through the list.
 		if pressed and not Controller.in_hand() and not builder.typing():
 			builder.close()
+		return
+	if upgrade and upgrade.ui_open():
+		prompt.offer("", "")
+		if pressed and not Controller.in_hand():
+			upgrade.close()
 		return
 	if larder_ui and larder_ui.is_open():
 		prompt.offer("", "")
@@ -1113,6 +1222,18 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 				_offer_station(base, String(base.bay_of(which)["kind"]), key, pressed, which)
 			else:
 				_offer_loot(base, key, pressed)
+		"upgrade":
+			var held: Dictionary = base.bay_of(which)
+			var kind := String(held.get("kind", ""))
+			var tier := int(held.get("tier", 1))
+			var branch := String(held.get("branch", ""))
+			var about := "Level %d of %d" % [tier, Catalog.max_tier(kind)]
+			if branch != "":
+				about += "  ·  %s" % Catalog.branch_title(kind, branch)
+			prompt.offer(key, "Upgrade %s" % String(Catalog.spec(kind).get("short", kind.capitalize())), LootHud.GOLD, about)
+			if pressed and base.can_build():
+				upgrade.show_bay(base, which)
+				prompt.offer("", "")
 		"bay":
 			prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if Catalog.is_lot(which) else "A garden, a greenhouse or rain barrels" if which >= Catalog.PLOTS else "A workshop, a turret or a garden")
 			if pressed:
@@ -1522,7 +1643,7 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 	var row: Dictionary = base.growth(bay)
 	var bed: Array = row["beds"][i]
 	if bed[0] < 0:
-		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "%s. Hold to choose another" % _seed_words(kind, row, base.farm_sky()))
+		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "%s. Hold to choose another" % _seed_words(kind, row, base.farm_sky(), int(base.bay_of(bay)["tier"])))
 		match _hold(pressed):
 			&"tap":
 				_till(base, {"do": "plant", "bay": bay, "bed": i, "crop": _seed})
@@ -1552,7 +1673,7 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 		prompt.say("%s, %s" % [title, "Too Cold" if cold else "Too Hot"], BAD, "%d%% grown. Waits for %s" % [int(bed[1] * 100.0), ("warmer weather" if kind == "garden" else "warmth, or power for the heater") if cold else "cooler weather"])
 		return
 	if bed[2] > 0.0:
-		var needs: float = (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) / pace
+		var needs: float = (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0], int(base.bay_of(bay)["tier"])) / pace
 		var wet: float = bed[2] / Farm.drying(air)
 		var slow := "" if pace >= 0.5 else "Slow in this cold. " if air < 15.0 else "Slow in this heat. "
 		prompt.say(title, LootHud.GOLD, slow + ("Ready in %d min" % ceili(needs / 60.0) if wet >= needs else "%s water again in %d min" % ["Growing. Needs" if slow == "" else "Needs", ceili(wet / 60.0)]))
@@ -1569,14 +1690,14 @@ func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed:
 
 
 ## What becomes of the chosen seed in the weather there is.
-func _seed_words(kind: String, row: Dictionary, sky: Dictionary) -> String:
+func _seed_words(kind: String, row: Dictionary, sky: Dictionary, tier := 1) -> String:
 	var air := Farm.air_in(kind, row, sky)
 	var pace := Farm.suits(_seed, air)
 	if pace <= 0.0:
 		return "Too cold for it now" if air < 15.0 else "Too hot for it now"
 	if Farm.CROPS[_seed] not in Farm.HARDY and Farm.frost_in(kind, row, sky) < INF:
 		return "Frost is coming, it needs a cloth"
-	var words := "Ready in %d min" % ceili(Farm.seconds_of(kind, _seed) / pace / 60.0)
+	var words := "Ready in %d min" % ceili(Farm.seconds_of(kind, _seed, tier) / pace / 60.0)
 	return words if pace >= 0.5 else words + (", slow in this cold" if air < 15.0 else ", slow in this heat")
 
 
@@ -1890,7 +2011,7 @@ func _spend_scrap(price: int) -> bool:
 
 func _press_rounds(base: Node3D, bay: int) -> void:
 	var row: Dictionary = Catalog.spec("armory")
-	var tier := clampi(int(base.bay_of(bay)["tier"]), 1, 3)
+	var tier := clampi(int(base.bay_of(bay)["tier"]), 1, Catalog.max_tier("armory"))
 	if String(_player.weapon) == "" or Weapons.is_melee(_player.weapon):
 		prompt.toast("Take a gun in your hand first", AMBER)
 		return
@@ -1912,20 +2033,31 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 		return
 	match kind:
 		"armory":
-			var tier := clampi(int(base.bay_of(bay)["tier"]), 1, 3)
+			var tier := clampi(int(base.bay_of(bay)["tier"]), 1, Catalog.max_tier("armory"))
 			prompt.offer(key, "Press %d Magazines" % int(Catalog.spec(kind)["mags"][tier - 1]), LootHud.GOLD, "%d scrap, for the gun in your hand" % int(Catalog.spec(kind)["press"][tier - 1]))
 			if pressed:
 				_press_rounds(base, bay)
 		"gunsmith":
 			var tier: int = base.tier_of("gunsmith")
+			var branch: String = base.branch_of("gunsmith")
 			var bench: Dictionary = base.stood_prod()
-			prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, "%s. %d parts ready. Open Base Status to take them or feed scrap" % [Tuning.words(_player, tier), floori(bench["parts"])])
-			match _hold(pressed):
-				&"tap":
-					if not overlay.open_for(_player):
-						prompt.toast("Bring a gun that takes parts", UiKit.AMBER)
-				&"held":
-					_tune(tier)
+			var about := "%s. %d parts ready. Open Base Status to take them or feed scrap" % [Tuning.words(_player, tier), floori(bench["parts"])]
+			if branch == "ammo_press":
+				prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, "Hold to press magazines. Tap for the bench. %s" % about)
+				match _hold(pressed):
+					&"tap":
+						if not overlay.open_for(_player):
+							prompt.toast("Bring a gun that takes parts", UiKit.AMBER)
+					&"held":
+						_press_rounds(base, bay)
+			else:
+				prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, about)
+				match _hold(pressed):
+					&"tap":
+						if not overlay.open_for(_player):
+							prompt.toast("Bring a gun that takes parts", UiKit.AMBER)
+					&"held":
+						_tune(tier)
 		"vault":
 			_offer_vault(base, key, pressed)
 		"garage":
@@ -1946,7 +2078,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 		"generator":
 			_offer_generator(base, key, pressed)
 		"turret":
-			prompt.offer(key, "Auto-Turret  T%d" % int(base.bay_of(bay)["tier"]), LootHud.GOLD, "Upgrade it" if base.live_turrets().has(bay) else "No power for it. Each generator tier runs one turret")
+			prompt.offer(key, "Auto-Turret  Level %d" % int(base.bay_of(bay)["tier"]), LootHud.GOLD, "Look at the board to upgrade it" if base.live_turrets().has(bay) else "No power for it. Each of the first three generator levels runs one turret")
 			if pressed and base.can_build():
 				builder.show_builder(base, bay)
 		_:
@@ -1980,6 +2112,9 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 	var goods := MoneyKey.count(trade.goods) if base == self else 0
 	var stored_goods := MoneyKey.count(stash_goods) if base == self else 0
 	var some_stored := stored != Vector2i.ZERO or stored_goods > 0
+	if base.branch_of("vault") == "trade_post":
+		_offer_trade_post(base, key, pressed, fits, goods, stored, some_stored)
+		return
 	var line := "Hold to Take Some With You" if some_stored else "Nothing on you to store"
 	if fits != Vector2i.ZERO or goods > 0:
 		line = "Store %s" % MoneyKey.words(fits, goods)
@@ -1991,18 +2126,51 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 			if fits != Vector2i.ZERO or goods > 0:
 				base.use_vault()
 		&"out":
-			var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
-			if base == self:
-				if trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion()) > 0:
-					trade.save()
-					save_state()
-			if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
-				prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
-				_money_key.let_go()
-			elif some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
-				prompt.toast("Vault locked", UiKit.BAD)
+			_take_vault(base, stored)
+	prompt.progress(_money_key.part())
+
+
+## Trade Post: tap swaps scrap for hardware, hold still stores or takes some with you.
+func _offer_trade_post(base: Node3D, key: String, pressed: bool, fits: Vector2i, goods: int, stored: Vector2i, some_stored: bool) -> void:
+	var can_swap: bool = trade.within_reach().y >= 8
+	var can_store := fits != Vector2i.ZERO or goods > 0
+	var line := "Swap 8 Scrap for 1 Hardware" if can_swap else ("Store %s" % MoneyKey.words(fits, goods) if can_store else "Nothing on you to store")
+	var about := "The counter swaps scrap for hardware."
+	if some_stored:
+		about = "Hold to take some with you. " + about
+	elif can_store:
+		about = "Hold to store what you carry. " + about
+	prompt.offer(key, line, LootHud.GOLD, about)
+	match _money_key.tick(pressed, get_process_delta_time()):
+		&"tap":
+			if can_swap:
+				if not base.swap_scrap(8):
+					prompt.toast(base.last_error, BAD)
+				else:
+					prompt.toast("The counter paid 1 hardware", GOOD)
+			elif can_store:
+				base.use_vault()
+		&"out":
+			if some_stored:
+				_take_vault(base, stored)
+			elif can_store:
+				base.use_vault()
 				_money_key.let_go()
 	prompt.progress(_money_key.part())
+
+
+func _take_vault(base: Node3D, stored: Vector2i) -> void:
+	var some := _money_key.portion().min(Vector2i(stored.x, mini(stored.y, maxi(0, trade.scrap_fits() - _scrap_coming()))))
+	if base == self:
+		if trade.move_goods(stash_goods, trade.goods, _money_key.goods_portion()) > 0:
+			trade.save()
+			save_state()
+	if some == Vector2i.ZERO and stored.y > 0 and trade.scrap_full():
+		prompt.toast(trade.FULL_WORDS, UiKit.AMBER)
+		_money_key.let_go()
+	elif some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
+		prompt.toast("Vault locked", UiKit.BAD)
+		_money_key.let_go()
 
 
 ## Everything the player carries, as far as there is room.
@@ -2051,10 +2219,11 @@ func _use_garage(base: Node3D) -> void:
 		prompt.toast("Park a vehicle on the pad", UiKit.AMBER)
 		return
 	var tier := maxi(1, base.tier_of("garage"))
+	var branch: String = base.branch_of("garage")
 	if craft.has_method("repair_vehicle"):
-		craft.repair_vehicle(Catalog.tier_stat("garage", "mend", tier))
+		craft.repair_vehicle(Catalog.branch_stat("garage", "mend", tier, branch))
 	if craft.has_method("add_fuel"):
-		craft.add_fuel(Catalog.tier_stat("garage", "fuel", tier))
+		craft.add_fuel(Catalog.branch_stat("garage", "fuel", tier, branch))
 	prompt.toast("Pad serviced the vehicle", UiKit.GOOD)
 
 
@@ -2089,7 +2258,8 @@ func _vehicle_on_pad(pad: Vector3) -> Node3D:
 ## Hardware and Scrap that the rig makes in a minute.
 func rig_rate() -> Vector2:
 	var tier := tier_of("generator")
-	return Vector2(Catalog.tier_stat("generator", "hardware_min", tier), Catalog.tier_stat("generator", "scrap_min", tier)) * SkillTrees.modifier("rig_payout_mult")
+	var branch := branch_of("generator")
+	return Vector2(Catalog.branch_stat("generator", "hardware_min", tier, branch), Catalog.branch_stat("generator", "scrap_min", tier, branch)) * SkillTrees.modifier("rig_payout_mult")
 
 
 ## The most that it holds.
@@ -2232,6 +2402,21 @@ func _clan_of_player() -> String:
 	if _qa_clan != "":
 		return _qa_clan
 	return clan_tag if owner_id == _who else ""
+
+
+func _mind_lab() -> void:
+	SkillTrees.lab_scale = 1.0
+	if _player == null or _zone == null:
+		return
+	var here := _zone.to_local(_player.global_position)
+	var bases: Array = [self] if _planted else []
+	bases.append_array(guests.values())
+	for base: Node3D in bases:
+		if not is_instance_valid(base) or not base.at_home(here):
+			continue
+		if String(base.branch_of("gunsmith")) == "attachment_lab":
+			SkillTrees.lab_scale = Catalog.lab_scale(base.tier_of("gunsmith"), "attachment_lab")
+			return
 
 
 func _award_build() -> void:
@@ -2606,6 +2791,40 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				else:
 					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
 				last_error = kept
+		"move":
+			if ClanPass.number(data.get("from")) and ClanPass.number(data.get("to")):
+				var kept := last_error
+				if can_move_bay(int(data["from"]), int(data["to"])):
+					_shift_bay(int(data["from"]), int(data["to"]))
+					prompt.toast("%s moved a bay" % title, GOOD)
+					reply["ok"] = true
+				else:
+					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
+				last_error = kept
+		"branch":
+			if ClanPass.number(data.get("bay")) and data.get("branch") is String:
+				var kept := last_error
+				var bay := int(data["bay"])
+				if can_set_branch(bay, String(data["branch"])):
+					var held: Dictionary = _bays[str(bay)]
+					held["branch"] = String(data["branch"])
+					_bays[str(bay)] = held
+					_fit_vault()
+					_shut_vault()
+					_raise()
+					save_state()
+					prompt.toast("%s specialized a bay" % title, GOOD)
+					reply["ok"] = true
+				else:
+					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
+				last_error = kept
+		"swap":
+			var scrap_n := clampi(int(data["scrap"]) if ClanPass.number(data.get("scrap")) else 0, 1, 40)
+			if branch_of("vault") == "trade_post" and works("vault"):
+				reply["hardware"] = maxi(1, scrap_n / 8)
+				reply["ok"] = true
+			else:
+				reply["why"] = "There is no Trade Post here"
 		"power":
 			if data.has("unlit"):
 				unlit = data["unlit"] == true
@@ -2685,6 +2904,8 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				reply["ok"] = true
 	if builder.ui_open() and builder.keeper == self:
 		builder.refresh()
+	if upgrade and upgrade.ui_open() and upgrade.keeper == self:
+		upgrade.refresh()
 	return reply
 
 
@@ -2752,6 +2973,16 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 				_award_build()
 			else:
 				_refund(asked["hardware"], asked["scrap"])
+		"branch":
+			if not ok:
+				_refund(asked["hardware"], asked["scrap"])
+		"swap":
+			if ok:
+				var got := maxi(0, int(data["hardware"])) if ClanPass.number(data.get("hardware")) else 0
+				if trade and got > 0:
+					trade.add_hardware(got, "Trade Post", true)
+			else:
+				_refund(0, asked["scrap"])
 	if not ok and data.get("why") is String and data["why"] != "":
 		prompt.toast(String(data["why"]).left(60), BAD)
 
@@ -2788,7 +3019,9 @@ func _run_prod(_delta: float) -> void:
 
 
 func _offer_generator(base: Node3D, key: String, pressed: bool) -> void:
-	var name_of := "Generator  T%d" % base.tier_of("generator")
+	var name_of := "Generator  Level %d" % base.tier_of("generator")
+	if base.branch_of("generator") != "":
+		name_of += "  ·  %s" % Catalog.branch_title("generator", base.branch_of("generator"))
 	var row: Dictionary = base.stood_prod()
 	var sky: Dictionary = Prod.sky_of(base, hour_now())
 	var ready := Vector2i(int(rig_hardware), mini(int(rig_scrap), trade.scrap_fits() if trade else 0))

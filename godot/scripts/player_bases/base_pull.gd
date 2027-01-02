@@ -11,15 +11,16 @@ extends RefCounted
 ## in metres. The owner's own game keeps it, and everybody else reads it in the row of the base.
 
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
+const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 
 ## The order is sent to other players, so only ever add to the end.
 enum Cause { GENERATOR, LIGHTS, SHOTS, ENGINE, NOISE, SIEGE, COOKING, PEOPLE }
 
 ## Metres that each tier of the generator is heard, on a still night a quarter further.
-const HUM: Array[float] = [190.0, 240.0, 290.0]
+const HUM: Array[float] = [190.0, 240.0, 290.0, 330.0, 370.0]
 const NIGHT_AIR := 0.25
 ## What a wall of each tier lets through of it.
-const MUFFLED: Array[float] = [1.0, 0.92, 0.85, 0.78]
+const MUFFLED: Array[float] = [1.0, 0.92, 0.85, 0.78, 0.72, 0.66]
 const GLOW := 240.0  # In full darkness, for a base of middling size.
 const DARK_FROM := 0.3
 const LAMPS := Vector2(0.7, 1.25)  # Share of that for the smallest base and for the largest.
@@ -49,7 +50,10 @@ const KNOWN := 475.0  # Metres of `stir` at which all of those come.
 static func given(base: Node3D, darkness: float, absent := false) -> Dictionary:
 	var out := {}
 	if base.powered():
-		out[Cause.GENERATOR] = HUM[clampi(base.tier_of("generator"), 1, 3) - 1] * (1.0 + NIGHT_AIR * darkness) * MUFFLED[clampi(base.walls_tier, 0, 3)]
+		var hum: float = HUM[clampi(base.tier_of("generator"), 1, HUM.size()) - 1]
+		if base.has_method("branch_of"):
+			hum *= Catalog.generator_hum_scale(String(base.branch_of("generator")))
+		out[Cause.GENERATOR] = hum * (1.0 + NIGHT_AIR * darkness) * MUFFLED[clampi(base.walls_tier, 0, MUFFLED.size() - 1)]
 	if base.lamps_on() and darkness > DARK_FROM:
 		out[Cause.LIGHTS] = GLOW * darkness * minf(lerpf(LAMPS.x, LAMPS.y, clampf(base.worth() / LARGE, 0.0, 1.0)), 1.0 if absent else LAMPS.y)
 	if absent:

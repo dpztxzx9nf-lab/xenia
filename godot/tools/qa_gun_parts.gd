@@ -240,7 +240,7 @@ func _check_bench() -> void:
 		pack.add(GunParts.item_of(part))
 	put(bases.core_at() + bases.Catalog.bay_offset(0).rotated(Vector3.UP, bases._yaw) + Vector3.UP * 0.1)
 	await ticks(20)
-	await Facing.about(p, "Gunsmith Bay")
+	ok("the gunsmith itself asks for the key", await Facing.about(p, "Use Gunsmith Bay"), bases.prompt.offered())
 	await hold_key(0.05)
 	await ticks(4)
 	var bench: CanvasLayer = bases.overlay

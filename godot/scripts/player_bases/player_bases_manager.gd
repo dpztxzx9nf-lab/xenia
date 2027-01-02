@@ -78,6 +78,10 @@ var garage: GarageScreen
 var mod_bench: ModBench
 var preview: Preview
 var prompt: LootHud
+## The part a hold began on. A tap still counts if the look slips off it as the key comes up.
+var _held_base: Node3D
+var _held_what := ""
+var _held_which: Variant = null
 var watch: Watch  # Attacks of infected on this base and the others.
 var guests: Dictionary[int, Guest] = {}  # peer -> their base
 ## Who would like to be let into the clan: ClanPass uid -> {name, peer}.
@@ -1547,6 +1551,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	if not free or _player == null or _zone == null:
 		_held = -1.0
+		_held_base = null
 		prompt.offer("", "")
 		return
 	var here := _zone.to_local(_player.global_position)
@@ -1571,11 +1576,23 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if look.best != null:
 		var found: Array = look.take()
 		_offer_part(found[2], found[0], found[1], key, pressed)
+		if _held >= 0.0:
+			_held_base = found[2]
+			_held_what = String(found[0])
+			_held_which = found[1]
+		else:
+			_held_base = null
+		return
+	# The key is up, and the look slipped off what the hold began on. That release is still the tap.
+	if _held >= 0.0 and not Input.is_action_pressed("interact") and is_instance_valid(_held_base):
+		_offer_part(_held_base, _held_what, _held_which, key, pressed)
+		_held_base = null
 		return
 	if placing:
 		_tick_placing(here, key, pressed)
 		return
 	_held = -1.0
+	_held_base = null
 	prompt.offer("", "")
 
 

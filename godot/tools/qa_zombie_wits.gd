@@ -162,6 +162,17 @@ func _eyes() -> void:
 	ok("nor who lies low in the dark", not made._chasing)
 	player.set_meta(&"exposure", 1.0)
 	await clear(made)
+	# Off to the side of its look, still in daylight, lost once the cone closes.
+	player.position = Vector3(sin(0.95) * 14.0, 0.05, -cos(0.95) * 14.0)
+	made = wake_one(Vector3(0, 0.05, 0))
+	ok("in the light it still catches who stands off to the side", await live(made, 3.0, func() -> bool: return made._chasing))
+	await clear(made)
+	WorldStimuli.darkness = 1.0
+	made = wake_one(Vector3(0, 0.05, 0))
+	await live(made, 3.0)
+	ok("in the dark that same place is out of its cone", not made._chasing)
+	WorldStimuli.darkness = 0.0
+	await clear(made)
 
 
 func _loses() -> void:
@@ -176,6 +187,7 @@ func _loses() -> void:
 	await live(made, 2.0)
 	ok("behind a wall it loses them", not made._chasing and made.wits.searching())
 	ok("and goes where it saw them last, not where they are", made._lure.distance_to(lost) < 1.0, made._lure)
+	ok("and it does not keep their live place once they are gone", made.wits.last_seen.distance_to(lost) < 1.5, made.wits.last_seen)
 	var leads := {}
 	var ends: bool = await live(made, 70.0, func() -> bool:
 		leads[made._lure.snappedf(0.1)] = true
@@ -214,6 +226,30 @@ func _ears_and_nose() -> void:
 	var made := wake_one(Vector3(0, 0.05, 0))
 	WorldStimuli.footstep(player.position, false, true, player)
 	ok("steps behind it make it come and look", await live(made, 6.0, func() -> bool: return made._chasing))
+	await clear(made)
+	player.position = Vector3(0, 0.05, 11)
+	wall(Vector3(0, 2, 5.5), Vector3(20, 5, 0.4))
+	made = wake_one(Vector3(0, 0.05, 0))
+	WorldStimuli.footstep(player.position, false, true, player)
+	ok("a wall takes most of a sprint", not await live(made, 4.0, func() -> bool: return made._lure_left > 0.0 or made.wits.searching()))
+	await clear(made)
+	player.position = Vector3(0, 0.05, 11)
+	wall(Vector3(0, 2, 5.5), Vector3(20, 5, 0.1), &"glass_panes")
+	made = wake_one(Vector3(0, 0.05, 0))
+	WorldStimuli.footstep(player.position, false, true, player)
+	ok("glass still lets a sprint through", await live(made, 6.0, func() -> bool: return made._lure_left > 0.0 or made.wits.searching() or made._chasing))
+	await clear(made)
+	player.position = Vector3(0, 0.05, 11)
+	wall(Vector3(0, 2, 5.5), Vector3(20, 5, 0.4))
+	made = wake_one(Vector3(0, 0.05, 0))
+	WorldStimuli.gunshot("ak", player.position, false)
+	ok("a rifle still carries through a wall", await live(made, 4.0, func() -> bool: return made._lure_left > 0.0 or made.wits.searching()))
+	await clear(made)
+	player.position = Vector3(0, 0.05, 16)
+	wall(Vector3(0, 2, 8), Vector3(20, 5, 0.4))
+	made = wake_one(Vector3(0, 0.05, 0))
+	WorldStimuli.gunshot("ak", player.position, true)
+	ok("a suppressed shot through a wall does not", not await live(made, 3.0, func() -> bool: return made._lure_left > 0.0 or made.wits.searching()))
 	await clear(made)
 	made = wake_one(Vector3(0, 0.05, 0))
 	player.health = 30.0

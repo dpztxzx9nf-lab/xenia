@@ -33,6 +33,11 @@ const NOISE_CARRY := Vector2(1.0, 1.25)
 const MOST_SOUNDS := 40
 const ALARMS: Array[Kind] = [Kind.GUNSHOT, Kind.CRASH]
 const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
+## What a wall, a pane and a vehicle leave of a noise on the far side.
+const MUFFLE_WALL := 0.40
+const MUFFLE_GLASS := 0.85
+const MUFFLE_VEHICLE := 0.70
+const MUFFLE_NEAR := 0.45  # A hit this close to either end is the floor or the thing itself.
 
 const HORN_RADIUS := 90.0
 const HOWL_RADIUS := 70.0
@@ -277,7 +282,7 @@ static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object =
 	sound(Kind.FOOTSTEP, at, reach * step_scale() * SkillTrees.modifier("footstep_noise_mult") * SkillTrees.soft_steps, by)
 
 
-## A jump or a landing. As loud as a sprint, so sleepers and patrols hear it.
+## A jump or a landing. As loud as a sprint, so idle infected and patrols hear it.
 static func jumped(at: Vector3, by: Object = null) -> void:
 	sound(Kind.FOOTSTEP, at, JUMP_RADIUS * step_scale() * SkillTrees.modifier("footstep_noise_mult") * SkillTrees.soft_steps, by)
 
@@ -454,17 +459,18 @@ static func signature(at: Vector3, within: float) -> Dictionary:
 
 ## What draws the most attention at this spot, or null when nothing carries that far. The result
 ## is reused later, so copy what you need from it. `keen` stretches how far it hears.
-static func strongest(ear: Vector3, least_priority := 0, keen := 1.0) -> Stimulus:
+## `world` muffles noises that have to come through a wall. Lights are left as they are.
+static func strongest(ear: Vector3, least_priority := 0, keen := 1.0, world: World3D = null) -> Stimulus:
 	var best: Stimulus = null
 	var best_score := -INF
 	var time := now()
 	for noise in _sounds:
-		var score := _score(noise, ear, time, least_priority, keen if noise.kind != Kind.GLOW else 1.0)
+		var score := _score(noise, ear, time, least_priority, keen if noise.kind != Kind.GLOW else 1.0, world)
 		if score > best_score:
 			best_score = score
 			best = noise
 	for lamp: Stimulus in _lures.values():
-		var score := _score(lamp, ear, time, least_priority, 1.0)
+		var score := _score(lamp, ear, time, least_priority, 1.0, world)
 		if score > best_score:
 			best_score = score
 			best = lamp
@@ -472,15 +478,53 @@ static func strongest(ear: Vector3, least_priority := 0, keen := 1.0) -> Stimulu
 
 
 ## What would rouse one that plays dead at this spot, or null. `keen` stretches how far it hears.
-static func rousing(ear: Vector3, keen := 1.0) -> Stimulus:
+static func rousing(ear: Vector3, keen := 1.0, world: World3D = null) -> Stimulus:
 	var best: Stimulus = null
 	var time := now()
 	for i in _sounds.size() + _lures.size():
 		var what: Stimulus = _sounds[i] if i < _sounds.size() else _lures.values()[i - _sounds.size()]
-		if what.until > time and ear.distance_to(what.position) <= what.radius * float(STIRS[what.kind]) * maxf(keen, carry(what.kind)) \
+		var reach := what.radius * float(STIRS[what.kind]) * maxf(keen, carry(what.kind))
+		if world != null and what.kind != Kind.GLOW and what.kind != Kind.FLARE:
+			reach *= muffling(ear, what.position, world)
+		if what.until > time and ear.distance_to(what.position) <= reach \
 				and (best == null or what.priority > best.priority):
 			best = what
 	return best
+
+
+## How much of a noise still reaches `ear` from `at`. Open air is 1. A wall takes most of it.
+static func muffling(ear: Vector3, at: Vector3, world: World3D) -> float:
+	if world == null:
+		return 1.0
+	var space := world.direct_space_state
+	if space == null:
+		return 1.0
+	var from := ear + Vector3.UP * 1.4
+	var to := at + Vector3.UP * 1.0
+	var skip: Array[RID] = []
+	var share := 1.0
+	for i in 3:
+		var query := PhysicsRayQueryParameters3D.create(from, to, 1, skip)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return share
+		var struck: Vector3 = hit["position"]
+		var what := hit["collider"] as Node
+		# Floors, the listener, and other bodies are not walls.
+		if struck.distance_to(from) < MUFFLE_NEAR or struck.distance_to(to) < MUFFLE_NEAR \
+				or what is CharacterBody3D or (hit["normal"] as Vector3).y > 0.7:
+			skip.append(hit["rid"])
+			from = struck + (to - from).normalized() * 0.08
+			continue
+		if what != null and what.is_in_group(&"glass_panes"):
+			share *= MUFFLE_GLASS
+		elif what != null and what.is_in_group(&"vehicles"):
+			share *= MUFFLE_VEHICLE
+		else:
+			share *= MUFFLE_WALL
+		skip.append(hit["rid"])
+		from = struck + (to - from).normalized() * 0.08
+	return share
 
 
 ## Live noises, for the globe heatmaps and other readers. The array is a copy.
@@ -500,12 +544,19 @@ static func count() -> int:
 
 
 # The priority, plus how loud it is here, from 0 at the edge to 1 at the source.
-static func _score(what: Stimulus, ear: Vector3, time: float, least: int, keen: float) -> float:
+static func _score(what: Stimulus, ear: Vector3, time: float, least: int, keen: float, world: World3D = null) -> float:
 	if what.until <= time or what.priority < least:
 		return -INF
 	var gap := ear.distance_to(what.position)
 	var reach := reach_of(what) * keen
-	return -INF if gap > reach else what.priority + 0.99 * (1.0 - gap / reach)
+	if world != null and what.kind != Kind.GLOW and what.kind != Kind.FLARE:
+		reach *= muffling(ear, what.position, world)
+	if reach <= 0.05:
+		return -INF
+	# Inverse falloff: close noises stay loud, far ones fade faster than a straight line.
+	var loud := 1.0 - gap / reach
+	loud *= loud
+	return -INF if gap > reach else what.priority + 0.99 * loud
 
 
 static func _fill(slot: Stimulus, kind: Kind, at: Vector3, radius: float, time: float, seconds: float, source: int) -> void:

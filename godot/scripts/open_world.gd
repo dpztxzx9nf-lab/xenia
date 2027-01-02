@@ -247,6 +247,7 @@ var supply_drops: Node3D
 var stock: StockKeeper  # What is left in all that can be opened.
 var matches: Node3D
 var swaps: Node
+var clans: Node
 var fights: Node
 var _key_users: Array[Object] = []
 var _had_screen := false
@@ -652,6 +653,8 @@ func _furnish() -> void:
 	swaps = preload("res://scripts/trade/swaps.gd").boot(self, zone, player)
 	add_child(swaps)
 	matches.swaps = swaps
+	clans = preload("res://scripts/clans/clans.gd").boot(self, zone, player)
+	add_child(clans)
 	fights = preload("res://scripts/coop/open_fights.gd").boot(self, player)
 	add_child(fights)
 	aircraft = Aircraft.new()
@@ -793,6 +796,8 @@ func _become_keeper() -> void:
 		tunnel_transit.adopt()
 	if matches:
 		matches.take_over()
+	if clans:
+		clans.take_over()
 
 
 func _follow(id: int, term: int) -> void:
@@ -1677,7 +1682,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story", "ow_town", "ow_swap":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story", "ow_town", "ow_swap", "ow_clan":
 			_hear_shared(from, data)
 		"ow_fight":
 			if fights:
@@ -1730,6 +1735,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 		"ow_swap":
 			if swaps:
 				swaps.accept(from, data)
+		"ow_clan":
+			if clans:
+				clans.accept_net(from, data)
 
 
 func _accept_state(from: int, data: Dictionary) -> void:
@@ -1962,7 +1970,10 @@ func _name_survivors() -> void:
 	for id: int in remotes:
 		var down: bool = remotes[id].is_down()
 		_note_down(id, down)
-		remotes[id].set_tag(_survivor_name(id), UiKit.BAD if down else (matches.tint_of(id) if matches else Color("FFF4D6")))
+		var title := _survivor_name(id)
+		if clans:
+			title = clans.tagged_name(id, title)
+		remotes[id].set_tag(title, UiKit.BAD if down else (matches.tint_of(id) if matches else Color("FFF4D6")))
 		if remotes[id].has_method("refresh_tag"):
 			remotes[id].refresh_tag()
 
@@ -2471,7 +2482,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, friend_aid, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, hideouts, benches, landmarks, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid", ^"BuriedStashes", ^"PropaneTanks", ^"StuckArrows"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, swaps, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), Aim.Asker.new(settlements.tick_key, settlements.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text), part_carrier])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, fishing, matches.asks, swaps, clans, Aim.Asker.new(public_events.tick_key, public_events.offered), Aim.Asker.new(bounties.tick_key, bounties.offered), Aim.Asker.new(survivors.tick_key, survivors.offered), Aim.Asker.new(stories.tick_key, stories.offered), Aim.Asker.new(settlements.tick_key, settlements.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text), part_carrier])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2984,7 +2995,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story", "ow_town", "ow_swap":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job", "ow_folk", "ow_story", "ow_town", "ow_swap", "ow_clan":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true

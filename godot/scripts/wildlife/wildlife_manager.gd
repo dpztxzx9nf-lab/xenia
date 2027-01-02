@@ -51,18 +51,18 @@ const SLEEP := 290.0
 const BIRD_WAKE := 170.0
 const BIRD_SLEEP := 240.0
 const STRAY_WAKE := 150.0
-const MOST_DEER := 12
-const MOST_WOLVES := 5
+const MOST_DEER := 16
+const MOST_WOLVES := 7
 const MOST_INFECTED := 6
 const MOST_BEARS := 2
-const MOST_BOARS := 4
+const MOST_BOARS := 6
 const MOST_RABBITS := 6
 const MOST_GRAZERS := 18
 const MOST_HUNTERS := 4
-const MOST_FOWL := 14
+const MOST_FOWL := 18
 const MOST_SOARERS := 8
 const SMALL_WAKE := 95.0  # Nobody sees a rabbit further off than this.
-const MOST_FLOCKS := 14
+const MOST_FLOCKS := 18
 const REGROW := 900.0  # Seconds before a hunted herd is whole again.
 const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
 const LOOK_EVERY := 0.5
@@ -245,7 +245,8 @@ func advance(delta: float) -> void:
 			dog.tick(delta)
 	for flock in flocks:
 		for bird: Bird in flock["birds"]:
-			bird.tick(delta)
+			if is_instance_valid(bird) and not bird.dead:
+				bird.tick(delta)
 	_mind_cars()
 
 
@@ -458,7 +459,7 @@ func share_meal(by: Node3D, on: Node3D) -> void:
 
 
 func is_small(one: Variant) -> bool:
-	return one is Rabbit or one is Fowl
+	return one is Rabbit or one is Fowl or one is Bird
 
 
 ## The top of the river or the sea at a place, or INF.
@@ -1097,7 +1098,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				revive_dog(node)
 		&"dress":
-			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl else "Dress", node.called()], MEAT_TINT, hunt.about(node))
+			prompt.offer(key, "%s the %s" % ["Pluck" if node is Fowl or node is Bird else "Dress", node.called()], MEAT_TINT, hunt.about(node))
 			if hunt.work(node, pressed, get_process_delta_time()):
 				dress(node)
 		&"stray":

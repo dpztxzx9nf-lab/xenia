@@ -777,7 +777,7 @@ func call_rank_raid() -> bool:
 	else:
 		_send_to(int(_world._keeper), {"do": "rank_raid"})
 	if prompt:
-		prompt.toast("Radio: a raid is heading for your base", AMBER)
+		prompt.toast("Radio: a proving raid is heading for your %s" % Tiers.name_of(rank), AMBER)
 	return true
 
 

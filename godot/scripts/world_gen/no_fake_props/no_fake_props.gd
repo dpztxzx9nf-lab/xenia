@@ -75,7 +75,7 @@ const FINDS: Array[Array] = [
 ## How often a weapon lies in there too, and the table of loot_rarity.gd it is rolled from.
 const GUN_CHANCE: Array[float] = [0.3, 0.1, 0.22]
 ## What the kits leave about in heaps often has nothing in it, by the odds that it does.
-const SPARE: Dictionary[StringName, float] = {&"crate": 0.45, &"shipping": 0.75, &"ice_chest": 0.6, &"tent": 0.8, &"mailbox": 0.4, &"toolbox": 1.0}
+const SPARE: Dictionary[StringName, float] = {&"crate": 0.45, &"shipping": 0.75, &"ice_chest": 0.6, &"tent": 0.8, &"mailbox": 0.4, &"toolbox": 1.0, &"wheelie_bin": 0.55, &"rain_barrel": 0.5}
 const GUN_TABLE: Array[String] = ["poi_crate", "poi_crate", "wreck"]
 
 var doors: Array[Door] = []

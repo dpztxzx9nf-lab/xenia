@@ -1818,7 +1818,7 @@ func _bite(weight: float) -> void:
 	if humanoid and humanoid.has_method("catch_swing"):
 		humanoid.catch_swing(held)
 	if camera_rig and camera_rig.has_method("add_shake"):
-		var punch := stick * weight * (0.95 if _how == Melee.How.SMASH else 0.55)
+		var punch := stick * weight * (1.10 if _how == Melee.How.SMASH else 0.68)
 		var side := 1.0 if humanoid.swing_side() % 2 == 0 else -1.0
 		camera_rig.add_shake(punch, punch * 0.75 * side, 11.0)
 		# Follow-through: the view keeps travelling with the swing for a beat after contact.
@@ -2596,11 +2596,13 @@ func report_hit(kind: HitFeedback.Kind) -> void:
 ## Distinct headshot feedback: a short camera hitch.
 func headshot_felt() -> void:
 	if camera_rig and camera_rig.has_method("add_shake"):
-		camera_rig.add_shake(0.014, 0.006, 16.0)
+		camera_rig.add_shake(0.016, 0.007, 16.0)
 
 
 func confirm_kill() -> void:
 	report_hit(HitFeedback.Kind.KILL)
+	if camera_rig and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(0.020, 0.010, 14.0)
 
 
 ## A plate or helmet came apart. Only the player who just shot that body is told.
@@ -2771,12 +2773,12 @@ func throw_case(kind: String, at: Vector3, along: Vector3, drift: Vector3, who: 
 	shell.thrower = (who as CollisionObject3D).get_rid() if who is CollisionObject3D else RID()
 	# Over the shoulder a case is a few pixels long, so there it is drawn a little larger.
 	var near: bool = who == self and camera_rig != null and camera_rig.has_method("in_eye_view") and camera_rig.in_eye_view()
-	shell.shape(float(port[1]), float(port[2]), bool(port[3]), 1.0 if near else CASE_FAR_SIZE)
+	shell.shape(float(port[1]), float(port[2]), bool(port[3]), 1.14 if near else CASE_FAR_SIZE)
 	var up := Boot.surface_up(at)
 	var barrel := along.normalized()
 	var right := barrel.cross(up)
 	right = right.normalized() if right.length() > 0.001 else global_transform.basis.x
-	var push: Vector3 = right * randf_range(1.9, 2.8) + up * randf_range(1.3, 2.1) - barrel * randf_range(0.2, 0.8)
+	var push: Vector3 = right * randf_range(2.2, 3.2) + up * randf_range(1.5, 2.4) - barrel * randf_range(0.25, 0.9)
 	if nth >= 0:
 		var turn := TAU * nth / 6.0
 		at += right * cos(turn) * 0.012 + up * sin(turn) * 0.012

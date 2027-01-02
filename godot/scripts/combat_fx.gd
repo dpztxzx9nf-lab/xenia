@@ -215,7 +215,7 @@ static func impact(host: Node, at: Vector3, normal: Vector3, collider: Object = 
 
 
 ## How large a hole each class of gun leaves.
-const HOLES := {"light": 0.85, "rifle": 1.0, "shotgun": 0.70, "marksman": 1.35}
+const HOLES := {"light": 0.90, "rifle": 1.08, "shotgun": 0.78, "marksman": 1.42}
 
 
 ## Leave a bullet hole. Only on what stands still: a mark cannot follow a car or a drum.
@@ -268,21 +268,25 @@ static func burst(host: Node, at: Vector3, normal: Vector3, surface: String, inc
 	match family:
 		"metal":
 			if not _quiet():
-				pool.piece(Kind.STAR, at, Vector3.ZERO, SPARK, randf_range(0.26, 0.34) * near, 0.10, 0.0, 1.0)
-			_sparks(pool, at, out, int(20 * few), 9.2, SPARK, near)
-			_chips(pool, at, normal, 2, 2.6, Color("4A4F57"), 0.012 * near)
+				pool.piece(Kind.STAR, at, Vector3.ZERO, SPARK, randf_range(0.30, 0.40) * near, 0.12, 0.0, 1.0)
+			_sparks(pool, at, out, int(24 * few), 10.4, SPARK, near)
+			_chips(pool, at, normal, 3, 3.0, Color("4A4F57"), 0.013 * near)
 		"wood":
-			_chips(pool, at, out, int(11 * few), 3.8, Color("E2A35A"), 0.019 * near, 3.8)
-			_chips(pool, at, out, int(5 * few), 2.8, Color("8A5226"), 0.021 * near, 2.6)
-			_puffs(pool, at, normal, 5, 2.4, Color("E6C596"), 0.085 * near)
+			_chips(pool, at, out, int(13 * few), 4.2, Color("E2A35A"), 0.020 * near, 3.8)
+			_chips(pool, at, out, int(6 * few), 3.0, Color("8A5226"), 0.022 * near, 2.6)
+			_puffs(pool, at, normal, 6, 2.6, Color("E6C596"), 0.090 * near)
 		"flesh":
-			blood(host, at, out, 7)
+			blood(host, at, out, 9)
 		"concrete":
-			_puffs(pool, at, normal, int(11 * few), 3.6, Color("E4E0D6"), 0.120 * near)
-			_chips(pool, at, out, int(9 * few), 4.6, Color("8E8A84"), 0.026 * near)
+			_puffs(pool, at, normal, int(13 * few), 3.8, Color("E4E0D6"), 0.128 * near)
+			_chips(pool, at, out, int(11 * few), 5.0, Color("8E8A84"), 0.028 * near)
 		_:
-			_puffs(pool, at, normal, int(9 * few), 3.2, Color("C98F52"), 0.115 * near)
-			_chips(pool, at, normal, int(9 * few), 4.2, Color("6FA63A") if surface == "grass" else Color("7D4E2A"), 0.026 * near, 1.8 if surface == "grass" else 1.0)
+			if surface == "grass":
+				_puffs(pool, at, normal, int(8 * few), 2.8, Color("8EAE4A"), 0.100 * near)
+				_chips(pool, at, normal, int(11 * few), 3.8, Color("6FA63A"), 0.024 * near, 1.8)
+			else:
+				_puffs(pool, at, normal, int(11 * few), 3.4, Color("C98F52"), 0.122 * near)
+				_chips(pool, at, normal, int(10 * few), 4.4, Color("7D4E2A"), 0.028 * near, 1.0)
 	_voice_impact(at, family)
 
 

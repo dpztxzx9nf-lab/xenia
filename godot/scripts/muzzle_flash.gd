@@ -2,18 +2,18 @@ extends Node3D
 ## One frame or two of burning gas at the muzzle, and the light it throws.
 
 const SHADER := preload("res://shaders/muzzle_flash.gdshader")
-const SECONDS := 0.048
+const SECONDS := 0.056
 const POINTS := 7
 # One light, made with the flash and used again for every shot. It stands just above the muzzle,
 # so the barrel, the hands and the face catch it, and it reaches the walls and the street.
-const LIGHT_SECONDS := 0.052
-const LIGHT_FADE := 0.015  # It falls to a third in this time: gone in two or three frames.
-const LIGHT_REACH := Vector2(3.0, 9.0)  # Metres, suppressed and not. A big gun adds up to 3 more.
+const LIGHT_SECONDS := 0.060
+const LIGHT_FADE := 0.016  # It falls to a third in this time: gone in two or three frames.
+const LIGHT_REACH := Vector2(3.4, 10.0)  # Metres, suppressed and not. A big gun adds up to 3 more.
 # How it thins out with distance. Below 1 it is even: strong on a far wall without burning out
 # the weapon beside it.
 const LIGHT_THIN := 0.75
 const LIGHT_AT := Vector3(-0.05, 0.0, -0.14)  # along the barrel, right and down
-const LIGHT_PUNCH := 6.0
+const LIGHT_PUNCH := 7.2
 
 static var _star_mesh: ArrayMesh
 
@@ -118,7 +118,7 @@ func burst(from: Vector3, along: Vector3, size: float) -> void:
 		(piece.material_override as ShaderMaterial).set_shader_parameter("seed", randf() * 10.0)
 	# A suppressed shot only shows a puff of light.
 	_star.visible = size > 0.05
-	_star_size = (size + 0.03) * randf_range(0.95, 1.20)
+	_star_size = (size + 0.038) * randf_range(1.00, 1.28)
 	_star.rotation.x = randf() * TAU
 	# Room-filling for a shotgun or a .50, a flicker for a pistol, and next to nothing suppressed.
 	_strength = clampf(size / 0.13, 0.15, 1.7)

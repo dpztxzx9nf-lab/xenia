@@ -105,6 +105,8 @@ func _check(pad: StringName, area: Dictionary, others: Array, doors: PackedVecto
 		if _gap(area, Places.flat(Places.FIELD_SITES[id])) < 3.0:
 			bad.append("on the field site")
 	for thing: Node3D in p.no_fake.containers:
+		if _own_live(area, thing):
+			continue
 		var front: Vector3 = p.zone.to_local(thing.global_transform * Vector3(0, 0, REACH_CLEAR))
 		if _gap(area, Vector2(front.x, front.z)) < 0.3:
 			bad.append("in front of " + str(thing.name))
@@ -117,7 +119,8 @@ func _check(pad: StringName, area: Dictionary, others: Array, doors: PackedVecto
 		var met: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(ray)
 		if met.is_empty():
 			break
-		if (met["collider"] as Node).name == &"Belongings" or met["collider"] is CharacterBody3D:
+		var hit: Node = met["collider"]
+		if hit.name == &"Belongings" or hit is CharacterBody3D or _own_live(area, hit):
 			ray.exclude = ray.exclude + [met["rid"]]
 			continue
 		var over: float = p.zone.to_local(met["position"]).y - middle.y - (area["floor"] as float)
@@ -137,10 +140,22 @@ func _check(pad: StringName, area: Dictionary, others: Array, doors: PackedVecto
 	var own := false
 	for hit in p.get_world_3d().direct_space_state.intersect_shape(ask, 24):
 		var thing: Node = hit["collider"]
-		if thing.name == &"Belongings":
+		if thing.name == &"Belongings" or _own_live(area, thing):
 			own = true
 		elif not thing is CharacterBody3D and not thing is Area3D:
 			var said := "hits %s/%s" % [thing.get_parent().name, thing.name]
 			if said not in bad:
 				bad.append(said)
 	ok("%s: %s stands clear" % [pad, area["what"]], bad.is_empty(), "%s%s" % [", ".join(bad), "" if own else "  (nothing solid here)"])
+
+
+## A live bin, barrel or crate that is this prop, or that sits inside it.
+func _own_live(area: Dictionary, thing: Node) -> bool:
+	var node: Node = thing
+	while node != null and node != p.no_fake:
+		if node.get_parent() == p.no_fake and node is Node3D:
+			var local: Vector3 = (area["place"] as Transform3D).affine_inverse() * p.zone.to_local((node as Node3D).global_position)
+			var box: AABB = (area["box"] as AABB).grow(0.8)
+			return box.has_point(local) or box.has_point(Vector3(local.x, box.get_center().y, local.z))
+		node = node.get_parent()
+	return false

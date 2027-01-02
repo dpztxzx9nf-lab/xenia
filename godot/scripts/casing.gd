@@ -134,7 +134,7 @@ func throw(from: Transform3D, speed: Vector3) -> void:
 
 ## End over end, with some roll and a little twist: two to five turns a second.
 static func _tumble() -> Vector3:
-	return Vector3(randf_range(18.0, 32.0) * (1.0 if randf() < 0.75 else -1.0), randf_range(-5.0, 5.0), randf_range(8.0, 17.0))
+	return Vector3(randf_range(22.0, 38.0) * (1.0 if randf() < 0.75 else -1.0), randf_range(-6.0, 6.0), randf_range(10.0, 20.0))
 
 
 func put_away() -> void:

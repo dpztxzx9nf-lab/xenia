@@ -7,13 +7,21 @@ const DEFAULT := "user://xenia_rivals.json"
 const MOST := 200
 
 static var path := DEFAULT
+## True while the file on disk could not be read and could not be moved aside.
+var unread := false
 
 var rows: Dictionary[String, Dictionary] = {}  # By uid: {name, won, lost, at}.
 
 
 func _init() -> void:
-	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	if not FileAccess.file_exists(path):
+		return
+	var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if kept is not Dictionary:
+		# Never write over something that could not be read.
+		push_error("The rival book could not be read. It is kept as it was.")
+		var kept_as := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+		unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept_as)) != OK
 		return
 	for uid: Variant in kept:
 		var row: Variant = kept[uid]
@@ -35,6 +43,9 @@ func note(uid: String, title: String, won: bool) -> void:
 			if oldest == "" or rows[each]["at"] < rows[oldest]["at"]:
 				oldest = each
 		rows.erase(oldest)
+	if unread:
+		push_error("The rival book could not be read. It is kept as it was.")
+		return
 	if not QuietSave.put(path, JSON.stringify(rows)):
 		push_warning("Could not save the scores against other players")
 

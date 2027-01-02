@@ -16,6 +16,8 @@ static var path := PATH
 static var unlocked: Dictionary = {}  # milestone id -> true
 static var worn := ""
 static var _loaded := false
+## True while the file on disk could not be read and could not be moved aside.
+static var unread := false
 
 
 static func load_saved() -> void:
@@ -24,10 +26,15 @@ static func load_saved() -> void:
 	_loaded = true
 	unlocked = {}
 	worn = ""
+	unread = false
 	if not FileAccess.file_exists(path):
 		return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is not Dictionary:
+		# Never write over something that could not be read.
+		push_error("The milestone save could not be read. It is kept as it was.")
+		var kept := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+		unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept)) != OK
 		return
 	var rows: Variant = parsed.get("unlocked", {})
 	if rows is Dictionary:
@@ -40,6 +47,9 @@ static func load_saved() -> void:
 
 
 static func save() -> void:
+	if unread:
+		push_error("The milestone save could not be read. It is kept as it was.")
+		return
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return

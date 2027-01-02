@@ -58,6 +58,8 @@ var _save_left := -1.0
 var _travel_at := Vector3.INF
 var _qa_account := ""
 var _loading := false
+## True while the file on disk could not be read and could not be moved aside.
+var _unread := false
 
 
 func _ready() -> void:
@@ -110,17 +112,26 @@ func reload() -> void:
 	_loading = true
 	account = account_key()
 	_blank()
+	_unread = false
 	var path := save_path()
 	if FileAccess.file_exists(path):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if typeof(parsed) == TYPE_DICTIONARY:
 			_read(parsed)
+		else:
+			# Never write over something that could not be read.
+			push_error("The career save could not be read. It is kept as it was.")
+			var kept := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+			_unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept)) != OK
 	_loading = false
 	_check_unlocks(false)
 	changed.emit()
 
 
 func save() -> bool:
+	if _unread:
+		push_error("The career save could not be read. It is kept as it was.")
+		return false
 	# Write the profile that is loaded, even if Account has already switched keys.
 	var path := save_path(account if account != "" else account_key())
 	var file := FileAccess.open(path, FileAccess.WRITE)

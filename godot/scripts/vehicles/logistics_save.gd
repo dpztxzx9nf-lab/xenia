@@ -11,6 +11,8 @@ const PATH := "user://xenia_vehicle_logistics.json"
 const VERSION := 1
 
 static var path := PATH
+## True while the file on disk could not be read and could not be moved aside.
+static var unread := false
 
 
 static func allowed() -> bool:
@@ -34,6 +36,9 @@ static func write(owner: String, data: Dictionary) -> bool:
 	if not allowed():
 		return false
 	var all := _all()
+	if unread:
+		push_error("The vehicle save could not be read. It is kept as it was.")
+		return false
 	all["version"] = VERSION
 	var owners := _owners(all)
 	owners[owner] = data
@@ -48,14 +53,24 @@ static func _owners(all: Dictionary) -> Dictionary:
 
 static func _all() -> Dictionary:
 	if not allowed() or not FileAccess.file_exists(path):
+		unread = false
 		return {}
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
+		unread = true
+		push_error("The vehicle save could not be read. It is kept as it was.")
 		return {}
+	var words := file.get_as_text()
+	file.close()
 	var parser := JSON.new()
-	if parser.parse(file.get_as_text()) != OK or parser.data is not Dictionary:
-		return {}
-	return parser.data
+	if parser.parse(words) == OK and parser.data is Dictionary:
+		unread = false
+		return parser.data
+	# Never write over something that could not be read. The file is closed first, or Windows will not rename it.
+	push_error("The vehicle save could not be read. It is kept as it was.")
+	var kept := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
+	unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept)) != OK
+	return {}
 
 
 ## A percentage out of a save, or what it is now.

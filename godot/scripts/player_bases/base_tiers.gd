@@ -39,6 +39,10 @@ const HARDWARE: Array[int] = [0, 18, 40, 70, 110]
 const SCRAP: Array[int] = [0, 40, 90, 160, 260]
 ## A raid at the current rank must be held before the next rank can be raised.
 const RAID: Array[bool] = [false, true, true, true, true]
+## How many come for a proving raid at this rank. Camp is a first fight; Stronghold is a siege.
+const RAID_SIZE: Array[int] = [8, 14, 20, 26, 32]
+## The opening wave of that raid. The rest hang back and come in later pushes.
+const RAID_OPEN: Array[int] = [5, 6, 8, 8, 10]
 
 ## Perimeter that this rank puts up on its own. Camp has none. These match the wall
 ## tiers already in the catalog: scrap, plate, heavy plate.
@@ -115,6 +119,20 @@ static func needs_raid(rank: int) -> bool:
 	return RAID[rank - 1]
 
 
+## How many infected a proving raid at this rank sends, and how many of them open it.
+static func raid_size(rank: int) -> int:
+	return RAID_SIZE[clamp_rank(rank) - 1]
+
+
+static func raid_open(rank: int) -> int:
+	return mini(RAID_OPEN[clamp_rank(rank) - 1], raid_size(rank))
+
+
+## Compound and later proving raids end with a heavy infected. Fortress sends two.
+static func raid_boss(rank: int) -> bool:
+	return clamp_rank(rank) >= COMPOUND
+
+
 static func walls_of(rank: int) -> int:
 	return WALLS[clamp_rank(rank) - 1]
 
@@ -188,6 +206,8 @@ static func sane() -> bool:
 		return false
 	if RAID.size() != LAST or WALLS.size() != LAST or LOOK.size() != LAST or LANDMARKS.size() != LAST:
 		return false
+	if RAID_SIZE.size() != LAST or RAID_OPEN.size() != LAST:
+		return false
 	if SLOTS[LAST - 1] != Catalog.BAYS:
 		return false
 	var seen := {}
@@ -198,6 +218,10 @@ static func sane() -> bool:
 		if rank > FIRST and SLOTS[rank - 1] <= SLOTS[rank - 2]:
 			return false
 		if rank > FIRST and (HARDWARE[rank - 1] <= 0 or SCRAP[rank - 1] <= 0 or not RAID[rank - 1]):
+			return false
+		if RAID_SIZE[rank - 1] < RAID_OPEN[rank - 1] or RAID_OPEN[rank - 1] < 4:
+			return false
+		if rank > FIRST and RAID_SIZE[rank - 1] <= RAID_SIZE[rank - 2]:
 			return false
 		var here := {}
 		for bay: Variant in open:

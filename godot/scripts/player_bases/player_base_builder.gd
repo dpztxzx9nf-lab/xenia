@@ -406,7 +406,7 @@ func _build_plan() -> Control:
 	var ranks := HBoxContainer.new()
 	ranks.add_theme_constant_override("separation", 8)
 	part.add_child(ranks)
-	_rank_raid = _action("Call the rank raid", _call_raid)
+	_rank_raid = _action("Call the proving raid", _call_raid)
 	_rank_go = _action("Raise rank", _raise_rank)
 	for each: Button in [_rank_raid, _rank_go]:
 		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL

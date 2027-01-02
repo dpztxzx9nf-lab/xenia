@@ -67,6 +67,7 @@ func _ready() -> void:
 		print("COST no base: ", bases.last_error)
 		get_tree().quit(1)
 		return
+	bases.qa_hold(5)
 	bases._yaw = 0.0
 	bases.walls_tier = 3
 	bases.nights_held = 4

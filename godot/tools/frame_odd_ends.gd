@@ -53,6 +53,7 @@ func _ready() -> void:
 		return
 	if not bases.plant_core(yard):
 		print("COST no base: ", bases.last_error)
+	bases.qa_hold(2)
 	p.trading.add_hardware(300)
 	p.trading.add_scrap(600)
 	if not bases.place_or_upgrade("gunsmith", 0):

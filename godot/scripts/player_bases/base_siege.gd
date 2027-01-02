@@ -152,7 +152,7 @@ static func prize_of(base: Node3D) -> String:
 	for i in Catalog.BAYS:
 		if not base.bay_of(i).is_empty() and base.stage_of("b%d" % i) < 2:
 			return "b%d" % i
-	return ""
+	return "crate" if int(base.get("hold_tier")) <= 1 else ""
 
 
 # The night
@@ -211,6 +211,21 @@ func _due(whose: int, base: Node3D, now: float) -> bool:
 	if late < 0.0 or late > LATE or _seen.get(whose, -1) == night:
 		return false
 	return wanted(base) and not attacks.absent.call(whose) and stir_of(base) >= Pull.UNNOTICED
+
+
+## A proving raid for the next hold. It comes whether or not the night is due.
+func call_now(whose: int) -> bool:
+	if on(whose) or attacks == null:
+		return false
+	var standing: Dictionary = attacks.bases.call()
+	if not standing.has(whose):
+		return false
+	var night := floori(float(clock.call()) / float(day.call()))
+	_begin(whose, night)
+	rows[whose]["eta"] = 90.0
+	rows[whose]["prove"] = true
+	news = true
+	return true
 
 
 ## Also for checks, which cannot wait for the night.
@@ -326,7 +341,9 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 		return
 	var stir := stir_of(base)
 	row["size"] = size_for(base, hands.call(whose), attacks.host._packs, stir)
-	if row["size"] <= 0:
+	if row.get("prove") == true:
+		row["size"] = maxi(row["size"], LEAST)
+	elif row["size"] <= 0:
 		rows.erase(whose)  # It has gone dark just in time.
 		return
 	row["slot"] = hordes.send(whose, row["best"]["at"], core, mini(row["size"], Hordes.MOST), people)
@@ -338,7 +355,7 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 	row["prize"] = prize_of(base)
 	row["side"] = row["best"]["side"]
 	row["left"] = row["size"]
-	row["eta"] = lead_of(base)
+	row["eta"] = 90.0 if row.get("prove") == true else lead_of(base)
 
 
 func _band(whose: int) -> Dictionary:

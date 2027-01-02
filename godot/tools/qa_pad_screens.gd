@@ -47,6 +47,7 @@ func _check_all() -> void:
 	put(_surface())
 	await ticks(10)
 	ok("a base stands", bases.plant_core(_surface()), bases.last_error)
+	bases.qa_hold(5)
 	p.trading.add_scrap(9000, "", true)
 	p.trading.add_hardware(20000, "", true)
 	for kind: String in ["generator", "garage", "vault", "gunsmith", "home"]:

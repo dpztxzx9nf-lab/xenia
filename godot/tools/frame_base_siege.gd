@@ -45,6 +45,7 @@ func _ready() -> void:
 	await _wait(30)
 	if not bases.plant_core(spot):
 		print("COST no base: ", bases.last_error)
+	bases.qa_hold(5)
 	get_tree().node_added.connect(func(node: Node) -> void:
 		_came.append("%s %s" % [node.get_class(), node.get_script().resource_path.get_file() if node.get_script() else node.name]))
 	_last = Time.get_ticks_usec()

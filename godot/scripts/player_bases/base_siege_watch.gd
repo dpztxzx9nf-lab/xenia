@@ -228,8 +228,11 @@ func _follow(row: Array) -> void:
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				_host.raid_ready = true
 				Career.note_dawn(NIGHT_XP)
 				_host.save_state()
+				if _host.proving > 0:
+					_host.finish_proving(true)
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), _held_words(base) if mine else "%d infected came" % row[6], "raid_held")
 			if home and _near(base):
 				_learn()
@@ -238,6 +241,8 @@ func _follow(row: Array) -> void:
 				return
 			base.show_alarm(false)
 			News.over(_id(whose), "They broke into %s" % place, _pay_up() if mine else "They took what they came for", "raid_lost")
+			if mine and _host.proving > 0:
+				_host.finish_proving(false)
 
 
 ## The same for people in a truck. What they are up to is said over the wall and not here.
@@ -271,7 +276,10 @@ func _follow_crew(row: Array, base: Node3D, was: int, place: String, mine: bool,
 			base.show_alarm(false)
 			if mine:
 				_host.nights_held += 1
+				_host.raid_ready = true
 				_host.save_state()
+				if _host.proving > 0:
+					_host.finish_proving(true)
 			var stays := show.rows().any(func(crew: Array) -> bool: return int(crew[1]) == whose and int(crew[2]) == Show.Crew.Stage.STAYS)
 			News.over(_id(whose), "%s held" % (place if not mine else "Your base"), "Nobody is left to drive their truck. See what is in it" if stays else "The raiders drove off with nothing", "raid_held")
 			if home and _near(base):
@@ -281,10 +289,14 @@ func _follow_crew(row: Array, base: Node3D, was: int, place: String, mine: bool,
 				return
 			base.show_alarm(false)
 			News.over(_id(whose), "Raiders got away from %s" % place, _pay_up() if mine else "They have what they came for", "raid_lost")
+			if mine and _host.proving > 0:
+				_host.finish_proving(false)
 
 
 func _prize_words(base: Node3D) -> String:
 	var prize := Siege.prize_of(base)
+	if prize == "crate":
+		return "stash crate"
 	return String(Catalog.spec(String(base.bay_of(int(prize)).get("kind", ""))).get("short", "yard")).to_lower() if prize != "" else "yard"
 
 

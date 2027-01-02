@@ -16,6 +16,7 @@ const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 const Household := preload("res://scripts/survivors/household.gd")
 const People := preload("res://scripts/survivors/survivor_people.gd")
+const Hold := preload("res://scripts/player_bases/base_hold.gd")
 
 const MOST_CREW := 11
 const MOST_STORED := 1000000
@@ -24,7 +25,7 @@ const MOST_FOLK := 12
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "move", "branch", "swap", "prod"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot", "farm", "path", "shelf", "brace", "flood", "ditch", "aid", "larder", "move", "branch", "swap", "prod", "hold", "spec", "fuel", "trap", "dress"]
 ## Of what is in a vault, how much falls out for anybody to take once it is broken open.
 const SPILLS := 0.5
 ## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
@@ -42,6 +43,7 @@ static func clean(raw: Variant) -> Dictionary:
 	var at := ClanPass.place(raw.get("at"))
 	if not at.is_finite() or not ClanPass.number(raw.get("yaw")):
 		return {}
+	var hold := Hold.infer(raw)
 	var bays := {}
 	var count := {}
 	if raw.get("bays") is Dictionary:
@@ -75,6 +77,15 @@ static func clean(raw: Variant) -> Dictionary:
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"held": _whole(raw.get("held"), 9999), "works": clean_works(raw.get("works")),
+		"hold": hold, "rank": hold, "proving": _whole(raw.get("proving"), Hold.MOST), "raid_ready": raw.get("raid_ready") == true,
+		"fuel": clampf(float(raw["fuel"]), 0.0, Hold.FUEL_MOST) if ClanPass.number(raw.get("fuel")) else 40.0,
+		"propane": _whole(raw.get("propane"), Hold.PROPANE_MOST),
+		"depot": clampf(float(raw["depot"]), 0.0, Hold.DEPOT_MOST) if ClanPass.number(raw.get("depot")) else 0.0,
+		"traps": Hold.clean_traps(raw.get("traps")), "lamps": Hold.clean_lights(raw.get("lamps")),
+		"shape": Hold.clean_shape(raw.get("shape")), "paint": Hold.clean_paint(raw.get("paint")),
+		"sign": Hold.clean_sign(raw.get("sign")), "furniture": Hold.clean_furniture(raw.get("furniture")),
+		"trophies": Hold.clean_trophies(raw.get("trophies")),
+		"land": raw["land"] if raw.get("land") is Dictionary else {},
 		"flood": _side(raw.get("flood"), -1), "ditch": _side(raw.get("ditch"), -2),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
 		"farm": Farm.clean(raw.get("farm"), bays), "paths": Talents.clean(raw.get("paths"), raw["uid"], crew),
@@ -106,7 +117,7 @@ static func allied(bases: Array, one: String, other: String) -> bool:
 
 ## There is nothing to raid in a base without a vault, so whoever has only begun is left in peace.
 static func raidable(row: Dictionary) -> bool:
-	return (row.get("bays", {}) as Dictionary).values().any(func(held: Dictionary) -> bool: return held["kind"] == "vault")
+	return int(row.get("hold", 1)) >= 1 or (row.get("bays", {}) as Dictionary).values().any(func(held: Dictionary) -> bool: return held["kind"] == "vault")
 
 
 ## How much of what somebody says they did to a base counts. `purse` is theirs, and fills with time.

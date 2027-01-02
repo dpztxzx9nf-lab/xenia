@@ -12,6 +12,7 @@ const Part := preload("res://scripts/player_bases/base_part.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Plants := preload("res://scripts/player_bases/player_base_plants.gd")
+const Hold := preload("res://scripts/player_bases/base_hold.gd")
 const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
@@ -223,13 +224,13 @@ static func raise_yard(ground: Ground) -> MeshInstance3D:
 
 ## The pads of the ring, and the corners. `tops` is how high each stands, `garage` the bay that has
 ## the wide one, and `lots` what stands in each corner, "" for nothing yet.
-static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots: Array[String]) -> Node3D:
+static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots: Array[String], hold := 5) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Bays"
 	var body := _body(root, "stone")
 	var spots: Array[Transform3D] = []
 	for i in Catalog.RING:
-		if i == garage:
+		if i == garage or not Hold.bay_open(hold, i):
 			continue
 		var turn := Catalog.bay_turn(i)
 		var at := Catalog.bay_offset(i) + Vector3.UP * tops[i]
@@ -241,7 +242,7 @@ static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots:
 	for k in lots.size():
 		var i := Catalog.RING + k
 		var at := Catalog.bay_offset(i) + Vector3.UP * tops[i]
-		if lots[k] == "-":
+		if lots[k] == "-" or not Hold.bay_open(hold, i):
 			continue
 		if lots[k] == "":
 			(free if Catalog.is_lot(i) else bare).append(Transform3D(Basis.IDENTITY, at))

@@ -48,7 +48,7 @@ func follow(told: Dictionary) -> void:
 func stand(yes: bool) -> void:
 	_planted = yes
 	_near = _gap() < (LET_GO if _near else BUILT_NEAR)
-	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays, fitted, Talents.PATHS.map(talent)])
+	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, hold_tier, row["at"], _yaw, _bays, fitted, traps, lamps, sign_words, trophies, furniture, Talents.PATHS.map(talent)])
 	if look == _drawn:
 		return
 	_drawn = look
@@ -227,6 +227,54 @@ func light_ditch(side: int) -> bool:
 		return false
 	host.ask(peer, "ditch", {"bay": side}, 0, Works.LIGHT_UP)
 	return true
+
+
+func call_hold() -> bool:
+	last_error = ""
+	if not lets_me_in():
+		last_error = "No build permission"
+		return false
+	host.ask(peer, "hold", {})
+	return true
+
+
+func pick_spec(bay: int, spec: String) -> bool:
+	last_error = ""
+	if not lets_me_in():
+		last_error = "No build permission"
+		return false
+	host.ask(peer, "spec", {"bay": bay, "spec": spec})
+	return true
+
+
+func cycle_paint() -> void:
+	paint = Hold.PAINTS[(Hold.PAINTS.find(paint) + 1) % Hold.PAINTS.size()]
+	host.ask(peer, "dress", {"paint": paint})
+
+
+func cycle_shape() -> void:
+	wall_shape = Hold.WALL_SHAPES[(Hold.WALL_SHAPES.find(wall_shape) + 1) % Hold.WALL_SHAPES.size()]
+	host.ask(peer, "dress", {"shape": wall_shape})
+
+
+func set_sign(words: String) -> void:
+	host.ask(peer, "dress", {"sign": words})
+
+
+func place_trap(part: String, kind: String) -> bool:
+	host.ask(peer, "trap", {"part": part, "kind": kind})
+	return true
+
+
+func place_lamp(part: String, kind: String) -> bool:
+	host.ask(peer, "trap", {"part": part, "kind": kind, "lamp": true})
+	return true
+
+
+func add_furniture(kind: String) -> void:
+	var next := furniture.duplicate()
+	next.append(kind)
+	host.ask(peer, "dress", {"furniture": next})
 
 
 func toggle_gate() -> void:

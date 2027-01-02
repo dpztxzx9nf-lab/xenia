@@ -91,6 +91,8 @@ static func stand(row: Dictionary, clock: int, sky: Dictionary) -> Dictionary:
 		var running := wanted and (station or desert and _day(hour) or fuel > 0.05 or wood >= WOOD_BURN)
 		if running:
 			var need := burns(gen) * minutes
+			if sky.get("fuel_spec") == true:
+				need *= 1.25
 			if desert and _day(hour):
 				need = maxf(need - SOLAR * minutes, 0.0)
 			if station:
@@ -208,11 +210,14 @@ static func sky_of(base: Node, hour: float) -> Dictionary:
 				for bed: Array in stood.get("beds", []):
 					if bed[0] >= 0 and float(bed[1]) >= 1.0:
 						ready += 1
+	var branch := ""
+	if base.has_method("branch_of"):
+		branch = String(base.branch_of("generator"))
 	return {
-		"hour": hour, "desert": perks.get("desert") == true, "forest": perks.get("forest") == true,
+		"hour": hour, "desert": perks.get("desert") == true or branch == "solar", "forest": perks.get("forest") == true,
 		"station": String(perks.get("station", "")) != "", "running": not bool(base.shut_down) and gen > 0,
 		"gen": gen, "bench": bench, "bays": base._bays, "water": farm_water, "ready": ready,
-		"perks": perks,
+		"perks": perks, "fuel_spec": branch == "fuel",
 	}
 
 

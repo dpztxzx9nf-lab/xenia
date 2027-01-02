@@ -457,6 +457,7 @@ func _base() -> void:
 	await ticks(20)
 	p.player.look_yaw = 0.0
 	ok("a base is planted", bases.plant_core(spot), bases.last_error)
+	bases.qa_hold(5)
 	p.trading.add_hardware(5000, "qa", true)
 	p.trading.add_scrap(3000, "qa", true)
 	ok("a garden goes on a plot first", bases.snap_bay_for("garden") == 12 and bases.place_or_upgrade("garden", 12), bases.last_error)

@@ -247,6 +247,8 @@ func _on_the_way(base: Node3D, from: float) -> Array[String]:
 		for bay in Catalog.BAYS:
 			if String(base.bay_of(bay).get("kind", "")) == kind and base.stage_of("b%d" % bay) < 2:
 				order.append("b%d" % bay)
+	if order.is_empty() and base.stage_of("crate") < 2:
+		order.append("crate")
 	return order
 
 

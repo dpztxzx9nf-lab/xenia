@@ -262,6 +262,7 @@ func _check_world() -> void:
 	put(spot)
 	await ticks(10)
 	ok("a base stands", bases.plant_core(spot), bases.last_error)
+	bases.qa_hold(3)
 	p.trading.add_scrap(600, "", true)
 	p.trading.add_hardware(9000, "", true)
 	for kind: String in ["generator", "garage"]:

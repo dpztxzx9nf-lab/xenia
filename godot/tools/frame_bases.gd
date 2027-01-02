@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _wait(30)
 	if not bases.plant_core(spot):
 		print("COST no base: ", bases.last_error)
+	bases.qa_hold(5)
 	bases._yaw = 0.0
 	# In turns, because a laptop slows down as it gets warm.
 	for turn in 3:

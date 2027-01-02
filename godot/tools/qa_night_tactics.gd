@@ -27,6 +27,7 @@ func _ready() -> void:
 	var spot := _spot()
 	await stand(spot)
 	ok("a core stands", bases.plant_core(spot), bases.last_error)
+	bases.qa_hold(3)
 	p.trading.add_hardware(9000, "QA")
 	p.trading.add_scrap(3000, "QA")
 	for each: Array in [["walls", -1], ["vault", 4], ["generator", 0], ["home", 8]]:

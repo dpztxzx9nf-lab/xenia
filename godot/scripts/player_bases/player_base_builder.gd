@@ -7,6 +7,7 @@ extends CanvasLayer
 const Glass := preload("res://scripts/hud/glass.gd")
 const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Hold := preload("res://scripts/player_bases/base_hold.gd")
 const Pull := preload("res://scripts/player_bases/base_pull.gd")
 const ClanTag := preload("res://scripts/player_bases/clan_tag.gd")
 
@@ -175,9 +176,9 @@ func refresh() -> void:
 	_bays.queue_redraw()
 	for i in Catalog.BAYS:
 		_bays.add_child(_bay_button(i))
-	_about.text = _next_words()
+	_about.text = _hold_words() + ("\n" if pick != "" else "") + _next_words()
 	var mine := keeper == host
-	_title.text = "Your base" if mine else "%s's base" % String(keeper.owner_id)
+	_title.text = ("%s  ·  %s" % ["Your base" if mine else "%s's base" % String(keeper.owner_id), Hold.name_of(int(keeper.hold_tier))])
 	for each in _owner_only:
 		each.visible = mine
 	_guest.visible = not mine
@@ -286,6 +287,29 @@ func _hint() -> String:
 
 
 ## What the next tier of the chosen station brings.
+func _hold_words() -> String:
+	var hold := int(keeper.hold_tier)
+	var words := "%s. %s" % [Hold.name_of(hold), Hold.BLURB[hold]]
+	if hold < Hold.MOST:
+		var cost := Hold.next_cost(hold)
+		words += "\nNext: %s for %d hardware and %d scrap, then hold a raid." % [Hold.name_of(hold + 1), cost.x, cost.y]
+	if int(keeper.proving) > 0:
+		words += "\nA proving raid is on the way."
+	elif keeper.raid_ready:
+		words += "\nA raid was held. Pay to raise the hold."
+	var perk := Hold.perk_words(keeper.core_at()) if keeper.has_method("core_at") else ""
+	if perk != "":
+		words += "\n" + perk
+	if bay >= 0:
+		var held: Dictionary = keeper.bay_of(bay)
+		var kind := String(held.get("kind", ""))
+		if Catalog.has_branch(kind) and int(held.get("tier", 1)) >= Catalog.BRANCH_FROM and String(held.get("branch", "")) == "":
+			words += "\nPick a specialization before the next level."
+		elif String(held.get("branch", "")) != "":
+			words += "\nThis bay is a %s." % Catalog.branch_title(kind, String(held["branch"]))
+	return words
+
+
 func _next_words() -> String:
 	if pick == "":
 		return ""
@@ -382,6 +406,11 @@ func _build_list() -> Control:
 	Sheet.main(_go)
 	part.add_child(_go)
 	part.add_child(_action("Upgrade and move this bay", _open_upgrade))
+	part.add_child(_action("Raise the hold", func() -> void:
+		var ok: bool = keeper.call_hold() if keeper.has_method("call_hold") else false
+		refresh()
+		_note.text = "The hold is rising." if ok else String(keeper.last_error)
+		_note.add_theme_color_override("font_color", Glass.GREEN if ok else BAD)))
 	_stir = _label("", 15, INK)
 	part.add_child(_stir)
 	_causes = _label("", 14, MUTED)
@@ -403,6 +432,15 @@ func _build_looks() -> Control:
 	for each: Button in [
 		_action("Trim color", func() -> void: keeper.cycle_trim(); refresh()),
 		_action("Accent light", func() -> void: keeper.cycle_accent(); refresh()),
+		_action("Paint", func() -> void: keeper.cycle_paint() if keeper.has_method("cycle_paint") else null; refresh()),
+		_action("Wall shape", func() -> void: keeper.cycle_shape() if keeper.has_method("cycle_shape") else null; refresh()),
+		_action("Name the base", func() -> void: keeper.set_sign("HOLD") if keeper.has_method("set_sign") else null; refresh()),
+		_action("Yard bench", func() -> void: keeper.add_furniture("bench") if keeper.has_method("add_furniture") else null; refresh()),
+		_action("Spikes on the wall", func() -> void: _lay("spikes", false); refresh()),
+		_action("Wire on the wall", func() -> void: _lay("wire", false); refresh()),
+		_action("Mine on the wall", func() -> void: _lay("mine", false); refresh()),
+		_action("Lamp on the wall", func() -> void: _lay("lamp", true); refresh()),
+		_action("Flood on the wall", func() -> void: _lay("flood", true); refresh()),
 		_action("Clan banner", func() -> void: keeper.toggle_banner(); refresh()),
 		_action("Move base", func() -> void: close(); host.start_placing()),
 	]:
@@ -589,6 +627,39 @@ func _open_upgrade() -> void:
 		return
 	close()
 	host.upgrade.show_bay(keeper, bay)
+
+
+func _lay(kind: String, lamp: bool) -> void:
+	if keeper == null or not keeper.has_method("free_wall"):
+		return
+	var part: String = keeper.free_wall(keeper.lamps if lamp else keeper.traps)
+	if part == "":
+		_note.text = "Raise walls first, then put this on a free section."
+		return
+	if lamp and keeper.has_method("place_lamp"):
+		keeper.place_lamp(part, kind)
+	elif not lamp and keeper.has_method("place_trap"):
+		keeper.place_trap(part, kind)
+
+
+func _specialize(which: int) -> void:
+	if bay < 0:
+		_note.text = "Pick a bay that is already tier 3."
+		return
+	var held: Dictionary = keeper.bay_of(bay)
+	var kind := String(held.get("kind", ""))
+	if not Hold.has_branch(kind):
+		_note.text = "That bay does not branch."
+		return
+	var keys: Array = (Hold.BRANCHES[kind] as Dictionary).keys()
+	var spec := String(keys[clampi(which, 0, keys.size() - 1)])
+	if keeper.has_method("pick_spec"):
+		if not keeper.pick_spec(bay, spec):
+			_note.text = String(keeper.last_error)
+		return
+	if keeper.has_method("choose_spec") and keeper.choose_spec(bay, spec):
+		return
+	_note.text = String(keeper.last_error)
 
 
 func _place() -> void:

@@ -26,6 +26,8 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const Goods := preload("res://scripts/trade/goods.gd")
+const HuntGoods := preload("res://scripts/wildlife/hunt_goods.gd")
+const FishCatalog := preload("res://scripts/fishing/fish_catalog.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
@@ -220,6 +222,7 @@ func _process(delta: float) -> void:
 	if _planted and _turret_wait <= 0.0:
 		_turret_wait = TURRET_SCAN
 		_tick_turrets()
+		_tick_traps()
 	_cull()
 	_aim(delta, _world.get("_zombies") if _world else null)
 	_smoke(delta)
@@ -461,13 +464,20 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	_at = check["at"]
 	_yaw = _facing()
 	_planted = true
+	hold_tier = Hold.CAMP
+	proving = 0
+	raid_ready = false
+	fuel = 40.0
+	propane = 0
+	depot_fuel = 0.0
+	land_perk = Hold.land(_at)
 	owner_id = _who
 	prod = Prod.fresh()
 	_raise()
 	save_state()
 	_award_build()
 	if prompt:
-		prompt.toast("Base Core planted", UiKit.GOOD)
+		prompt.toast("Camp claimed. Tent, fire and stash are up", UiKit.GOOD)
 	return true
 
 
@@ -969,6 +979,21 @@ func save_state() -> void:
 		"gate_locked": gate_locked,
 		"walls": walls_tier,
 		"held": nights_held,
+		"hold": hold_tier,
+		"rank": hold_tier,
+		"proving": proving,
+		"raid_ready": raid_ready,
+		"fuel": snappedf(fuel, 0.1),
+		"propane": propane,
+		"depot": snappedf(depot_fuel, 0.1),
+		"traps": traps,
+		"lamps": lamps,
+		"shape": wall_shape,
+		"paint": paint,
+		"sign": sign_words,
+		"furniture": furniture,
+		"trophies": trophies,
+		"land": land_perk,
 		"works": fitted,
 		"flood": flood,
 		"planted": _planted,
@@ -1013,6 +1038,20 @@ func load_state() -> void:
 	gate_locked = bool(data.get("gate_locked", true))
 	walls_tier = clampi(int(data.get("walls", 0)), 0, Catalog.max_tier("walls"))
 	nights_held = maxi(0, int(data.get("held", 0)))
+	hold_tier = Hold.infer(data)
+	proving = clampi(int(data.get("proving", 0)), 0, Hold.MOST)
+	raid_ready = data.get("raid_ready") == true
+	fuel = clampf(float(data.get("fuel", 40.0)), 0.0, Hold.FUEL_MOST)
+	propane = clampi(int(data.get("propane", 0)), 0, Hold.PROPANE_MOST)
+	depot_fuel = clampf(float(data.get("depot", 0.0)), 0.0, Hold.DEPOT_MOST)
+	traps = Hold.clean_traps(data.get("traps"))
+	lamps = Hold.clean_lights(data.get("lamps"))
+	wall_shape = Hold.clean_shape(data.get("shape"))
+	paint = Hold.clean_paint(data.get("paint"))
+	sign_words = Hold.clean_sign(data.get("sign"))
+	furniture = Hold.clean_furniture(data.get("furniture"))
+	trophies = Hold.clean_trophies(data.get("trophies"))
+	land_perk = data["land"] if data.get("land") is Dictionary else {}
 	fitted = Rules.clean_works(data.get("works"))
 	_planted = bool(data.get("planted", false))
 	_at = Save.unpack_vec(data.get("at", []))
@@ -1090,6 +1129,20 @@ func wipe() -> void:
 	_bays.clear()
 	walls_tier = 0
 	nights_held = 0
+	hold_tier = Hold.CAMP
+	proving = 0
+	raid_ready = false
+	fuel = 40.0
+	propane = 0
+	depot_fuel = 0.0
+	traps = {}
+	lamps = {}
+	wall_shape = "straight"
+	paint = "canvas"
+	sign_words = ""
+	furniture = []
+	trophies = []
+	land_perk = {}
 	fitted = {}
 	stash_hardware = 0
 	stash_goods = {}
@@ -1200,6 +1253,8 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 	match what:
 		"core":
 			_offer_core(base, key, pressed)
+		"hold":
+			_offer_hold(base, String(which), key, pressed)
 		"relief":
 			watch.night.offer(which, key, pressed)
 		"crew":
@@ -1246,6 +1301,40 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			_offer_gun(base, which, key, pressed)
 		"talent":
 			_offer_talent(base, which, key, pressed)
+
+
+func _offer_hold(base: Node3D, use: String, key: String, pressed: bool) -> void:
+	match use:
+		"crate":
+			_offer_vault(base, key, pressed)
+		"fire":
+			prompt.offer(key, "Cook at the Campfire", LootHud.GOLD, "Heals a little. The smell carries")
+			if pressed and base == self:
+				cook_fire()
+		"tent":
+			prompt.say("Tent", LootHud.GOLD, "Rest here until a home is built")
+			if pressed and base == self and _player:
+				_player.health = minf(_player.max_health, _player.health + 4.0)
+		"radio":
+			prompt.say("Radio Mast", LootHud.GOLD, watch.night.when_words(base) if watch else "It listens for raids")
+		"hatch":
+			_offer_vault(base, key, pressed)
+		"dock":
+			prompt.offer(key, "Fish from the Dock", LootHud.GOLD, "Water is close enough to cast")
+			if pressed and _world and _world.get("fishing"):
+				prompt.toast("Cast from the dock with your rod", GOOD)
+		"pump":
+			prompt.say("Claimed Pump", LootHud.GOLD, "Fuel %d  ·  the station feeds the tank" % roundi(base.fuel))
+		"sign":
+			prompt.offer(key, "Change the Sign", LootHud.GOLD, sign_words if sign_words != "" else "Name the base")
+			if pressed and base == self:
+				set_sign("HOLD" if sign_words == "" else "")
+		"trophy":
+			prompt.offer(key, "Hang a Trophy", LootHud.GOLD, "%d on the wall. Bring a bear pelt, an infected pelt or a trophy fish" % trophies.size())
+			if pressed and base == self:
+				hang_from_pack()
+		_:
+			prompt.say(use.capitalize(), LootHud.GOLD, "")
 
 
 func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
@@ -2007,17 +2096,19 @@ func _spend_scrap(price: int) -> bool:
 func _press_rounds(base: Node3D, bay: int) -> void:
 	var row: Dictionary = Catalog.spec("armory")
 	var tier := clampi(int(base.bay_of(bay)["tier"]), 1, Catalog.max_tier("armory"))
+	var scrap := int(row["press"][tier - 1])
+	var mags := int(row["mags"][tier - 1])
 	if String(_player.weapon) == "" or Weapons.is_melee(_player.weapon):
 		prompt.toast("Take a gun in your hand first", AMBER)
 		return
-	if trade == null or trade.within_reach().y < int(row["press"][tier - 1]):
-		prompt.toast("Need %d scrap" % int(row["press"][tier - 1]), BAD)
+	if trade == null or trade.within_reach().y < scrap:
+		prompt.toast("Need %d scrap" % scrap, BAD)
 		return
-	var got: Dictionary = _player.add_ammo(int(row["mags"][tier - 1]))
+	var got: Dictionary = _player.add_ammo(mags)
 	if int(got["amount"]) <= 0:
 		prompt.toast("You cannot carry more rounds for it", AMBER)
 		return
-	trade.pay(0, int(row["press"][tier - 1]))
+	trade.pay(0, scrap)
 	Sounds.play("hammer", _zone.to_global(base.bay_spot(bay)) + Vector3.UP)
 	prompt.toast("Pressed %d rounds" % int(got["amount"]), GOOD)
 
@@ -2430,7 +2521,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"unlit": unlit, "stove": stove_on, "stir": snappedf(stir, TELLS_STIR),
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "held": nights_held, "hold": hold_tier, "rank": hold_tier, "proving": proving, "raid_ready": raid_ready, "fuel": fuel, "propane": propane, "depot": depot_fuel, "traps": traps, "lamps": lamps, "shape": wall_shape, "paint": paint, "sign": sign_words, "furniture": furniture, "trophies": trophies, "land": land_perk, "works": fitted, "flood": flood, "ditch": ditch, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "prod": prod, "crew": crew,
 		"stash_hardware": stash_hardware, "stash_scrap": stash_scrap, "larder": larder, "wear": _packed_wear(), "loose": [loose.x, loose.y], "paths": paths, "folk": household.pack(),
 	})
 
@@ -2874,6 +2965,38 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 		"flood":
 			turn_flood(Rules._side(data.get("bay"), -1))
 			reply["ok"] = true
+		"hold":
+			reply["ok"] = call_hold()
+			if not reply["ok"]:
+				reply["why"] = last_error
+		"spec":
+			if ClanPass.number(data.get("bay")) and data.get("spec") is String:
+				reply["ok"] = pick_spec(int(data["bay"]), data["spec"])
+				if not reply["ok"]:
+					reply["why"] = last_error
+		"fuel":
+			reply["ok"] = feed_generator()
+			if not reply["ok"]:
+				reply["why"] = last_error
+		"trap":
+			if data.get("part") is String and data.get("kind") is String:
+				reply["ok"] = place_lamp(data["part"], data["kind"]) if data.get("lamp") == true else place_trap(data["part"], data["kind"])
+		"dress":
+			if data.get("paint") is String:
+				paint = Hold.clean_paint(data["paint"])
+			if data.get("shape") is String:
+				wall_shape = Hold.clean_shape(data["shape"])
+			if data.get("sign") is String:
+				sign_words = Hold.clean_sign(data["sign"])
+			if data.get("furniture") is Array:
+				furniture = Hold.clean_furniture(data["furniture"])
+			if data.get("trophies") is Array:
+				trophies = Hold.clean_trophies(data["trophies"])
+			if data.get("lamps") is Dictionary:
+				lamps = Hold.clean_lights(data["lamps"])
+			_raise()
+			save_state()
+			reply["ok"] = true
 		"ditch":
 			var side := Rules._side(data.get("bay"), -1)
 			if side >= 0 and tier_of("trench") > 0 and ditch == Works.READY:
@@ -3199,6 +3322,230 @@ func _take_prod(data: Dictionary) -> void:
 		prompt.toast("Took %d hardware from the bench" % hardware, GOOD)
 	elif int(data.get("got", 0)) > 0 and wood <= 0 and hardware <= 0:
 		prompt.toast("Poured %d fuel into the generator" % int(data["got"]), GOOD)
+
+
+func call_hold() -> bool:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return false
+	if not can_build():
+		last_error = "No build permission"
+		return false
+	if hold_tier >= Hold.MOST:
+		last_error = "This is already a Fortress"
+		return false
+	if proving > 0:
+		last_error = "Hold the raid that is already coming"
+		return false
+	var cost := Hold.next_cost(hold_tier)
+	if not _pay(cost.x, cost.y):
+		return false
+	if raid_ready:
+		_rise_hold(hold_tier + 1)
+		return true
+	proving = hold_tier + 1
+	save_state()
+	News.tell(&"hold_raid", {
+		"title": "Radio: they heard you building",
+		"line": "Hold this %s. If they break in you lose stores, never the base." % Hold.name_of(hold_tier),
+		"at": core_at(), "ends": 90.0, "voice": "raid_horde", "tint": UiKit.BAD, "urgent": true, "say": true,
+	})
+	if watch and watch.attacks and watch._runs():
+		watch.attacks.siege.call_now(Net.local_id if Net.is_online() else 0)
+	prompt.toast("Proving raid called. Hold the %s." % Hold.name_of(hold_tier), AMBER)
+	return true
+
+
+func finish_proving(held: bool) -> void:
+	if proving <= 0:
+		return
+	if held:
+		_rise_hold(proving)
+	else:
+		proving = 0
+		save_state()
+		prompt.toast("The raid broke in. Stores were hit. The %s still stands." % Hold.name_of(hold_tier), BAD)
+
+
+func _rise_hold(next: int) -> void:
+	hold_tier = clampi(next, Hold.CAMP, Hold.MOST)
+	proving = 0
+	raid_ready = false
+	walls_tier = maxi(walls_tier, Hold.wall_look(hold_tier))
+	_raise()
+	save_state()
+	prompt.toast("%s. New pads and kit are up." % Hold.name_of(hold_tier), GOOD)
+	News.over(&"hold_raid", "%s raised" % Hold.name_of(hold_tier), Hold.BLURB[hold_tier], "raid_held")
+
+
+func qa_hold(n: int) -> void:
+	hold_tier = clampi(n, Hold.CAMP, Hold.MOST)
+	raid_ready = true
+	land_perk = Hold.land(_at) if _planted else {}
+	_raise()
+
+
+func feed_generator() -> bool:
+	last_error = ""
+	var pack: Variant = _world.logistics.pack if _world and _world.get("logistics") else null
+	if pack and pack.count("fuel_can") > 0 and fuel < Hold.FUEL_MOST:
+		pack.spend("fuel_can")
+		fuel = minf(Hold.FUEL_MOST, fuel + Hold.FUEL_CAN)
+		save_state()
+		prompt.toast("Fuel in the generator: %d" % roundi(fuel), GOOD)
+		return true
+	if pack and pack.count("fuel_can") > 0 and spec_of("garage") == "depot" and depot_fuel < Hold.DEPOT_MOST:
+		pack.spend("fuel_can")
+		depot_fuel = minf(Hold.DEPOT_MOST, depot_fuel + Hold.FUEL_CAN)
+		save_state()
+		prompt.toast("Fuel in the depot: %d" % roundi(depot_fuel), GOOD)
+		return true
+	if _player and int(_player._ammo.get("flamethrower", {}).get("reserve", 0)) > 0 and propane < Hold.PROPANE_MOST:
+		_player._ammo["flamethrower"]["reserve"] = int(_player._ammo["flamethrower"]["reserve"]) - 1
+		propane += Hold.BOTTLE
+		save_state()
+		prompt.toast("A propane bottle went into the generator", GOOD)
+		return true
+	var tanks: Variant = _world.get("propane") if _world else null
+	if tanks and tanks.carrying():
+		tanks.burden.leave()
+		if is_instance_valid(tanks._hands):
+			tanks._hands.queue_free()
+		tanks._hands = null
+		propane = mini(Hold.PROPANE_MOST, propane + Hold.TANK)
+		save_state()
+		prompt.toast("The twenty pound tank is feeding the generator", GOOD)
+		return true
+	last_error = "Bring a fuel can, a propane bottle or a twenty pound tank"
+	return false
+
+
+func _feed_tanks(delta: float) -> void:
+	if land_perk.is_empty() and _planted:
+		land_perk = Hold.land(_at)
+	if String(land_perk.get("gas", "")) != "" and fuel < Hold.FUEL_MOST:
+		fuel = minf(Hold.FUEL_MOST, fuel + Hold.PUMP_FILL * delta / 60.0)
+	if String(bay_of(_bay_with("generator")).get("spec", "")) == "solar" and bool(land_perk.get("desert", false)):
+		fuel = minf(Hold.FUEL_MOST, fuel + Hold.SUN * delta / 60.0)
+
+
+func _burn_tanks(delta: float) -> void:
+	var burn := Hold.BURN * delta / 60.0
+	if String(bay_of(_bay_with("generator")).get("spec", "")) == "fuel":
+		burn *= 1.25
+	if fuel >= burn:
+		fuel -= burn
+	elif propane > 0:
+		propane -= 1
+		fuel = minf(Hold.FUEL_MOST, fuel + 18.0)
+	elif spec_of("garage") == "depot" and depot_fuel >= burn:
+		depot_fuel -= burn
+	else:
+		fuel = 0.0
+
+
+func cook_fire() -> void:
+	stove_on = true
+	_cooked = 40.0
+	if _player:
+		_player.health = minf(_player.max_health, _player.health + 8.0)
+	prompt.toast("The campfire warms you. Infected can smell the cooking.", GOOD)
+
+
+func use_crate() -> void:
+	use_vault()
+
+
+func hang_trophy(kind: String, title: String) -> void:
+	trophies = Hold.clean_trophies(trophies + [[kind, title]])
+	_raise()
+	save_state()
+
+
+func hang_from_pack() -> void:
+	var animals: Variant = _world.get("wildlife") if _world else null
+	if animals:
+		for pelt: String in ["grizzly_pelt", "bear_pelt", "blighted_bear_pelt"]:
+			if int(animals.pelts.get(pelt, 0)) > 0 and animals.hand_over(pelt, 1) > 0:
+				hang_trophy("pelt", String(HuntGoods.PELTS[pelt]["label"]))
+				prompt.toast("Hung a bear pelt", GOOD)
+				return
+		if int(animals.pelts.get("infected_pelt", 0)) > 0 and animals.hand_over("infected_pelt", 1) > 0:
+			hang_trophy("infected", "Infected")
+			prompt.toast("Hung an infected pelt", GOOD)
+			return
+	var fishing: Variant = _world.get("fishing") if _world else null
+	if fishing and fishing.creel:
+		for i in fishing.creel.fish.size():
+			var row: Dictionary = fishing.creel.fish[i]
+			if FishCatalog.is_trophy(String(row.get("id", "")), float(row.get("kg", 0.0))) or String(row.get("legend", "")) != "":
+				hang_trophy("find", fishing.creel.title(i))
+				fishing.creel.give(i)
+				prompt.toast("Hung a rare catch", GOOD)
+				return
+	prompt.toast("Bring a bear pelt, an infected pelt or a trophy fish", AMBER)
+
+
+func set_sign(words: String) -> void:
+	sign_words = Hold.clean_sign(words)
+	_raise()
+	save_state()
+
+
+func place_trap(part: String, kind: String) -> bool:
+	if not Catalog.is_part(part) or not part.begins_with("w") or kind not in Hold.TRAPS:
+		return false
+	traps[part] = kind
+	_raise()
+	save_state()
+	return true
+
+
+func place_lamp(part: String, kind: String) -> bool:
+	if not Catalog.is_part(part) or not part.begins_with("w") or kind not in Hold.LIGHTS:
+		return false
+	lamps[part] = kind
+	_raise()
+	save_state()
+	return true
+
+
+func add_furniture(kind: String) -> void:
+	if kind in Hold.FURNITURE and furniture.size() < 6:
+		furniture.append(kind)
+		_raise()
+		save_state()
+
+
+func pick_spec(bay: int, spec: String) -> bool:
+	if not choose_spec(bay, spec):
+		return false
+	save_state()
+	prompt.toast("%s" % String(Hold.BRANCHES.get(String(bay_of(bay).get("kind", "")), {}).get(spec, spec)), GOOD)
+	return true
+
+
+func _tick_traps() -> void:
+	if traps.is_empty() or _world == null:
+		return
+	var pack: Variant = _world.get("_zombies")
+	if pack is not Dictionary:
+		return
+	for part: String in traps:
+		var at := part_spot(part)
+		for body: Variant in (pack as Dictionary).values():
+			if not is_instance_valid(body) or body.get("dead") == true:
+				continue
+			if body.global_position.distance_to(_zone.to_global(at) if _zone else at) > 1.8:
+				continue
+			var kind := String(traps[part])
+			body.take_hit(18.0 if kind == "mine" else 7.0 if kind == "spikes" else 4.0)
+			if kind == "mine":
+				traps.erase(part)
+				_raise()
+				save_state()
+				return
 
 
 func _title() -> String:

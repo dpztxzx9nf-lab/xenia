@@ -131,6 +131,7 @@ func _check_live() -> void:
 	p.player.global_position = p._open_ground(spot)
 	await ticks(6)
 	ok("planting a core works", bases.plant_core(spot), bases.last_error)
+	bases.qa_hold(2)
 	ok("a planted core surveys its ground", bases.perks() is Dictionary)
 	bases._set_station("generator", 6, 1)
 	ok("a new generator has starter fuel", float(bases.prod.get("fuel", 0.0)) > 0.0, bases.prod)

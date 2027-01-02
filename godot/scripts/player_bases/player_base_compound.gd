@@ -25,6 +25,8 @@ const WallGun := preload("res://scripts/player_bases/wall_gun.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Hold := preload("res://scripts/player_bases/base_hold.gd")
+const HoldLook := preload("res://scripts/player_bases/base_hold_look.gd")
 
 const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
@@ -62,6 +64,20 @@ var stove_on := false  # Somebody has cooked not long ago, and it can still be s
 var stir := -1.0  # How far word of this base has spread, in metres, see base_pull.gd. -1 if nobody says.
 var walls_tier := 0
 var nights_held := 0  # Nights that this base came through.
+var hold_tier := Hold.CAMP  # Camp to Fortress.
+var proving := 0  # The hold a proving raid is for, or 0.
+var raid_ready := false  # A raid was held at this hold, so the next step may be called.
+var fuel := 40.0  # In the generator tank.
+var propane := 0  # Bottles and tanks counted as bottles.
+var depot_fuel := 0.0  # Spare fuel at a Fuel Depot.
+var traps: Dictionary = {}  # wall part -> spikes, wire or mine
+var lamps: Dictionary = {}  # wall part -> lamp or flood
+var wall_shape := "straight"
+var paint := "canvas"
+var sign_words := ""
+var furniture: Array = []
+var trophies: Array = []
+var land_perk := {}  # water, desert, gas
 var fitted: Dictionary = {}  # What of Catalog.WORKS it has -> its tier.
 var flood := -1  # The side that the floodlight shines on, or -1.
 var ditch := Works.READY  # The side of the trench that burns, or READY or SOAKING.
@@ -161,6 +177,35 @@ func bay_of(i: int) -> Dictionary:
 	return _bays.get(str(i), {})
 
 
+func spec_of(kind: String) -> String:
+	var branch := branch_of(kind)
+	match branch:
+		"ammo_press":
+			return "press"
+		"attachment_lab":
+			return "lab"
+		"vehicle_shop":
+			return "shop"
+		"fuel_depot":
+			return "depot"
+		"vault":
+			return "safe"
+		"trade_post":
+			return "trade"
+		_:
+			return branch
+
+
+func free_wall(taken: Dictionary) -> String:
+	if walls_tier <= 0:
+		return ""
+	for i in Catalog.SECTIONS:
+		var part := "w%d" % i
+		if not taken.has(part) and stage_of(part) < 2:
+			return part
+	return ""
+
+
 func tier_of(kind: String) -> int:
 	if kind == "walls":
 		return walls_tier
@@ -198,9 +243,13 @@ func snap_bay_for(kind: String) -> int:
 			if String(bay_of(i).get("kind", "")) == kind:
 				return i
 	for i: int in Catalog.order_for(kind):
-		if bay_of(i).is_empty() and Catalog.fits(kind, i) and not Catalog.hindered(kind, i, _bays):
+		if bay_of(i).is_empty() and bay_fits(kind, i) and not Catalog.hindered(kind, i, _bays):
 			return i
 	return -1
+
+
+func bay_fits(kind: String, i: int) -> bool:
+	return Hold.bay_open(hold_tier, i) and Hold.allows(kind, hold_tier) and Catalog.fits(kind, i)
 
 
 ## Take over what somebody's game says of their base. `told` has been through SharedBaseRules.clean.
@@ -218,6 +267,20 @@ func read_row(told: Dictionary) -> void:
 	stir = told["stir"]
 	walls_tier = told["walls"]
 	nights_held = told["held"]
+	hold_tier = Hold.clamp_hold(told.get("hold", Hold.CAMP))
+	proving = clampi(int(told.get("proving", 0)), 0, Hold.MOST)
+	raid_ready = told.get("raid_ready") == true
+	fuel = clampf(float(told.get("fuel", 40.0)), 0.0, Hold.FUEL_MOST)
+	propane = clampi(int(told.get("propane", 0)), 0, Hold.PROPANE_MOST)
+	depot_fuel = clampf(float(told.get("depot", 0.0)), 0.0, Hold.DEPOT_MOST)
+	traps = Hold.clean_traps(told.get("traps"))
+	lamps = Hold.clean_lights(told.get("lamps"))
+	wall_shape = Hold.clean_shape(told.get("shape"))
+	paint = Hold.clean_paint(told.get("paint"))
+	sign_words = Hold.clean_sign(told.get("sign"))
+	furniture = Hold.clean_furniture(told.get("furniture"))
+	trophies = Hold.clean_trophies(told.get("trophies"))
+	land_perk = told.get("land", {}) if told.get("land") is Dictionary else {}
 	fitted = told["works"]
 	flood = told["flood"]
 	ditch = told["ditch"]
@@ -376,7 +439,11 @@ func _raise() -> void:
 	_core = Look.raise_core(trim, accent)
 	_core.position.y = _ground.span(Vector3.ZERO, Vector2(0.8, 0.8)).y
 	_root.add_child(_core)
-	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim, _lots()))
+	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim, _lots(), hold_tier))
+	if hold_tier <= Hold.CAMP or Catalog.home_of(_bays) < 0:
+		var kit := HoldLook.raise_camp(trim, accent)
+		kit.position.y = _ground.span(Vector3.ZERO, Vector2(4.0, 4.0)).y
+		_root.add_child(kit)
 	for i in Catalog.BAYS:
 		var held := bay_of(i)
 		if held.is_empty():
@@ -387,8 +454,12 @@ func _raise() -> void:
 		station.set_meta("kind", String(held["kind"]))
 		station.set_meta("bay", i)
 		_root.add_child(station)
+		var spec := spec_of(String(held["kind"])) if String(held.get("branch", "")) != "" else ""
+		if spec != "":
+			station.add_child(HoldLook.raise_branch(String(held["kind"]), spec, trim, accent))
 		_fit_out(i, held, station)
 		_add_ramp(i, held, station)
+	_raise_hold(trim, accent)
 	_shown_wear = _worn_parts()
 	_hang_ladders()
 	_hang_guns()
@@ -550,7 +621,10 @@ func _join() -> void:
 func _lots() -> Array[String]:
 	var found: Array[String] = []
 	for i in range(Catalog.RING, Catalog.BAYS):
-		found.append("-" if bay_of(i).is_empty() and Catalog.hindered("", i, _bays) else String(bay_of(i).get("kind", "")))
+		if not Hold.bay_open(hold_tier, i):
+			found.append("-")
+		else:
+			found.append("-" if bay_of(i).is_empty() and Catalog.hindered("", i, _bays) else String(bay_of(i).get("kind", "")))
 	return found
 
 
@@ -1045,6 +1119,8 @@ func works(kind: String) -> bool:
 
 ## What a part takes before it breaks, in the hit points of the catalog. 0 if there is no such part.
 func part_hp(part: String) -> float:
+	if part == "crate":
+		return 90.0
 	if part.begins_with("w"):
 		return Catalog.tier_stat("walls", "hp", walls_tier) * wall_scale()
 	var held := bay_of(int(part))
@@ -1062,6 +1138,10 @@ func worth() -> int:
 ## In world metres.
 func part_spot(part: String) -> Vector3:
 	var i := int(part)
+	if part == "crate":
+		var crate := _at + Hold.CRATE.rotated(Vector3.UP, _yaw)
+		crate.y = Places.height_at(crate.x, crate.z)
+		return crate
 	if part.begins_with("b"):
 		return bay_spot(i)
 	var spot := _at + Catalog.section_offset(i).rotated(Vector3.UP, _yaw)
@@ -1466,6 +1546,10 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		return
 	if is_instance_valid(_core):
 		look.thing(["core", 0, self], _core)
+	if lets_in and _root:
+		for piece: Node in _root.find_children("*", "Node3D", true, false):
+			if piece.has_meta(&"use"):
+				look.area(["hold", String(piece.get_meta(&"use")), self], (piece as Node3D).global_transform, AABB(Vector3(-0.9, 0.0, -0.9), Vector3(1.8, 1.8, 1.8)))
 	for i in Catalog.BAYS:
 		var held := bay_of(i)
 		var kind := String(held.get("kind", ""))
@@ -1477,7 +1561,7 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 			if kind == "vault":
 				look.area(["station", i, self], frame, Look.machine_box(kind))
 		elif held.is_empty():
-			if Catalog.hindered("", i, _bays):
+			if Catalog.hindered("", i, _bays) or not Hold.bay_open(hold_tier, i):
 				continue
 			var half := Catalog.pad_half("", i)
 			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
@@ -1596,14 +1680,20 @@ func next_tier(kind: String, bay: int) -> int:
 		last_error = "Unknown station"
 		return 0
 	if kind == "walls":
-		if walls_tier >= Catalog.max_tier("walls"):
-			last_error = "Walls already max tier"
+		if not Hold.allows("walls", hold_tier):
+			last_error = "Scrap walls come with an Outpost. Hold a raid and bring materials first"
+			return 0
+		if walls_tier >= mini(Catalog.max_tier("walls"), Hold.wall_cap(hold_tier)):
+			last_error = "Walls already max tier" if walls_tier >= Catalog.max_tier("walls") else "Thicker walls come with the next hold"
 			return 0
 		return walls_tier + 1
 	if Catalog.WORKS.has(kind):
 		var step := tier_of(kind) + 1
 		if step > Catalog.max_tier(kind):
 			last_error = "Already max tier"
+			return 0
+		if not Hold.allows(kind, hold_tier):
+			last_error = "The defense grid comes with a Compound"
 			return 0
 		var nights: int = Catalog.WORKS[kind]["nights"][step - 1]
 		if nights_held < nights:
@@ -1615,6 +1705,12 @@ func next_tier(kind: String, bay: int) -> int:
 		return step
 	if bay < 0 or bay >= Catalog.BAYS:
 		last_error = "Pick a bay"
+		return 0
+	if not Hold.bay_open(hold_tier, bay):
+		last_error = "That pad opens at a later hold"
+		return 0
+	if not Hold.allows(kind, hold_tier):
+		last_error = "%s comes with a %s" % [String(Catalog.spec(kind).get("short", kind)), Hold.name_of(Hold.opens_at(kind))]
 		return 0
 	var held := bay_of(bay)
 	if held.is_empty():
@@ -1656,6 +1752,9 @@ func can_move_bay(from: int, to: int) -> bool:
 		return false
 	if not bay_of(to).is_empty():
 		last_error = "That bay is taken"
+		return false
+	if not Hold.bay_open(hold_tier, to):
+		last_error = "That pad opens at a later hold"
 		return false
 	var kind := String(held.get("kind", ""))
 	if not Catalog.fits(kind, to):
@@ -1712,12 +1811,90 @@ func bay_branch(i: int) -> String:
 
 ## The most Hardware in it.
 func vault_shelf() -> int:
-	return int(Catalog.branch_stat("vault", "shelf", maxi(1, tier_of("vault")), branch_of("vault"), 80.0))
+	if tier_of("vault") <= 0:
+		return Hold.CRATE_HARDWARE
+	var extra := 200 if hold_tier >= Hold.FORTRESS and branch_of("vault") != "trade_post" else 0
+	return int(Catalog.branch_stat("vault", "shelf", maxi(1, tier_of("vault")), branch_of("vault"), 80.0)) + extra
 
 
 ## And the most Scrap.
 func vault_room() -> int:
-	return int(Catalog.branch_stat("vault", "room", maxi(1, tier_of("vault")), branch_of("vault"), 800.0))
+	if tier_of("vault") <= 0:
+		return Hold.CRATE_SCRAP
+	var extra := 2000 if hold_tier >= Hold.FORTRESS and branch_of("vault") != "trade_post" else 0
+	return int(Catalog.branch_stat("vault", "room", maxi(1, tier_of("vault")), branch_of("vault"), 800.0)) + extra
+
+
+func choose_spec(bay: int, spec: String) -> bool:
+	last_error = ""
+	var held := bay_of(bay)
+	var kind := String(held.get("kind", ""))
+	if held.is_empty() or not Catalog.has_branch(kind):
+		last_error = "That bay does not branch"
+		return false
+	var named := {
+		"press": "ammo_press", "lab": "attachment_lab", "shop": "vehicle_shop", "depot": "fuel_depot",
+		"solar": "solar", "fuel": "fuel", "safe": "vault", "trade": "trade_post",
+	}
+	var branch := String(named.get(spec, spec))
+	if not can_set_branch(bay, branch):
+		return false
+	held["branch"] = branch
+	_bays[str(bay)] = held
+	_raise()
+	return true
+
+
+func cycle_paint() -> void:
+	paint = Hold.PAINTS[(Hold.PAINTS.find(paint) + 1) % Hold.PAINTS.size()]
+	_raise()
+
+
+func cycle_shape() -> void:
+	wall_shape = Hold.WALL_SHAPES[(Hold.WALL_SHAPES.find(wall_shape) + 1) % Hold.WALL_SHAPES.size()]
+	_raise()
+
+
+func _raise_hold(trim: Color, accent: Color) -> void:
+	if land_perk.is_empty() and _at != Vector3.ZERO:
+		land_perk = Hold.land(_at)
+	if hold_tier >= Hold.STRONGHOLD:
+		var mast := HoldLook.raise_radio(trim, accent)
+		mast.position.y = _ground.height(Hold.RADIO.x, Hold.RADIO.z)
+		_root.add_child(mast)
+	if hold_tier >= Hold.FORTRESS:
+		var hatch := HoldLook.raise_hatch()
+		hatch.position.y = _ground.height(Hold.HATCH.x, Hold.HATCH.z)
+		_root.add_child(hatch)
+	if sign_words != "":
+		var board := HoldLook.raise_sign(sign_words, trim)
+		board.position.y = _ground.height(Hold.SIGN.x, Hold.SIGN.z)
+		_root.add_child(board)
+	if not trophies.is_empty() or hold_tier >= Hold.COMPOUND:
+		var wall := HoldLook.raise_trophy(trophies, trim)
+		wall.position.y = _ground.height(Hold.TROPHY.x, Hold.TROPHY.z)
+		_root.add_child(wall)
+	for n in furniture.size():
+		var piece := HoldLook.raise_furniture(String(furniture[n]), trim)
+		var spot := Hold.BENCH + Vector3(n * 1.4, 0, 0)
+		piece.position = spot + Vector3.UP * _ground.height(spot.x, spot.z)
+		_root.add_child(piece)
+	if wall_shape != "straight" and walls_tier > 0:
+		var extra := HoldLook.raise_shape(wall_shape, trim)
+		_root.add_child(extra)
+	for part: String in traps:
+		var trap := HoldLook.raise_trap(String(traps[part]))
+		var i := int(part.substr(1))
+		trap.position = Catalog.section_offset(i) + Catalog.section_out(i) * 1.6
+		trap.position.y = _ground.height(trap.position.x, trap.position.z)
+		trap.rotation.y = Catalog.section_out(i).signed_angle_to(Vector3.BACK, Vector3.UP) * -1.0
+		_root.add_child(trap)
+	for part: String in lamps:
+		var lamp := HoldLook.raise_lamp(String(lamps[part]), trim)
+		var i := int(part.substr(1))
+		lamp.position = Catalog.section_offset(i) - Catalog.section_out(i) * 1.2
+		lamp.position.y = _ground.height(lamp.position.x, lamp.position.z)
+		_root.add_child(lamp)
 
 
 func _pay(hardware: int, scrap: int) -> bool:

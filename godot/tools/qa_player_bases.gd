@@ -101,6 +101,9 @@ func _check_plant() -> void:
 	ok("the core sits on the chosen pad", Vector2(bases.core_at().x, bases.core_at().z).distance_to(Vector2(spot.x, spot.z)) < 1.5, [bases.core_at(), spot])
 	ok("the compound mesh is in the world", bases.get_node_or_null("Compound") != null)
 	ok("the core is a physical solid", bases.find_children("*", "StaticBody3D", true, false).size() >= 2)
+	ok("a new core starts as a Camp", bases.hold_tier == 1 and bases.get_node_or_null("Compound/CampKit") != null, bases.hold_tier)
+	ok("Camp cannot raise walls yet", not bases.place_or_upgrade("walls", -1), bases.last_error)
+	ok("Camp opens four ring pads", bases.snap_bay_for("gunsmith") in [0, 1, 6, 7], bases.snap_bay_for("gunsmith"))
 
 
 ## A place is refused for what stands in it, and a base on a slope stands on that slope.
@@ -174,6 +177,7 @@ func _fund() -> void:
 
 func _check_bays() -> void:
 	_fund()
+	bases.qa_hold(3)
 	ok("walls snap to the compound ring", bases.place_or_upgrade("walls", -1) and bases.walls_tier == 1, bases.last_error)
 	var gen_bay := bases.snap_bay_for("generator")
 	ok("a free bay is offered for the generator", gen_bay >= 0, gen_bay)
@@ -233,6 +237,7 @@ func _check_persist() -> void:
 	bases.load_state()
 	ok("layout restores the core pad", bases.planted() and bases.core_at().distance_to(before_at) < 0.05, [bases.core_at(), before_at])
 	ok("layout restores walls and bays", bases.walls_tier == before_walls and bases._bays.size() == before_bays.size(), [bases.walls_tier, bases._bays])
+	ok("the hold survives the round trip", bases.hold_tier >= 3, bases.hold_tier)
 	ok("vault stash survives the round trip", bases.stash_hardware == 75 and bases.stash_scrap == 22, [bases.stash_hardware, bases.stash_scrap])
 	ok("clan share survives the round trip", bases.clan_tag == "WOLF" and bases.shared and bases.banner)
 
@@ -244,4 +249,12 @@ func _check_customize() -> void:
 	var accent := bases.accent_i
 	bases.cycle_accent()
 	ok("accent light cycles", bases.accent_i != accent or Catalog.ACCENT.size() == 1)
+	bases.qa_hold(5)
+	var gun := bases.snap_bay_for("gunsmith")
+	if gun < 0:
+		gun = 2
+	bases._bays[str(gun)] = {"kind": "gunsmith", "tier": 3}
+	bases.walls_tier = maxi(bases.walls_tier, 1)
+	ok("a gunsmith at tier 3 can become an ammo press", bases.set_branch(gun, "ammo_press") and bases.branch_of("gunsmith") == "ammo_press", bases.last_error)
+	ok("walls take a spike trap", bases.place_trap("w1", "spikes") and bases.traps.get("w1") == "spikes")
 	ok("GL Compatibility stays on", ProjectSettings.get_setting("rendering/renderer/rendering_method") == "gl_compatibility")

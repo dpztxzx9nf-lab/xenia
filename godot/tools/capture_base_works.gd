@@ -39,6 +39,7 @@ func _ready() -> void:
 	await ticks(4)
 	if not bases.plant_core(spot):
 		print("no place: ", bases.last_error)
+	bases.qa_hold(5)
 	bases.walls_tier = 2
 	for bay: String in LAYOUT:
 		bases._bays[bay] = {"kind": LAYOUT[bay], "tier": 2}

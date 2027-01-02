@@ -35,8 +35,8 @@ const OPEN: Array = [
 
 ## Materials to reach this rank from the one before. Camp is planted, so the first
 ## entry is unused.
-const HARDWARE: Array[int] = [0, 18, 40, 70, 110]
-const SCRAP: Array[int] = [0, 40, 90, 160, 260]
+const HARDWARE: Array[int] = [0, 12, 36, 64, 100]
+const SCRAP: Array[int] = [0, 28, 80, 150, 240]
 ## A raid at the current rank must be held before the next rank can be raised.
 const RAID: Array[bool] = [false, true, true, true, true]
 ## How many come for a proving raid at this rank. Camp is a first fight; Stronghold is a siege.
@@ -211,6 +211,25 @@ static func need_words(rank: int) -> String:
 	if needs_raid(nxt):
 		bits.append("hold a raid at %s" % name_of(rank))
 	return "Next: %s. Needs %s." % [name_of(nxt), ", ".join(bits)]
+
+
+## What is still missing for the next rank, so the next goal stays in view.
+static func goal_words(rank: int, hardware: int, scrap: int, raid_held: bool) -> String:
+	var nxt := next_rank(rank)
+	if nxt == 0:
+		return "Fortress stands. Keep the walls, the yard and the vault."
+	var bits := PackedStringArray()
+	var need_hw := cost_hardware(nxt) - hardware
+	var need_sc := cost_scrap(nxt) - scrap
+	if need_hw > 0:
+		bits.append("%d more hardware" % need_hw)
+	if need_sc > 0:
+		bits.append("%d more scrap" % need_sc)
+	if needs_raid(nxt) and not raid_held:
+		bits.append("hold the proving raid")
+	if bits.is_empty():
+		return "Ready to raise %s." % name_of(nxt)
+	return "Next: %s. %s." % [name_of(nxt), ", ".join(bits)]
 
 
 ## The table is only useful if it stays in step with the catalog's sixteen bays.

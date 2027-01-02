@@ -378,6 +378,11 @@ func _stand() -> void:
 		if base and each[1] == Siege.Phase.HERE and (base == _host or _near(base)):
 			row = each
 	if row.is_empty():
+		if rows.is_empty() and _host.planted() and _near(_host) and not _watch.fighting(_host):
+			var money: Vector2i = _host.trade.within_reach() if _host.trade != null else Vector2i.ZERO
+			_stood = true
+			_watch.hud.follow("YOUR BASE", Tiers.goal_words(int(_host.rank), money.x, money.y, _host.raid_held).to_upper())
+			return
 		if _stood:
 			_stood = false
 			_watch.hud.follow("", "")

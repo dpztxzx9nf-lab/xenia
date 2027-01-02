@@ -2023,7 +2023,7 @@ func _physics_process(delta: float) -> void:
 			beside = true
 		if holds:
 			speed = 0.0
-	elif _goes_by_wits() and wits.hungers():
+	elif not posted and _goes_by_wits() and wits.hungers():
 		if wits.at_table() or feeding and (wits.meal_place() - global_position).slide(up).length() < FED_STAYS:
 			feeds = true
 			speed = 0.0

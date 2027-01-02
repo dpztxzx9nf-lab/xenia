@@ -158,7 +158,7 @@ func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
 		_smell(open)
 		if mood == Mood.IDLE:
 			_go_along(step)
-		if mood == Mood.IDLE:
+		if mood == Mood.IDLE and not me.posted:
 			_eat(step)
 	if mood != Mood.IDLE:
 		leave_meal()

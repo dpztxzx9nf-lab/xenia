@@ -120,7 +120,7 @@ const STROLL_FROM := 40.0  # Metres. A slow step is less than a pixel from here,
 const UNSEEN_FAR := 40.0  # Behind the camera and further than this, less often still.
 const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less often from here.
 const UNSEEN_NEAR := 3.0  # And no more than thirty times a second from here, however fast the game runs.
-const POSED_WHOLE := 10.0  # Nearer than this, everyone in view moves in every frame.
+const POSED_WHOLE := 10.0  # Nearer than this, everyone in view is posed as often as sixty times a second.
 const SCAN_EVERY := 0.1  # how far off each body is
 const KEY_EVERY := 1.0 / 20.0  # The prompts, while nobody touches the key.
 const FAR_EVERY := 0.1  # What stands too far off for anyone to see it move.
@@ -915,7 +915,8 @@ func _process(delta: float) -> void:
 		_present(&"poi_gens", poi_gens, poi_gens.stirs, delta)
 	if extract_beacons:
 		if not Net.using_dedicated and is_keeper:
-			extract_beacons.tick(delta, _extract_bodies())
+			# Cool-downs still run. Where people stand is only needed while a beacon is live.
+			extract_beacons.tick(delta, _extract_bodies() if extract_beacons.any_live() else [])
 			_spawn_extract_waves()
 		_present(&"extracts", extract_beacons, extract_beacons.stirs, delta)
 		if field_hud:
@@ -1108,6 +1109,7 @@ func _ease_far_poses() -> void:
 	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
 		var gap := raider.global_position.distance_to(player.global_position)
 		raider.humanoid.pose_every = 1 if gap < 60.0 or raider.dead else (2 if gap < 110.0 else 3)
+		raider.humanoid.pose_rate = 0.0 if raider.dead else (60.0 if gap < 25.0 else (40.0 if gap < 60.0 else 0.0))
 
 
 ## How often somebody there is posed: in every so many frames, and at most so many times a second.
@@ -1115,7 +1117,8 @@ func _pose_pace(at: Vector3, eye: Vector3, ahead: Vector3, beside: float) -> Vec
 	var gap := at.distance_to(player.global_position)
 	var every := 1 if gap < 40.0 else (2 if gap < 75.0 else 4)
 	# Between two poses a foot is carried along by a pixel or so at these distances.
-	var rate := 0.0 if gap < POSED_WHOLE else (60.0 if gap < 25.0 else 40.0)
+	# Sixty poses a second is as smooth as a close fight needs, however fast the picture runs.
+	var rate := 60.0 if gap < 25.0 else 40.0
 	if gap > UNSEEN_NEAR and ahead != Vector3.ZERO:
 		# Well behind the camera, where not even its shadow is likely to be in view.
 		var out := at - eye
@@ -2605,7 +2608,7 @@ func _extract_bodies() -> Array:
 
 
 func _spawn_extract_waves() -> void:
-	if extract_beacons == null or not is_keeper:
+	if extract_beacons == null or not is_keeper or not extract_beacons.has_waves():
 		return
 	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * (_bodies().size() - 1))
 	for wave: Dictionary in extract_beacons.take_waves():

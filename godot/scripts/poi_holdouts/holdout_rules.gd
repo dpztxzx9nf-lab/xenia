@@ -52,23 +52,36 @@ func setup(world: Node, ground: Node3D) -> void:
 
 
 ## Somebody standing at `spot`, in world metres, wants the generator of a site going.
-func start(i: int, spot: Vector3, slack := 0.0) -> bool:
+func start(i: int, spot: Vector3, slack := 0.0, spots: Array = []) -> bool:
 	if i < 0 or i >= Sites.count() or rows.has(i) and rows[i]["phase"] != Phase.DONE:
 		return false
 	if _flat(spot, Sites.stand_of(i)) > REACH + slack or absf(spot.y - Sites.stand_of(i).y) > 4.0:
 		return false
+	if not spots.is_empty():
+		_spots = spots
 	rows[i] = {"phase": Phase.LIVE, "wave": 0, "secs": 0.0, "due": [], "held": {}, "away": 0.0, "ways": Ways.new(), "job": TeamJob.for_wave(i, 1)}
 	_send_wave(i, 1, _spots)
 	return true
+
+
+## Whether this frame would look at where people stand. Far from every holdout, and between two
+## looks, the world need not gather those places at all.
+func resting() -> bool:
+	return _wait > 0.0 or rows.is_empty() and doors.rows.is_empty() and _said == ""
+
+
+## True when the coming tick will need fresh places, after `delta` has passed.
+func needs_spots(delta: float) -> bool:
+	return _wait - delta <= 0.0 and not (rows.is_empty() and doors.rows.is_empty() and _said == "")
 
 
 ## True if there is news for everyone. `spots` are all players, in world metres, and `people` says
 ## which of them is who: id -> [spot, whether they stand].
 func tick(delta: float, spots: Array, people := {}) -> bool:
 	_wait -= delta
-	_spots = spots
-	if _wait > 0.0 or rows.is_empty() and doors.rows.is_empty() and _said == "":
+	if resting():
 		return false
+	_spots = spots
 	var step := THINK - _wait
 	_wait = THINK
 	var stirred := false

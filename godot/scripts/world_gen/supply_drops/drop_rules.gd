@@ -50,6 +50,11 @@ func setup(world: Node, ground: Node3D, time: Callable) -> void:
 	clock = time
 
 
+## Whether the coming tick will look at where people stand, after `delta` has passed.
+func due(delta := 0.0) -> bool:
+	return _wait - delta <= 0.0
+
+
 ## True if there is news for everyone. `spots` are all players, in world metres.
 func tick(delta: float, spots: Array) -> bool:
 	loot.tick(delta)

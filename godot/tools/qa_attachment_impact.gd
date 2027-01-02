@@ -121,7 +121,8 @@ func _check_hearing() -> void:
 		var drawn := false
 		for i in 120:
 			await ticks(1)
-			drawn = drawn or zombie._lure_left > 0.0 and zombie._lure.distance_to(p.player.global_position) < 6.0
+			# A shot it hears now sends it after the shooter. A lure is the older way it set off.
+			drawn = drawn or zombie._chasing or zombie._lure_left > 0.0 and zombie._lure.distance_to(p.player.global_position) < 6.0
 		heard.append(drawn)
 		print("     ", muzzle, ": sets off for the shot ", drawn)
 		p._retire(zombie)

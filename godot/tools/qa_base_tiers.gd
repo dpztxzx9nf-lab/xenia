@@ -42,5 +42,6 @@ func _ready() -> void:
 	ok("proving raids grow with the rank", Tiers.raid_size(Tiers.CAMP) < Tiers.raid_size(Tiers.OUTPOST) and Tiers.raid_size(Tiers.STRONGHOLD) < Tiers.raid_size(Tiers.FORTRESS))
 	ok("a proving raid opens with a smaller wave", Tiers.raid_open(Tiers.CAMP) < Tiers.raid_size(Tiers.CAMP) and Tiers.raid_open(Tiers.FORTRESS) < Tiers.raid_size(Tiers.FORTRESS))
 	ok("higher proving raids end with a heavy infected", not Tiers.raid_boss(Tiers.CAMP) and not Tiers.raid_boss(Tiers.OUTPOST) and Tiers.raid_boss(Tiers.COMPOUND) and Tiers.raid_boss(Tiers.FORTRESS))
+	ok("each raise names what opened", "eight snap slots" in Tiers.unlock_words(Tiers.OUTPOST) and "vault hatch" in Tiers.unlock_words(Tiers.FORTRESS))
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))

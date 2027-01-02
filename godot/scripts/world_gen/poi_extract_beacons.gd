@@ -143,6 +143,18 @@ func active(i: int) -> bool:
 	return phase == Phase.LIVE or phase == Phase.PAUSED
 
 
+## Whether any beacon still needs to know where people stand.
+func any_live() -> bool:
+	for i in rows.size():
+		if active(i):
+			return true
+	return false
+
+
+func has_waves() -> bool:
+	return not _waves.is_empty()
+
+
 func grounded(i: int) -> bool:
 	if i < 0 or i >= rows.size():
 		return false

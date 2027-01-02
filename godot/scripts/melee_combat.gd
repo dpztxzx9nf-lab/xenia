@@ -17,6 +17,12 @@ const HEAVY_COST := 28.0
 const KICK_COST := 22.0
 const REGEN_DELAY := 0.70
 const REGEN := 45.0  # A second.
+## Open-world running. Matches and the gym leave these alone: they have no survival kit.
+const SPRINT_DRAIN := 8.0  # A second of an ordinary sprint.
+const TAC_DRAIN := 16.0  # And of a tactical one.
+const VAULT_COST := 7.0
+const CLIMB_COST := 13.0
+const WINDED_UNTIL := 22.0  # After the tank is empty, a sprint waits until this much is back.
 
 ## A press let go before this is a light swing.
 const HOLD_FOR := 0.18
@@ -55,6 +61,8 @@ const BARREL_BLOW := 5.0
 var stamina := MAX_STAMINA
 ## Open-world food and chill change how quickly stamina comes back.
 var regen_scale := 1.0
+## True after a sprint emptied the tank, until WINDED_UNTIL is back.
+var winded := false
 var smashing := false  # While net_swing tells of a smash.
 var winding := false
 var charge := 0.0
@@ -117,6 +125,25 @@ func refresh_pool() -> void:
 func spend(amount: float) -> void:
 	stamina = maxf(0.0, stamina - amount)
 	_rest = REGEN_DELAY
+	if stamina <= 0.0:
+		winded = true
+
+
+## Whether this body can still break into a run. Matches never ask.
+func can_run() -> bool:
+	return not winded and stamina > 0.0
+
+
+## A second of running in the open world. Ordinary sprint, then the tactical burst.
+func spend_run(delta: float, tactical: bool, drain := 1.0) -> void:
+	spend((TAC_DRAIN if tactical else SPRINT_DRAIN) * delta * drain)
+	if stamina <= 0.0:
+		winded = true
+
+
+## A vault or a mantle. What is left is spent; a climb is never refused for want of it.
+func spend_climb(vault: bool) -> void:
+	spend(VAULT_COST if vault else CLIMB_COST)
 
 
 func recover(amount: float) -> void:
@@ -550,6 +577,7 @@ func _physics_process(delta: float) -> void:
 	_kick_wanted = maxf(0.0, _kick_wanted - delta)
 	if _player.dying:
 		stamina = max_stamina()
+		winded = false
 		_kick_at = -1.0
 	# Nobody asked for the weapon this step, so it is put away or something is in the way.
 	if (winding or _press >= 0.0) and Engine.get_physics_frames() - _seen_tick > 1:
@@ -558,6 +586,8 @@ func _physics_process(delta: float) -> void:
 		_rest -= delta
 		if _rest <= 0.0:
 			stamina = minf(max_stamina(), stamina + regen_rate() * regen_scale * delta)
+		if winded and stamina >= WINDED_UNTIL:
+			winded = false
 	if _kick_at >= 0.0:
 		if _kick_held > 0.0:
 			_kick_held -= delta

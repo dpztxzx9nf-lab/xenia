@@ -491,7 +491,8 @@ func _handle_holdout(rec: Dictionary, data: Dictionary) -> void:
 		"hello":
 			_tell(rec, _holdout_words())
 		"start":
-			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.start(int(data["i"]), _spot(rec), SLACK):
+			var spots: Array = host._by_id.values().map(func(other: Dictionary) -> Vector3: return _spot(other))
+			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.start(int(data["i"]), _spot(rec), SLACK, spots):
 				_tell_all(_holdout_words())
 		"job":
 			if not rec["downed"] and ClanPass.number(data.get("i")) and data.get("what") is String and holdouts.work(int(data["i"]), data["what"], int(rec["id"]), _spot(rec), _people(), SLACK):

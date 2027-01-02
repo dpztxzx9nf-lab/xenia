@@ -90,8 +90,16 @@ func setup(world: Node, ground: Node3D) -> void:
 	siege.attacks = self
 
 
+## Whether the coming tick will look at every base, after `delta` has passed.
+func due(delta := 0.0) -> bool:
+	return _wait - delta <= 0.0
+
+
 ## True if there is news for everyone. `spots` are all players, in world metres.
 func tick(delta: float, spots: Array) -> bool:
+	_wait -= delta
+	if _wait > 0.0:
+		return false
 	_people = spots
 	var standing: Dictionary = bases.call()
 	for whose: int in rows.keys() + draw.heed.keys():
@@ -108,9 +116,6 @@ func tick(delta: float, spots: Array) -> bool:
 			_give_up(whose)
 			standing[whose].bites.clear()
 		_cores[whose] = core
-	_wait -= delta
-	if _wait > 0.0:
-		return false
 	var step := THINK - _wait
 	_wait = THINK
 	draw.packs = host._packs

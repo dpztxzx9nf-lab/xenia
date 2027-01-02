@@ -2921,7 +2921,7 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		if survival and survival.has_method("sprint_drain"):
 			drain = float(survival.sprint_drain())
 		_tac_left -= delta * drain
-		if _body_limited():
+		if _body_limited() and not _sprint_blocked():
 			brawl.spend_run(delta, true, drain)
 		if _tac_left <= 0.0 or not eligible or not requested or \
 				(not weapon.is_empty() and Input.is_action_pressed("attack")):
@@ -2931,7 +2931,7 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		if survival and survival.has_method("tac_recover"):
 			recover = float(survival.tac_recover())
 		_tac_left = minf(_tac_left + delta * _tac_pool() / (TAC_RECOVER_TIME / SkillTrees.modifier("sprint_regen_mult")) * recover, _tac_pool())
-		if requested and eligible and _body_limited():
+		if requested and eligible and _body_limited() and not _sprint_blocked():
 			var drain := 1.0
 			if survival and survival.has_method("sprint_drain"):
 				drain = float(survival.sprint_drain())
@@ -2939,6 +2939,14 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 			if not _body_can_run():
 				requested = false
 	return eligible and requested
+
+
+## The same reasons a sprint is cancelled after it is asked for. Holding the key then must not spend stamina.
+func _sprint_blocked() -> bool:
+	return hands_full \
+			or (movement_tech != null and movement_tech.blocks_sprint()) \
+			or (stealth != null and stealth.blocks_sprint()) \
+			or (survival != null and survival.has_method("blocks_sprint") and survival.blocks_sprint())
 
 
 ## Open-world running spends the same stamina as a swing. Matches, practice and the gym do not.

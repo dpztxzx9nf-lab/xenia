@@ -98,6 +98,20 @@ func _check_run() -> void:
 	player.in_match = false
 	player.brawl.stamina = player.brawl.max_stamina()
 	player.brawl.winded = false
+	kit.wounds.break_leg()
+	ok("a broken leg blocks a sprint before stamina is spent", player._sprint_blocked())
+	player.brawl.stamina = 80.0
+	Input.action_press("sprint")
+	player._update_sprint(1.0, true, false, false)
+	Input.action_release("sprint")
+	ok("holding sprint on a broken leg spends nothing", is_equal_approx(player.brawl.stamina, 80.0), player.brawl.stamina)
+	kit.wounds.mend_leg()
+	player.hands_full = true
+	ok("carrying somebody blocks a sprint before stamina is spent", player._sprint_blocked())
+	player.hands_full = false
+	ok("otherwise a sprint is free to spend stamina", not player._sprint_blocked())
+	player.brawl.stamina = player.brawl.max_stamina()
+	player.brawl.winded = false
 
 
 func _check_climb() -> void:

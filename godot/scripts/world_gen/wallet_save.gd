@@ -58,11 +58,13 @@ static func _all() -> Dictionary:
 		unread = true
 		push_error("The wallet save could not be read. It is kept as it was.")
 		return {}
+	var words := file.get_as_text()
+	file.close()
 	var parser := JSON.new()
-	if parser.parse(file.get_as_text()) == OK and parser.data is Dictionary:
+	if parser.parse(words) == OK and parser.data is Dictionary:
 		unread = false
 		return parser.data
-	# Never write over something that could not be read.
+	# Never write over something that could not be read. The file is closed first, or Windows will not rename it.
 	push_error("The wallet save could not be read. It is kept as it was.")
 	var kept := "%s.bad-%d" % [path, int(Time.get_unix_time_from_system())]
 	unread = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(kept)) != OK

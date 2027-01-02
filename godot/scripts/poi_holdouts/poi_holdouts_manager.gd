@@ -1,11 +1,12 @@
 extends Node3D
 ## In-world CoD-style holdouts at the major open-world POIs and the road checkpoints.
 ##
-## A grounded generator stands in each live place. [E] fires it up: a hum, a warm worklight,
-## then escalating waves of human-scale zombies and infected hounds or wolves press the
-## building. Between waves there is a short breather. Each wave pays hardware; finishing the
-## holdout also drops an unlocked high-impact supply crate beside the generator. After that the
-## place rests for this player, see holdout_rest.gd.
+## A grounded generator stands in each live place, with sandbags and a boarded barricade
+## round it. [E] fires it up: a hum, a warm worklight, then escalating waves of human-scale
+## zombies and infected hounds or wolves press the building. Between waves there is a short
+## breather. Each wave pays hardware; finishing the holdout also drops an unlocked high-impact
+## supply crate beside the generator. After that the place rests for this player, see
+## holdout_rest.gd.
 ##
 ## In a shared world everybody at the generator holds it together. Whoever runs the zombies runs
 ## the waves too, see holdout_rules.gd, and this follows along: it tells the player how it goes,
@@ -822,6 +823,8 @@ func _raise_sites() -> void:
 		add_child(view)
 		views.append(view)
 		MeshKit.set_running(view, false)
+		if not Sites.is_post(i):
+			add_child(MeshKit.nest(at, i))
 
 
 func _follow() -> void:

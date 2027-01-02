@@ -6,6 +6,7 @@ const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const MapKit := preload("res://scripts/map_kit.gd")
 const Shapes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
 
 const WARM := Color("FFE3A3")
 const RED := Color("D93A2F")
@@ -181,6 +182,69 @@ static func open_crate(root: Node3D) -> void:
 	root.remove_from_group("loot")
 	Shapes.open_lid(root.get_node(^"Crate"))
 	root.get_node(^"Crate/BeaconLed").hide()
+
+
+## Sandbags and a boarded barricade round a generator. The front and the crate stay open.
+static func nest(at: Vector3, which: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "HoldoutNest%d" % which
+	root.position = at
+	_cover(root, Camp.wood_barricade(), Vector3(0.0, 0.0, -2.55), 0.0, Vector3(2.2, 1.3, 0.52))
+	_cover(root, Camp.wood_barricade(), Vector3(-2.75, 0.0, -0.35), 90.0, Vector3(2.2, 1.3, 0.52))
+	_bags(root, Vector3(2.55, 0.0, -1.35), 90.0)
+	return root
+
+
+static func _cover(into: Node3D, mesh: MeshInstance3D, at: Vector3, yaw: float, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = at
+	body.rotation.y = deg_to_rad(yaw)
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.set_meta(&"surface", "wood")
+	mesh.visibility_range_end = 140.0
+	body.add_child(mesh)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position.y = size.y * 0.5
+	body.add_child(shape)
+	into.add_child(body)
+
+
+static func _bags(into: Node3D, at: Vector3, yaw: float) -> void:
+	var body := StaticBody3D.new()
+	body.position = at
+	body.rotation.y = deg_to_rad(yaw)
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.set_meta(&"surface", "dirt")
+	var bags := MeshInstance3D.new()
+	var tool := SurfaceTool.new()
+	var bag := SphereMesh.new()
+	bag.radius = 0.22
+	bag.height = 0.28
+	bag.radial_segments = 8
+	bag.rings = 4
+	for course in 3:
+		for k in 4 - course % 2:
+			var spot := Vector3((k - 1.5 + 0.5 * (course % 2)) * 0.42, 0.14 + course * 0.22, 0.0)
+			tool.append_from(bag, 0, Transform3D(Basis.IDENTITY, spot))
+	bags.mesh = tool.commit()
+	bags.visibility_range_end = 140.0
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Camp.BAG
+	paint.roughness = 0.92
+	bags.material_override = paint
+	body.add_child(bags)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.9, 0.85, 0.48)
+	shape.shape = box
+	shape.position.y = 0.42
+	body.add_child(shape)
+	into.add_child(body)
 
 
 static func set_running(root: Node3D, on: bool) -> void:

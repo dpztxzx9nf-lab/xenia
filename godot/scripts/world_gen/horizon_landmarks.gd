@@ -411,15 +411,28 @@ func _poi_ladders() -> void:
 	_tower_ladder(&"main_street_water_tower", &"main_street", -58.0, -62.0, 25.0, 5.6)
 	_tower_ladder(&"desert_rose_water_tower", &"desert_rose_motel", 34.0, -50.0, 15.0, 3.2)
 	_tower_ladder(&"camp_water_tower", &"camp", 44.0, -34.0, 13.0, 2.7)
+	_tower_ladder(&"water_maple_tower", &"maple_heights", -62.0, -112.0, 19.0, 5.4)
+	_tower_ladder(&"water_cinder_tower", &"cinder_ridge", -30.0, -44.0, 13.0, 4.0)
+	_tower_ladder(&"water_gulch_tower", &"silver_gulch", 10.5, 19.0, 5.5, 1.5)
 	_pad_ladder(&"airfield_fuel_tank", &"airfield", 62.0, -58.0, 0.0, Vector3(10.72, 0.12, -4.6), 7.46, 90.0, 1.15, 0.08)
 	_pad_ladder(&"desert_rose_fuel_tank", &"desert_rose_motel", -50.0, 34.0, 0.0, Vector3(2.62, 0.15, 0.0), 5.29, 90.0, 1.1, 0.08)
+	_pad_ladder(&"cinder_dump_cab", &"cinder_ridge", 12.4, 6.0, 195.0, Vector3(1.4, 0.08, 5.05), 4.95, 0.0, 1.85, 0.12)
+	_pad_ladder(&"cinder_pit_cab", &"cinder_ridge", 91.0, -28.0, 330.0, Vector3(1.4, 0.08, 5.05), 4.95, 0.0, 1.85, 0.12, -15.0)
+	# Cars sit on the siding at y = 0.34. Live rungs stand outside the painted ladders.
+	_pad_ladder(&"millbrook_caboose", &"millbrook", -90.0, -79.0, 0.0, Vector3(-1.95, 0.08, -4.2), 4.05, -90.0, 0.9, 0.08)
+	_pad_ladder(&"millbrook_box", &"millbrook", -90.0, -64.0, 0.0, Vector3(1.95, 0.08, 5.6), 4.5, 90.0, 0.9, 0.08)
+	_pad_ladder(&"millbrook_open", &"millbrook", -90.0, -49.0, 0.0, Vector3(-1.95, 0.08, -5.6), 4.5, -90.0, 0.9, 0.08)
+	_pad_ladder(&"millbrook_hopper", &"millbrook", -90.0, -34.0, 0.0, Vector3(1.95, 0.08, 5.62), 4.55, 90.0, 0.9, 0.08)
+	_pad_ladder(&"millbrook_tank", &"millbrook", -90.0, -19.0, 0.0, Vector3(1.95, 0.08, 0.0), 3.66, 90.0, 0.95, 0.08)
+	_pad_ladder(&"water_harbor_quay", &"kelp_bay_port", 0.0, 0.0, 0.0, Vector3(-48.0, 0.2, 331.4), 3.6, 180.0, 0.7, 2.8)
+	_pad_ladder(&"water_cove_quay", &"gull_cove", 0.0, 0.0, 0.0, Vector3(18.0, 0.05, 149.4), 0.4, 180.0, 0.7, 1.6)
 
 
-func _pad_ladder(id: StringName, pad_id: StringName, x: float, z: float, yaw: float, foot: Vector3, top: float, face: float, over: float, drop: float) -> void:
+func _pad_ladder(id: StringName, pad_id: StringName, x: float, z: float, yaw: float, foot: Vector3, top: float, face: float, over: float, drop: float, floor := 0.0) -> void:
 	var pad: Dictionary = _zone.field.poi(pad_id)
 	var b := PoiBuilder.new(_zone.field, pad)
 	_origin = Vector3(pad["x"], pad["height"], pad["z"])
-	b.push(x, 0, z, yaw)
+	b.push(x, floor, z, yaw)
 	_ladder(id, b, foot, top, face, over, drop)
 
 
